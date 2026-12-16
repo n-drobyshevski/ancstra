@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { useMemo } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { formatDistanceToNow, parseISO } from 'date-fns';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { ColumnDef, SortDirection } from '@tanstack/react-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { CompletenessCell } from './completeness-cell';
 import type { PersonListItem } from '@ancstra/shared';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import type { HidableColumn } from '@/lib/persons/search-params';
 import { Checkbox } from '@/components/ui/checkbox';
 import type { SelectionState } from './use-selection';
@@ -71,6 +72,7 @@ export function getAriaSort(direction: false | SortDirection): 'ascending' | 'de
  * cell labels. Hook form so it can read translations from the React tree.
  */
 export function usePersonsColumns(): ColumnDef<PersonListItem>[] {
+  const locale = useLocale();
   const tHeaders = useTranslations('persons.table.headers');
   const tSex = useTranslations('persons.table.sex');
   const tValidation = useTranslations('persons.table.validation');
@@ -179,7 +181,7 @@ export function usePersonsColumns(): ColumnDef<PersonListItem>[] {
         ),
         cell: ({ row }) => (
           <span className="text-muted-foreground tabular-nums">
-            {row.original.birthDate ?? tTable('emDash')}
+            {row.original.birthDate ? formatGenealogicalDate(row.original.birthDate, locale) : tTable('emDash')}
           </span>
         ),
         enableSorting: true,
@@ -197,7 +199,7 @@ export function usePersonsColumns(): ColumnDef<PersonListItem>[] {
         ),
         cell: ({ row }) => (
           <span className="text-muted-foreground tabular-nums">
-            {row.original.deathDate ?? tTable('emDash')}
+            {row.original.deathDate ? formatGenealogicalDate(row.original.deathDate, locale) : tTable('emDash')}
           </span>
         ),
         enableSorting: true,
@@ -276,7 +278,7 @@ export function usePersonsColumns(): ColumnDef<PersonListItem>[] {
         size: 128,
       },
     ],
-    [tHeaders, tSex, tValidation, tTable],
+    [tHeaders, tSex, tValidation, tTable, locale],
   );
 }
 

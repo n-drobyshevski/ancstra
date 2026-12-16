@@ -4,6 +4,7 @@ import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
+import { useLocale } from 'next-intl';
 import {
   CalendarDays,
   MapPin,
@@ -15,6 +16,8 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import type { PersonDetail, PersonListItem } from '@ancstra/shared';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
+import { Linkified } from '@/lib/linkify';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -403,6 +406,7 @@ export function RecordTab({ person }: RecordTabProps) {
 /* ── Vitals View ── */
 
 function VitalsView({ person, fullName }: { person: PersonDetail; fullName: string }) {
+  const locale = useLocale();
   const hasBirth = person.birthDate || person.birthPlace;
   const hasDeath = person.deathDate || person.deathPlace;
   const isEmpty = !hasBirth && !hasDeath && !person.notes;
@@ -441,7 +445,7 @@ function VitalsView({ person, fullName }: { person: PersonDetail; fullName: stri
             {person.birthDate && (
               <span className="inline-flex items-center gap-1">
                 <CalendarDays className="size-3 text-muted-foreground" />
-                {person.birthDate}
+                {formatGenealogicalDate(person.birthDate, locale)}
               </span>
             )}
             {person.birthPlace && (
@@ -457,7 +461,7 @@ function VitalsView({ person, fullName }: { person: PersonDetail; fullName: stri
             {person.deathDate && (
               <span className="inline-flex items-center gap-1">
                 <CalendarDays className="size-3 text-muted-foreground" />
-                {person.deathDate}
+                {formatGenealogicalDate(person.deathDate, locale)}
               </span>
             )}
             {person.deathPlace && (
@@ -470,7 +474,7 @@ function VitalsView({ person, fullName }: { person: PersonDetail; fullName: stri
         )}
         {person.notes && (
           <VitalRow label="Notes">
-            <span className="whitespace-pre-wrap">{person.notes}</span>
+            <span className="whitespace-pre-wrap break-words"><Linkified text={person.notes} /></span>
           </VitalRow>
         )}
       </div>
@@ -625,6 +629,7 @@ function FamilySection({
 }
 
 function PersonRow({ person, tag, onPersonClick }: { person: PersonListItem; tag?: string | null; onPersonClick?: (personId: string) => void }) {
+  const locale = useLocale();
   // Fall back to sex label if no contextual tag provided
   const badgeLabel = tag ?? (person.sex !== 'U' ? (person.sex === 'M' ? 'M' : 'F') : null);
 
@@ -652,7 +657,7 @@ function PersonRow({ person, tag, onPersonClick }: { person: PersonListItem; tag
         </span>
 
         {person.birthDate && (
-          <span className="text-xs text-muted-foreground">b. {person.birthDate}</span>
+          <span className="text-xs text-muted-foreground">b. {formatGenealogicalDate(person.birthDate, locale)}</span>
         )}
 
         {badgeLabel && (
