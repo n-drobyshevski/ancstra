@@ -7,7 +7,9 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./perf": "./src/perf/index.ts"
+    "./perf": "./src/perf/index.ts",
+    "./date-display": "./src/date-display.ts",
+    "./name-normalize": "./src/name-normalize.ts"
   },
   "peerDependencies": {
     "@sentry/nextjs": ">=10"
