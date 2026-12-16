@@ -2,6 +2,7 @@ import { tool } from 'ai';
 import { z } from 'zod/v3';
 import { sql } from 'drizzle-orm';
 import type { Database } from '@ancstra/db';
+import { normalizeName } from '@ancstra/shared/name-normalize';
 
 interface LocalTreeResult {
   id: string;
@@ -48,7 +49,9 @@ export async function executeSearchLocalTree(
   }>;
 
   if (ftsTerms.length > 0) {
-    const ftsQuery = ftsTerms.join(' ');
+    // The persons_fts index stores folded text (lower-case, ё → е), so the
+    // query must go through the same normaliser or «Пётр» would not match.
+    const ftsQuery = normalizeName(ftsTerms.join(' '));
     rows = await db.all(sql`
       SELECT
         p.id,
