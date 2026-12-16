@@ -3,7 +3,9 @@ import {
   familyRegistry,
   familyMembers,
 } from '@ancstra/db/central-schema';
-import { isWebMode } from '@ancstra/db';
+import fs from 'node:fs';
+import path from 'node:path';
+import { isWebMode, getFamiliesDir, toLibsqlFileUrl } from '@ancstra/db';
 import type { CentralDatabase } from '@ancstra/db';
 import type { Role } from './types';
 import { ConcurrentTransferError } from './types';
@@ -47,6 +49,14 @@ export async function createFamily(
     await runFamilySchemaDDL(dbFilename);
   } else {
     dbFilename = `family-${familyId}.sqlite`;
+    // Local mode: create <data dir>/families/<file> with the full family DDL,
+    // the same as web mode. Without it the file only gets the auxiliary tables
+    // from ensureFamilySchema() and the first query fails with
+    // "no such table: persons". Location must match createFamilyDb().
+    const { runFamilySchemaDDL } = await import('@ancstra/db/turso');
+    const familiesDir = getFamiliesDir();
+    fs.mkdirSync(familiesDir, { recursive: true });
+    await runFamilySchemaDDL(toLibsqlFileUrl(path.join(familiesDir, dbFilename)));
   }
 
   await centralDb.insert(familyRegistry).values({

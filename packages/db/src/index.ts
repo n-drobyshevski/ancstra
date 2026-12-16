@@ -1,6 +1,5 @@
 import 'dotenv/config';
 import path from 'path';
-import os from 'os';
 import { sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/libsql';
 import { createClient } from '@libsql/client';
@@ -8,6 +7,10 @@ import { createLogger } from '@ancstra/shared';
 import * as schema from './family-schema';
 import * as centralSchema from './central-schema';
 import { wrapWithSlowQueryLogger } from './perf/slow-query-logger';
+import { ensurePersonsFts, personsFtsBuildStatements } from './persons-fts';
+import { getCentralDbPath, getFamiliesDir, toLibsqlFileUrl } from './local-paths';
+
+export * from './local-paths';
 
 const log = createLogger('db');
 
@@ -38,7 +41,7 @@ function resolveUrl(url: string): { url: string; authToken?: string } {
   }
   if (url.startsWith('file:')) return { url };
   const absPath = path.isAbsolute(url) ? url : path.resolve(url);
-  return { url: `file:${absPath}` };
+  return { url: toLibsqlFileUrl(absPath) };
 }
 
 export function createDb(url?: string) {
@@ -48,7 +51,7 @@ export function createDb(url?: string) {
 }
 
 export function createCentralDb(url?: string) {
-  const dbUrl = url || process.env.CENTRAL_DATABASE_URL || path.join(os.homedir(), '.ancstra', 'ancstra.sqlite');
+  const dbUrl = url || process.env.CENTRAL_DATABASE_URL || getCentralDbPath();
   const client = makeClient(resolveUrl(dbUrl));
   return drizzle({ client, schema: centralSchema });
 }
@@ -58,7 +61,7 @@ export function createFamilyDb(dbFilename: string) {
   if (dbFilename.startsWith('libsql://') || dbFilename.startsWith('file:')) {
     dbUrl = dbFilename;
   } else {
-    dbUrl = path.join(os.homedir(), '.ancstra', 'families', dbFilename);
+    dbUrl = path.join(getFamiliesDir(), dbFilename);
   }
   const client = makeClient(resolveUrl(dbUrl));
   return drizzle({ client, schema });
@@ -515,42 +518,11 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
   await db.run(sql`CREATE INDEX IF NOT EXISTS idx_families_deleted ON families(deleted_at)`);
   await db.run(sql`CREATE INDEX IF NOT EXISTS idx_events_person_type ON events(person_id, event_type)`);
 
-  // FTS5 full-text search on person_names — works on all backends (local + Turso)
-  await db.run(sql`
-    CREATE VIRTUAL TABLE IF NOT EXISTS persons_fts USING fts5(
-      given_name, surname,
-      content=person_names,
-      content_rowid=rowid
-    )
-  `);
-  await db.run(sql`
-    CREATE TRIGGER IF NOT EXISTS persons_fts_ai AFTER INSERT ON person_names BEGIN
-      INSERT INTO persons_fts(rowid, given_name, surname)
-        VALUES (new.rowid, new.given_name, new.surname);
-    END
-  `);
-  await db.run(sql`
-    CREATE TRIGGER IF NOT EXISTS persons_fts_ad AFTER DELETE ON person_names BEGIN
-      INSERT INTO persons_fts(persons_fts, rowid, given_name, surname)
-        VALUES ('delete', old.rowid, old.given_name, old.surname);
-    END
-  `);
-  await db.run(sql`
-    CREATE TRIGGER IF NOT EXISTS persons_fts_au AFTER UPDATE ON person_names BEGIN
-      INSERT INTO persons_fts(persons_fts, rowid, given_name, surname)
-        VALUES ('delete', old.rowid, old.given_name, old.surname);
-      INSERT INTO persons_fts(rowid, given_name, surname)
-        VALUES (new.rowid, new.given_name, new.surname);
-    END
-  `);
-  // Only rebuild FTS index if it's empty (table was just created).
-  // Triggers keep it in sync after that. Avoids expensive full scan on every cold start.
-  const [ftsCount] = await db.all<{ n: number }>(
-    sql`SELECT count(*) AS n FROM persons_fts LIMIT 1`,
-  );
-  if (ftsCount && ftsCount.n === 0) {
-    log.info('FTS5 index empty — rebuilding from person_names');
-    await db.run(sql`INSERT INTO persons_fts(persons_fts) VALUES('rebuild')`);
+  // FTS5 full-text search on person_names — works on all backends (local + Turso).
+  // Versioned via _ancstra_meta: DBs created with the old default-tokenizer
+  // index (no ё folding) are rebuilt once, then triggers keep it in sync.
+  if (await ensurePersonsFts(db)) {
+    log.info('persons_fts created or upgraded — index rebuilt from person_names');
   }
 }
 
@@ -689,37 +661,11 @@ export function initFts5(url?: string) {
   const raw = new BetterSqlite3(dbPath);
 
   try {
-    raw.exec(`
-      CREATE VIRTUAL TABLE IF NOT EXISTS persons_fts USING fts5(
-        given_name, surname,
-        content=person_names,
-        content_rowid=rowid
-      );
-    `);
-
-    raw.exec(`
-      DROP TRIGGER IF EXISTS persons_fts_ai;
-      CREATE TRIGGER persons_fts_ai AFTER INSERT ON person_names BEGIN
-        INSERT INTO persons_fts(rowid, given_name, surname)
-          VALUES (new.rowid, new.given_name, new.surname);
-      END;
-
-      DROP TRIGGER IF EXISTS persons_fts_ad;
-      CREATE TRIGGER persons_fts_ad AFTER DELETE ON person_names BEGIN
-        INSERT INTO persons_fts(persons_fts, rowid, given_name, surname)
-          VALUES ('delete', old.rowid, old.given_name, old.surname);
-      END;
-
-      DROP TRIGGER IF EXISTS persons_fts_au;
-      CREATE TRIGGER persons_fts_au AFTER UPDATE ON person_names BEGIN
-        INSERT INTO persons_fts(persons_fts, rowid, given_name, surname)
-          VALUES ('delete', old.rowid, old.given_name, old.surname);
-        INSERT INTO persons_fts(rowid, given_name, surname)
-          VALUES (new.rowid, new.given_name, new.surname);
-      END;
-    `);
-
-    raw.exec(`INSERT INTO persons_fts(persons_fts) VALUES('rebuild');`);
+    // Same definition as ensureFamilySchema (see persons-fts.ts), so the two
+    // paths never leave triggers and index out of step.
+    raw.transaction(() => {
+      for (const statement of personsFtsBuildStatements()) raw.exec(statement);
+    })();
   } finally {
     raw.close();
   }
@@ -751,5 +697,6 @@ export * as centralSchema from './central-schema';
 export * from './quality-queries';
 export { rebuildClosureTable, addChildToFamily, removeChildFromFamily } from './closure-table';
 export { rebuildAllSummaries, refreshSummary, refreshRelatedSummaries } from './person-summary';
+export { ensurePersonsFts, rebuildPersonsFts } from './persons-fts';
 export { backupDatabase, pruneBackups, restoreDatabase } from './backup';
 export * from './vocab';
