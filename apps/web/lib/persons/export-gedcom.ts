@@ -1,4 +1,5 @@
 import type { Database } from '@ancstra/db';
+import { loadPersonNotes } from '@/lib/gedcom/load-notes';
 import { serializeToGedcom } from '@/lib/gedcom/serialize';
 import type { PersonsFilters } from './search-params';
 import { queryPersonsForGedcomExport } from './query-export';
@@ -14,5 +15,6 @@ export async function exportPersonsToGedcom(
   explicitIds?: readonly string[],
 ): Promise<string> {
   const data = await queryPersonsForGedcomExport(db, filters, excludeIds, explicitIds);
-  return serializeToGedcom(data, 'shareable');
+  const notesByPersonId = await loadPersonNotes(db);
+  return serializeToGedcom({ ...data, notesByPersonId }, 'shareable');
 }

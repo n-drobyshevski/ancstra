@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { events } from '@ancstra/db';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
 import { getTreeData } from '@/lib/queries';
+import { loadPersonNotes } from '@/lib/gedcom/load-notes';
 import { serializeGedcom, type GedcomVersion } from '@/lib/gedcom';
 
 export async function GET(request: Request) {
@@ -23,6 +24,7 @@ export async function GET(request: Request) {
     // Gather tree data
     const { persons, families, childLinks } = await getTreeData(familyDb);
     const allEvents = await familyDb.select().from(events).all();
+    const notesByPersonId = await loadPersonNotes(familyDb);
 
     // Filter out living persons if requested
     const filteredPersons = includeLiving
@@ -45,6 +47,7 @@ export async function GET(request: Request) {
         families,
         childLinks,
         events: filteredEvents,
+        notesByPersonId,
       },
       { version, mode },
     );

@@ -156,6 +156,7 @@ export function mapGedcomToImport(ast: unknown): GedcomImportData {
   const topNodes: ParsedNode[] = root.children ?? (Array.isArray(ast) ? (ast as ParsedNode[]) : []);
 
   const persons: GedcomPerson[] = [];
+  const hasOwnDates = new Set<string>();
   const names: GedcomName[] = [];
   const families: GedcomFamily[] = [];
   const childLinks: GedcomChildLink[] = [];
@@ -180,11 +181,13 @@ export function mapGedcomToImport(ast: unknown): GedcomImportData {
   // Pass 2: extract data
   for (const node of topNodes) {
     if (node.type === 'INDI') {
-      processIndi(node, xrefToId, persons, names, events, warnings);
+      processIndi(node, xrefToId, persons, names, events, warnings, hasOwnDates);
     } else if (node.type === 'FAM') {
       processFam(node, xrefToId, families, childLinks, events, warnings);
     }
   }
+
+  inferLivingFromRelatives(persons, families, childLinks, events, hasOwnDates);
 
   return {
     persons,
@@ -212,6 +215,7 @@ function processIndi(
   names: GedcomName[],
   events: GedcomEvent[],
   warnings: GedcomWarning[],
+  hasOwnDates: Set<string>,
 ) {
   const xref = node.data?.xref_id ?? '';
   const personId = xrefToId.get(xref) ?? crypto.randomUUID();
@@ -294,6 +298,7 @@ function processIndi(
 
   // Living detection
   const isLiving = detectLiving(hasDeath, birthDateSort);
+  if (hasDeath || birthDateSort != null) hasOwnDates.add(personId);
 
   // Validate: death before birth
   if (birthDateSort != null && deathDateSort != null && deathDateSort < birthDateSort) {
@@ -385,4 +390,64 @@ function detectLiving(hasDeath: boolean, birthDateSort: number | null): boolean 
   const birthYear = Math.floor(birthDateSort / 10000);
   const currentYear = new Date().getFullYear();
   return currentYear - birthYear < 100;
+}
+
+// ---------------------------------------------------------------------------
+// Second pass: people without any own dates
+// ---------------------------------------------------------------------------
+/**
+ * detectLiving flags a person with no birth and no death date as living (safe
+ * default), which hides ancestors known only by name. Using the parsed
+ * families, such a person is not living when one of their children was born
+ * 100+ years ago or is already not living. This propagates upward, so
+ * undated grandparents are cleared too. People with own dates are untouched.
+ */
+function inferLivingFromRelatives(
+  persons: GedcomPerson[],
+  families: GedcomFamily[],
+  childLinks: GedcomChildLink[],
+  events: GedcomEvent[],
+  hasOwnDates: ReadonlySet<string>,
+) {
+  const byId = new Map(persons.map((p) => [p.id, p]));
+  const parentsOf = new Map<string, string[]>();
+  const familyById = new Map(families.map((f) => [f.id, f]));
+  for (const cl of childLinks) {
+    const fam = familyById.get(cl.familyId);
+    if (!fam) continue;
+    for (const parentId of [fam.partner1Id, fam.partner2Id]) {
+      if (!parentId) continue;
+      const list = parentsOf.get(cl.personId) ?? [];
+      list.push(parentId);
+      parentsOf.set(cl.personId, list);
+    }
+  }
+
+  const birthSort = new Map<string, number>();
+  for (const e of events) {
+    if (e.eventType === 'birth' && e.personId && e.dateSort != null) {
+      birthSort.set(e.personId, e.dateSort);
+    }
+  }
+  const currentYear = new Date().getFullYear();
+
+  // Seed: children that are not living, or born 100+ years ago. Walk upward.
+  const queue: string[] = [];
+  const clear = (parentId: string) => {
+    const parent = byId.get(parentId);
+    if (!parent || hasOwnDates.has(parentId) || !parent.isLiving) return;
+    parent.isLiving = false;
+    queue.push(parentId);
+  };
+  for (const child of persons) {
+    const born = birthSort.get(child.id);
+    const oldEnough = born != null && currentYear - Math.floor(born / 10000) >= 100;
+    if (!child.isLiving || oldEnough) {
+      for (const parentId of parentsOf.get(child.id) ?? []) clear(parentId);
+    }
+  }
+  while (queue.length > 0) {
+    const childId = queue.pop()!;
+    for (const parentId of parentsOf.get(childId) ?? []) clear(parentId);
+  }
 }
