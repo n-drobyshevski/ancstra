@@ -1,7 +1,8 @@
 import { memo, type CSSProperties } from 'react';
 import { Handle, Position, useConnection, type Node, type NodeProps } from '@xyflow/react';
 import { Quote } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { cn } from '@/lib/utils';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import type { PersonNodeData } from './tree-utils';
@@ -31,6 +32,7 @@ function scoreColor(score: number): string {
 
 function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) {
   const tNode = useTranslations('tree.node');
+  const locale = useLocale();
   const tHandles = useTranslations('tree.node.handles');
   const tFields = useTranslations('tree.node.fields');
   // Surname highlight axis composes with the existing dim path used by
@@ -118,12 +120,19 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
   }
 
   // Shared: lifespan string for compact layout
+  const birthLabel = data.birthDate ? formatGenealogicalDate(data.birthDate, locale) : null;
+  const deathLabel = data.deathDate ? formatGenealogicalDate(data.deathDate, locale) : null;
   const lifespan = (() => {
-    if (data.birthDate && data.deathDate) return `${data.birthDate} \u2013 ${data.deathDate}`;
-    if (data.birthDate) return tNode('birthPrefix', { date: data.birthDate });
-    if (data.deathDate) return tNode('deathPrefix', { date: data.deathDate });
+    if (birthLabel && deathLabel) return `${birthLabel} \u2013 ${deathLabel}`;
+    if (birthLabel) return tNode('birthPrefix', { date: birthLabel });
+    if (deathLabel) return tNode('deathPrefix', { date: deathLabel });
     return null;
   })();
+
+  // Full name, used for the hover/assistive title and to detect names that
+  // will wrap in the wide node (about 25 characters fit on one line).
+  const fullName = `${data.givenName} ${data.surname}`.trim();
+  const longName = fullName.length > 24;
 
   // Shared: 4 connection handles
   const handles = (
@@ -282,7 +291,7 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
                 />
               )}
             </div>
-            <div className="w-full text-center leading-tight">
+            <div className="w-full text-center leading-tight" title={fullName}>
               <div className="truncate text-[11px] font-semibold text-foreground">{data.givenName}</div>
               <div className="truncate text-[9px] text-muted-foreground">{data.surname}</div>
             </div>
@@ -320,14 +329,26 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-semibold text-foreground">
+              {/* The node height is fixed by the layout (NODE_HEIGHT in tree-utils).
+                  Long names wrap to two lines at one size smaller and the dates
+                  collapse to a single row so everything stays inside it. */}
+              <div
+                title={fullName}
+                className={cn(
+                  'line-clamp-2 break-words font-semibold leading-tight text-foreground',
+                  longName ? 'text-xs' : 'text-[13px]',
+                )}
+              >
                 {data.givenName} {data.surname}
               </div>
-              {showDates && data.birthDate && (
-                <div className="text-[11px] text-muted-foreground">{tNode('birthPrefix', { date: data.birthDate })}</div>
+              {showDates && longName && lifespan && (
+                <div className="text-[11px] leading-tight text-muted-foreground">{lifespan}</div>
               )}
-              {showDates && data.deathDate && (
-                <div className="text-[11px] text-muted-foreground">{tNode('deathPrefix', { date: data.deathDate })}</div>
+              {showDates && !longName && birthLabel && (
+                <div className="text-[11px] leading-tight text-muted-foreground">{tNode('birthPrefix', { date: birthLabel })}</div>
+              )}
+              {showDates && !longName && deathLabel && (
+                <div className="text-[11px] leading-tight text-muted-foreground">{tNode('deathPrefix', { date: deathLabel })}</div>
               )}
               {showDates && !data.birthDate && !data.deathDate && (
                 <div className="text-[11px] text-muted-foreground italic">{tNode('noDates')}</div>

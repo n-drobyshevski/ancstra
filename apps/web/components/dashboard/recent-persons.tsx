@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { getTranslations } from 'next-intl/server';
+import { getLocale, getTranslations } from 'next-intl/server';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { Card, CardContent, CardHeader, CardTitle, CardAction } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -15,11 +16,12 @@ export async function RecentPersons({ dbFilename }: RecentPersonsProps) {
   // No `'use cache'` here: `getTranslations()` reads request headers, which
   // Next.js 16 cacheComponents forbids inside cache scope. The DB reads are
   // cached at the helper level (`getCachedRecentPersons`, `getCachedStatCards`).
-  const [recentPersons, { totalPersons }, t, tSex] = await Promise.all([
+  const [recentPersons, { totalPersons }, t, tSex, locale] = await Promise.all([
     getCachedRecentPersons(dbFilename),
     getCachedStatCards(dbFilename),
     getTranslations('dashboard.recentPersons'),
     getTranslations('common.sexLabels'),
+    getLocale(),
   ]);
 
   return (
@@ -78,7 +80,7 @@ export async function RecentPersons({ dbFilename }: RecentPersonsProps) {
                     {person.givenName} {person.surname}
                   </Link>
                   {person.birthDate && (
-                    <p className="text-xs text-muted-foreground">{t('birthPrefix', { date: person.birthDate })}</p>
+                    <p className="text-xs text-muted-foreground">{t('birthPrefix', { date: formatGenealogicalDate(person.birthDate, locale) })}</p>
                   )}
                 </div>
                 <Badge variant="secondary" className="text-xs hidden sm:inline-flex">
