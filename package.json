@@ -2,6 +2,9 @@
   "name": "ancstra",
   "version": "0.2.0",
   "private": true,
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "turbo dev",
     "build": "turbo build",
@@ -9,6 +12,7 @@
     "lint": "turbo lint",
     "test": "turbo test",
     "test:coverage": "turbo test:coverage",
+    "db:init:local": "pnpm --filter @ancstra/db db:init:local",
     "postinstall": "node scripts/fix-tailwind-oxide.mjs"
   },
   "devDependencies": {
