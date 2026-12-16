@@ -22,6 +22,7 @@ import type { BaseContext } from '@/server/api/init';
  */
 
 vi.mock('@/auth', () => ({ auth: vi.fn(async () => null) }));
+vi.mock('@/lib/gedcom/load-notes', () => ({ loadPersonNotes: vi.fn(async () => new Map()) }));
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
 
 vi.mock('@ancstra/db', async (importOriginal) => {

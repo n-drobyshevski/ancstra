@@ -1,4 +1,4 @@
-import type { GedcomExportData, GedcomExportEvent, ExportMode } from './serialize';
+import { noteToGedcomLines, type GedcomExportData, type GedcomExportEvent, type ExportMode } from './serialize';
 
 /** Map internal event type strings to GEDCOM tags */
 const EVENT_TYPE_TO_TAG: Record<string, string> = {
@@ -40,7 +40,7 @@ function getGedcomTag(eventType: string): string {
  * @returns GEDCOM 7.0 string
  */
 export function serializeGedcom70(data: GedcomExportData, mode: ExportMode): string {
-  const { persons, families, childLinks, events, presumedLivingIds } = data;
+  const { persons, families, childLinks, events, presumedLivingIds, notesByPersonId } = data;
   const lines: string[] = [];
 
   // Build UUID → XREF maps
@@ -119,6 +119,12 @@ export function serializeGedcom70(data: GedcomExportData, mode: ExportMode): str
     }
 
     lines.push(`1 SEX ${person.sex}`);
+
+    // Person notes (never for redacted persons); 7.0 has no CONC
+    if (!isRedacted) {
+      const note = notesByPersonId?.get(person.id);
+      if (note) lines.push(...noteToGedcomLines(note, false));
+    }
 
     // Person events (skip for redacted living persons)
     if (!isRedacted) {

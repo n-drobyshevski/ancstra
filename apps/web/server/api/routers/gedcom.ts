@@ -1,9 +1,10 @@
 import { z } from 'zod';
-import { events, persons, personNames, families, children, centralSchema } from '@ancstra/db';
+import { events, persons, rebuildClosureTable, rebuildAllSummaries, personNames, families, children, centralSchema } from '@ancstra/db';
 import { eq, isNull, sql } from 'drizzle-orm';
 import { createTRPCRouter, protectedProcedure } from '../trpc';
 import { getTreeData } from '@/lib/queries';
 import { serializeToGedcom, type ExportMode } from '@/lib/gedcom/serialize';
+import { loadPersonNotes } from '@/lib/gedcom/load-notes';
 import { parseGedcomFile } from '@/lib/gedcom/parse';
 import { mapGedcomToImport } from '@/lib/gedcom/mapper';
 import { logActivity, isPresumablyLiving, type ActivityAction } from '@ancstra/auth';
@@ -41,7 +42,8 @@ export const gedcomRouter = createTRPCRouter({
         input?.mode ?? family?.defaultGedcomExportMode ?? 'full';
       const thresholdYears = family?.livingThresholdYears ?? 100;
 
-      const { persons, families, childLinks } = await getTreeData(db);
+      const { persons: treePersons, families, childLinks } = await getTreeData(db);
+      const notesByPersonId = await loadPersonNotes(db);
       const allEvents = await db.select().from(events).all();
 
       // In shareable mode, build the redact set once using family-scoped
@@ -61,7 +63,7 @@ export const gedcomRouter = createTRPCRouter({
             deathByPerson.set(evt.personId, evt.dateSort);
           }
         }
-        for (const person of persons) {
+        for (const person of treePersons) {
           if (
             isPresumablyLiving(
               {
@@ -79,7 +81,7 @@ export const gedcomRouter = createTRPCRouter({
       }
 
       const gedcomText = serializeToGedcom(
-        { persons, families, childLinks, events: allEvents, presumedLivingIds },
+        { persons: treePersons, families, childLinks, events: allEvents, presumedLivingIds, notesByPersonId },
         mode,
       );
 
@@ -210,7 +212,19 @@ export const gedcomRouter = createTRPCRouter({
         }
       });
 
-      invalidateTags(['persons', 'tree-data', 'dashboard', 'activity']);
+      // The import fills neither person_summary nor the ancestor closure table;
+      // rebuild both (same as POST /api/tree/rebuild). A failure here must not
+      // turn a committed import into an error.
+      let rebuilt = true;
+      try {
+        await rebuildClosureTable(db);
+        await rebuildAllSummaries(db);
+      } catch (error) {
+        rebuilt = false;
+        console.error('[gedcom/commitImport] rebuild error:', error);
+      }
+
+      invalidateTags(['persons', 'tree-data', 'dashboard', 'dashboard-stats', 'activity']);
 
       await logActivity(ctx.centralDb, {
         familyId: ctx.familyId!,
@@ -227,6 +241,7 @@ export const gedcomRouter = createTRPCRouter({
           families: data.families.length,
           events: data.events.length,
         },
+        rebuilt,
       };
     }),
 });
