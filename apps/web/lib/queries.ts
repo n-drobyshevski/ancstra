@@ -15,6 +15,7 @@ import type {
   FamilyRecord,
   ChildLink,
 } from '@ancstra/shared';
+import { normalizeName, sqlNameFoldExpr } from '@ancstra/shared/name-normalize';
 // ---------------------------------------------------------------------------
 // Exported: Full-text search for persons (FTS5 with LIKE fallback)
 // ---------------------------------------------------------------------------
@@ -23,15 +24,19 @@ export async function searchPersonsFts(
   query: string,
   limit: number = 10,
 ): Promise<PersonListItem[]> {
-  const sanitized = query.replace(/['"*()]/g, '').trim();
+  // Same normaliser as the index side (persons_fts in @ancstra/db): lower-case,
+  // ё → е, Latin diacritics folded, whitespace collapsed.
+  const sanitized = normalizeName(query.replace(/['"*()]/g, ''));
   if (!sanitized) return [];
 
   // Try FTS5 first, fall back to LIKE if the virtual table doesn't exist
   try {
+    // Each word becomes a quoted prefix term ("петр"*), so hyphens, colons or
+    // other punctuation in a name cannot break the MATCH syntax.
     const matchExpr = sanitized
-      .split(/\s+/)
+      .split(' ')
       .filter(Boolean)
-      .map((w) => `${w}*`)
+      .map((w) => `"${w}"*`)
       .join(' ');
 
     if (!matchExpr) return [];
@@ -87,7 +92,26 @@ async function searchPersonsLike(
   query: string,
   limit: number,
 ): Promise<PersonListItem[]> {
-  const pattern = `%${query}%`;
+  // SQLite LIKE only ignores case for ASCII, so for Cyrillic try the
+  // normalised query in lower, Title and UPPER case against columns with the
+  // shared character folds (ё → е, ...) applied. Latin diacritics are not
+  // folded on this path (José needs "jos" or "José").
+  const variants = Array.from(
+    new Set([
+      query,
+      query.replace(/(^|\s)(\S)/gu, (_m, sp: string, ch: string) => sp + ch.toUpperCase()),
+      query.toUpperCase(),
+    ]),
+  );
+  const givenCol = sql.raw(sqlNameFoldExpr('pn.given_name'));
+  const surnameCol = sql.raw(sqlNameFoldExpr('pn.surname'));
+  const matchAny = sql.join(
+    variants.flatMap((v) => {
+      const pattern = `%${v}%`;
+      return [sql`${givenCol} LIKE ${pattern}`, sql`${surnameCol} LIKE ${pattern}`];
+    }),
+    sql` OR `,
+  );
 
   const rows = await db.all<{
     id: string;
@@ -104,7 +128,7 @@ async function searchPersonsLike(
     FROM person_names pn
     JOIN persons p ON p.id = pn.person_id
     LEFT JOIN person_summary ps ON ps.person_id = p.id
-    WHERE (pn.given_name LIKE ${pattern} OR pn.surname LIKE ${pattern})
+    WHERE (${matchAny})
       AND p.deleted_at IS NULL
       AND pn.is_primary = 1
     ORDER BY pn.surname, pn.given_name
