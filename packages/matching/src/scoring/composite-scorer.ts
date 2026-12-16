@@ -1,6 +1,7 @@
 import { jaroWinkler } from '../algorithms/jaro-winkler';
 import { compareDates } from '../algorithms/date-compare';
 import { comparePlaces } from '../algorithms/place-compare';
+import { normalizeName } from '@ancstra/shared/name-normalize';
 
 export interface MatchInput {
   localName: string;
@@ -40,10 +41,14 @@ export const defaultWeights: MatchWeights = {
 /**
  * Compare two names by splitting into given + surname parts and
  * computing Jaro-Winkler on each, then averaging.
+ *
+ * Both names go through the shared normaliser first. Jaro-Winkler already
+ * upper-cases its inputs, so case never mattered; the normaliser adds
+ * ё → е and Latin diacritic folding ("Пётр" = "Петр", "José" = "Jose").
  */
 function compareName(name1: string, name2: string): number {
-  const parts1 = name1.trim().split(/\s+/);
-  const parts2 = name2.trim().split(/\s+/);
+  const parts1 = normalizeName(name1).split(' ');
+  const parts2 = normalizeName(name2).split(' ');
 
   if (parts1.length === 0 || parts2.length === 0) return 0;
 

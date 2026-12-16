@@ -11,6 +11,9 @@
     "build": "tsup src/index.ts --format esm --dts",
     "typecheck": "tsc --noEmit"
   },
+  "dependencies": {
+    "@ancstra/shared": "workspace:^"
+  },
   "devDependencies": {
     "vitest": "^4.1.0",
     "typescript": "^5.8.0",
