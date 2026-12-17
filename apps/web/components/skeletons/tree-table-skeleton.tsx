@@ -1,23 +1,14 @@
 import { Skeleton } from '@/components/ui/skeleton';
+import { TreeToolbarSkeleton } from './tree-canvas-skeleton';
 
 // Fallback for /tree?view=table. Toolbar strip + ~10 row placeholders sized
 // to roughly match the comfortable-density TreeTable so layout shift is
 // minimal when rows stream in.
 export function TreeTableSkeleton() {
   return (
-    <div className="flex h-full min-h-[60vh] flex-col gap-3">
-      {/* Toolbar */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex gap-2">
-          <Skeleton className="h-9 w-28 rounded-md" />
-          <Skeleton className="h-9 w-24 rounded-md hidden sm:block" />
-        </div>
-        <div className="flex gap-2">
-          <Skeleton className="h-9 w-32 rounded-md" />
-          <Skeleton className="h-9 w-24 rounded-md hidden md:block" />
-        </div>
-      </div>
-
+    <div className="flex h-full min-h-[60vh] flex-col" aria-busy="true">
+      <TreeToolbarSkeleton />
+      <div className="flex min-h-0 flex-1 flex-col gap-3 p-4">
       {/* Table card */}
       <div className="flex-1 min-h-0 rounded-md border overflow-hidden">
         {/* Header strip */}
@@ -47,6 +38,7 @@ export function TreeTableSkeleton() {
       {/* Footer status */}
       <div className="flex items-center justify-between text-sm">
         <Skeleton className="h-4 w-40" />
+      </div>
       </div>
     </div>
   );

@@ -1,19 +1,19 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import type { TreeData } from '@ancstra/shared';
+import type { PersonListItem, TreeData } from '@ancstra/shared';
 import { Button } from '@/components/ui/button';
 import { Menubar } from '@/components/ui/menubar';
 import { Separator } from '@/components/ui/separator';
 import { Slider } from '@/components/ui/slider';
 import { RoleGate } from '@/components/auth/role-gate';
-import type { FilterState } from './tree-utils';
 import type { TreeViewMenuProps } from './tree-view-menu';
 import { TreeViewToggle } from './tree-view-toggle';
 import { TreeViewMenu } from './tree-view-menu';
 import { TreeExportMenu } from './tree-export-menu';
 import { TreeSurnameHighlightPopover } from './tree-surname-highlight-popover';
 import { TreeFiltersTrigger } from './tree-filters-trigger';
+import { TreeJumpSearch } from './tree-jump-search';
 import type { SurnameHighlightStyle } from '@/lib/tree/view-prefs-storage';
 
 interface TreeToolbarProps extends TreeViewMenuProps {
@@ -25,9 +25,13 @@ interface TreeToolbarProps extends TreeViewMenuProps {
   view: 'canvas' | 'table';
   onSetView: (v: 'canvas' | 'table') => void;
 
-  // Filters (right side)
-  filterState: FilterState;
-  onToggleFilter: (category: 'sex' | 'living', key: string) => void;
+  // Jump-to-person
+  persons: readonly PersonListItem[];
+  jumpOpen: boolean;
+  onJumpOpenChange: (open: boolean) => void;
+  onJump: (personId: string) => void;
+  homePersonId: string | null;
+  recentIds: readonly string[];
 
   // Filter panel — controlled by the canvas (which mounts the panel inside
   // its viewport). The trigger here just toggles the canvas's state.
@@ -59,8 +63,12 @@ export function TreeToolbar(props: TreeToolbarProps) {
     paletteOpen,
     view,
     onSetView,
-    filterState,
-    onToggleFilter,
+    persons,
+    jumpOpen,
+    onJumpOpenChange,
+    onJump,
+    homePersonId,
+    recentIds,
     filtersOpen,
     onFiltersOpenChange,
     treeData,
@@ -74,8 +82,6 @@ export function TreeToolbar(props: TreeToolbarProps) {
     ...viewMenuProps
   } = props;
   const t = useTranslations('tree.toolbar');
-  const tSex = useTranslations('tree.toolbar.sex');
-  const tLiving = useTranslations('tree.toolbar.living');
 
   return (
     <div className="flex items-center justify-between border-b border-border bg-background px-4 py-2">
@@ -105,7 +111,7 @@ export function TreeToolbar(props: TreeToolbarProps) {
       <div className="flex items-center gap-1.5">
         {threadScrubberVisible && (
           <>
-            <span className="text-xs text-muted-foreground select-none">Time</span>
+            <span className="text-xs text-muted-foreground select-none">{t('time')}</span>
             <Slider
               value={[threadScrubberValue ?? 1]}
               min={0}
@@ -113,15 +119,20 @@ export function TreeToolbar(props: TreeToolbarProps) {
               step={0.01}
               onValueChange={(v) => onThreadScrubberChange?.(v[0] ?? 1)}
               className="w-32"
-              aria-label="Thread time-scrubber"
+              aria-label={t('timeScrubber')}
             />
             <Separator orientation="vertical" className="h-5 mx-0.5" />
           </>
         )}
 
-        <Button variant="secondary" size="sm" disabled>
-          {t('search')}
-        </Button>
+        <TreeJumpSearch
+          persons={persons}
+          open={jumpOpen}
+          onOpenChange={onJumpOpenChange}
+          onJump={onJump}
+          homePersonId={homePersonId}
+          recentIds={recentIds}
+        />
 
         <TreeSurnameHighlightPopover
           treeData={treeData}
@@ -131,58 +142,12 @@ export function TreeToolbar(props: TreeToolbarProps) {
           onChangeHighlightStyle={onSurnameHighlightStyleChange}
         />
 
-        <Separator orientation="vertical" className="h-5 mx-0.5" />
-
+        {/* Sex and living filters live in the filters panel (with chips for
+            active ones), so the toolbar keeps one entry point. */}
         <TreeFiltersTrigger
           open={filtersOpen}
           onOpenChange={onFiltersOpenChange}
         />
-
-        <Separator orientation="vertical" className="h-5 mx-0.5" />
-
-        <Button
-          variant={filterState.sex.M ? 'secondary' : 'outline'}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => onToggleFilter('sex', 'M')}
-        >
-          {tSex('M')}
-        </Button>
-        <Button
-          variant={filterState.sex.F ? 'secondary' : 'outline'}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => onToggleFilter('sex', 'F')}
-        >
-          {tSex('F')}
-        </Button>
-        <Button
-          variant={filterState.sex.U ? 'secondary' : 'outline'}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => onToggleFilter('sex', 'U')}
-        >
-          {tSex('U')}
-        </Button>
-
-        <Separator orientation="vertical" className="h-5 mx-0.5" />
-
-        <Button
-          variant={filterState.living.living ? 'secondary' : 'outline'}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => onToggleFilter('living', 'living')}
-        >
-          {tLiving('living')}
-        </Button>
-        <Button
-          variant={filterState.living.deceased ? 'secondary' : 'outline'}
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => onToggleFilter('living', 'deceased')}
-        >
-          {tLiving('deceased')}
-        </Button>
       </div>
     </div>
   );

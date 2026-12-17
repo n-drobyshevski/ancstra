@@ -1,26 +1,29 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
+import { useState, useCallback, useRef, useLayoutEffect } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 import type { Event as PersonEvent, Person, PersonListItem, TreeData } from '@ancstra/shared';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
-import {
-  X, Pencil, Search, FileText, Network,
-} from 'lucide-react';
+import { X, Pencil, FlaskConical, FileText, Network, Check } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { Linkified } from '@/lib/linkify';
+import { RoleGate } from '@/components/auth/role-gate';
 import { PersonCreateDialog } from '@/components/person-create-dialog';
 import { PersonLinkDialog, type RelationType } from '@/components/person-link-dialog';
 import { EventCreateDialog } from '@/components/event-create-dialog';
 import {
   usePersonDetail,
-  useSexLabel,
-  sexTokens,
-  useComputeLifespan,
-  getInitials,
+  PersonHeader,
+  SectionHeading,
+  VitalRow,
+  VitalSkeleton,
   DetailFamily,
   DetailTimeline,
   DetailSources,
@@ -31,30 +34,50 @@ import { personDetailCache } from '@/lib/tree/person-detail-cache';
 /*  useInlineEdit                                                             */
 /* -------------------------------------------------------------------------- */
 
+type EditableFieldName = 'birthDate' | 'birthPlace' | 'deathDate' | 'deathPlace' | 'notes';
+
 interface InlineEditState {
+  /** The person the open field belongs to. Selecting another person closes the field. */
+  forPerson: string;
   isEditMode: boolean;
-  editingField: string | null;
+  editingField: EditableFieldName | null;
   editValue: string;
+  originalValue: string;
   isSaving: boolean;
 }
 
 function useInlineEdit(personId: string, onSaved: () => void) {
+  const t = useTranslations('tree.detail.vital');
   const [state, setState] = useState<InlineEditState>({
-    isEditMode: false, editingField: null, editValue: '', isSaving: false,
+    forPerson: personId, isEditMode: false, editingField: null, editValue: '', originalValue: '', isSaving: false,
+  });
+
+  // A different person was selected while a field was open: close it without
+  // saving, so the text typed for one person can never land on another.
+  // (Adjusting state during render is React's recommended pattern here.)
+  if (state.forPerson !== personId) {
+    setState((prev) => ({ ...prev, forPerson: personId, editingField: null, editValue: '', originalValue: '', isSaving: false }));
+  }
+
+  // Latest state for the blur handler, which can run from a stale closure
+  // after Escape has already closed the field.
+  const stateRef = useRef(state);
+  useLayoutEffect(() => {
+    stateRef.current = state;
   });
 
   const toggleEdit = useCallback(() => {
-    setState((prev) => ({
-      ...prev, isEditMode: !prev.isEditMode, editingField: null, editValue: '',
-    }));
+    setState((prev) => ({ ...prev, isEditMode: !prev.isEditMode, editingField: null, editValue: '', originalValue: '' }));
   }, []);
 
-  const startEdit = useCallback((field: string, currentValue: string) => {
-    setState((prev) => ({ ...prev, editingField: field, editValue: currentValue }));
+  const startEdit = useCallback((field: EditableFieldName, currentValue: string) => {
+    setState((prev) => ({ ...prev, editingField: field, editValue: currentValue, originalValue: currentValue }));
   }, []);
 
   const cancelEdit = useCallback(() => {
-    setState((prev) => ({ ...prev, editingField: null, editValue: '' }));
+    const next = { ...stateRef.current, editingField: null, editValue: '', originalValue: '' };
+    stateRef.current = next;
+    setState(next);
   }, []);
 
   const setEditValue = useCallback((value: string) => {
@@ -62,98 +85,54 @@ function useInlineEdit(personId: string, onSaved: () => void) {
   }, []);
 
   const saveField = useCallback(async () => {
-    if (!state.editingField) return;
+    const cur = stateRef.current;
+    if (!cur.editingField || cur.isSaving || cur.forPerson !== personId) return;
+    const field = cur.editingField;
+    const value = cur.editValue.trim();
+    if (value === cur.originalValue.trim()) {
+      cancelEdit();
+      return;
+    }
     setState((prev) => ({ ...prev, isSaving: true }));
     try {
       const res = await fetch(`/api/persons/${personId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ [state.editingField]: state.editValue }),
+        // An empty string clears the field. Recording a death also means the
+        // person is no longer presumed living — otherwise the Died row would
+        // vanish again as soon as edit mode is closed.
+        body: JSON.stringify({
+          [field]: value,
+          ...((field === 'deathDate' || field === 'deathPlace') && value !== '' ? { isLiving: false } : {}),
+        }),
       });
-      if (res.ok) {
-        personDetailCache.invalidate(personId);
-        onSaved();
-        setState((prev) => ({ ...prev, editingField: null, editValue: '', isSaving: false }));
-      } else {
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || t('saveFailed'));
         setState((prev) => ({ ...prev, isSaving: false }));
+        return;
       }
+      personDetailCache.invalidate(personId);
+      onSaved();
+      setState((prev) => (prev.forPerson === personId
+        ? { ...prev, editingField: null, editValue: '', originalValue: '', isSaving: false }
+        : prev));
     } catch {
+      toast.error(t('saveFailed'));
       setState((prev) => ({ ...prev, isSaving: false }));
     }
-  }, [personId, state.editingField, state.editValue, onSaved]);
+  }, [personId, onSaved, cancelEdit, t]);
 
   return { ...state, toggleEdit, startEdit, cancelEdit, setEditValue, saveField };
 }
 
-/* -------------------------------------------------------------------------- */
-/*  DetailHeader                                                              */
-/* -------------------------------------------------------------------------- */
-
-function DetailHeader({
-  person, fullPerson, isLoading, onClose,
-}: {
-  person: PersonListItem;
-  fullPerson: Person | null;
-  isLoading: boolean;
-  onClose: () => void;
-}) {
-  const t = useTranslations('tree.detail.header');
-  const sexLabel = useSexLabel();
-  const formatLifespan = useComputeLifespan();
-  const sex = fullPerson?.sex ?? person.sex;
-  const tokens = sexTokens[sex];
-  const birthDate = fullPerson?.birthDate ?? person.birthDate;
-  const deathDate = fullPerson?.deathDate ?? person.deathDate;
-
-  return (
-    <div className="flex items-start justify-between border-b p-4 gap-3">
-      <div className="flex items-center gap-3 min-w-0">
-        {/* Avatar */}
-        <div
-          className="size-12 shrink-0 rounded-full flex items-center justify-center text-sm font-semibold"
-          style={{ backgroundColor: tokens.bg, color: tokens.text }}
-        >
-          {getInitials(person.givenName, person.surname)}
-        </div>
-        <div className="min-w-0">
-          <h2 className="text-[15px] font-bold truncate">
-            {person.givenName} {person.surname}
-          </h2>
-          {isLoading ? (
-            <Skeleton className="h-3.5 w-36 mt-1" />
-          ) : (
-            <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
-              {formatLifespan(birthDate, deathDate)}
-            </p>
-          )}
-          <div className="flex items-center gap-1.5 mt-1.5">
-            <Badge variant="secondary" className="text-[10px] px-1.5 py-0">
-              {sexLabel[sex]}
-            </Badge>
-            {person.isLiving && (
-              <Badge className="text-[10px] px-1.5 py-0">{t('livingBadge')}</Badge>
-            )}
-          </div>
-        </div>
-      </div>
-      <Button
-        variant="ghost"
-        size="icon"
-        className="size-8 shrink-0"
-        onClick={onClose}
-        aria-label={t('closeAriaLabel')}
-      >
-        <X className="size-4" />
-      </Button>
-    </div>
-  );
-}
+type EditState = ReturnType<typeof useInlineEdit>;
 
 /* -------------------------------------------------------------------------- */
-/*  DetailActionStrip                                                         */
+/*  Actions                                                                   */
 /* -------------------------------------------------------------------------- */
 
-function DetailActionStrip({
+function DetailActions({
   personId, isEditMode, onToggleEdit, onSeeOnTree,
 }: {
   personId: string;
@@ -161,47 +140,39 @@ function DetailActionStrip({
   onToggleEdit: () => void;
   onSeeOnTree: (personId: string) => void;
 }) {
-  const router = useRouter();
   const t = useTranslations('tree.detail.actionStrip');
+  const itemClass = 'h-8 gap-1.5 px-2.5 text-xs';
 
   return (
-    <div className="flex flex-wrap items-center gap-1 px-4 py-2 bg-muted/30 border-b">
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-7 text-xs gap-1.5"
-        onClick={() => onSeeOnTree(personId)}
-      >
+    <div className="flex items-center gap-1 px-3 pb-3">
+      <Button variant="ghost" size="sm" className={itemClass} onClick={() => onSeeOnTree(personId)}>
         <Network className="size-3.5" />
         {t('focus')}
       </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        className={`h-7 text-xs gap-1.5 ${isEditMode ? 'text-primary' : ''}`}
-        onClick={onToggleEdit}
-      >
-        <Pencil className="size-3.5" />
-        {isEditMode ? t('done') : t('edit')}
+      <Button variant="ghost" size="sm" className={itemClass} asChild>
+        <Link href={`/persons/${personId}?view=board`}>
+          <FlaskConical className="size-3.5" />
+          {t('research')}
+        </Link>
       </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-7 text-xs gap-1.5"
-        onClick={() => router.push(`/persons/${personId}`)}
-      >
-        <Search className="size-3.5" />
-        {t('research')}
+      <Button variant="ghost" size="sm" className={itemClass} asChild>
+        <Link href={`/persons/${personId}?view=record`}>
+          <FileText className="size-3.5" />
+          {t('fullPage')}
+        </Link>
       </Button>
-      <Button
-        variant="ghost"
-        size="sm"
-        className="h-7 text-xs gap-1.5"
-        onClick={() => router.push(`/persons/${personId}`)}
-      >
-        <FileText className="size-3.5" />
-        {t('fullPage')}
-      </Button>
+      <RoleGate permission="person:edit">
+        <Button
+          variant={isEditMode ? 'default' : 'outline'}
+          size="sm"
+          className={cn(itemClass, 'ml-auto')}
+          onClick={onToggleEdit}
+          aria-pressed={isEditMode}
+        >
+          {isEditMode ? <Check className="size-3.5" /> : <Pencil className="size-3.5" />}
+          {isEditMode ? t('done') : t('edit')}
+        </Button>
+      </RoleGate>
     </div>
   );
 }
@@ -211,75 +182,54 @@ function DetailActionStrip({
 /* -------------------------------------------------------------------------- */
 
 function EditableField({
-  field, value, editState, label,
+  field, value, editState, label, placeholder,
 }: {
-  field: string;
+  field: EditableFieldName;
   value: string;
-  editState: ReturnType<typeof useInlineEdit>;
-  label?: string;
+  editState: EditState;
+  label: string;
+  placeholder?: string;
 }) {
   const t = useTranslations('tree.detail.editableField');
   const isEditing = editState.editingField === field;
-  const isEmpty = !value;
-  const labelText = label ?? field;
 
   if (isEditing) {
     return (
       <Input
         autoFocus
-        className="h-7 text-sm"
+        className="h-8 text-sm"
         value={editState.editValue}
         onChange={(e) => editState.setEditValue(e.target.value)}
-        onBlur={() => editState.saveField()}
+        onBlur={() => void editState.saveField()}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') editState.saveField();
-          if (e.key === 'Escape') editState.cancelEdit();
+          if (e.key === 'Enter') { e.preventDefault(); void editState.saveField(); }
+          if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); editState.cancelEdit(); }
         }}
         disabled={editState.isSaving}
-        placeholder={label}
+        placeholder={placeholder ?? label}
+        aria-label={label}
       />
     );
   }
 
-  if (isEmpty && editState.isEditMode) {
-    const lowercase = label ? label.toLowerCase() : field;
-    return (
-      <button
-        className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"
-        onClick={() => editState.startEdit(field, '')}
-        aria-label={t('addAria', { label: labelText })}
-      >
-        <Pencil className="size-3" />
-        {t('addPrefix', { label: lowercase })}
-      </button>
-    );
+  if (!editState.isEditMode) {
+    return value ? <>{value}</> : null;
   }
 
-  if (isEmpty) return null;
-
-  if (editState.isEditMode) {
-    return (
-      <span className="inline-flex items-center gap-1">
-        <button
-          className="text-sm text-left hover:ring-1 hover:ring-border rounded px-1 -mx-1"
-          onClick={() => editState.startEdit(field, value)}
-        >
-          {value}
-        </button>
-        <button
-          type="button"
-          onClick={() => editState.startEdit(field, value)}
-          className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-          title={t('editTitle', { label: labelText })}
-          aria-label={t('editAria', { label: labelText })}
-        >
-          <Pencil className="size-3" />
-        </button>
-      </span>
-    );
-  }
-
-  return <span className="text-sm">{value}</span>;
+  // Edit mode: the value itself is the button. Dashed outline marks it as editable.
+  return (
+    <button
+      type="button"
+      onClick={() => editState.startEdit(field, value)}
+      className={cn(
+        '-mx-1.5 rounded px-1.5 py-0.5 text-left outline-1 outline-dashed outline-transparent hover:outline-border focus-visible:outline-ring',
+        !value && 'font-normal text-muted-foreground',
+      )}
+      aria-label={value ? t('editAria', { label }) : t('addAria', { label })}
+    >
+      {value || t('addPrefix', { label: label.toLowerCase() })}
+    </button>
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -291,54 +241,38 @@ function DetailVitalInfo({
 }: {
   fullPerson: Person | null;
   isLoading: boolean;
-  editState: ReturnType<typeof useInlineEdit>;
+  editState: EditState;
 }) {
   const t = useTranslations('tree.detail.vital');
   const tFields = useTranslations('tree.detail.vital.fields');
+  const locale = useLocale();
 
-  if (isLoading) {
-    return (
-      <div className="border-b p-4 space-y-3">
-        <Skeleton className="h-3 w-20" />
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="h-3 w-32" />
-      </div>
-    );
-  }
-
+  if (isLoading) return <VitalSkeleton />;
   if (!fullPerson) return null;
 
-  const showDeath = !fullPerson.isLiving || editState.isEditMode;
+  const edit = editState.isEditMode;
+  const showDeath = !fullPerson.isLiving || edit;
+  const unknown = <span className="font-normal text-muted-foreground/70">{t('unknown')}</span>;
+
+  const date = (field: 'birthDate' | 'deathDate', v: string | null | undefined) =>
+    edit
+      ? <EditableField field={field} value={v ?? ''} editState={editState} label={tFields(field)} placeholder={t('datePlaceholder')} />
+      : (v ? formatGenealogicalDate(v, locale) : unknown);
+  const place = (field: 'birthPlace' | 'deathPlace', v: string | null | undefined) =>
+    edit
+      ? <EditableField field={field} value={v ?? ''} editState={editState} label={tFields(field)} />
+      : v;
 
   return (
-    <div className="border-b p-4 space-y-2 text-sm">
-      <div className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground mb-2">{t('heading')}</div>
-      {/* Birth */}
-      <div className="flex items-baseline gap-2">
-        <span className="w-10 text-xs text-muted-foreground shrink-0">{t('born')}</span>
-        <span className="font-medium">
-          <EditableField field="birthDate" value={fullPerson.birthDate ?? ''} editState={editState} label={tFields('birthDate')} />
-        </span>
-      </div>
-      <div className="ml-12">
-        <EditableField field="birthPlace" value={fullPerson.birthPlace ?? ''} editState={editState} label={tFields('birthPlace')} />
-      </div>
-
-      {/* Death */}
-      {showDeath && (
-        <>
-          <div className="flex items-baseline gap-2 mt-2">
-            <span className="w-10 text-xs text-muted-foreground shrink-0">{t('died')}</span>
-            <span className="font-medium">
-              <EditableField field="deathDate" value={fullPerson.deathDate ?? ''} editState={editState} label={tFields('deathDate')} />
-            </span>
-          </div>
-          <div className="ml-12">
-            <EditableField field="deathPlace" value={fullPerson.deathPlace ?? ''} editState={editState} label={tFields('deathPlace')} />
-          </div>
-        </>
-      )}
-    </div>
+    <section className="border-b px-4 py-4">
+      <SectionHeading>{t('heading')}</SectionHeading>
+      <dl>
+        <VitalRow label={t('born')} value={date('birthDate', fullPerson.birthDate)} place={place('birthPlace', fullPerson.birthPlace)} />
+        {showDeath && (
+          <VitalRow label={t('died')} value={date('deathDate', fullPerson.deathDate)} place={place('deathPlace', fullPerson.deathPlace)} />
+        )}
+      </dl>
+    </section>
   );
 }
 
@@ -351,7 +285,7 @@ function DetailNotes({
 }: {
   notes: string | null | undefined;
   isLoading: boolean;
-  editState: ReturnType<typeof useInlineEdit>;
+  editState: EditState;
 }) {
   const t = useTranslations('tree.detail.notes');
   const [showFull, setShowFull] = useState(false);
@@ -360,69 +294,62 @@ function DetailNotes({
 
   if (isLoading) {
     return (
-      <div className="border-b p-4">
+      <section className="border-b px-4 py-4">
         <Skeleton className="h-3 w-full" />
-        <Skeleton className="h-3 w-2/3 mt-1" />
-      </div>
+        <Skeleton className="mt-1 h-3 w-2/3" />
+      </section>
     );
   }
 
-  if (isEditing) {
-    return (
-      <div className="border-b p-4">
-        <Textarea
-          autoFocus
-          className="text-sm min-h-[80px]"
-          value={editState.editValue}
-          onChange={(e) => editState.setEditValue(e.target.value)}
-          onBlur={() => editState.saveField()}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') editState.cancelEdit();
-          }}
-          disabled={editState.isSaving}
-          placeholder={t('placeholder')}
-        />
-      </div>
-    );
-  }
+  if (!text && !editState.isEditMode) return null;
 
-  if (!text && editState.isEditMode) {
-    return (
-      <div className="border-b p-4">
-        <button
-          className="text-xs text-muted-foreground hover:text-foreground"
-          onClick={() => editState.startEdit('notes', '')}
-        >
-          {t('addPrompt')}
-        </button>
-      </div>
-    );
-  }
-
-  if (!text) return null;
-
-  const isLong = text.length > 150;
+  const isLong = text.length > 240 || text.split('\n').length > 4;
 
   return (
-    <div className="border-b p-4">
-      <div className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground mb-2">{t('heading')}</div>
-      <div
-        className={`text-sm text-muted-foreground ${!showFull && isLong ? 'line-clamp-3' : ''} ${
-          editState.isEditMode ? 'hover:ring-1 hover:ring-border rounded px-1 -mx-1 cursor-pointer' : ''
-        }`}
-        onClick={editState.isEditMode ? () => editState.startEdit('notes', text) : undefined}
-      >
-        {text}
-      </div>
-      {isLong && !showFull && !editState.isEditMode && (
+    <section className="border-b px-4 py-4">
+      <SectionHeading>{t('heading')}</SectionHeading>
+      {isEditing ? (
+        <div className="space-y-1.5">
+          <Textarea
+            autoFocus
+            className="min-h-[120px] text-sm"
+            value={editState.editValue}
+            onChange={(e) => editState.setEditValue(e.target.value)}
+            onBlur={() => void editState.saveField()}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); editState.cancelEdit(); }
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void editState.saveField(); }
+            }}
+            disabled={editState.isSaving}
+            placeholder={t('placeholder')}
+            aria-label={t('heading')}
+          />
+          <p className="text-[11px] text-muted-foreground">{t('saveHint')}</p>
+        </div>
+      ) : editState.isEditMode ? (
         <button
-          className="text-xs text-primary mt-1 hover:underline"
-          onClick={() => setShowFull(true)}
+          type="button"
+          onClick={() => editState.startEdit('notes', text)}
+          className={cn(
+            '-mx-1.5 block w-[calc(100%+0.75rem)] whitespace-pre-wrap break-words rounded px-1.5 py-1 text-left text-sm outline-1 outline-dashed outline-transparent hover:outline-border focus-visible:outline-ring',
+            text ? 'text-foreground/90' : 'text-muted-foreground',
+          )}
         >
-          {t('more')}
+          {text || t('addPrompt')}
         </button>
+      ) : (
+        <>
+          <div className={cn('whitespace-pre-wrap break-words text-sm text-foreground/90', !showFull && isLong && 'line-clamp-4')}>
+            <Linkified text={text} />
+          </div>
+          {isLong && !showFull && (
+            <button className="mt-1 text-xs text-primary hover:underline" onClick={() => setShowFull(true)}>
+              {t('more')}
+            </button>
+          )}
+        </>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -440,6 +367,8 @@ interface TreeDetailPanelProps {
 
 export function TreeDetailPanel({ person, treeData, onClose, onFocusNode, onSeeOnTree }: TreeDetailPanelProps) {
   const router = useRouter();
+  const tHeader = useTranslations('tree.detail.header');
+  const tActions = useTranslations('tree.detail.actionStrip');
   const { person: fullPerson, events, citationCount, isLoading, refresh } = usePersonDetail(person.id);
   const editState = useInlineEdit(person.id, refresh);
   const [dialog, setDialog] = useState<{
@@ -476,35 +405,67 @@ export function TreeDetailPanel({ person, treeData, onClose, onFocusNode, onSeeO
     setEventDialog(null);
   }, [person.id, refresh, router]);
 
+  const switchTo = { label: tActions('switchToPerson'), onClick: (id: string) => onSeeOnTree(id) };
+
   return (
-    <div className="w-[400px] shrink-0 border-l border-border bg-card overflow-y-auto">
-      <DetailHeader person={person} fullPerson={fullPerson} isLoading={isLoading} onClose={onClose} />
-      <DetailActionStrip
-        personId={person.id}
-        isEditMode={editState.isEditMode}
-        onToggleEdit={editState.toggleEdit}
-        onSeeOnTree={onSeeOnTree}
-      />
-      <DetailVitalInfo fullPerson={fullPerson} isLoading={isLoading} editState={editState} />
-      <DetailFamily
-        person={person}
-        treeData={treeData}
-        onFocusNode={onFocusNode}
-        editMode={editState.isEditMode}
-        onAddRelation={handleAddRelation}
-        onMutated={handleAfterRemoval}
-      />
-      <DetailTimeline
-        events={events}
-        person={person}
-        isLoading={isLoading}
-        editMode={editState.isEditMode}
-        onAddEvent={() => setEventDialog({})}
-        onEditEvent={(ev) => setEventDialog({ event: ev })}
-        onMutated={handleAfterRemoval}
-      />
-      <DetailNotes notes={fullPerson?.notes} isLoading={isLoading} editState={editState} />
-      <DetailSources personId={person.id} citationCount={citationCount} isLoading={isLoading} />
+    <aside
+      className="flex w-[400px] shrink-0 flex-col border-l border-border bg-card"
+      aria-label={fullName}
+      onKeyDown={(e) => {
+        // Escape closes the panel unless a field or dialog handled it first.
+        if (e.key === 'Escape' && !e.defaultPrevented && !editState.editingField) onClose();
+      }}
+    >
+      {/* Header stays put while the body scrolls. */}
+      <div className={cn('shrink-0 border-b', editState.isEditMode && 'bg-muted/40')}>
+        <div className="px-4 pb-2 pt-4">
+          <PersonHeader
+            person={person}
+            fullPerson={fullPerson}
+            isLoading={isLoading}
+            trailing={(
+              <Button
+                variant="ghost"
+                size="icon"
+                className="-mr-2 -mt-1 size-8 shrink-0"
+                onClick={onClose}
+                aria-label={tHeader('closeAriaLabel')}
+              >
+                <X className="size-4" />
+              </Button>
+            )}
+          />
+        </div>
+        <DetailActions
+          personId={person.id}
+          isEditMode={editState.isEditMode}
+          onToggleEdit={editState.toggleEdit}
+          onSeeOnTree={onSeeOnTree}
+        />
+      </div>
+
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <DetailVitalInfo fullPerson={fullPerson} isLoading={isLoading} editState={editState} />
+        <DetailFamily
+          person={person}
+          treeData={treeData}
+          onFocusNode={onFocusNode}
+          editMode={editState.isEditMode}
+          onAddRelation={handleAddRelation}
+          onMutated={handleAfterRemoval}
+        />
+        <DetailTimeline
+          events={events}
+          person={person}
+          isLoading={isLoading}
+          editMode={editState.isEditMode}
+          onAddEvent={() => setEventDialog({})}
+          onEditEvent={(ev) => setEventDialog({ event: ev })}
+          onMutated={handleAfterRemoval}
+        />
+        <DetailNotes notes={fullPerson?.notes} isLoading={isLoading} editState={editState} />
+        <DetailSources personId={person.id} citationCount={citationCount} isLoading={isLoading} />
+      </div>
 
       {dialog?.kind === 'create' && (
         <PersonCreateDialog
@@ -515,7 +476,7 @@ export function TreeDetailPanel({ person, treeData, onClose, onFocusNode, onSeeO
           personSex={personSex}
           relationType={dialog.relation}
           onCreated={handleAfterMutation}
-          successAction={{ label: 'Switch to person', onClick: (newId) => onSeeOnTree(newId) }}
+          successAction={switchTo}
         />
       )}
       {dialog?.kind === 'link' && (
@@ -527,7 +488,7 @@ export function TreeDetailPanel({ person, treeData, onClose, onFocusNode, onSeeO
           personSex={personSex}
           relationType={dialog.relation}
           onLinked={handleAfterMutation}
-          successAction={{ label: 'Switch to person', onClick: (linkedId) => onSeeOnTree(linkedId) }}
+          successAction={switchTo}
         />
       )}
 
@@ -541,6 +502,6 @@ export function TreeDetailPanel({ person, treeData, onClose, onFocusNode, onSeeO
           onSaved={handleAfterEvent}
         />
       )}
-    </div>
+    </aside>
   );
 }

@@ -7,6 +7,22 @@ import { updatePersonSchema } from '@/lib/validation';
 import { parseDateToSort } from '@ancstra/shared';
 import { withAuth, withOptimisticLock, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
 
+/**
+ * Field update semantics for the vital events: `undefined` keeps the stored
+ * value, an empty string clears it, anything else replaces it.
+ */
+function nextText(incoming: string | undefined, current: string | null): string | null {
+  if (incoming === undefined) return current;
+  const v = incoming.trim();
+  return v === '' ? null : v;
+}
+
+function nextDateSort(incoming: string | undefined, current: number | null): number | null {
+  if (incoming === undefined) return current;
+  const v = incoming.trim();
+  return v === '' ? null : parseDateToSort(v);
+}
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -99,11 +115,9 @@ export async function PUT(
         if (existingBirth) {
           await tx.update(events)
             .set({
-              dateOriginal: data.birthDate ?? existingBirth.dateOriginal,
-              dateSort: data.birthDate
-                ? parseDateToSort(data.birthDate)
-                : existingBirth.dateSort,
-              placeText: data.birthPlace ?? existingBirth.placeText,
+              dateOriginal: nextText(data.birthDate, existingBirth.dateOriginal),
+              dateSort: nextDateSort(data.birthDate, existingBirth.dateSort),
+              placeText: nextText(data.birthPlace, existingBirth.placeText),
               updatedAt: now,
             })
             .where(eq(events.id, existingBirth.id))
@@ -114,9 +128,9 @@ export async function PUT(
               id: crypto.randomUUID(),
               personId: id,
               eventType: 'birth',
-              dateOriginal: data.birthDate ?? null,
-              dateSort: data.birthDate ? parseDateToSort(data.birthDate) : null,
-              placeText: data.birthPlace ?? null,
+              dateOriginal: nextText(data.birthDate, null),
+              dateSort: nextDateSort(data.birthDate, null),
+              placeText: nextText(data.birthPlace, null),
               createdAt: now,
               updatedAt: now,
             })
@@ -134,11 +148,9 @@ export async function PUT(
         if (existingDeath) {
           await tx.update(events)
             .set({
-              dateOriginal: data.deathDate ?? existingDeath.dateOriginal,
-              dateSort: data.deathDate
-                ? parseDateToSort(data.deathDate)
-                : existingDeath.dateSort,
-              placeText: data.deathPlace ?? existingDeath.placeText,
+              dateOriginal: nextText(data.deathDate, existingDeath.dateOriginal),
+              dateSort: nextDateSort(data.deathDate, existingDeath.dateSort),
+              placeText: nextText(data.deathPlace, existingDeath.placeText),
               updatedAt: now,
             })
             .where(eq(events.id, existingDeath.id))
@@ -149,9 +161,9 @@ export async function PUT(
               id: crypto.randomUUID(),
               personId: id,
               eventType: 'death',
-              dateOriginal: data.deathDate ?? null,
-              dateSort: data.deathDate ? parseDateToSort(data.deathDate) : null,
-              placeText: data.deathPlace ?? null,
+              dateOriginal: nextText(data.deathDate, null),
+              dateSort: nextDateSort(data.deathDate, null),
+              placeText: nextText(data.deathPlace, null),
               createdAt: now,
               updatedAt: now,
             })

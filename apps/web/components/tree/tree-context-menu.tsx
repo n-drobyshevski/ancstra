@@ -24,6 +24,7 @@ import {
   Highlighter,
   XCircle,
   Flag,
+  Home,
 } from 'lucide-react';
 import { ReverseActionDialog } from '@/components/inbox/reverse-action-dialog';
 import { normalizeSurname } from '@/lib/tree/surname-highlight';
@@ -108,6 +109,10 @@ interface TreeContextMenuProps {
    *  the menu item is not rendered. The handler is responsible for creating
    *  the thread, setting it active, and navigating to /research. */
   onStartResearchThread?: (personId: string, personName: string) => void;
+  /** Current home person ("you are here"), for the set/clear home item. */
+  homePersonId?: string | null;
+  /** Set or clear the home person. When omitted, the item is not rendered. */
+  onSetHomePerson?: (personId: string | null) => void;
 }
 
 // ---------------------------------------------------------------------------
@@ -201,6 +206,8 @@ function NodeItems({
   onHighlightSurnameChange,
   onShowThreadsTouching,
   onStartResearchThread,
+  homePersonId,
+  onSetHomePerson,
 }: TreeContextMenuProps & { surface: { kind: 'node'; nodeId: string } }) {
   const router = useRouter();
   const t = useTranslations('tree.contextMenu');
@@ -314,6 +321,17 @@ function NodeItems({
         <Target />
         <span>{t('focusOnPerson')}</span>
       </DropdownMenuItem>
+      {onSetHomePerson && (
+        <DropdownMenuItem
+          onSelect={() => {
+            onSetHomePerson(homePersonId === person.id ? null : person.id);
+            onClose();
+          }}
+        >
+          <Home />
+          <span>{homePersonId === person.id ? t('clearHomePerson') : t('setHomePerson')}</span>
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem
         onSelect={() => {
           onSetTopologyAnchor(person, 'ancestors');

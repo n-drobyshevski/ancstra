@@ -1,8 +1,11 @@
 'use client';
 
-import { useEffect, useCallback, useState } from 'react';
+import { immediateRelatives } from '@/lib/tree/fan';
+import { useEffect, useCallback, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Network, UserPlus } from 'lucide-react';
+import Link from 'next/link';
+import { Network, UserPlus, FileText, Target } from 'lucide-react';
+import { RoleGate } from '@/components/auth/role-gate';
 import { useTranslations } from 'next-intl';
 import type { PersonListItem, TreeData } from '@ancstra/shared';
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer';
@@ -17,7 +20,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import {
   usePersonDetail,
-  DetailHeaderCompact,
+  PersonHeader,
   DetailVitalInfoReadOnly,
   DetailFamily,
   DetailTimeline,
@@ -47,6 +50,9 @@ interface MobileDetailSheetProps {
    *  manages snap internally. */
   snap?: number | string | null;
   setSnap?: (snap: number | string | null) => void;
+  /** Set when the sheet is opened from the fan chart: the first action
+   *  becomes "Centre fan" instead of "Tree". */
+  onCentreFan?: (personId: string) => void;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -59,18 +65,22 @@ function SheetContent({
   snap,
   onFocusNode,
   onSeeOnTree,
+  onCentreFan,
 }: {
   person: PersonListItem;
   treeData: TreeData;
   snap: number | string | null;
   onFocusNode: (personId: string) => void;
   onSeeOnTree: (personId: string) => void;
+  onCentreFan?: (personId: string) => void;
 }) {
+  const tRel = useTranslations('tree.mobile.relatives');
+  const relatives = useMemo(() => immediateRelatives(treeData, person.id), [treeData, person.id]);
   const router = useRouter();
   const tMobile = useTranslations('tree.mobile');
   const tAdd = useTranslations('tree.mobile.addRelation');
   const tRelations = useTranslations('tree.mobile.addRelation.relations');
-  const tSex = useTranslations('tree.mobile.sex');
+  const tActions = useTranslations('tree.detail.actionStrip');
   const { person: fullPerson, events, citationCount, isLoading } = usePersonDetail(person.id);
   // 0.85 is the "fully open" snap where the body scrolls. 0.6 is the new
   // intermediate "reading" snap added in Phase 6; treat it like full so users
@@ -98,55 +108,86 @@ function SheetContent({
       </DrawerTitle>
 
       {/* Peek header — always visible */}
-      <div className="px-4 pt-2 pb-3 border-b shrink-0">
-        <DetailHeaderCompact
-          person={person}
-          fullPerson={fullPerson}
-          isLoading={isLoading}
-        />
-        <div className="flex items-center gap-2 mt-1.5 ml-9">
-          {/* Sex badge */}
-          {!isLoading && fullPerson && (
-            <span className="inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-              {tSex(fullPerson.sex)}
-            </span>
-          )}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={tAdd('ariaLabel')}
-                className="ml-auto inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted active:bg-muted"
-              >
-                <UserPlus className="size-3" aria-hidden />
-                {tAdd('label')}
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {ADD_RELATION_KEYS.map((relation) => (
-                <DropdownMenuSub key={relation}>
-                  <DropdownMenuSubTrigger>{tAdd('subTrigger', { label: tRelations(relation) })}</DropdownMenuSubTrigger>
-                  <DropdownMenuSubContent>
-                    <DropdownMenuItem onSelect={() => setDialog({ kind: 'link', relation })}>
-                      {tAdd('linkExisting')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => setDialog({ kind: 'create', relation })}>
-                      {tAdd('newPerson')}
-                    </DropdownMenuItem>
-                  </DropdownMenuSubContent>
-                </DropdownMenuSub>
+      <div className="shrink-0 border-b px-4 pb-3 pt-2">
+        <PersonHeader person={person} fullPerson={fullPerson} isLoading={isLoading} size="compact" />
+        {relatives.length > 0 && (
+          // One tap to a parent, partner or child without opening the full
+          // sheet: the phone equivalent of following a line on the tree.
+          <nav aria-label={tRel('label')} className="-mx-4 mt-3 overflow-x-auto px-4 [scrollbar-width:none]">
+            <ul className="flex w-max gap-1.5">
+              {relatives.map(({ person: r, kind }) => (
+                <li key={r.id}>
+                  <button
+                    type="button"
+                    onClick={() => onFocusNode(r.id)}
+                    className="flex h-11 flex-col items-start justify-center rounded-md border px-2.5 text-left active:bg-muted"
+                  >
+                    <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{tRel(kind)}</span>
+                    <span className="max-w-36 truncate text-sm leading-tight">{r.givenName || r.surname}</span>
+                  </button>
+                </li>
               ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <button
-            type="button"
-            onClick={() => onSeeOnTree(person.id)}
-            aria-label={tMobile('treeButtonAriaLabel', { name: `${person.givenName} ${person.surname}` })}
-            className="inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium text-foreground hover:bg-muted active:bg-muted"
+            </ul>
+          </nav>
+        )}
+        <div className="mt-3 flex items-center gap-2">
+          {onCentreFan ? (
+            <button
+              type="button"
+              onClick={() => onCentreFan(person.id)}
+              aria-label={tRel('centreHereAria', { name: fullName })}
+              className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-md border text-sm font-medium text-foreground active:bg-muted"
+            >
+              <Target className="size-4" aria-hidden />
+              {tRel('centreHere')}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onSeeOnTree(person.id)}
+              aria-label={tMobile('treeButtonAriaLabel', { name: fullName })}
+              className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-md border text-sm font-medium text-foreground active:bg-muted"
+            >
+              <Network className="size-4" aria-hidden />
+              {tMobile('treeButton')}
+            </button>
+          )}
+          <RoleGate permission="family:create">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={tAdd('ariaLabel')}
+                  className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-md border text-sm font-medium text-foreground active:bg-muted"
+                >
+                  <UserPlus className="size-4" aria-hidden />
+                  {tAdd('label')}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {ADD_RELATION_KEYS.map((relation) => (
+                  <DropdownMenuSub key={relation}>
+                    <DropdownMenuSubTrigger>{tAdd('subTrigger', { label: tRelations(relation) })}</DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      <DropdownMenuItem onSelect={() => setDialog({ kind: 'link', relation })}>
+                        {tAdd('linkExisting')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setDialog({ kind: 'create', relation })}>
+                        {tAdd('newPerson')}
+                      </DropdownMenuItem>
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </RoleGate>
+          <Link
+            href={`/persons/${person.id}?view=record`}
+            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-md border text-sm font-medium text-foreground active:bg-muted"
           >
-            <Network className="size-3" aria-hidden />
-            {tMobile('treeButton')}
-          </button>
+            <FileText className="size-4" aria-hidden />
+            {tActions('fullPage')}
+          </Link>
         </div>
       </div>
 
@@ -189,7 +230,7 @@ function SheetContent({
           personSex={personSex}
           relationType={dialog.relation}
           onCreated={handleAfterMutation}
-          successAction={{ label: 'Switch to person', onClick: (newId) => onSeeOnTree(newId) }}
+          successAction={{ label: tActions('switchToPerson'), onClick: (newId) => onSeeOnTree(newId) }}
         />
       )}
       {dialog?.kind === 'link' && (
@@ -201,7 +242,7 @@ function SheetContent({
           personSex={personSex}
           relationType={dialog.relation}
           onLinked={handleAfterMutation}
-          successAction={{ label: 'Switch to person', onClick: (linkedId) => onSeeOnTree(linkedId) }}
+          successAction={{ label: tActions('switchToPerson'), onClick: (linkedId) => onSeeOnTree(linkedId) }}
         />
       )}
     </>
@@ -220,6 +261,7 @@ export function MobileDetailSheet({
   onSeeOnTree,
   snap: snapProp,
   setSnap: setSnapProp,
+  onCentreFan,
 }: MobileDetailSheetProps) {
   // Internal snap state used only when the parent doesn't pass one in. The
   // Vaul controlled API needs both `activeSnapPoint` and `setActiveSnapPoint`
@@ -285,6 +327,7 @@ export function MobileDetailSheet({
             snap={snap}
             onFocusNode={onFocusNode}
             onSeeOnTree={onSeeOnTree}
+            onCentreFan={onCentreFan}
           />
         )}
       </DrawerContent>
