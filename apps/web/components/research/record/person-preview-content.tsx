@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { useLocale } from 'next-intl';
 import {
   CalendarDays,
   MapPin,
@@ -10,6 +11,7 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import type { PersonDetail } from '@ancstra/shared';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { Avatar, AvatarFallback, AvatarBadge } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -48,6 +50,7 @@ function PreviewSkeleton() {
 }
 
 export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewContentProps) {
+  const locale = useLocale();
   const [person, setPerson] = useState<PersonDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [notesExpanded, setNotesExpanded] = useState(false);
@@ -148,7 +151,7 @@ export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewCont
                 {person.birthDate && (
                   <span className="inline-flex items-center gap-1">
                     <CalendarDays className="size-3 text-muted-foreground" />
-                    {person.birthDate}
+                    {formatGenealogicalDate(person.birthDate, locale)}
                   </span>
                 )}
                 {person.birthPlace && (
@@ -169,7 +172,7 @@ export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewCont
                 {person.deathDate && (
                   <span className="inline-flex items-center gap-1">
                     <CalendarDays className="size-3 text-muted-foreground" />
-                    {person.deathDate}
+                    {formatGenealogicalDate(person.deathDate, locale)}
                   </span>
                 )}
                 {person.deathPlace && (

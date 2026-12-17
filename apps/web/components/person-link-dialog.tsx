@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import { useLocale } from 'next-intl';
 import {
   Heart,
   Users,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import type { PersonListItem } from '@ancstra/shared';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -106,6 +108,7 @@ export function PersonLinkDialog({
   successAction,
 }: PersonLinkDialogProps) {
   const isMobile = useIsMobile();
+  const locale = useLocale();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PersonListItem[]>([]);
   const [searching, setSearching] = useState(false);
@@ -291,7 +294,7 @@ export function PersonLinkDialog({
                   </p>
                   {selected.birthDate && (
                     <p className="text-[10px] text-muted-foreground">
-                      b. {selected.birthDate}
+                      b. {formatGenealogicalDate(selected.birthDate, locale)}
                     </p>
                   )}
                 </div>
@@ -406,9 +409,9 @@ export function PersonLinkDialog({
                         <div className="flex items-center gap-1 mt-0.5">
                           <CalendarDays className="size-3 text-muted-foreground" />
                           <span className="text-xs text-muted-foreground">
-                            {p.birthDate && `b. ${p.birthDate}`}
+                            {p.birthDate && `b. ${formatGenealogicalDate(p.birthDate, locale)}`}
                             {p.birthDate && p.deathDate && ' – '}
-                            {p.deathDate && `d. ${p.deathDate}`}
+                            {p.deathDate && `d. ${formatGenealogicalDate(p.deathDate, locale)}`}
                           </span>
                         </div>
                       )}
