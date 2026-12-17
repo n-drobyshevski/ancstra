@@ -401,11 +401,164 @@ export async function softDeleteFamilyIfEmpty(
 // Returns `childLinked: true` only when the children row was actually
 // inserted, so the caller can run closure-table updates conditionally.
 // ---------------------------------------------------------------------------
+export interface LinkChildResult {
+  familyId: string;
+  /** True when a children row was inserted or moved (closure work needed). */
+  childLinked: boolean;
+  /** Family the child was moved out of, if any. Its closure paths must be
+   *  re-walked and the family soft-deleted when it is left empty. */
+  movedFromFamilyId?: string;
+  /** Children whose family gained `parentId` as a partner (slot filled).
+   *  Each needs closure paths from the new parent. */
+  slotFilledChildIds?: string[];
+}
+
+export class TooManyParentsError extends Error {
+  constructor() {
+    super('This person already has two parents');
+    this.name = 'TooManyParentsError';
+  }
+}
+
+interface ActiveFamilyRow {
+  id: string;
+  partner1Id: string | null;
+  partner2Id: string | null;
+}
+
+async function activeFamiliesOfChild(db: Database, childId: string): Promise<ActiveFamilyRow[]> {
+  return db
+    .select({ id: families.id, partner1Id: families.partner1Id, partner2Id: families.partner2Id })
+    .from(children)
+    .innerJoin(families, eq(families.id, children.familyId))
+    .where(and(eq(children.personId, childId), isNull(families.deletedAt)))
+    .all();
+}
+
+async function findCoupleFamily(db: Database, a: string, b: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: families.id })
+    .from(families)
+    .where(
+      and(
+        isNull(families.deletedAt),
+        or(
+          and(eq(families.partner1Id, a), eq(families.partner2Id, b)),
+          and(eq(families.partner1Id, b), eq(families.partner2Id, a)),
+        ),
+      ),
+    )
+    .all();
+  return row?.id ?? null;
+}
+
+/** Move one child link between families, keeping its review status and
+ *  sibling order. No-op insert if the target already holds the child. */
+async function moveChildLink(
+  db: Database,
+  fromFamilyId: string,
+  toFamilyId: string,
+  childId: string,
+): Promise<void> {
+  const [row] = await db
+    .select({ validationStatus: children.validationStatus, childOrder: children.childOrder })
+    .from(children)
+    .where(and(eq(children.familyId, fromFamilyId), eq(children.personId, childId)))
+    .all();
+  await db.delete(children)
+    .where(and(eq(children.familyId, fromFamilyId), eq(children.personId, childId)))
+    .run();
+  await db.insert(children)
+    .values({
+      familyId: toFamilyId,
+      personId: childId,
+      ...(row ? { validationStatus: row.validationStatus, childOrder: row.childOrder } : {}),
+    })
+    .onConflictDoNothing()
+    .run();
+}
+
+async function childIdsOf(db: Database, familyId: string): Promise<string[]> {
+  const rows = await db
+    .select({ personId: children.personId })
+    .from(children)
+    .where(eq(children.familyId, familyId))
+    .all();
+  return rows.map((r) => r.personId);
+}
+
+// ---------------------------------------------------------------------------
+// Exported: link a child to a parent.
+//
+// The child's existing parent families decide where the link goes, so that
+// linking a mother and a father one at a time yields ONE couple family
+// instead of two single-parent families:
+//   - parent already a partner of one of the child's families → no-op;
+//   - child already has two parents → TooManyParentsError;
+//   - child has one parent P (in family F with an open slot):
+//       · a couple family (P, parent) exists → move the child into it;
+//       · F holds only this child → fill F's open slot with `parent`;
+//       · F holds siblings too → create the couple family (P, parent) and
+//         move only this child, so siblings never gain a parent silently;
+//   - child's family has no partners (sibling-only family) → fill a slot:
+//     siblings share parents by definition;
+//   - child has no family → reuse the parent's family (legacy behaviour).
+//
+// Idempotent. Callers run closure-table updates from the returned fields.
+// ---------------------------------------------------------------------------
 export async function linkChildToParent(
   db: Database,
   parentId: string,
   childId: string,
-): Promise<{ familyId: string; childLinked: boolean }> {
+): Promise<LinkChildResult> {
+  const childFams = await activeFamiliesOfChild(db, childId);
+
+  const already = childFams.find((f) => f.partner1Id === parentId || f.partner2Id === parentId);
+  if (already) return { familyId: already.id, childLinked: false };
+
+  const existingParents = new Set<string>();
+  for (const f of childFams) {
+    if (f.partner1Id) existingParents.add(f.partner1Id);
+    if (f.partner2Id) existingParents.add(f.partner2Id);
+  }
+  if (existingParents.size >= 2) throw new TooManyParentsError();
+
+  const openFamily = childFams.find((f) => !f.partner1Id || !f.partner2Id);
+
+  if (openFamily) {
+    const otherParent = openFamily.partner1Id ?? openFamily.partner2Id;
+    const fillSlot = async () => {
+      const slot = openFamily.partner1Id ? { partner2Id: parentId } : { partner1Id: parentId };
+      await db.update(families)
+        .set({ ...slot, updatedAt: new Date().toISOString() })
+        .where(eq(families.id, openFamily.id))
+        .run();
+      return {
+        familyId: openFamily.id,
+        childLinked: true,
+        slotFilledChildIds: await childIdsOf(db, openFamily.id),
+      };
+    };
+
+    // Family with no partners: everyone in it is a sibling, so they share
+    // the new parent.
+    if (!otherParent) return fillSlot();
+
+    const couple = await findCoupleFamily(db, otherParent, parentId);
+    const siblings = (await childIdsOf(db, openFamily.id)).filter((id) => id !== childId);
+    if (!couple && siblings.length === 0) return fillSlot();
+
+    let targetFamilyId = couple;
+    if (!targetFamilyId) {
+      targetFamilyId = crypto.randomUUID();
+      await db.insert(families)
+        .values({ id: targetFamilyId, partner1Id: otherParent, partner2Id: parentId })
+        .run();
+    }
+    await moveChildLink(db, openFamily.id, targetFamilyId, childId);
+    return { familyId: targetFamilyId, childLinked: true, movedFromFamilyId: openFamily.id };
+  }
+
   const familyId = await findOrCreateFamilyForParent(db, parentId);
 
   const [existing] = await db
@@ -421,6 +574,66 @@ export async function linkChildToParent(
     .run();
 
   return { familyId, childLinked: true };
+}
+
+// ---------------------------------------------------------------------------
+// Exported: after two people are linked as partners, move the children they
+// were each linked to separately (one single-parent family per parent) into
+// their couple family. Only children present in BOTH partners' single-parent
+// families move: a child known to only one partner may be a step-child and
+// is left alone.
+// ---------------------------------------------------------------------------
+export async function mergeSharedChildrenIntoCouple(
+  db: Database,
+  coupleFamilyId: string,
+): Promise<{ movedChildIds: string[]; sourceFamilyIds: string[] }> {
+  const [couple] = await db
+    .select({ partner1Id: families.partner1Id, partner2Id: families.partner2Id })
+    .from(families)
+    .where(and(eq(families.id, coupleFamilyId), isNull(families.deletedAt)))
+    .all();
+  if (!couple?.partner1Id || !couple.partner2Id) return { movedChildIds: [], sourceFamilyIds: [] };
+
+  const singleFamiliesOf = async (personId: string) =>
+    db
+      .select({ id: families.id })
+      .from(families)
+      .where(
+        and(
+          isNull(families.deletedAt),
+          or(
+            and(eq(families.partner1Id, personId), isNull(families.partner2Id)),
+            and(eq(families.partner2Id, personId), isNull(families.partner1Id)),
+          ),
+        ),
+      )
+      .all();
+
+  const famsA = (await singleFamiliesOf(couple.partner1Id)).map((f) => f.id);
+  const famsB = (await singleFamiliesOf(couple.partner2Id)).map((f) => f.id);
+  if (famsA.length === 0 || famsB.length === 0) return { movedChildIds: [], sourceFamilyIds: [] };
+
+  const kidsIn = async (familyIds: string[]) => {
+    const rows = await db
+      .select({ personId: children.personId, familyId: children.familyId })
+      .from(children)
+      .where(inArray(children.familyId, familyIds))
+      .all();
+    return rows;
+  };
+  const rowsA = await kidsIn(famsA);
+  const rowsB = await kidsIn(famsB);
+  const inB = new Set(rowsB.map((r) => r.personId));
+  const shared = [...new Set(rowsA.map((r) => r.personId).filter((id) => inB.has(id)))];
+  if (shared.length === 0) return { movedChildIds: [], sourceFamilyIds: [] };
+
+  const sourceFamilyIds = new Set<string>();
+  for (const r of [...rowsA, ...rowsB]) {
+    if (!shared.includes(r.personId)) continue;
+    sourceFamilyIds.add(r.familyId);
+    await moveChildLink(db, r.familyId, coupleFamilyId, r.personId);
+  }
+  return { movedChildIds: shared, sourceFamilyIds: [...sourceFamilyIds] };
 }
 
 // ---------------------------------------------------------------------------

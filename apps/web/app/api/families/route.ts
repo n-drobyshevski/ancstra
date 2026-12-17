@@ -1,10 +1,21 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
-import { persons, families, refreshSummary } from '@ancstra/db';
+import {
+  persons,
+  families,
+  refreshSummary,
+  refreshRelatedSummaries,
+  addChildToFamily,
+  removeChildFromFamily,
+} from '@ancstra/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { createFamilySchema } from '@/lib/validation';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
-import { findOrCreateFamilyByPartners } from '@/lib/queries';
+import {
+  findOrCreateFamilyByPartners,
+  mergeSharedChildrenIntoCouple,
+  softDeleteFamilyIfEmpty,
+} from '@/lib/queries';
 
 export async function POST(request: Request) {
   try {
@@ -53,13 +64,28 @@ export async function POST(request: Request) {
       relationshipType: data.relationshipType ?? 'unknown',
     });
 
+    // Children each parent was linked to separately belong to this couple.
+    const merged = data.partner1Id && data.partner2Id
+      ? await mergeSharedChildrenIntoCouple(familyDb, familyId)
+      : { movedChildIds: [] as string[], sourceFamilyIds: [] as string[] };
+    for (const childId of merged.movedChildIds) {
+      // Old rows are already gone; one re-walk per child rebuilds its paths
+      // through the couple family.
+      await removeChildFromFamily(familyDb, familyId, childId);
+      await addChildToFamily(familyDb, familyId, childId);
+      await refreshRelatedSummaries(familyDb, childId);
+    }
+    for (const src of merged.sourceFamilyIds) {
+      await softDeleteFamilyIfEmpty(familyDb, src);
+    }
+
     const [familyRow] = await familyDb
       .select()
       .from(families)
       .where(eq(families.id, familyId))
       .all();
 
-    if (created) {
+    if (created || merged.movedChildIds.length > 0) {
       if (data.partner1Id) await refreshSummary(familyDb, data.partner1Id);
       if (data.partner2Id) await refreshSummary(familyDb, data.partner2Id);
       revalidateTag('tree-data', 'max');

@@ -1,6 +1,13 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
-import { families, children, refreshSummary, type FamilyDatabase } from '@ancstra/db';
+import {
+  families,
+  children,
+  refreshSummary,
+  refreshRelatedSummaries,
+  removeChildFromFamily,
+  type FamilyDatabase,
+} from '@ancstra/db';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { updateFamilySchema } from '@/lib/validation';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
@@ -166,6 +173,26 @@ export async function DELETE(
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
+    // Deleting a family also removes every child's link to BOTH partners, and
+    // those links are hard-deleted. Refuse unless the caller says so
+    // explicitly, so removing a partner line can't silently orphan children.
+    const childRows = await familyDb
+      .select({ personId: children.personId })
+      .from(children)
+      .where(eq(children.familyId, id))
+      .all();
+    const withChildren = new URL(request.url).searchParams.get('withChildren') === 'true';
+    if (childRows.length > 0 && !withChildren) {
+      return NextResponse.json(
+        {
+          error: 'This family has children. Removing it also removes their links to both parents.',
+          code: 'family_has_children',
+          childCount: childRows.length,
+        },
+        { status: 409 },
+      );
+    }
+
     // Soft-delete family (children cascade via ON DELETE CASCADE won't fire for soft-delete,
     // so also delete child links explicitly)
     await familyDb.transaction(async (tx) => {
@@ -175,6 +202,13 @@ export async function DELETE(
         .where(eq(families.id, id))
         .run();
     });
+
+    // Closure table: re-walk each former child so ancestor paths through
+    // this family disappear (the children rows are already gone).
+    for (const { personId } of childRows) {
+      await removeChildFromFamily(familyDb, id, personId);
+      await refreshRelatedSummaries(familyDb, personId);
+    }
 
     if (existing.partner1Id) await refreshSummary(familyDb, existing.partner1Id);
     if (existing.partner2Id) await refreshSummary(familyDb, existing.partner2Id);
