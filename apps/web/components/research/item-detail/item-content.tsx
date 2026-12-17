@@ -49,16 +49,6 @@ export function ItemContent({ item, onNotesChange, onRefresh, onScrapeJobStarted
     researchItemTitle: item.title,
   });
 
-  // Wire ref callbacks to the extraction hook's refs
-  const handleSrcDocIframeRef = useCallback((el: HTMLIFrameElement | null) => {
-    (extraction.iframeRef as React.MutableRefObject<HTMLIFrameElement | null>).current = el;
-    if (el) extraction.attachIframeListeners();
-  }, [extraction]);
-
-  const handlePlainTextRef = useCallback((el: HTMLDivElement | null) => {
-    (extraction.plainTextRef as React.MutableRefObject<HTMLDivElement | null>).current = el;
-  }, [extraction]);
-
   // Text highlighting for extracted facts
   useTextHighlighter(extraction.session.facts, extraction.iframeRef, extraction.plainTextRef);
 
@@ -166,8 +156,8 @@ export function ItemContent({ item, onNotesChange, onRefresh, onScrapeJobStarted
       fullText={item.fullText}
       showBookmarklet={!!item.url}
       iframeKey={iframeKey}
-      onSrcDocIframeRef={handleSrcDocIframeRef}
-      onPlainTextRef={handlePlainTextRef}
+      onSrcDocIframeRef={extraction.setIframeEl}
+      onPlainTextRef={extraction.setPlainTextEl}
       className=""
       sourceActions={
         <Button
