@@ -72,7 +72,9 @@ jobs:
         run: pnpm turbo build
 
   e2e:
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest now resolves to 26.04, which Playwright 1.58 cannot
+    # install Chromium dependencies for. Unpin after upgrading Playwright.
+    runs-on: ubuntu-24.04
     needs: [ci]
     steps:
       - uses: actions/checkout@v5
