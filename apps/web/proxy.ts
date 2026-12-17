@@ -115,7 +115,7 @@ async function isUserSoftDeleted(userId: string): Promise<boolean> {
   return Boolean(row?.deletedAt);
 }
 
-export const proxy = auth(async (request) => {
+const authedProxy = auth(async (request) => {
   const pathname = request.nextUrl.pathname;
   const session = request.auth;
 
@@ -331,6 +331,40 @@ export const proxy = auth(async (request) => {
 
   return mergeIntlCookies(response, intlResponse, pathname);
 });
+
+/**
+ * Behind a TLS-terminating edge that forwards the container's port (Railway
+ * sends `x-forwarded-port: 8080`), next-intl and `new URL(path, request.url)`
+ * build redirects like `https://app.example.com:8080/login`, which the edge
+ * does not serve. When a redirect points at our own public hostname on a
+ * different port, pin it to the configured public origin. Redirects to other
+ * hosts are left alone.
+ */
+export function pinRedirectToPublicOrigin<T>(response: T): T {
+  const publicUrl = process.env.NEXT_PUBLIC_APP_URL;
+  if (!publicUrl || !(response instanceof Response)) return response;
+  const location = response.headers.get('location');
+  if (!location) return response;
+  let target: URL;
+  let origin: URL;
+  try {
+    target = new URL(location);
+    origin = new URL(publicUrl);
+  } catch {
+    return response;
+  }
+  if (target.hostname !== origin.hostname || target.port === origin.port) {
+    return response;
+  }
+  target.protocol = origin.protocol;
+  target.port = origin.port;
+  response.headers.set('location', target.toString());
+  return response;
+}
+
+export async function proxy(...args: Parameters<typeof authedProxy>) {
+  return pinRedirectToPublicOrigin(await authedProxy(...args));
+}
 
 // Matcher: include all UI routes (so intl middleware fires) but skip api/auth,
 // api/debug (no session), api/mcp (bearer-token auth inside the route, no
