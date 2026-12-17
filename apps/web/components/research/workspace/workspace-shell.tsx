@@ -3,7 +3,9 @@
 import { Suspense, useEffect, useCallback } from 'react';
 import { Pencil, Search, Sparkles, MoreVertical } from 'lucide-react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
+import { useLocale } from 'next-intl';
 import type { PersonDetail } from '@ancstra/shared';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarBadge } from '@/components/ui/avatar';
 import {
@@ -40,10 +42,10 @@ function getInitials(givenName: string, surname: string): string {
   return `${first}${last}`.trim() || '?';
 }
 
-function formatDates(birthDate: string | null | undefined, deathDate: string | null | undefined): string {
+function formatDates(birthDate: string | null | undefined, deathDate: string | null | undefined, locale: string): string {
   if (!birthDate && !deathDate) return '';
-  const birth = birthDate ?? '?';
-  const death = deathDate ?? '';
+  const birth = birthDate ? formatGenealogicalDate(birthDate, locale) : '?';
+  const death = deathDate ? formatGenealogicalDate(deathDate, locale) : '';
   return death ? `${birth} – ${death}` : `b. ${birth}`;
 }
 
@@ -51,6 +53,7 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
+  const locale = useLocale();
   // Lens-aware: when a tab gets hidden under the user's effective role, fall
   // back to record so we never render a tab the user can't see. The visible
   // list is also the source of Ctrl+1..9 keyboard shortcuts.
@@ -58,7 +61,7 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
   const requestedView = (searchParams.get('view') as WorkspaceView) || 'record';
   const activeView: WorkspaceView = isVisible(requestedView) ? requestedView : 'record';
   const { conflictCount, hintCount, factsheetCount, searchAttemptCount } = useBadgeCounts(person.id);
-  const dates = formatDates(person.birthDate, person.deathDate);
+  const dates = formatDates(person.birthDate, person.deathDate, locale);
   const birthPlace = person.birthPlace;
   const deathPlace = person.deathPlace;
   const personName = `${person.givenName} ${person.surname}`.trim();
