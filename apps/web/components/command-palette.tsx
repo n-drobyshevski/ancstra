@@ -125,6 +125,9 @@ export function CommandPalette() {
     <CommandDialog
       open={open}
       onOpenChange={setOpen}
+      // Results come from the server and actions are filtered by hand above,
+      // so cmdk must not filter again against item values.
+      shouldFilter={false}
       // Below md, override the default centered/clipped dialog with a
       // fullscreen sheet so the on-screen keyboard never covers results and
       // the focused input has the whole viewport. Desktop keeps the centered
