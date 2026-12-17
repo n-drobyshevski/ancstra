@@ -55,6 +55,10 @@ function useSidebar() {
   return context
 }
 
+const subscribeNoop = () => () => {}
+const getTrue = () => true
+const getFalse = () => false
+
 function SidebarProvider({
   defaultOpen = true,
   open: openProp,
@@ -316,6 +320,12 @@ function Sidebar({
     onPointerUp: onSwipePointerUp,
     onPointerCancel: onSwipePointerCancel,
   } = useSwipeToClose(setOpenMobile, side)
+  // The sidebar often sits in a Suspense boundary that hydrates after the
+  // provider has mounted and already knows it is on a phone. The server
+  // always renders the desktop markup (hidden below md), so a late boundary
+  // must hydrate that same markup first: during hydration this reads the
+  // server snapshot (false) and only then switches to the mobile drawer.
+  const hydrated = React.useSyncExternalStore(subscribeNoop, getTrue, getFalse)
 
   if (collapsible === "none") {
     return (
@@ -332,7 +342,7 @@ function Sidebar({
     )
   }
 
-  if (isMobile) {
+  if (isMobile && hydrated) {
     return (
       <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
         <SheetContent
