@@ -362,8 +362,38 @@ export function pinRedirectToPublicOrigin<T>(response: T): T {
   return response;
 }
 
+/**
+ * With AUTH_URL set, next-auth's `auth()` wrapper hands the inner handler a
+ * request whose origin is AUTH_URL, so next-intl builds rewrites on the
+ * public origin. Next resolves middleware rewrites against its internal URL
+ * (e.g. https://localhost:8080) and treats a different origin as an external
+ * rewrite: it fetches the public URL and returns that response, which on
+ * this app is a redirect back to the same page. Put same-path rewrites back
+ * on the origin Next gave the middleware.
+ */
+export function keepRewriteOnRequestOrigin<T>(response: T, requestOrigin: string): T {
+  if (!(response instanceof Response)) return response;
+  const rewrite = response.headers.get('x-middleware-rewrite');
+  const publicUrl = process.env.AUTH_URL || process.env.NEXT_PUBLIC_APP_URL;
+  if (!rewrite || !publicUrl) return response;
+  let target: URL;
+  let publicOrigin: string;
+  try {
+    target = new URL(rewrite);
+    publicOrigin = new URL(publicUrl).origin;
+  } catch {
+    return response;
+  }
+  if (target.origin !== publicOrigin || target.origin === requestOrigin) return response;
+  const internal = new URL(`${target.pathname}${target.search}`, requestOrigin);
+  response.headers.set('x-middleware-rewrite', internal.toString());
+  return response;
+}
+
 export async function proxy(...args: Parameters<typeof authedProxy>) {
-  return pinRedirectToPublicOrigin(await authedProxy(...args));
+  const requestOrigin = args[0].nextUrl.origin;
+  const response = await authedProxy(...args);
+  return pinRedirectToPublicOrigin(keepRewriteOnRequestOrigin(response, requestOrigin));
 }
 
 // Matcher: include all UI routes (so intl middleware fires) but skip api/auth,
