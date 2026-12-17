@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
-import { persons, addChildToFamily, refreshRelatedSummaries, refreshSummary } from '@ancstra/db';
+import {
+  persons,
+  addChildToFamily,
+  removeChildFromFamily,
+  refreshRelatedSummaries,
+  refreshSummary,
+} from '@ancstra/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
-import { linkChildToParent } from '@/lib/queries';
+import { linkChildToParent, softDeleteFamilyIfEmpty, TooManyParentsError } from '@/lib/queries';
 import { z } from 'zod/v3';
 
 const schema = z.object({
@@ -45,16 +51,37 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Child not found' }, { status: 404 });
     }
 
-    // Reuse an existing family for this parent if one already exists; only
-    // mint a new families row when the parent has no prior family. Idempotent
-    // on (parent, child) — re-dragging the same edge is a no-op.
-    const { familyId, childLinked } = await linkChildToParent(familyDb, parentId, childId);
+    // The child's existing parent families decide where the link goes (see
+    // linkChildToParent): a second parent joins the first one's couple family
+    // rather than getting a separate single-parent family. Idempotent on
+    // (parent, child) — re-dragging the same edge is a no-op.
+    let result: Awaited<ReturnType<typeof linkChildToParent>>;
+    try {
+      result = await linkChildToParent(familyDb, parentId, childId);
+    } catch (e) {
+      if (e instanceof TooManyParentsError) {
+        return NextResponse.json(
+          { error: e.message, code: 'too_many_parents' },
+          { status: 409 },
+        );
+      }
+      throw e;
+    }
+    const { familyId, childLinked, movedFromFamilyId, slotFilledChildIds } = result;
 
     if (childLinked) {
-      // Post-transaction: update closure table and summaries
-      await addChildToFamily(familyDb, familyId, childId);
+      if (movedFromFamilyId) {
+        // The old children row is gone and the new one exists; the re-walk
+        // rebuilds the child's ancestor paths through the new family.
+        await removeChildFromFamily(familyDb, movedFromFamilyId, childId);
+        await softDeleteFamilyIfEmpty(familyDb, movedFromFamilyId);
+      }
+      const linked = slotFilledChildIds ?? [childId];
+      for (const id of linked) {
+        await addChildToFamily(familyDb, familyId, id);
+        await refreshRelatedSummaries(familyDb, id);
+      }
       await refreshSummary(familyDb, parentId);
-      await refreshRelatedSummaries(familyDb, childId);
     }
 
     revalidateTag('tree-data', 'max');
@@ -65,7 +92,7 @@ export async function POST(request: Request) {
       entityId: familyId,
       summary: 'Created a parent-child relationship',
     });
-    return NextResponse.json({ familyId }, { status: 201 });
+    return NextResponse.json({ familyId, movedFromFamilyId: movedFromFamilyId ?? null }, { status: 201 });
   } catch (error) {
     return handleAuthError(error);
   }
