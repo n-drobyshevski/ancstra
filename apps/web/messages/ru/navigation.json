@@ -3,8 +3,7 @@
   "brand": "Ancstra",
   "header": {
     "search": "Поиск",
-    "defaultTitle": "Ancstra",
-    "familyPickerFallback": "Выбрать семью"
+    "breadcrumb": "Расположение"
   },
   "items": {
     "dashboard": "Панель",
@@ -52,5 +51,15 @@
       "dismiss": "Не сейчас",
       "dismissAriaLabel": "Скрыть приглашение установить"
     }
+  },
+  "familySwitcher": {
+    "triggerLabel": "Семейное древо: {name}. Сменить семью",
+    "switching": "Открываем {name}…",
+    "search": "Найти семью…",
+    "empty": "Семья не найдена.",
+    "heading": "Ваши семьи",
+    "current": "Текущая семья",
+    "settings": "Настройки семьи",
+    "create": "Новое семейное древо"
   }
 }

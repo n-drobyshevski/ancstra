@@ -121,7 +121,9 @@ export const familyRouter = createTRPCRouter({
           desc(centralSchema.familyMembers.joinedAt),
         )
         .all();
-      return rows;
+      // ctx.familyId is the family this request resolved to (URL param,
+      // then cookie, then last visited) — the same one every page uses.
+      return rows.map((r) => ({ ...r, isActive: r.id === ctx.familyId }));
     }),
 
   // Read current family settings. Visible to anyone with members:manage so

@@ -33,11 +33,11 @@ function makeDb(rows: unknown[]) {
 
 const createCaller = createCallerFactory(appRouter);
 
-function authedCtx(userId: string, centralDb: never): BaseContext {
+function authedCtx(userId: string, centralDb: never, familyId: string | null = null): BaseContext {
   return {
     session: { user: { id: userId } } as never,
     userId,
-    familyId: null,
+    familyId,
     role: null,
     actualRole: null,
     dbFilename: null,
@@ -57,7 +57,18 @@ describe('family.listMine', () => {
     const { db } = makeDb(familyRows);
     const caller = createCaller(authedCtx('u1', db));
     const result = await caller.family.listMine();
-    expect(result).toEqual(familyRows);
+    expect(result).toEqual(familyRows.map((r) => ({ ...r, isActive: false })));
+  });
+
+  it('marks the family the request resolved to as active', async () => {
+    const familyRows = [
+      { id: 'fam-a', name: 'Family A', role: 'admin' as const },
+      { id: 'fam-b', name: 'Family B', role: 'viewer' as const },
+    ];
+    const { db } = makeDb(familyRows);
+    const caller = createCaller(authedCtx('u1', db, 'fam-b'));
+    const result = await caller.family.listMine();
+    expect(result.map((r) => [r.id, r.isActive])).toEqual([['fam-a', false], ['fam-b', true]]);
   });
 
   it('returns an empty array when the user has no memberships', async () => {
@@ -80,7 +91,7 @@ describe('family.listMine', () => {
     const { db } = makeDb(orderedRows);
     const caller = createCaller(authedCtx('u1', db));
     const result = await caller.family.listMine();
-    expect(result).toEqual(orderedRows);
+    expect(result).toEqual(orderedRows.map((r) => ({ ...r, isActive: false })));
   });
 
   it('excludes inactive memberships (filtered by the DB WHERE clause)', async () => {
@@ -117,8 +128,8 @@ describe('family.listMine', () => {
     const resultA = await callerA.family.listMine();
     const resultB = await callerB.family.listMine();
 
-    expect(resultA).toEqual(userARows);
-    expect(resultB).toEqual(userBRows);
+    expect(resultA).toEqual(userARows.map((r) => ({ ...r, isActive: false })));
+    expect(resultB).toEqual(userBRows.map((r) => ({ ...r, isActive: false })));
     // Cross-contamination check
     expect(resultA.map((r) => r.id)).not.toContain('fam-b');
     expect(resultB.map((r) => r.id)).not.toContain('fam-a');
