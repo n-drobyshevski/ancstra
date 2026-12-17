@@ -28,8 +28,14 @@
 
 - **All day-to-day work happens on `dev`.** Never commit to `main` directly —
   it's branch-protected and only accepts release PRs.
-- `dev` auto-deploys to `dev.ancstra.com` (staging). `main` auto-deploys to
-  `ancstra.com` (production).
+- **Hosting is Railway** (project `ancstra`, environment `production`).
+  `ancstra-web` builds from `dev` and serves
+  `https://ancstra-web-production.up.railway.app`; `ancstra-worker`,
+  `ancstra-gotenberg` and `searxng` run next to it. Nothing deploys from
+  `main` today. Vercel is no longer used for deploys: the account is blocked
+  and both Vercel projects (`ancstra`, `ancstra-docs`) were disconnected from
+  GitHub on 2026-12-18, so PRs no longer get Vercel checks. The Vercel
+  projects are kept only for their stored env vars.
 - The canonical prod version lives in root `package.json` (`version` field) and
   is propagated to `apps/web/package.json` via release-please's `extra-files`
   hook (see `release-please-config.json` — `$.version` on `apps/web/package.json`
@@ -55,8 +61,7 @@
   (no version bump in this PR — it's just the merge of dev's work into main).
   After merge, `release-please-action` on `main` opens its own PR titled
   `chore(main): release X.Y.Z` with the actual `package.json` bumps + CHANGELOG
-  entries. Merging that PR creates the `vX.Y.Z` tag + GitHub Release and
-  triggers the Vercel production deploy.
+  entries. Merging that PR creates the `vX.Y.Z` tag + GitHub Release.
 - **Release config**: `release-please-config.json` + `.release-please-manifest.json`
   at repo root. Workflow: `.github/workflows/release-please.yml`.
 - **Tagging invariant on `main`**: every commit on `main` MUST be reachable from
