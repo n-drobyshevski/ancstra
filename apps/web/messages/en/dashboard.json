@@ -165,5 +165,76 @@
     "personsAdded": "{count, plural, =1 {1 new person added} other {# new people added}}",
     "eventsAdded": "{count, plural, =1 {1 new event recorded} other {# new events recorded}}",
     "sourcesAdded": "{count, plural, =1 {1 new source cited} other {# new sources cited}}"
+  },
+  "overview": {
+    "fallbackTitle": "Your family tree",
+    "openTree": "Open tree",
+    "addPerson": "Add person",
+    "facts": {
+      "people": "{count, plural, one {# person} other {# people}}",
+      "generations": "{count, plural, one {# generation} other {# generations}}",
+      "bornRange": "born {from}–{to}",
+      "bornIn": "born {year}"
+    },
+    "frontier": {
+      "title": "Where the tree stops",
+      "description": "{count, plural, one {One person has} other {# people have}} fewer than two recorded parents. Their parents are the next generation back.",
+      "empty": "Everyone in the tree has both parents recorded.",
+      "noParents": "no parents recorded",
+      "oneParent": "one parent recorded",
+      "addFather": "+ Father",
+      "addMother": "+ Mother",
+      "addParent": "+ Parent",
+      "openTree": "Open tree"
+    },
+    "comingUp": {
+      "title": "Next {days} days",
+      "calendarLabel": "The next {days} days",
+      "hasEvent": "Anniversary",
+      "empty": "No birthdays or anniversaries.",
+      "yearOnly": "{count} of {total} birth dates are year-only, so they can’t be placed on a calendar.",
+      "addDates": "Add full birth dates",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "turns": "Turns {years}",
+      "bornYearsAgo": "Born {year} · {years} years ago",
+      "diedYearsAgo": "Died {year} · {years} years ago"
+    },
+    "coverage": {
+      "title": "Coverage",
+      "details": "Details",
+      "birthDate": "Birth date",
+      "birthPlace": "Birth place",
+      "deathDate": "Death date",
+      "bothParents": "Both parents",
+      "sources": "At least one source",
+      "figure": "{have} of {of}",
+      "missingTitle": "{count, plural, one {# person is} other {# people are}} missing this — show them",
+      "completeTitle": "Everyone has this"
+    },
+    "activity": {
+      "title": "Recent activity",
+      "viewAll": "All activity",
+      "empty": "Nothing has happened yet."
+    },
+    "members": {
+      "title": "Members",
+      "manage": "Manage",
+      "summary": "{count, plural, one {# member} other {# members}}",
+      "pending": "{count, plural, one {# invitation pending} other {# invitations pending}}"
+    },
+    "lives": {
+      "title": "Lives, by generation",
+      "male": "Male",
+      "female": "Female",
+      "note": "Bars run from birth to death, or to today",
+      "generation": "Generation {n}",
+      "living": "{birth}– · {age} yrs",
+      "range": "{birth}–{death} · {age} yrs",
+      "bornOnly": "b. {birth} · death unknown",
+      "more": "+{count} more in this generation",
+      "today": "today",
+      "undated": "{count, plural, one {# person has} other {# people have}} no birth year and {count, plural, one {isn’t} other {aren’t}} shown."
+    }
   }
 }

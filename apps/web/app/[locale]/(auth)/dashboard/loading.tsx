@@ -1,91 +1,71 @@
 import { Skeleton } from '@/components/ui/skeleton';
-import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { PagePadding } from '@/components/page-padding';
 
+/** Bar offsets for the placeholder timeline, earliest generation first. */
+const BARS: { gen: number; left: string; width: string }[] = [
+  { gen: 0, left: '8%', width: '78%' },
+  { gen: 1, left: '38%', width: '48%' },
+  { gen: 1, left: '38%', width: '48%' },
+  { gen: 2, left: '62%', width: '24%' },
+  { gen: 2, left: '64%', width: '22%' },
+];
+
+/**
+ * Mirrors the dashboard: intro band, the lives-by-generation card, then
+ * "where the tree stops" beside the 14-day calendar.
+ */
 export default function DashboardLoading() {
   return (
     <PagePadding>
-      <div className="space-y-4 md:space-y-6">
-        {/* Header skeleton */}
-        <div className="flex items-center justify-between">
+      <div className="mx-auto max-w-6xl space-y-8" aria-busy="true">
+        <div className="flex flex-wrap items-end justify-between gap-4 border-b pb-5">
           <div className="space-y-2">
-            <Skeleton className="h-7 w-48" />
-            <Skeleton className="h-4 w-32" />
+            <Skeleton className="h-7 w-56" />
+            <Skeleton className="h-4 w-80 max-w-full" />
           </div>
-          <Skeleton className="hidden h-9 w-32 sm:block" />
+          <div className="flex gap-2">
+            <Skeleton className="h-8 w-24" />
+            <Skeleton className="h-8 w-28" />
+          </div>
         </div>
 
-        {/* Stat cards skeleton */}
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Card key={i} size="sm">
-              <CardHeader className="flex flex-row items-center justify-between pb-1">
-                <Skeleton className="h-4 w-20" />
-                <Skeleton className="size-4" />
-              </CardHeader>
-              <CardContent>
-                <Skeleton className="h-8 w-16" />
-              </CardContent>
-            </Card>
+        <div className="rounded-xl border bg-card p-5 sm:p-6">
+          <Skeleton className="mb-6 h-4 w-40" />
+          {BARS.map((b, i) => (
+            <div key={i}>
+              {(i === 0 || BARS[i - 1].gen !== b.gen) && <Skeleton className="mb-3 mt-2 h-3 w-24" />}
+              <div className="grid grid-cols-1 items-center gap-2 py-2.5 sm:grid-cols-[13rem_1fr] sm:gap-0">
+                <Skeleton className="h-3.5 w-40" />
+                <div className="relative h-2.5">
+                  <Skeleton className="absolute inset-y-0 rounded-full" style={{ left: b.left, width: b.width }} />
+                </div>
+              </div>
+            </div>
           ))}
         </div>
 
-        {/* Quick actions skeleton */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-20 rounded-lg" />
-          ))}
-        </div>
-
-        {/* Main content grid skeleton */}
-        <div className="grid gap-4 md:gap-6 grid-cols-1 lg:grid-cols-[1fr_320px]">
-          {/* Person list skeleton */}
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-5 w-32" />
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <div key={i} className="flex items-center gap-3">
-                  <Skeleton className="size-8 rounded-full" />
-                  <div className="flex-1 space-y-1.5">
-                    <Skeleton className="h-4 w-36" />
-                    <Skeleton className="h-3 w-24" />
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <div className="rounded-xl border bg-card p-5 sm:p-6">
+            <Skeleton className="mb-2 h-4 w-40" />
+            <Skeleton className="mb-5 h-3.5 w-80 max-w-full" />
+            <div className="flex flex-wrap gap-8">
+              {[0, 1].map((i) => (
+                <div key={i} className="w-56 space-y-6">
+                  <div className="flex gap-2.5">
+                    <Skeleton className="h-11 flex-1" />
+                    <Skeleton className="h-11 flex-1" />
                   </div>
-                  <Skeleton className="hidden h-5 w-14 sm:block" />
+                  <Skeleton className="h-14 w-full" />
                 </div>
               ))}
-            </CardContent>
-          </Card>
-
-          {/* Right sidebar skeleton */}
-          <div className="space-y-4 md:space-y-6">
-            {/* Quality widget skeleton */}
-            <Card size="sm">
-              <CardHeader>
-                <Skeleton className="h-5 w-24" />
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <Skeleton className="h-8 w-20" />
-                <Skeleton className="h-2 w-full rounded-full" />
-              </CardContent>
-            </Card>
-
-            {/* Activity feed skeleton */}
-            <Card>
-              <CardHeader>
-                <Skeleton className="h-5 w-28" />
-              </CardHeader>
-              <CardContent className="space-y-3">
-                {Array.from({ length: 3 }).map((_, i) => (
-                  <div key={i} className="flex items-center gap-3">
-                    <Skeleton className="size-2 rounded-full" />
-                    <Skeleton className="h-4 flex-1" />
-                    <Skeleton className="h-3 w-16" />
-                  </div>
-                ))}
-              </CardContent>
-            </Card>
+            </div>
+          </div>
+          <div className="rounded-xl border bg-card p-5 sm:p-6">
+            <Skeleton className="mb-4 h-4 w-28" />
+            <div className="grid grid-cols-7 gap-1">
+              {Array.from({ length: 14 }).map((_, i) => <Skeleton key={i} className="h-10" />)}
+            </div>
+            <Skeleton className="mt-4 h-3.5 w-full" />
           </div>
         </div>
       </div>

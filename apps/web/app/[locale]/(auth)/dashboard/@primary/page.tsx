@@ -1,29 +1,20 @@
-import { Suspense } from 'react';
 import { setRequestLocale } from 'next-intl/server';
 import { hasPermission } from '@ancstra/auth';
 import { getAuthContext } from '@/lib/auth/context';
-import { getCachedStatCards } from '@/lib/cache/dashboard';
+import { getCachedFrontier, getCachedTreeOverview } from '@/lib/cache/dashboard-overview';
 import { isDashboardV2Enabled } from '@/lib/flags/dashboard-v2';
 import type { Locale } from '@/i18n/routing';
-import { RecentPersons } from '@/components/dashboard/recent-persons';
 import { EmptyDashboard } from '@/components/dashboard/empty-dashboard';
 import { ContributionQueue } from '@/components/moderation/contribution-queue';
-import { RecentPersonsSkeleton } from '@/components/skeletons/recent-persons-skeleton';
+import { FrontierSection } from '@/components/dashboard/tree-overview';
 
 /**
- * @primary slot — Phase 2.
+ * @primary slot — what to do next.
  *
- * Composition:
- *   - Empty tree (any role) → EmptyDashboard, full-width via the layout.
- *   - Admin (with `contributions:review`) → ContributionQueue *first* (their
- *     primary triage surface), then RecentPersons for orientation.
- *   - Other roles → RecentPersons.
- *
- * The contribution queue self-suppresses when there are no items, so admins
- * with an empty queue still see the people list — never an empty primary col.
- *
- * `id="contribution-queue"` matches the anchor used by ModerationHero's
- * "Review" CTA so clicking it scrolls down to the queue.
+ *   - Empty tree (any role) → EmptyDashboard.
+ *   - Admin with `contributions:review` → their review queue first.
+ *   - "Where the tree stops": people with fewer than two recorded parents,
+ *     earliest-born first, each drawn with empty parent slots to fill.
  */
 export default async function PrimarySlot({
   params,
@@ -36,24 +27,23 @@ export default async function PrimarySlot({
 
   const ctx = await getAuthContext();
   if (!ctx) return null;
-  const { totalPersons } = await getCachedStatCards(ctx.dbFilename);
+  const overview = await getCachedTreeOverview(ctx.dbFilename);
 
-  if (totalPersons === 0) {
+  if (overview.total === 0) {
     return <EmptyDashboard />;
   }
 
+  const frontier = await getCachedFrontier(ctx.dbFilename, 4);
   const showQueueHere = ctx.role === 'admin' && hasPermission(ctx.role, 'contributions:review');
 
   return (
-    <>
+    <div className="space-y-6">
       {showQueueHere && (
         <div id="contribution-queue" className="scroll-mt-4">
           <ContributionQueue familyId={ctx.familyId} />
         </div>
       )}
-      <Suspense fallback={<RecentPersonsSkeleton />}>
-        <RecentPersons dbFilename={ctx.dbFilename} />
-      </Suspense>
-    </>
+      <FrontierSection frontier={frontier} canEdit={hasPermission(ctx.role, 'family:create')} />
+    </div>
   );
 }

@@ -1,27 +1,27 @@
 import { setRequestLocale } from 'next-intl/server';
 import { hasPermission } from '@ancstra/auth';
 import { getAuthContext } from '@/lib/auth/context';
-import { getCachedStatCards } from '@/lib/cache/dashboard';
+import { getCachedTreeOverview } from '@/lib/cache/dashboard-overview';
+import { getCachedActivityFeed } from '@/lib/cache/activity';
+import { getCachedFamilyHealthSummary } from '@/lib/cache/dashboard-heroes';
 import { isDashboardV2Enabled } from '@/lib/flags/dashboard-v2';
 import type { Locale } from '@/i18n/routing';
 import { ContributionQueue } from '@/components/moderation/contribution-queue';
 import { FactsheetsRecent } from '@/components/dashboard/factsheets-recent';
 import { FeaturedAncestorCard } from '@/components/dashboard/featured-ancestor-card';
+import {
+  ActivitySection,
+  CoverageSection,
+  MembersLine,
+} from '@/components/dashboard/tree-overview';
 
 /**
- * @secondary slot — Phase 4.
+ * @secondary slot — the quieter, full-width band at the bottom.
  *
- * Composition by effective role:
- *   - Owner (with `contributions:review`) → ContributionQueue (queue lives
- *     here for owners; admin's queue is promoted to @primary).
- *   - Editor (with `ai:research`) → FactsheetsRecent.
- *   - Viewer → FeaturedAncestorCard (deterministic daily rotation).
- *   - Admin / Other → null.
- *
- * Empty-tree case is suppressed at the layout level; each branch still
- * short-circuits defensively. `FeaturedAncestorCard` self-suppresses when
- * the family has no deceased persons, so a viewer with only living relatives
- * sees an empty secondary slot rather than an empty card.
+ *   - Coverage (anyone who can edit — viewers can't act on it), recent
+ *     activity, and for owners a one-line members summary.
+ *   - Role extras below it: owner's contribution queue, an editor's recent
+ *     factsheets, a viewer's featured ancestor.
  */
 export default async function SecondarySlot({
   params,
@@ -34,24 +34,39 @@ export default async function SecondarySlot({
 
   const ctx = await getAuthContext();
   if (!ctx) return null;
-  const { totalPersons } = await getCachedStatCards(ctx.dbFilename);
-  if (totalPersons === 0) return null;
+  const overview = await getCachedTreeOverview(ctx.dbFilename);
+  if (overview.total === 0) return null;
 
+  const isOwner = ctx.role === 'owner';
+  const [feed, health] = await Promise.all([
+    getCachedActivityFeed(ctx.familyId, 10),
+    isOwner ? getCachedFamilyHealthSummary(ctx.familyId) : Promise.resolve(null),
+  ]);
+
+  let extra: React.ReactNode = null;
   if (ctx.role === 'viewer') {
-    return <FeaturedAncestorCard dbFilename={ctx.dbFilename} familyId={ctx.familyId} />;
-  }
-
-  if (ctx.role === 'editor' && hasPermission(ctx.role, 'ai:research')) {
-    return <FactsheetsRecent dbFilename={ctx.dbFilename} />;
-  }
-
-  if (ctx.role === 'owner' && hasPermission(ctx.role, 'contributions:review')) {
-    return (
+    extra = <FeaturedAncestorCard dbFilename={ctx.dbFilename} familyId={ctx.familyId} />;
+  } else if (ctx.role === 'editor' && hasPermission(ctx.role, 'ai:research')) {
+    extra = <FactsheetsRecent dbFilename={ctx.dbFilename} />;
+  } else if (isOwner && hasPermission(ctx.role, 'contributions:review')) {
+    extra = (
       <div id="contribution-queue" className="scroll-mt-4">
         <ContributionQueue familyId={ctx.familyId} />
       </div>
     );
   }
 
-  return null;
+  return (
+    <div className="space-y-8">
+      <div className="grid grid-cols-1 gap-x-10 gap-y-8 border-t pt-6 md:grid-cols-2">
+        {hasPermission(ctx.role, 'person:edit') && <CoverageSection overview={overview} />}
+        <div className="space-y-8">
+          {/* Platform-admin housekeeping isn't family news: keep it on /activity. */}
+          <ActivitySection items={feed.items.filter((i) => !i.metadata?.byPlatformAdmin).slice(0, 5)} />
+          {health && <MembersLine total={health.totalMembers} pending={health.pendingInviteCount} />}
+        </div>
+      </div>
+      {extra}
+    </div>
+  );
 }
