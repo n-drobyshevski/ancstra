@@ -64,6 +64,8 @@ export interface PersonNodeData extends PersonListItem {
    *  - `'dimmed'`: thread is active but did NOT touch this person — soft
    *    opacity to push them visually behind the journey. Clicks preserved. */
   threadOverlay?: 'highlighted' | 'dimmed';
+  /** The user's chosen home person ("you are here"). */
+  isHome?: boolean;
   [key: string]: unknown;
 }
 
@@ -145,7 +147,11 @@ export function treeDataToFlow(
         target,
         sourceHandle: 'right',
         targetHandle: 'left',
-        data: { familyId: fam.id },
+        data: {
+          familyId: fam.id,
+          relationshipType: fam.relationshipType,
+          validationStatus: fam.validationStatus,
+        },
       });
     }
   }
@@ -193,6 +199,13 @@ export function treeDataToFlow(
     }
     if (!primaryParent) continue;
 
+    // The other partner of a two-parent family. The edge renderer uses it to
+    // drop the line from the couple's partner line instead of from one parent.
+    let coParentId: string | undefined;
+    if (hasPartner1 && hasPartner2) {
+      coParentId = primaryParent === p1 ? p2! : p1!;
+    }
+
     edges.push({
       id: `pc-${primaryParent}-${cl.personId}`,
       type: 'parentChild',
@@ -201,6 +214,7 @@ export function treeDataToFlow(
       data: {
         validationStatus: cl.validationStatus,
         familyId: cl.familyId,
+        ...(coParentId ? { coParentId } : {}),
       },
     });
   }
@@ -1004,6 +1018,19 @@ export function validateConnection(
       if ((fam.partner1Id === sourceId || fam.partner2Id === sourceId) && cl.personId === targetId) {
         return { valid: false, error: 'This parent-child relationship already exists' };
       }
+    }
+
+    // A child has at most two parents. The server enforces this too (409);
+    // checking here avoids a round-trip and a flicker of the pending edge.
+    const parents = new Set<string>();
+    for (const cl of childLinks) {
+      if (cl.personId !== targetId) continue;
+      const fam = families.find((f) => f.id === cl.familyId);
+      if (fam?.partner1Id) parents.add(fam.partner1Id);
+      if (fam?.partner2Id) parents.add(fam.partner2Id);
+    }
+    if (parents.size >= 2 && !parents.has(sourceId)) {
+      return { valid: false, error: 'This person already has two parents' };
     }
 
     // Build parent → child adjacency from existing child links so that a

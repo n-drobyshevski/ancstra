@@ -424,11 +424,30 @@ body {
 .react-flow__node:hover .react-flow__handle {
   opacity: 1;
 }
+/* While a connection is being dragged, show only the handles that accept it. */
+.react-flow__node .react-flow__handle.tree-handle-valid {
+  opacity: 1;
+}
+.react-flow__node:hover .react-flow__handle.tree-handle-invalid {
+  opacity: 0.2;
+}
 
-/* Mobile: always hide connection handles */
+/* Family lines: a touch lighter than body text so cards stay the figure
+   and lines the ground. */
+:root {
+  --tree-edge: oklch(0.62 0.01 260);
+}
+.dark {
+  --tree-edge: oklch(0.55 0.01 260);
+}
+
+/* Mobile: hide connection handles (no drag-to-link on touch). They must
+   stay laid out — React Flow measures them to place every line, and
+   display:none collapses them to 0,0 so all lines vanish. */
 @media (max-width: 767px) {
   .react-flow__handle {
-    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
   }
 }
 

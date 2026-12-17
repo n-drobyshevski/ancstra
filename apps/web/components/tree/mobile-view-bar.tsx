@@ -1,5 +1,6 @@
 'use client';
 
+import { cn } from '@/lib/utils';
 import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -38,6 +39,13 @@ interface MobileViewBarProps {
   yearBounds?: TreeYearBounds;
   /** Render prop for view-specific overflow items (auto layout, export, etc.) */
   extraMenuItems?: ReactNode;
+  /** Person search (canvas view). Replaces the page title, which the
+   *  bottom navigation already states. */
+  search?: ReactNode;
+  /** Phones: which chart the canvas view shows. When given, the bar offers
+   *  Tree / Fan / List in one switch instead of Canvas / Table. */
+  chart?: 'tree' | 'fan';
+  onSetChart?: (chart: 'tree' | 'fan') => void;
 }
 
 export function MobileViewBar({
@@ -54,7 +62,11 @@ export function MobileViewBar({
   onDensityChange,
   yearBounds,
   extraMenuItems,
+  search,
+  chart,
+  onSetChart,
 }: MobileViewBarProps) {
+  const tViews = useTranslations('tree.mobileViews');
   const tMobile = useTranslations('tree.mobile');
   const tMenu = useTranslations('tree.mobile.viewBarMenu');
   const tToolbarMenu = useTranslations('tree.mobile.toolbarMenu');
@@ -70,10 +82,33 @@ export function MobileViewBar({
     topologyMode !== 'all';
 
   return (
-    <div className="flex h-11 items-center gap-1 border-b bg-background px-2 shrink-0">
-      <span className="flex-1 truncate text-sm font-semibold px-1">{tMobile('title')}</span>
+    <div className="flex h-12 items-center gap-1.5 border-b bg-background px-2 shrink-0">
+      {search ?? <span className="flex-1 truncate text-sm font-semibold px-1">{tMobile('title')}</span>}
 
-      <TreeViewToggle view={view} onSetView={onSetView} />
+      {onSetChart ? (
+        <div role="radiogroup" aria-label={tViews('label')} className="flex shrink-0 rounded-lg bg-muted p-0.5">
+          {(['tree', 'fan', 'list'] as const).map((k) => {
+            const active = k === 'list' ? view === 'table' : view === 'canvas' && chart === k;
+            return (
+              <button
+                key={k}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                onClick={() => (k === 'list' ? onSetView('table') : onSetChart(k))}
+                className={cn(
+                  'h-9 rounded-md px-2.5 text-xs font-medium',
+                  active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
+                )}
+              >
+                {tViews(k)}
+              </button>
+            );
+          })}
+        </div>
+      ) : (
+        <TreeViewToggle view={view} onSetView={onSetView} />
+      )}
 
       {view === 'table' && yearBounds && (
         <TreeMobileFiltersDrawer yearBounds={yearBounds} />
@@ -84,7 +119,7 @@ export function MobileViewBar({
           <Button
             variant="ghost"
             size="icon"
-            className="size-8 relative"
+            className="size-10 relative"
             aria-label={tMobile('moreOptions')}
           >
             <EllipsisVertical className="size-4" />

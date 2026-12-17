@@ -155,3 +155,27 @@ export function writeSurnameHighlightStyle(value: SurnameHighlightStyle): void {
     // Silent.
   }
 }
+
+const KEY_HOME_PERSON = 'ancstra-tree-home-person';
+
+/** The person the tree treats as "you are here". Stored per browser; an id
+ *  that is not in the current tree is ignored by the caller. */
+export function readHomePerson(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const v = window.localStorage.getItem(KEY_HOME_PERSON);
+    return v && v.length > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeHomePerson(value: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (value) window.localStorage.setItem(KEY_HOME_PERSON, value);
+    else window.localStorage.removeItem(KEY_HOME_PERSON);
+  } catch {
+    // Silent.
+  }
+}

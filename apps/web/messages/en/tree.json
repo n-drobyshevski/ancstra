@@ -1,7 +1,6 @@
 {
   "toolbar": {
     "newPerson": "+ New Person",
-    "search": "Search",
     "sex": {
       "M": "M",
       "F": "F",
@@ -22,6 +21,17 @@
       "applyAsReplace": "Replace",
       "applyAsFadeOut": "Fade out",
       "clear": "Clear"
+    },
+    "time": "Time",
+    "timeScrubber": "Research thread time scrubber",
+    "jump": {
+      "trigger": "Find person",
+      "placeholder": "Name or year…",
+      "empty": "No one on the tree matches.",
+      "hint": "Type a name or a year. Set a home person from a card’s menu to return to it with H.",
+      "homeHeading": "Home",
+      "recentHeading": "Recently visited",
+      "clear": "Clear search"
     }
   },
   "canvasFiltersPanel": {
@@ -238,7 +248,8 @@
       "edit": "Edit",
       "done": "Done",
       "research": "Research",
-      "fullPage": "Full Page"
+      "fullPage": "Full Page",
+      "switchToPerson": "Switch to person"
     },
     "vital": {
       "heading": "Vital Information",
@@ -249,7 +260,10 @@
         "birthPlace": "Birth place",
         "deathDate": "Death date",
         "deathPlace": "Death place"
-      }
+      },
+      "unknown": "Unknown",
+      "datePlaceholder": "e.g. 12 Mar 1890, abt 1890",
+      "saveFailed": "Could not save the change"
     },
     "editableField": {
       "addPrefix": "Add {label}",
@@ -261,7 +275,8 @@
       "heading": "Notes",
       "placeholder": "Add notes...",
       "addPrompt": "No notes — click to add",
-      "more": "more"
+      "more": "more",
+      "saveHint": "Saves when you click away · Ctrl+Enter to save · Esc to cancel"
     },
     "family": {
       "heading": "Family",
@@ -272,7 +287,9 @@
         "mother": "Mother",
         "parents": "Parents",
         "children": "Children",
-        "siblings": "Siblings"
+        "siblings": "Siblings",
+        "spouses": "Partners",
+        "parent": "Parent"
       },
       "addButtons": {
         "linkExisting": "Link existing",
@@ -280,7 +297,8 @@
         "linkFather": "Link father",
         "linkMother": "Link mother",
         "father": "Father",
-        "mother": "Mother"
+        "mother": "Mother",
+        "add": "Add"
       },
       "rowActions": {
         "editTitle": "Edit {name}",
@@ -289,13 +307,24 @@
         "removeAria": "Remove {fullName}"
       },
       "remove": {
-        "spouseConfirm": "Unlink {name} as spouse?\nThis will remove the partnership but keep both people.",
-        "parentConfirm": "Remove {name} as parent?\nThe co-parent (if any) and any siblings will stay attached.",
-        "childConfirm": "Remove {name} as child?\nThe person stays in the tree.",
-        "siblingConfirm": "Remove {name} as sibling?\nThe person stays in the tree.",
         "networkError": "Network error",
         "failed": "Failed to remove",
         "success": "Removed {name}"
+      },
+      "none": "None recorded",
+      "removeDialog": {
+        "spouseTitle": "Unlink {name} as partner?",
+        "spouseDescription": "{count, plural, =0 {The partnership is removed. Both people stay in the tree.} one {Their child also loses its link to both parents. Everyone stays in the tree.} other {Their # children also lose their links to both parents. Everyone stays in the tree.}}",
+        "parentTitle": "Remove {name} as parent?",
+        "parentDescription": "{count, plural, =0 {{name} will no longer be a parent of {self}.} one {{name} will no longer be a parent of {self} or of their sibling, who shares this family.} other {{name} will no longer be a parent of {self} or of the # siblings who share this family.}} Nobody is deleted from the tree.",
+        "childTitle": "Remove {name} as child?",
+        "childDescription": "{name} will no longer be a child of {self}. Nobody is deleted from the tree.",
+        "childDescriptionCouple": "{name} will no longer be a child of {self} and {other}. Nobody is deleted from the tree.",
+        "siblingTitle": "Remove {name} as sibling?",
+        "siblingDescription": "{name} is detached from the shared parents’ family. Nobody is deleted from the tree.",
+        "siblingDescriptionParents": "{name} will no longer be a child of {parents}. Nobody is deleted from the tree.",
+        "confirm": "Remove",
+        "cancel": "Cancel"
       }
     },
     "timeline": {
@@ -313,11 +342,30 @@
       "deleteConfirm": "Delete {type} event?",
       "deleteFailed": "Failed to delete event",
       "deleteSuccess": "Event deleted",
-      "networkError": "Network error"
+      "networkError": "Network error",
+      "types": {
+        "birth": "Birth",
+        "death": "Death",
+        "marriage": "Marriage",
+        "divorce": "Divorce",
+        "residence": "Residence",
+        "occupation": "Occupation",
+        "immigration": "Immigration",
+        "emigration": "Emigration",
+        "military": "Military service",
+        "education": "Education",
+        "census": "Census",
+        "burial": "Burial",
+        "baptism": "Baptism",
+        "other": "Other"
+      },
+      "cancel": "Cancel"
     },
     "sources": {
       "count": "{count, plural, one {# source citation} other {# source citations}}",
-      "viewAll": "View all →"
+      "viewAll": "View all →",
+      "heading": "Sources",
+      "addSource": "Add a source"
     }
   },
   "personCard": {
@@ -371,6 +419,19 @@
       "M": "Male",
       "F": "Female",
       "U": "Unknown"
+    },
+    "goHome": "Go to home person",
+    "relatives": {
+      "father": "Father",
+      "mother": "Mother",
+      "parent": "Parent",
+      "partner": "Partner",
+      "son": "Son",
+      "daughter": "Daughter",
+      "child": "Child",
+      "label": "Relatives",
+      "centreHere": "Centre fan",
+      "centreHereAria": "Put {name} in the centre of the fan"
     }
   },
   "palette": {
@@ -430,9 +491,10 @@
       "deathDate": "Death Date",
       "source": "Source"
     },
-    "tooltipMissing": "{label}: missing",
-    "tooltipPresent": "{label}: ✓",
-    "tooltipNotApplicable": "{label}: N/A (living)"
+    "livingShort": "living",
+    "qualityComplete": "All key facts recorded",
+    "qualityMissing": "Missing: {fields}",
+    "homePerson": "Home person"
   },
   "contextMenu": {
     "unnamed": "(unnamed)",
@@ -473,6 +535,47 @@
       "personIdCopied": "Person ID copied",
       "shareLinkCopied": "Share link copied",
       "copyFailed": "Could not copy to clipboard"
-    }
+    },
+    "setHomePerson": "Set as home person",
+    "clearHomePerson": "Clear home person"
+  },
+  "generations": {
+    "parents": "Parents",
+    "grandparents": "Grandparents",
+    "greatGrandparents": "Great-grandparents",
+    "nthGreatGrandparents": "{n}× great-grandparents",
+    "children": "Children",
+    "grandchildren": "Grandchildren",
+    "greatGrandchildren": "Great-grandchildren",
+    "nthGreatGrandchildren": "{n}× great-grandchildren"
+  },
+  "trail": {
+    "label": "Recently visited people",
+    "goHome": "Go to {name} (H)"
+  },
+  "partnerDelete": {
+    "title": "Remove this partnership?",
+    "description": "{count, plural, one {Their child will lose its links to both of them.} other {Their # children will lose their links to both of them.}} The people themselves are kept. You can undo for a few seconds afterwards.",
+    "confirm": "{count, plural, one {Remove partnership and child link} other {Remove partnership and # child links}}",
+    "cancel": "Cancel"
+  },
+  "fan": {
+    "ancestorsOf": "Ancestors of",
+    "generations": "Generations",
+    "fewer": "Show fewer generations",
+    "more": "Show more generations",
+    "back": "Back to previous person",
+    "hint": "Tap for details · press and hold to put in the centre",
+    "chartLabel": "Ancestor chart for {name}",
+    "fatherOf": "{name}, father of {child}",
+    "motherOf": "{name}, mother of {child}",
+    "missingFather": "Father of {name} not recorded",
+    "missingMother": "Mother of {name} not recorded"
+  },
+  "mobileViews": {
+    "label": "View",
+    "tree": "Tree",
+    "fan": "Fan",
+    "list": "List"
   }
 }

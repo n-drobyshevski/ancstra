@@ -1,5 +1,13 @@
 'use client';
 
+import { TreeListSearch } from './tree-list-search';
+import { TreeFanChart } from './tree-fan-chart';
+import { TreeJumpSearch } from './tree-jump-search';
+import { defaultFanRoot } from '@/lib/tree/fan';
+import { readHomePerson } from '@/lib/tree/view-prefs-storage';
+import { useHasPermission } from '@/lib/auth/use-has-permission';
+import { useTranslations } from 'next-intl';
+import { TreeCanvasSkeleton } from '@/components/skeletons/tree-canvas-skeleton';
 import {
   useState,
   useCallback,
@@ -7,6 +15,7 @@ import {
   useMemo,
   useRef,
   useTransition,
+  useSyncExternalStore,
 } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -96,7 +105,22 @@ interface TreeLayoutProps {
   focusPersonId?: string;
 }
 
+const DESKTOP_QUERY = '(min-width: 768px)';
+function subscribeDesktop(onChange: () => void) {
+  const mql = window.matchMedia(DESKTOP_QUERY);
+  mql.addEventListener('change', onChange);
+  return () => mql.removeEventListener('change', onChange);
+}
+const getDesktop = () => window.matchMedia(DESKTOP_QUERY).matches;
+const getDesktopServer = (): boolean | null => null;
+
 export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
+  const tMobileMenu = useTranslations('tree.mobile.toolbarMenu');
+  // Desktop and phone layouts both live in the markup (CSS picks one), but
+  // only the visible one mounts a canvas: each instance runs its own layout
+  // and React Flow store. null until the viewport is known (server render,
+  // hydration) — a skeleton stands in until then.
+  const isDesktop = useSyncExternalStore(subscribeDesktop, getDesktop, getDesktopServer);
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -280,6 +304,34 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     [searchParams, router, pathname],
   );
 
+  // Phones: the canvas view can draw the tree or a circular ancestor fan.
+  const chart: 'tree' | 'fan' = searchParams.get('chart') === 'fan' ? 'fan' : 'tree';
+  const setChart = useCallback(
+    (c: 'tree' | 'fan') => {
+      const params = new URLSearchParams(searchParams.toString());
+      params.set('view', 'canvas');
+      if (c === 'fan') params.set('chart', 'fan');
+      else params.delete('chart');
+      router.push(`${pathname}?${params.toString()}`);
+    },
+    [searchParams, router, pathname],
+  );
+  const [fanRootId, setFanRootId] = useState<string | null>(null);
+  const [fanSearchOpen, setFanSearchOpen] = useState(false);
+  const canAddRelatives = useHasPermission('family:create');
+  // Who the fan is centred on: the person last recentred, else the one
+  // selected, else the home person, else whoever has the most ancestors.
+  const fanRoot = useMemo(() => {
+    if (viewData.kind !== 'canvas') return null;
+    const ids = new Set(viewData.treeData.persons.map((p) => p.id));
+    for (const id of [fanRootId, selectedPerson?.id, readHomePerson()]) {
+      if (id && ids.has(id)) return id;
+    }
+    return defaultFanRoot(viewData.treeData)?.id ?? null;
+    // Selection only seeds the first root; later taps must not recentre.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewData, fanRootId]);
+
   const seeOnTree = useSeeOnTree();
 
   const handleToggleFilter = useCallback(
@@ -397,13 +449,18 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
   // topology anchor so the focused person is guaranteed visible.
   const handleSeeOnTree = useCallback(
     (personId: string) => {
-      if (viewData.kind === 'canvas') {
+      if (viewData.kind === 'canvas' && chart === 'fan') {
+        // From the fan: switch to the tree, opened on this person.
+        setRuntimeFocusId(personId);
+        setFocusKey((k) => k + 1);
+        setChart('tree');
+      } else if (viewData.kind === 'canvas') {
         handleFocusNode(personId);
       } else {
         seeOnTree(personId);
       }
     },
-    [viewData.kind, handleFocusNode, seeOnTree],
+    [viewData.kind, handleFocusNode, seeOnTree, chart, setChart],
   );
 
   const clearSelection = useCallback(() => {
@@ -527,7 +584,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
         {showPalette && <PersonPalette onClose={() => setPaletteOpen(false)} />}
 
         {viewData.kind === 'canvas' ? (
-          <TreeCanvas
+          isDesktop ? (<TreeCanvas
             treeData={viewData.treeData}
             defaultLayout={viewData.defaultLayout}
             proposedRelationships={viewData.proposedRelationships}
@@ -548,7 +605,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             onHighlightSurnameChange={handleHighlightSurnameChange}
             highlightStyle={surnameHighlightStyle}
             onHighlightStyleChange={handleSurnameHighlightStyleChange}
-          />
+          />) : isDesktop === null ? <TreeCanvasSkeleton /> : null
         ) : (
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             <TreeTableToolbar
@@ -629,7 +686,44 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
       {/* Mobile layout */}
       <div className="flex h-full flex-col md:hidden">
         {viewData.kind === 'canvas' ? (
-          <>
+          isDesktop === false && chart === 'fan' ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <MobileViewBar
+                view={view}
+                onSetView={setView}
+                chart={chart}
+                onSetChart={setChart}
+                search={
+                  <TreeJumpSearch
+                    variant="mobile"
+                    persons={viewData.treeData.persons}
+                    open={fanSearchOpen}
+                    onOpenChange={setFanSearchOpen}
+                    onJump={(id) => { setFanRootId(id); handleSelectPersonById(id); }}
+                    homePersonId={null}
+                    recentIds={[]}
+                  />
+                }
+                filterState={filterState}
+                onToggleFilter={handleToggleFilter}
+                showGaps={showGaps}
+                onToggleGaps={handleToggleGaps}
+                topologyMode={topologyMode}
+                onTopologyModeChange={setTopologyMode}
+                topologyReferenceName={topologyReferenceName}
+              />
+              {fanRoot && (
+                <TreeFanChart
+                  treeData={viewData.treeData}
+                  rootId={fanRoot}
+                  onRootChange={setFanRootId}
+                  selectedId={selectedPerson?.id ?? null}
+                  onSelect={handleSelectPersonById}
+                  canEdit={canAddRelatives}
+                />
+              )}
+            </div>
+          ) : isDesktop === false ? (<>
             <TreeCanvas
               treeData={viewData.treeData}
               defaultLayout={viewData.defaultLayout}
@@ -656,6 +750,9 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
                 <MobileViewBar
                   view={view}
                   onSetView={setView}
+                  chart={chart}
+                  onSetChart={setChart}
+                  search={canvasActions.search}
                   filterState={filterState}
                   onToggleFilter={handleToggleFilter}
                   showGaps={showGaps}
@@ -670,32 +767,35 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onSelect={canvasActions.onAutoLayout}>
                         <LayoutGrid className="mr-2 size-4" />
-                        Auto Layout
+                        {tMobileMenu('autoLayout')}
                       </DropdownMenuItem>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem onSelect={canvasActions.onExportPng}>
                         <Download className="mr-2 size-4" />
-                        Export PNG
+                        {tMobileMenu('exportPng')}
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={canvasActions.onExportSvg}>
                         <Download className="mr-2 size-4" />
-                        Export SVG
+                        {tMobileMenu('exportSvg')}
                       </DropdownMenuItem>
                       <DropdownMenuItem onSelect={canvasActions.onExportPdf}>
                         <Download className="mr-2 size-4" />
-                        Export PDF
+                        {tMobileMenu('exportPdf')}
                       </DropdownMenuItem>
                     </>
                   }
                 />
               )}
             />
-          </>
+          </>) : isDesktop === null ? <TreeCanvasSkeleton /> : null
         ) : (
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             <MobileViewBar
               view={view}
               onSetView={setView}
+              chart={chart}
+              onSetChart={setChart}
+              search={<TreeListSearch />}
               filterState={filterState}
               onToggleFilter={handleToggleFilter}
               showGaps={showGaps}
@@ -760,6 +860,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
           onSeeOnTree={handleSeeOnTree}
           snap={detailSnap}
           setSnap={setDetailSnap}
+          onCentreFan={chart === 'fan' && viewData.kind === 'canvas' ? (id) => { setFanRootId(id); setDetailSnap(0.35); } : undefined}
         />
       </div>
 
