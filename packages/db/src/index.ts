@@ -256,6 +256,43 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
     WHERE provenance = 'derived' AND (source_citation_id IS NOT NULL OR research_item_id IS NULL)
   `);
 
+  // 2026-12-17: research_facts.person_id must be NULLable. Facts about
+  // someone not yet in the tree (factsheet facts, unanchored research) have
+  // no person, and the Drizzle schema already models the column as optional,
+  // but FAMILY_SCHEMA_DDL created it NOT NULL, so every such insert failed.
+  // SQLite has no ALTER COLUMN. This uses the create-new / copy / drop-old /
+  // rename-new order from https://sqlite.org/lang_altertable.html so that
+  // foreign keys in other tables (factsheet_links.source_fact_id,
+  // research_thread_events.research_fact_id) keep pointing at
+  // "research_facts" by name.
+  const factsInfo = await db.all<{ name: string; notnull: number }>(sql`PRAGMA table_info(research_facts)`);
+  if (factsInfo.some((c) => c.name === 'person_id' && Number(c.notnull) === 1)) {
+    const [factsTable] = await db.all<{ sql: string }>(
+      sql`SELECT sql FROM sqlite_master WHERE type='table' AND name='research_facts'`,
+    );
+    const dependents = await db.all<{ sql: string }>(
+      sql`SELECT sql FROM sqlite_master WHERE type IN ('index','trigger') AND tbl_name='research_facts' AND sql IS NOT NULL`,
+    );
+    const newTableSql = factsTable.sql
+      .replace(/person_id\s+TEXT\s+NOT\s+NULL/i, 'person_id TEXT')
+      .replace(/^CREATE TABLE\s+(IF NOT EXISTS\s+)?["`]?research_facts["`]?/i, 'CREATE TABLE __new_research_facts');
+    await db.run(sql`PRAGMA foreign_keys = OFF`);
+    await db.run(sql`BEGIN IMMEDIATE`);
+    try {
+      await db.run(sql.raw(newTableSql));
+      await db.run(sql`INSERT INTO __new_research_facts SELECT * FROM research_facts`);
+      await db.run(sql`DROP TABLE research_facts`);
+      await db.run(sql`ALTER TABLE __new_research_facts RENAME TO research_facts`);
+      for (const dep of dependents) await db.run(sql.raw(dep.sql));
+      await db.run(sql`COMMIT`);
+    } catch (err) {
+      await db.run(sql`ROLLBACK`);
+      await db.run(sql`PRAGMA foreign_keys = ON`);
+      throw err;
+    }
+    await db.run(sql`PRAGMA foreign_keys = ON`);
+  }
+
   // Bundle A 2026-05-23: research_items.status rename to lifecycle vocab.
   // 'merged' collapses into 'extracted' (was only set when an item fed multiple
   // factsheets, which 'extracted' already implies — see spec §3.3).
@@ -635,6 +672,24 @@ export async function ensureCentralSchema(db: CentralDatabase, dbKey?: string): 
   try {
     await db.run(sql`ALTER TABLE family_registry ADD COLUMN deleted_at TEXT`);
   } catch { /* column already exists */ }
+
+  // MCP personal access tokens (2026-12-17). New table, so CREATE TABLE IF
+  // NOT EXISTS is enough on warm DBs. See ADR-016.
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS mcp_tokens (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      token_hash TEXT NOT NULL UNIQUE,
+      token_prefix TEXT NOT NULL,
+      scopes TEXT NOT NULL DEFAULT '["research"]',
+      expires_at TEXT NOT NULL,
+      last_used_at TEXT,
+      revoked_at TEXT,
+      created_at TEXT NOT NULL
+    )
+  `);
+  await db.run(sql`CREATE INDEX IF NOT EXISTS idx_mcp_tokens_user ON mcp_tokens(user_id)`);
 
   if (dbKey) _ensuredCentralDbs.add(dbKey);
 }

@@ -187,3 +187,27 @@ export const activityFeed = sqliteTable('activity_feed', {
   index('idx_activity_feed_family_date').on(table.familyId, table.createdAt),
   index('idx_activity_feed_user').on(table.userId),
 ]);
+
+// ==================== MCP TOKENS ====================
+// Personal access tokens for the remote MCP endpoint (`/api/mcp`), used by
+// Claude Code and other MCP clients. One token belongs to one user and
+// reaches every family the user is an active member of; the role is re-read
+// from `family_members` on every tool call, never cached in the token.
+// Only the SHA-256 of the token is stored. See ADR-016.
+export const mcpTokens = sqliteTable('mcp_tokens', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  // First characters of the plaintext token, shown in the UI to tell tokens apart.
+  tokenPrefix: text('token_prefix').notNull(),
+  // JSON array of scopes: always contains 'research'; 'promote' lets the
+  // token turn factsheets into persons.
+  scopes: text('scopes').notNull().default('["research"]'),
+  expiresAt: text('expires_at').notNull(),
+  lastUsedAt: text('last_used_at'),
+  revokedAt: text('revoked_at'),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+}, (table) => [
+  index('idx_mcp_tokens_user').on(table.userId),
+]);

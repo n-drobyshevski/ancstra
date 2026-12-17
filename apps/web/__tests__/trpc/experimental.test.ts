@@ -83,6 +83,7 @@ describe('experimental.getMyState', () => {
       biography: true,
       researchChat: true,
       historicalContext: true,
+      claudeConnector: true,
     });
   });
 

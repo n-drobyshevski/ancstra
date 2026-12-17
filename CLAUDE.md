@@ -22,6 +22,7 @@
 - Living-person filter: born within 100yr + no death = presumed living
 - All relationships from external sources go through validation pipeline
 - RBAC roles: owner, admin, editor, viewer
+- MCP (`/api/mcp`, ADR-019): Claude writes only to the research layer; `promote_factsheet` needs a token created with the `promote` scope
 
 ## Branch & Release Workflow
 
