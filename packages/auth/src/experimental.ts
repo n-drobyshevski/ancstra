@@ -6,12 +6,14 @@ import { ForbiddenError } from './types';
 export type ExperimentalFeatureKey =
   | 'biography'
   | 'researchChat'
-  | 'historicalContext';
+  | 'historicalContext'
+  | 'claudeConnector';
 
 export const EXPERIMENTAL_FEATURE_KEYS = [
   'biography',
   'researchChat',
   'historicalContext',
+  'claudeConnector',
 ] as const satisfies readonly ExperimentalFeatureKey[];
 
 export interface ResolvedExperimentalState {

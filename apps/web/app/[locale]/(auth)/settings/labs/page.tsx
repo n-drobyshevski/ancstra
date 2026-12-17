@@ -3,12 +3,13 @@ import { Suspense } from 'react';
 import { eq } from 'drizzle-orm';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { centralSchema } from '@ancstra/db';
-import type { ExperimentalFeatureKey } from '@ancstra/auth/experimental';
+import { EXPERIMENTAL_FEATURE_KEYS, type ExperimentalFeatureKey } from '@ancstra/auth/experimental';
 import { getCentralDb } from '@/lib/db-singleton';
 import { requireAuthContext } from '@/lib/auth/context';
 import type { Locale } from '@/i18n/routing';
 import { SettingsMobileHeader } from '@/components/settings/settings-mobile-header';
 import { ExperimentalFeaturesForm } from '@/components/settings/experimental-features-form';
+import { ClaudeConnectorTokens } from '@/components/settings/claude-connector-tokens';
 
 interface LabsPageProps {
   params: Promise<{ locale: Locale }>;
@@ -28,7 +29,7 @@ function parseOverrides(raw: string | null | undefined): Partial<Record<Experime
     const parsed = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
     const out: Partial<Record<ExperimentalFeatureKey, boolean>> = {};
-    for (const key of ['biography', 'researchChat', 'historicalContext'] as const) {
+    for (const key of EXPERIMENTAL_FEATURE_KEYS) {
       const value = (parsed as Record<string, unknown>)[key];
       if (typeof value === 'boolean') out[key] = value;
     }
@@ -76,6 +77,7 @@ async function LabsContent({ params }: LabsPageProps) {
           overrides: parseOverrides(prefsRow?.experimentalFeatures),
         }}
       />
+      <ClaudeConnectorTokens />
     </div>
   );
 }

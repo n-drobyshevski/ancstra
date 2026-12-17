@@ -4,6 +4,7 @@ import { familyRouter } from './family';
 import { accountRouter } from './account';
 import { experimentalRouter } from './experimental';
 import { gedcomRouter } from './gedcom';
+import { mcpTokensRouter } from './mcp-tokens';
 import { personRouter } from './person';
 import { platformAdminRouter } from './platform-admin';
 import { userPreferencesRouter } from './user-preferences';
@@ -14,6 +15,7 @@ export const appRouter = createTRPCRouter({
   account: accountRouter,
   experimental: experimentalRouter,
   gedcom: gedcomRouter,
+  mcpTokens: mcpTokensRouter,
   person: personRouter,
   platformAdmin: platformAdminRouter,
   userPreferences: userPreferencesRouter,

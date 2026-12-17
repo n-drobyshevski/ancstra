@@ -1,0 +1,26 @@
+import type { McpServer } from '@modelcontextprotocol/server';
+import { registerTreeTools } from './tools/tree';
+import { registerResearchTools } from './tools/research';
+import { registerPromoteTools } from './tools/promote';
+
+/**
+ * Sent to the client on initialize. Short on purpose: the rules that matter
+ * are also enforced by the tools themselves.
+ */
+export const MCP_INSTRUCTIONS = `Ancstra holds the user's family tree and their genealogy research. Use your own web search to find records; use these tools to read the tree and to save what you find.
+
+How to work:
+1. Find the person first with search_people or get_person, and check list_research so you do not repeat earlier work. For a multi-step question, start_thread and pass thread_id to later calls.
+2. Save every page or record you rely on with save_source, with an exact excerpt. A fact without a saved source cannot be recorded.
+3. add_facts: one claim per fact, in the source's own wording for dates and places. Mark inferences and weak matches "low". Do not fill gaps with guesses.
+4. For someone not yet in the tree, group the facts with build_factsheet and link relatives with link_factsheets. For two people already in the tree, use propose_relationship.
+5. Do not call promote_factsheet unless the user asked in this conversation to add the person to the tree. Otherwise mark the factsheet ready and stop; the user reviews it in Ancstra.
+
+Living people are shown only as an id. Do not research them.
+When you finish, report what you saved with the ids, what conflicts remain, and what you could not verify.`;
+
+export function registerAncstraMcp(server: McpServer) {
+  registerTreeTools(server);
+  registerResearchTools(server);
+  registerPromoteTools(server);
+}

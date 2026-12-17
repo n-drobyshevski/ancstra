@@ -1,11 +1,12 @@
 import { NextResponse } from 'next/server';
-import { eq, and, desc, sql, isNull } from 'drizzle-orm';
+import { eq, and, desc, sql } from 'drizzle-orm';
 import createIntlMiddleware from 'next-intl/middleware';
 import { centralSchema } from '@ancstra/db';
 import { JWT_REFRESH_COOKIE_NAME } from '@ancstra/auth';
 import { auth } from './auth';
 import { getCentralDb, getCentralDbSync } from './lib/db-singleton';
 import { bumpLastSeenAt } from './lib/auth/last-seen-tracker';
+import { fetchActiveMemberships } from './lib/auth/active-memberships';
 import { routing } from './i18n/routing';
 
 const handleI18n = createIntlMiddleware(routing);
@@ -95,27 +96,8 @@ async function fetchUserMemberships(userId: string): Promise<{
   role: string;
   dbFilename: string;
 }[]> {
-  const db = await getCentralDb();
-  return await db
-    .select({
-      familyId: centralSchema.familyMembers.familyId,
-      role: centralSchema.familyMembers.role,
-      dbFilename: centralSchema.familyRegistry.dbFilename,
-    })
-    .from(centralSchema.familyMembers)
-    .innerJoin(
-      centralSchema.familyRegistry,
-      eq(centralSchema.familyMembers.familyId, centralSchema.familyRegistry.id),
-    )
-    .where(
-      and(
-        eq(centralSchema.familyMembers.userId, userId),
-        eq(centralSchema.familyMembers.isActive, 1),
-        // Soft-deleted families must never resurface in fresh memberships.
-        isNull(centralSchema.familyRegistry.deletedAt),
-      ),
-    )
-    .all();
+  const rows = await fetchActiveMemberships(await getCentralDb(), userId);
+  return rows.map(({ familyId, role, dbFilename }) => ({ familyId, role, dbFilename }));
 }
 
 /**
@@ -351,11 +333,12 @@ export const proxy = auth(async (request) => {
 });
 
 // Matcher: include all UI routes (so intl middleware fires) but skip api/auth,
-// api/debug (no session), monitoring tunnel, Next internals, and dotted files.
+// api/debug (no session), api/mcp (bearer-token auth inside the route, no
+// session cookie), monitoring tunnel, Next internals, and dotted files.
 // Auth API routes still get the next-auth handler at the route level, just
 // not this proxy.
 export const config = {
   matcher: [
-    '/((?!api/auth|api/debug|monitoring|_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]+$).*)',
+    '/((?!api/auth|api/debug|api/mcp|monitoring|_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]+$).*)',
   ],
 };

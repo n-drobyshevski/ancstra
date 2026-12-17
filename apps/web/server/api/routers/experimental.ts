@@ -17,6 +17,7 @@ const overridesPatchSchema = z.object({
   biography: z.boolean().nullable().optional(),
   researchChat: z.boolean().nullable().optional(),
   historicalContext: z.boolean().nullable().optional(),
+  claudeConnector: z.boolean().nullable().optional(),
 });
 
 const setMineInputSchema = z.object({

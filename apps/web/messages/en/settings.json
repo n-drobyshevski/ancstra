@@ -126,10 +126,48 @@
       "historicalContext": {
         "title": "Historical context",
         "hint": "World events during a person's lifetime."
+      },
+      "claudeConnector": {
+        "title": "Claude connector (MCP)",
+        "hint": "Lets Claude Code read your tree and save research through a personal token."
       }
     },
     "saveFailed": "Failed to update experimental features.",
-    "saved": "Updated."
+    "saved": "Updated.",
+    "connector": {
+      "heading": "Claude connector tokens",
+      "description": "Claude Code uses a token to read your trees and save research here. A token works in every family you belong to, with the role you have there. Revoke it when you stop using it.",
+      "nameLabel": "Name",
+      "expiryLabel": "Expires after",
+      "expiryDays": "{days} days",
+      "promoteLabel": "Allow adding people to the tree",
+      "promoteHint": "Without this, Claude saves sources, facts and factsheets for you to review. With it, Claude may also promote a ready factsheet into a person when you ask it to.",
+      "create": "Create token",
+      "creating": "Creating…",
+      "createFailed": "Could not create the token.",
+      "createdTitle": "Token “{name}” created",
+      "createdHint": "Copy it now. It is not shown again.",
+      "commandLabel": "Run in a terminal to add Ancstra to Claude Code",
+      "tokenLabel": "Token",
+      "copy": "Copy {label}",
+      "copyFailed": "Could not copy to the clipboard.",
+      "done": "Done",
+      "listHeading": "Active tokens",
+      "empty": "No tokens yet.",
+      "loadFailed": "Could not load tokens.",
+      "retry": "Retry",
+      "promoteBadge": "Can add to tree",
+      "expiredBadge": "Expired",
+      "lastUsed": "Last used {date}",
+      "neverUsed": "Never used",
+      "expires": "expires {date}",
+      "revoke": "Revoke",
+      "revokeTitle": "Revoke “{name}”?",
+      "revokeBody": "Claude Code stops working with this token immediately. Research it already saved stays.",
+      "revoked": "Token revoked.",
+      "revokeFailed": "Could not revoke the token.",
+      "cancel": "Cancel"
+    }
   },
   "profile": {
     "page": {

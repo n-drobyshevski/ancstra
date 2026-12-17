@@ -150,6 +150,21 @@ CREATE INDEX IF NOT EXISTS idx_activity_feed_family_date
   ON activity_feed (family_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_activity_feed_user
   ON activity_feed (user_id);
+
+CREATE TABLE IF NOT EXISTS mcp_tokens (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  token_prefix TEXT NOT NULL,
+  scopes TEXT NOT NULL DEFAULT '["research"]',
+  expires_at TEXT NOT NULL,
+  last_used_at TEXT,
+  revoked_at TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_mcp_tokens_user
+  ON mcp_tokens (user_id);
 `;
 
 /**

@@ -276,7 +276,7 @@ CREATE INDEX IF NOT EXISTS idx_research_item_persons_person ON research_item_per
 -- ==================== RESEARCH FACTS (research-schema) ====================
 CREATE TABLE IF NOT EXISTS research_facts (
   id TEXT PRIMARY KEY,
-  person_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  person_id TEXT REFERENCES persons(id) ON DELETE CASCADE,
   fact_type TEXT NOT NULL,
   fact_value TEXT NOT NULL,
   fact_date_sort INTEGER,
