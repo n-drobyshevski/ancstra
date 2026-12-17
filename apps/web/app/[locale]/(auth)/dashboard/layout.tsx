@@ -29,16 +29,17 @@ export default function DashboardLayout({
       {/* Page-level affordances render unwrapped (FAB is position:fixed). */}
       {children}
       <PagePadding>
-        <div className="space-y-4 md:space-y-6">
+        <div className="mx-auto max-w-6xl space-y-8">
           {hero}
           {/* `grid-cols-1` is essential below `lg:`: it expands to
               `grid-template-columns: repeat(1, minmax(0, 1fr))`, which lets the
-              `min-w-0 flex-1` chains inside cards (e.g. Recent Persons names)
-              actually shrink. Without it, mobile gets implicit min-content
-              sizing and long Cyrillic surnames push a horizontal scrollbar. */}
-          <div className="grid gap-4 md:gap-6 grid-cols-1 lg:grid-cols-[1fr_320px]">
-            <div className="min-w-0 space-y-4 md:space-y-6">{primary}</div>
-            <div className="space-y-4 md:space-y-6">{aside}</div>
+              `min-w-0 flex-1` chains inside rows (e.g. long Cyrillic surnames)
+              actually shrink instead of forcing a horizontal scrollbar.
+              On lg+ the narrow column is set off by a hairline rule rather
+              than boxed in cards. */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+            <div className="min-w-0">{primary}</div>
+            <div className="min-w-0">{aside}</div>
           </div>
           {secondary}
         </div>
