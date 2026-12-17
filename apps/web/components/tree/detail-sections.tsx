@@ -4,8 +4,9 @@ import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { useTranslations } from 'next-intl';
+import { useTranslations, useLocale } from 'next-intl';
 import type { Person, Event as PersonEvent, PersonListItem, TreeData } from '@ancstra/shared';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { Skeleton } from '@/components/ui/skeleton';
 import { BookOpen, Link2, UserPlus, Pencil, Trash2 } from 'lucide-react';
 import { personDetailCache, type PersonDetailEntry } from '@/lib/tree/person-detail-cache';
@@ -127,18 +128,21 @@ export function computeLifespan(
   birthDate: string | null | undefined,
   deathDate: string | null | undefined,
   s: LifespanStrings,
+  locale = 'en',
 ): string {
+  // Age is computed from the raw strings; only the displayed text is formatted.
+  const fmt = (d: string) => formatGenealogicalDate(d, locale);
   if (birthDate && deathDate) {
     const byMatch = birthDate.match(/\b(\d{4})\b/);
     const dyMatch = deathDate.match(/\b(\d{4})\b/);
     if (byMatch && dyMatch) {
       const age = parseInt(dyMatch[1]) - parseInt(byMatch[1]);
-      return `${birthDate} \u2013 ${deathDate} \u00b7 ${s.ageSuffix(age)}`;
+      return `${fmt(birthDate)} \u2013 ${fmt(deathDate)} \u00b7 ${s.ageSuffix(age)}`;
     }
-    return `${birthDate} \u2013 ${deathDate}`;
+    return `${fmt(birthDate)} \u2013 ${fmt(deathDate)}`;
   }
-  if (birthDate) return s.birthPrefix(birthDate);
-  if (deathDate) return s.deathPrefix(deathDate);
+  if (birthDate) return s.birthPrefix(fmt(birthDate));
+  if (deathDate) return s.deathPrefix(fmt(deathDate));
   return s.noDates;
 }
 
@@ -148,13 +152,14 @@ export function useComputeLifespan(): (
   deathDate?: string | null,
 ) => string {
   const t = useTranslations('tree.detail.lifespan');
+  const locale = useLocale();
   const strings: LifespanStrings = {
     noDates: t('noDates'),
     ageSuffix: (count) => t('ageSuffix', { count }),
     birthPrefix: (date) => t('birthPrefix', { date }),
     deathPrefix: (date) => t('deathPrefix', { date }),
   };
-  return (birthDate, deathDate) => computeLifespan(birthDate, deathDate, strings);
+  return (birthDate, deathDate) => computeLifespan(birthDate, deathDate, strings, locale);
 }
 
 export function getInitials(givenName: string, surname: string): string {
@@ -751,6 +756,7 @@ export function DetailVitalInfoReadOnly({
   isLoading: boolean;
 }) {
   const t = useTranslations('tree.detail.vital');
+  const locale = useLocale();
   if (isLoading) {
     return (
       <div className="border-b p-4 space-y-3">
@@ -772,7 +778,7 @@ export function DetailVitalInfoReadOnly({
       <div className="flex items-baseline gap-2">
         <span className="w-10 text-xs text-muted-foreground shrink-0">{t('born')}</span>
         <span className="font-medium">
-          {fullPerson.birthDate ? <span className="text-sm">{fullPerson.birthDate}</span> : null}
+          {fullPerson.birthDate ? <span className="text-sm">{formatGenealogicalDate(fullPerson.birthDate, locale)}</span> : null}
         </span>
       </div>
       {fullPerson.birthPlace && (
@@ -787,7 +793,7 @@ export function DetailVitalInfoReadOnly({
           <div className="flex items-baseline gap-2 mt-2">
             <span className="w-10 text-xs text-muted-foreground shrink-0">{t('died')}</span>
             <span className="font-medium">
-              {fullPerson.deathDate ? <span className="text-sm">{fullPerson.deathDate}</span> : null}
+              {fullPerson.deathDate ? <span className="text-sm">{formatGenealogicalDate(fullPerson.deathDate, locale)}</span> : null}
             </span>
           </div>
           {fullPerson.deathPlace && (
@@ -814,6 +820,7 @@ export function DetailHeaderCompact({
 }) {
   const tLifespan = useTranslations('tree.detail.lifespan');
   const formatLifespan = useComputeLifespan();
+  const locale = useLocale();
   const sex = fullPerson?.sex ?? person.sex;
   const tokens = sexTokens[sex];
   const birthDate = fullPerson?.birthDate ?? person.birthDate;
@@ -822,8 +829,8 @@ export function DetailHeaderCompact({
   const deathPlace = fullPerson?.deathPlace;
 
   const compactPlaceLine = [
-    birthDate && `${tLifespan('birthPrefix', { date: birthDate })}${birthPlace ? `, ${birthPlace}` : ''}`,
-    deathDate && `${tLifespan('deathPrefix', { date: deathDate })}${deathPlace ? `, ${deathPlace}` : ''}`,
+    birthDate && `${tLifespan('birthPrefix', { date: formatGenealogicalDate(birthDate, locale) })}${birthPlace ? `, ${birthPlace}` : ''}`,
+    deathDate && `${tLifespan('deathPrefix', { date: formatGenealogicalDate(deathDate, locale) })}${deathPlace ? `, ${deathPlace}` : ''}`,
   ].filter(Boolean).join(' \u00b7 ');
 
   return (

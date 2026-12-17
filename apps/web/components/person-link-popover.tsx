@@ -17,7 +17,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
+import { useLocale } from 'next-intl';
 import type { PersonListItem } from '@ancstra/shared';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 
 type RelationType = 'spouse' | 'father' | 'mother' | 'child';
 
@@ -38,6 +40,7 @@ export function PersonLinkPopover({
   personSex,
   onLinked,
 }: PersonLinkPopoverProps) {
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [relation, setRelation] = useState<RelationType>('spouse');
   const [query, setQuery] = useState('');
@@ -209,7 +212,7 @@ export function PersonLinkPopover({
                 </Badge>
                 {p.birthDate && (
                   <span className="text-xs text-muted-foreground whitespace-nowrap">
-                    b. {p.birthDate}
+                    b. {formatGenealogicalDate(p.birthDate, locale)}
                   </span>
                 )}
               </div>
