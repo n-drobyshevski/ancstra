@@ -37,7 +37,7 @@ function monthIndex(token: string): number {
   return lower === key || lower === full || (idx === 8 && lower === 'sept') ? idx : -1;
 }
 
-/** Format a plain date ("1905", "MAR 1872", "15 MAR 1872", "1872-03-15"); null if not recognised. */
+/** Format a plain date ("1905", "MAR 1872", "15 MAR 1872", "1872-03-15", "15.03.1872"); null if not recognised. */
 function formatPlainDate(raw: string, locale: DisplayLocale): string | null {
   const s = raw.trim();
   if (!s) return null;
@@ -50,6 +50,23 @@ function formatPlainDate(raw: string, locale: DisplayLocale): string | null {
     const day = parseInt(iso[3], 10);
     if (month < 0 || month > 11 || day < 1 || day > 31) return null;
     return `${day} ${MONTH_NAMES[locale][month]} ${iso[1]}`;
+  }
+
+  // Numeric day-month-year as people type it: "29.02.1948" is always day
+  // first (the Russian convention). "29/02/1948" is converted only when the
+  // order is certain (one part over 12); "03/04/1950" could be either, so it
+  // is shown as typed.
+  const numeric = s.match(/^(\d{1,2})([./])(\d{1,2})\2(\d{4})$/);
+  if (numeric) {
+    const a = parseInt(numeric[1], 10);
+    const b = parseInt(numeric[3], 10);
+    let day: number;
+    let month: number;
+    if (numeric[2] === '.' || a > 12) { day = a; month = b; }
+    else if (b > 12) { day = b; month = a; }
+    else return null;
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+    return `${day} ${MONTH_NAMES[locale][month - 1]} ${numeric[4]}`;
   }
 
   const full = s.match(/^(\d{1,2})\s+([A-Za-z]+)\.?\s+(\d{3,4})$/);
