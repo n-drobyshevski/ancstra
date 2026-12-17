@@ -218,6 +218,17 @@ export function useFactExtraction({ researchItemId, researchItemTitle }: UseFact
     setSession((prev) => ({ ...prev, factsheetTitle: title }));
   }, []);
 
+  // Callback refs for the content elements. The refs live in this hook, so
+  // callers attach elements through these instead of writing `.current`.
+  const setIframeEl = useCallback((el: HTMLIFrameElement | null) => {
+    iframeRef.current = el;
+    if (el) attachIframeListeners();
+  }, [attachIframeListeners]);
+
+  const setPlainTextEl = useCallback((el: HTMLDivElement | null) => {
+    plainTextRef.current = el;
+  }, []);
+
   const setFactsheetId = useCallback((id: string) => {
     setSession((prev) => ({ ...prev, factsheetId: id }));
   }, []);
@@ -230,6 +241,8 @@ export function useFactExtraction({ researchItemId, researchItemTitle }: UseFact
     iframeRef,
     plainTextRef,
     attachIframeListeners,
+    setIframeEl,
+    setPlainTextEl,
     addFact,
     removeFact,
     updateDraftFact,
