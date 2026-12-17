@@ -93,8 +93,9 @@ export async function POST(request: Request) {
     revalidateTag('tree-data', 'max');
     revalidateTag('dashboard-stats', 'max');
 
-    // Single audit log entry per bulk op (Q4)
-    await logAndInvalidate(centralDb, ctx, {
+    // Single audit log entry per bulk op (Q4). Nothing deleted (all ids
+    // already gone) is not an event worth a line in the activity feed.
+    if (affected > 0) await logAndInvalidate(centralDb, ctx, {
       action: 'persons_bulk_deleted',
       summary: `Deleted ${affected} ${affected === 1 ? 'person' : 'persons'}`,
       entityType: 'person',

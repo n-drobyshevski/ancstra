@@ -26,6 +26,8 @@ import {
 } from '@ancstra/auth/admin';
 import { createTRPCRouter, platformAdminProcedure } from '../trpc';
 import { invalidateTags } from '../cache';
+import { forFamilyFeed } from '@/lib/activity/family-feed';
+
 
 const SETTINGS_FIELD_LABELS: Record<string, string> = {
   name: 'name',
@@ -233,7 +235,7 @@ export const platformAdminRouter = createTRPCRouter({
         familyId: input.familyId,
         userId: ctx.platformAdmin.userId,
         action: 'role_changed',
-        summary,
+        summary: forFamilyFeed(summary),
         metadata: { targetUserId: input.userId, oldRole, newRole: input.role, byPlatformAdmin: true },
       });
 
@@ -318,7 +320,7 @@ export const platformAdminRouter = createTRPCRouter({
         familyId: input.familyId,
         userId: ctx.platformAdmin.userId,
         action: 'member_removed',
-        summary,
+        summary: forFamilyFeed(summary),
         metadata: { targetUserId: input.userId, role: member.role, byPlatformAdmin: true },
       });
 
@@ -411,7 +413,7 @@ export const platformAdminRouter = createTRPCRouter({
         familyId: input.familyId,
         userId: ctx.platformAdmin.userId,
         action: 'owner_transferred',
-        summary,
+        summary: forFamilyFeed(summary),
         metadata: { previousOwnerId, newOwnerId: input.newOwnerUserId, byPlatformAdmin: true },
       });
 
@@ -679,7 +681,7 @@ export const platformAdminRouter = createTRPCRouter({
         familyId: input.familyId,
         userId: ctx.platformAdmin.userId,
         action: 'invite_revoked',
-        summary,
+        summary: forFamilyFeed(summary),
         metadata: { invitationId: input.invitationId, byPlatformAdmin: true },
       });
 
@@ -967,7 +969,7 @@ export const platformAdminRouter = createTRPCRouter({
         familyId,
         userId: ctx.platformAdmin.userId,
         action: 'family_created',
-        summary,
+        summary: forFamilyFeed(summary),
         metadata: {
           ownerUserId: owner.id,
           maxMembers: input.maxMembers ?? null,
@@ -1126,7 +1128,7 @@ export const platformAdminRouter = createTRPCRouter({
         familyId: input.familyId,
         userId: ctx.platformAdmin.userId,
         action: 'member_added',
-        summary,
+        summary: forFamilyFeed(summary),
         metadata: {
           targetUserId: input.userId,
           role: input.role,
@@ -1481,7 +1483,7 @@ export const platformAdminRouter = createTRPCRouter({
           familyId: input.family.familyId,
           userId: ctx.platformAdmin.userId,
           action: 'member_added',
-          summary,
+          summary: forFamilyFeed(summary),
           metadata: {
             targetUserId: newUserId,
             role: input.family.role,
