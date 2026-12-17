@@ -88,3 +88,19 @@ describe('formatGenealogicalDate (robustness)', () => {
     expect(() => f({} as unknown as string, null as unknown as string)).not.toThrow();
   });
 });
+
+describe('numeric dates', () => {
+  it('reads dotted dates day first', () => {
+    expect(f('29.02.1948', 'en')).toBe('29 Feb 1948');
+    expect(f('03.04.1950', 'ru')).toBe('3 апр. 1950');
+  });
+  it('converts slashed dates only when the order is certain', () => {
+    expect(f('29/02/1948', 'en')).toBe('29 Feb 1948');
+    expect(f('02/29/1948', 'en')).toBe('29 Feb 1948');
+    expect(f('03/04/1950', 'en')).toBe('03/04/1950');
+  });
+  it('leaves impossible numbers alone', () => {
+    expect(f('31.13.1950', 'en')).toBe('31.13.1950');
+    expect(f('ABT 29.02.1948', 'en')).toBe('about 29 Feb 1948');
+  });
+});
