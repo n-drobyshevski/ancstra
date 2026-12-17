@@ -65,6 +65,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   // Only use adapter at runtime (not during build — no DB available on Vercel build)
   ...(process.env.CENTRAL_DATABASE_URL ? { adapter: AncstraAdapter(getCentralDbSync()) } : {}),
   providers,
+  // Honour AUTH_TRUST_HOST on its own. Auth.js derives trust from
+  // `AUTH_URL ?? AUTH_TRUST_HOST`, so an AUTH_URL that is present but empty
+  // (Railway cannot drop a variable without the dashboard) silently disables
+  // it. AUTH_URL must stay unset when self-hosting: next-auth rewrites the
+  // request origin to it, which turns next-intl rewrites into external ones.
+  ...(process.env.AUTH_TRUST_HOST === 'true' ? { trustHost: true } : {}),
   session: { strategy: 'jwt' },
   pages: { signIn: '/login' },
   callbacks: {
