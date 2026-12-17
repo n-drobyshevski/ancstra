@@ -8,6 +8,7 @@ import { getCentralDb, getCentralDbSync } from './lib/db-singleton';
 import { bumpLastSeenAt } from './lib/auth/last-seen-tracker';
 import { fetchActiveMemberships } from './lib/auth/active-memberships';
 import { routing } from './i18n/routing';
+import { ACTIVE_FAMILY_HINT_COOKIE } from './lib/auth/active-family-hint-cookie';
 
 const handleI18n = createIntlMiddleware(routing);
 
@@ -262,6 +263,7 @@ const authedProxy = auth(async (request) => {
     cleanUrl.searchParams.delete('family');
     const redirect = NextResponse.redirect(cleanUrl);
     redirect.cookies.delete('active-family');
+    redirect.cookies.delete(ACTIVE_FAMILY_HINT_COOKIE);
     return redirect;
   }
 
@@ -318,6 +320,20 @@ const authedProxy = auth(async (request) => {
       maxAge: 60 * 60 * 24 * 365,
     });
     void bumpLastSeenAt(getCentralDbSync(), session.user.id, familyParam);
+  }
+
+  // Readable mirror of the family this request resolved to. `active-family`
+  // is httpOnly, and without this the client could only guess (memberships[0])
+  // once the `?family=` param is gone from the URL — showing the wrong family
+  // name and checking permissions against the wrong role. Holds only an id
+  // the client already has in its session, so it is safe to expose.
+  if (selected && request.cookies.get(ACTIVE_FAMILY_HINT_COOKIE)?.value !== selected.familyId) {
+    response.cookies.set(ACTIVE_FAMILY_HINT_COOKIE, selected.familyId, {
+      httpOnly: false,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 60 * 24 * 365,
+    });
   }
 
   if (staleJwtDetected) {
