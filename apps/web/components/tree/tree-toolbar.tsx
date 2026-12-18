@@ -24,6 +24,8 @@ interface TreeToolbarProps extends TreeViewMenuProps {
   // View toggle
   view: 'canvas' | 'table';
   onSetView: (v: 'canvas' | 'table') => void;
+  /** Offer Tree / Fan / List instead of Canvas / Table. */
+  onSetChart?: (c: 'tree' | 'fan') => void;
 
   // Jump-to-person
   persons: readonly PersonListItem[];
@@ -63,6 +65,7 @@ export function TreeToolbar(props: TreeToolbarProps) {
     paletteOpen,
     view,
     onSetView,
+    onSetChart,
     persons,
     jumpOpen,
     onJumpOpenChange,
@@ -86,7 +89,7 @@ export function TreeToolbar(props: TreeToolbarProps) {
   return (
     <div className="flex items-center justify-between border-b border-border bg-background px-4 py-2">
       <div className="flex items-center gap-1.5">
-        <TreeViewToggle view={view} onSetView={onSetView} />
+        <TreeViewToggle view={view} onSetView={onSetView} onSetChart={onSetChart} />
 
         <Separator orientation="vertical" className="h-5 mx-0.5" />
 

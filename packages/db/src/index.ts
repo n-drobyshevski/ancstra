@@ -574,6 +574,32 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
     `);
   }
 
+  // One-time cleanup (2026-12): deletes used to leave the person's family
+  // links and summary row behind, so deleted people still showed up in the
+  // People list and as parents. New deletes clean up after themselves.
+  const [unlinkRow] = await db.all<{ value: string }>(
+    sql`SELECT value FROM _ancstra_meta WHERE key = 'deleted_person_links_version'`,
+  );
+  if ((unlinkRow?.value ?? '0') < '1') {
+    // Tidying only: a failure must not keep people out of their tree. The
+    // version stays unset, so the next process start tries again.
+    try {
+      const { unlinkDeletedPersons, repairAfterUnlink } = await import('./deleted-persons');
+      const unlinked = await unlinkDeletedPersons(db);
+      await repairAfterUnlink(db, unlinked);
+      await db.run(sql`
+        INSERT OR REPLACE INTO _ancstra_meta(key, value)
+        VALUES ('deleted_person_links_version', '1')
+      `);
+      log.info(
+        { relatives: unlinked.personIds.length, families: unlinked.dissolvedFamilyIds.length },
+        'family links of deleted persons removed',
+      );
+    } catch (err) {
+      log.warn({ err }, 'could not remove family links of deleted persons — will retry');
+    }
+  }
+
   // Dashboard performance indexes (added 2026-04). Existing DBs predate these
   // — created here idempotently so cold-cache loads don't full-scan persons/families/events.
   await db.run(sql`CREATE INDEX IF NOT EXISTS idx_persons_deleted_created ON persons(deleted_at, created_at)`);
@@ -815,6 +841,7 @@ export * as centralSchema from './central-schema';
 export * from './quality-queries';
 export { rebuildClosureTable, addChildToFamily, removeChildFromFamily } from './closure-table';
 export { rebuildAllSummaries, refreshSummary, refreshRelatedSummaries } from './person-summary';
+export { unlinkDeletedPersons, repairAfterUnlink, type UnlinkedRelatives } from './deleted-persons';
 export { ensurePersonsFts, rebuildPersonsFts } from './persons-fts';
 export { backupDatabase, pruneBackups, restoreDatabase } from './backup';
 export * from './vocab';

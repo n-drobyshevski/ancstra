@@ -67,9 +67,9 @@ export async function PUT(
     if (existing.personId) {
       await refreshSummary(familyDb, existing.personId);
     }
-    revalidateTag('persons', 'max');
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    revalidateTag('tree-data', { expire: 0 });
     return NextResponse.json(updated);
   } catch (error) {
     return handleAuthError(error);
@@ -100,9 +100,9 @@ export async function DELETE(
     if (existing.personId) {
       await refreshSummary(familyDb, existing.personId);
     }
-    revalidateTag('persons', 'max');
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    revalidateTag('tree-data', { expire: 0 });
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleAuthError(error);

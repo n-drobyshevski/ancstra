@@ -1,5 +1,10 @@
 import { sql } from 'drizzle-orm';
-import type { Database } from '@ancstra/db';
+import {
+  unlinkDeletedPersons,
+  repairAfterUnlink,
+  type Database,
+  type FamilyDatabase,
+} from '@ancstra/db';
 
 export interface BulkDeleteResult {
   affected: number;
@@ -11,8 +16,8 @@ export interface BulkDeleteResult {
  * Sets `deleted_at` to now() for any matching, currently-non-deleted person.
  * Already-deleted and non-existent IDs are skipped silently.
  *
- * The caller (the route handler) is responsible for cache invalidation and
- * activity logging. This function only touches the persons table.
+ * This function only touches the persons table. Routes should call
+ * `deletePersons`, which also removes the family links.
  */
 export async function bulkDeletePersons(
   db: Database,
@@ -36,5 +41,29 @@ export async function bulkDeletePersons(
     result.rowsAffected ??
     0;
 
+  return { affected };
+}
+
+/**
+ * Delete persons the way the UI promises: the record is soft-deleted and its
+ * family links, ancestor paths and summary row go with it.
+ *
+ * The caller (the route handler) is responsible for cache invalidation and
+ * activity logging.
+ */
+export async function deletePersons(
+  db: FamilyDatabase,
+  ids: readonly string[],
+): Promise<BulkDeleteResult> {
+  if (ids.length === 0) return { affected: 0 };
+
+  const { affected, unlinked } = await db.transaction(async (tx) => {
+    const txDb = tx as unknown as FamilyDatabase;
+    const result = await bulkDeletePersons(txDb as unknown as Database, ids);
+    return { affected: result.affected, unlinked: await unlinkDeletedPersons(txDb) };
+  });
+
+  // Derived tables: rebuilt outside the transaction to keep it short.
+  await repairAfterUnlink(db, unlinked);
   return { affected };
 }

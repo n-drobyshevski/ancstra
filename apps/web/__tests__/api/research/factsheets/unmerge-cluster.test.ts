@@ -35,6 +35,7 @@ import {
   LegacyClusterNotSupportedError,
 } from '@ancstra/research';
 import { revalidateTag } from 'next/cache';
+import { expectedRevalidateProfile } from '../../../helpers/revalidate-profile';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -197,9 +198,9 @@ describe('POST /api/research/factsheets/:id/unmerge-cluster', () => {
     expect(inboxCall).toBeDefined();
     expect(inboxCall![1]).toBe('max');
 
-    // All revalidateTag calls must use 'max' as the second arg
-    for (const [, second] of calls) {
-      expect(second).toBe('max');
+    // 'max' everywhere except the tree's tags, which expire immediately
+    for (const [tag, second] of calls) {
+      expect(second).toEqual(expectedRevalidateProfile(tag));
     }
   });
 

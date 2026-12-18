@@ -83,9 +83,9 @@ export async function POST(request: Request) {
     });
 
     await refreshSummary(familyDb, personId);
-    revalidateTag('persons', 'max');
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    revalidateTag('tree-data', { expire: 0 });
     revalidateTag('dashboard-stats', 'max');
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_added',

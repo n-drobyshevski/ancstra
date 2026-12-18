@@ -3,6 +3,7 @@ import { revalidateTag } from 'next/cache';
 import { persons, personNames, events, refreshSummary } from '@ancstra/db';
 import { eq, and, isNull } from 'drizzle-orm';
 import { assemblePersonDetail } from '@/lib/queries';
+import { deletePersons } from '@/lib/persons/bulk-delete';
 import { updatePersonSchema } from '@/lib/validation';
 import { parseDateToSort } from '@ancstra/shared';
 import { withAuth, withOptimisticLock, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
@@ -175,9 +176,9 @@ export async function PUT(
     await refreshSummary(familyDb, id);
     const updated = await assemblePersonDetail(familyDb, id);
     revalidateTag(`person-${id}`, 'max');
-    revalidateTag('persons', 'max');
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    revalidateTag('tree-data', { expire: 0 });
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_edited',
       entityType: 'person',
@@ -208,16 +209,12 @@ export async function DELETE(
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    await familyDb.update(persons)
-      .set({ deletedAt: new Date().toISOString() })
-      .where(eq(persons.id, id))
-      .run();
+    await deletePersons(familyDb, [id]);
 
-    await refreshSummary(familyDb, id);
     revalidateTag(`person-${id}`, 'max');
-    revalidateTag('persons', 'max');
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    revalidateTag('tree-data', { expire: 0 });
     revalidateTag('dashboard-stats', 'max');
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_deleted',

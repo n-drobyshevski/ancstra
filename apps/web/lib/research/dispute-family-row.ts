@@ -76,8 +76,8 @@ export async function disputeFamilyRow(
     throw err;
   }
 
-  revalidateTag('tree-data', 'max');
-  revalidateTag('persons', 'max');
+  revalidateTag('tree-data', { expire: 0 });
+  revalidateTag('persons', { expire: 0 });
   revalidateTag('inbox-count', 'max');
 
   return NextResponse.json({ success: true });

@@ -3,11 +3,13 @@
 import { TreeListSearch } from './tree-list-search';
 import { TreeFanChart } from './tree-fan-chart';
 import { TreeJumpSearch } from './tree-jump-search';
+import { TreeViewToggle } from './tree-view-toggle';
 import { defaultFanRoot } from '@/lib/tree/fan';
 import { readHomePerson } from '@/lib/tree/view-prefs-storage';
 import { useHasPermission } from '@/lib/auth/use-has-permission';
 import { useTranslations } from 'next-intl';
 import { TreeCanvasSkeleton } from '@/components/skeletons/tree-canvas-skeleton';
+import { TreeFanSkeleton } from '@/components/skeletons/tree-fan-skeleton';
 import { TreeTableBodySkeleton } from '@/components/skeletons/tree-table-skeleton';
 import type { PhoneTreeLayout } from '@/lib/tree/phone-layout';
 import {
@@ -349,7 +351,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     [searchParams, router, pathname],
   );
 
-  // Phones: the canvas view can draw the tree or a circular ancestor fan.
+  // The canvas view can draw the tree or a circular ancestor fan.
   const chart: 'tree' | 'fan' = searchParams.get('chart') === 'fan' ? 'fan' : 'tree';
   const setChart = useCallback(
     (c: 'tree' | 'fan') => {
@@ -641,7 +643,36 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
       <div className="hidden h-full min-w-0 md:flex" onClick={dismissSidebar}>
         {showPalette && <PersonPalette onClose={() => setPaletteOpen(false)} />}
 
-        {viewData.kind === 'canvas' ? (
+        {viewData.kind === 'canvas' && chart === 'fan' ? (
+          isDesktop ? (
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+              {/* Same 45px strip as the tree toolbar, so switching charts
+                  doesn't move the page. */}
+              <div className="flex h-[45px] shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-4">
+                <TreeViewToggle view={view} onSetView={setView} chart={chart} onSetChart={setChart} />
+                <TreeJumpSearch
+                  persons={viewData.treeData.persons}
+                  open={fanSearchOpen}
+                  onOpenChange={setFanSearchOpen}
+                  onJump={(id) => { setFanRootId(id); handleSelectPersonById(id); }}
+                  homePersonId={null}
+                  recentIds={[]}
+                />
+              </div>
+              {fanRoot && (
+                <TreeFanChart
+                  desktop
+                  treeData={viewData.treeData}
+                  rootId={fanRoot}
+                  onRootChange={setFanRootId}
+                  selectedId={selectedPerson?.id ?? null}
+                  onSelect={handleSelectPersonById}
+                  canEdit={canAddRelatives}
+                />
+              )}
+            </div>
+          ) : isDesktop === null ? <TreeFanSkeleton /> : null
+        ) : viewData.kind === 'canvas' ? (
           isDesktop ? (<TreeCanvas
             treeData={viewData.treeData}
             defaultLayout={viewData.defaultLayout}
@@ -653,6 +684,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             onSelectPerson={handleSelectPerson}
             view={view}
             onSetView={setView}
+            onSetChart={setChart}
             isMobile={false}
             showGaps={showGaps}
             onShowGapsChange={setShowGaps}
@@ -669,6 +701,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             <TreeTableToolbar
               view={view}
               onSetView={setView}
+              onSetChart={setChart}
               showGaps={showGaps}
               onToggleGaps={handleToggleGaps}
               topologyMode={topologyMode}
@@ -746,7 +779,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
       {/* Mobile layout */}
       <div className="flex h-full flex-col md:hidden">
         {viewData.kind === 'canvas' ? (
-          isDesktop === false && chart === 'fan' ? (
+          chart === 'fan' && isDesktop === null ? <TreeFanSkeleton /> : isDesktop === false && chart === 'fan' ? (
             <div className="flex min-h-0 flex-1 flex-col">
               <MobileViewBar
                 view={view}

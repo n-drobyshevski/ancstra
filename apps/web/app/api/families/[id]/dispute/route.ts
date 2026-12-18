@@ -21,8 +21,8 @@ export async function POST(
     // Helper also revalidates these; route-level redundancy is intentional so the
     // static AST guard (inbox-revalidate-tag.test.ts) sees the discipline at the
     // route boundary. revalidateTag is idempotent.
-    revalidateTag('tree-data', 'max');
-    revalidateTag('persons', 'max');
+    revalidateTag('tree-data', { expire: 0 });
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('inbox-count', 'max');
     return result;
   } catch (err) {

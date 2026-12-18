@@ -1,8 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
-import { and, eq, inArray, isNull } from 'drizzle-orm';
-import { factsheets, persons, researchFacts, researchItems } from '@ancstra/db';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { factsheets, persons, researchFacts, researchItems, researchLinkPins, researchLinks } from '@ancstra/db';
 import { executeProposeRelationship } from '@ancstra/ai';
 import {
   assignFactToFactsheet,
@@ -24,6 +24,9 @@ import {
   type CreateFactInput,
 } from '@ancstra/research';
 import { parseDateToSort } from '@ancstra/shared';
+import { CATEGORY_LABELS, REGION_LABELS, RESEARCH_LINKS, buildLinkUrl, type LinkContext } from '@ancstra/research/links';
+import { assemblePersonDetail } from '@/lib/queries';
+import { parseYear, personLinkContext } from '@/lib/research/link-context';
 import type { FamilyDatabase } from '@ancstra/db';
 import { McpToolError, openFamily } from '../auth';
 import { runTool } from '../tool-kit';
@@ -77,7 +80,135 @@ function revalidateResearch() {
   revalidateTag('threads-list', 'max');
 }
 
+const REGION_IDS = Object.keys(REGION_LABELS) as [keyof typeof REGION_LABELS, ...(keyof typeof REGION_LABELS)[]];
+const CATEGORY_IDS = Object.keys(CATEGORY_LABELS) as [keyof typeof CATEGORY_LABELS, ...(keyof typeof CATEGORY_LABELS)[]];
+
+function urlParts(url: string): { host: string; home: string } {
+  try {
+    const u = new URL(url);
+    return { host: u.host, home: `${u.origin}/` };
+  } catch {
+    return { host: '', home: url };
+  }
+}
+
+function registerLinksTool(server: McpServer) {
+  server.registerTool(
+    'get_research_links',
+    {
+      title: 'Get research links',
+      description:
+        'Lists external genealogy databases (Belarus/Lithuania, Russia/Ukraine, Poland, global, web search), with search URLs prefilled for the person when person_id is given. Many of these sites block automated access (bot checks, 403). If fetching a URL fails, give the URL to the user to open, and do not retry. Results are leads; save what you rely on with save_source.',
+      inputSchema: z.object({
+        family: familyArg,
+        person_id: z.string().min(1).optional().describe('Prefill the search URLs for this person.'),
+        region: z.enum(REGION_IDS).optional().describe('Only links of this region.'),
+        category: z.enum(CATEGORY_IDS).optional().describe('Only links of this category.'),
+      }),
+      annotations: { ...READ_ONLY, openWorldHint: false },
+    },
+    runTool('get_research_links', async (input, { centralDb, caller }) => {
+      const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
+
+      let person:
+        | { id: string }
+        | { id: string; name: string; birth_year: number | null; death_year: number | null; birth_place: string | null }
+        | null = null;
+      let ctx: LinkContext = {};
+      let living = false;
+      if (input.person_id) {
+        const detail = await assemblePersonDetail(fam.db, input.person_id);
+        if (!detail) throw new McpToolError(`No person ${input.person_id} in ${fam.familyName}.`);
+        if (detail.isLiving) {
+          living = true;
+          person = { id: detail.id };
+        } else {
+          ctx = personLinkContext(detail);
+          person = {
+            id: detail.id,
+            name: [detail.givenName, detail.surname].filter(Boolean).join(' '),
+            birth_year: parseYear(detail.birthDate) ?? null,
+            death_year: parseYear(detail.deathDate) ?? null,
+            birth_place: detail.birthPlace ?? null,
+          };
+        }
+      }
+      const hasName = !!(ctx.given || ctx.surname);
+
+      const [customRows, pinRows] = await Promise.all([
+        fam.db.select().from(researchLinks).orderBy(asc(researchLinks.name)).all(),
+        fam.db
+          .select({ linkKey: researchLinkPins.linkKey })
+          .from(researchLinkPins)
+          .where(eq(researchLinkPins.userId, caller.userId))
+          .orderBy(asc(researchLinkPins.createdAt), sql`rowid`)
+          .all(),
+      ]);
+      const pins = pinRows.map((r) => r.linkKey);
+
+      const custom = customRows.map((c) => {
+        const hasPlaceholder = /\{[^{}]*\}/.test(c.urlTemplate);
+        const url = buildLinkUrl(c.urlTemplate, ctx);
+        const { host, home } = urlParts(url);
+        return {
+          key: `custom:${c.id}`,
+          name: c.name,
+          url,
+          home_url: home,
+          host,
+          region: c.region,
+          category: c.category,
+          languages: [] as string[],
+          notes: c.notes ?? null,
+          custom: true,
+          prefilled: hasName && hasPlaceholder,
+          template_status: null as 'verified' | 'reported' | null,
+        };
+      });
+      const builtin = RESEARCH_LINKS.map((l) => {
+        const url = buildLinkUrl(l, ctx);
+        return {
+          key: `builtin:${l.id}`,
+          name: l.name,
+          url,
+          home_url: l.homeUrl,
+          host: urlParts(l.homeUrl).host,
+          region: l.region,
+          category: l.category,
+          languages: l.lang,
+          notes: l.notes ?? null,
+          custom: false,
+          prefilled: hasName && !!l.searchTemplate,
+          template_status: l.searchTemplate ? (l.templateStatus ?? 'verified') : null,
+        };
+      });
+
+      const all = [...custom, ...builtin].filter(
+        (l) => (!input.region || l.region === input.region) && (!input.category || l.category === input.category),
+      );
+      const pinned = pins
+        .map((k) => all.find((l) => l.key === k))
+        .filter((l): l is (typeof all)[number] => !!l);
+      const pinnedKeys = new Set(pinned.map((l) => l.key));
+      const links = [...pinned, ...all.filter((l) => !pinnedKeys.has(l.key))].map((l) => ({
+        ...l,
+        pinned: pinnedKeys.has(l.key),
+      }));
+
+      return {
+        person,
+        prefilled: hasName,
+        ...(living
+          ? { note: 'This person is living, so their name is not used. The links open each site\'s home page. Do not research living people.' }
+          : {}),
+        links,
+      };
+    }),
+  );
+}
+
 export function registerResearchTools(server: McpServer) {
+  registerLinksTool(server);
   server.registerTool(
     'list_research',
     {
