@@ -18,16 +18,14 @@ import { registerPersonEditTools, registerPersonMergeTool } from './tools/person
  */
 export const MCP_INSTRUCTIONS = `Ancstra holds the user's family tree and their genealogy research. Use your own web search to find records; use these tools to read the tree and to save what you find.
 
-How to work:
-1. Start with get_research_brief (person_id, thread_id or factsheet_id): what is known, what is open, what was already searched and what is not. Without an id, find the person with search_people first. After every search call log_search, including when nothing was found. For a multi-step question, start_thread and pass thread_id to later calls. For records your own web search does not find, especially Eastern European archives, call get_research_links with the person_id and work through the relevant URLs.
-2. Save every page or record you rely on with save_source, with an exact excerpt. A fact without a saved source cannot be recorded.
-3. add_facts: one claim per fact, in the source's own wording for dates and places. Mark inferences and weak matches "low". Do not fill gaps with guesses.
-4. For someone not yet in the tree, group the facts with build_factsheet and link relatives with link_factsheets. When one document lists several related people (a household, a family list, a metric record with parents), save_family_group saves the source, people, facts and links in one call. For two people already in the tree, use propose_relationship.
-5. Before marking a factsheet ready, run review_factsheet: build_factsheet with ready=true refuses while blocking issues remain (check_only=true shows them without writing). suggest_links and get_family_group help connect and review relatives; export_report writes up a thread.
-6. Do not call promote_factsheet unless the user asked in this conversation to add the person to the tree. Otherwise mark the factsheet ready and stop; the user reviews it in Ancstra.
-
-Living people are shown only as an id. Do not research them.
-When you finish, report what you saved with the ids, what conflicts remain, and what you could not verify.`;
+1. Start with get_research_brief (person_id, thread_id or factsheet_id; search_people finds the id). For a multi-step question, start_thread and pass thread_id to every later call.
+2. Search: your own web search first, then get_research_links (archives your search misses) and search_record_archives. Call log_search after every search, including empty ones, so nobody repeats it.
+3. save_source for every page or record you rely on, with an exact excerpt. A fact without a saved source cannot be recorded.
+4. add_facts: one claim per fact, in the source's own wording, each with a quote. Mark inferences, and kinship guessed from a patronymic, "low". A document that lists several people: save_family_group.
+5. build_factsheet and link_factsheets for people not yet in the tree; propose_relationship for two people already in it. Run review_factsheet before marking a factsheet ready. Never promote_factsheet unless the user asked in this conversation.
+6. Tree changes (update_person, merge_people, import_gedcom, create_family, undo_batch) only when the user asked for them, with a preview first. Everything else writes only to the research layer.
+7. Living people are shown only as an id. Do not research them.
+8. Skills hold the detail: research-question, factsheet-builder, evidence-review, record-list-extraction, archive-request, ancstra-genealogy. When you finish, report what you saved with the ids, what conflicts remain, and what you could not verify.`;
 
 export function registerAncstraMcp(server: McpServer) {
   registerTreeTools(server);
