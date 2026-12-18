@@ -250,5 +250,68 @@
       "updated": "Search attempt updated.",
       "deleted": "Search attempt deleted."
     }
+  },
+  "editor": {
+    "titleNew": "Add person",
+    "titleEdit": "Edit {name}",
+    "subtitleNew": "Only a name is required. You can add events, sources and relatives later.",
+    "titleRelation": {
+      "father": "Add father",
+      "mother": "Add mother",
+      "spouse": "Add spouse",
+      "child": "Add child",
+      "sibling": "Add sibling"
+    },
+    "subtitleRelation": "Linked to {name}",
+    "back": "Back",
+    "sections": {
+      "name": "Name",
+      "birth": "Birth",
+      "death": "Death",
+      "notes": "Notes"
+    },
+    "givenName": "Given names",
+    "surname": "Surname at birth",
+    "surnameHint": "For married women, enter the maiden name.",
+    "required": "required",
+    "sex": "Sex",
+    "sexValues": {
+      "M": "Male",
+      "F": "Female",
+      "U": "Unknown"
+    },
+    "living": "Living",
+    "livingHint": "Turn off to add death details.",
+    "livingAuto": "Turned off because the birth date is more than 100 years ago.",
+    "date": "Date",
+    "place": "Place",
+    "placePlaceholder": "e.g. Poltava",
+    "countryPlaceholder": "Country (optional)",
+    "countrySearch": "Search countries",
+    "countryEmpty": "No country found. Type it into the place field instead.",
+    "countryClear": "Clear country",
+    "countryModern": "Modern",
+    "countryHistorical": "Historical",
+    "datePlaceholder": "e.g. 1872, Mar 1872, abt 1850",
+    "dateHelp": "A year is enough. Unsure? Try abt 1850, bef 1900 or 1850-1855.",
+    "dateReadsAs": "Saved as: {date}",
+    "dateUnreadable": "This date can't be read, so it won't sort on the timeline. It will be saved as typed.",
+    "dateFuture": "This date is in the future.",
+    "deathBeforeBirth": "This is before the birth date.",
+    "notesPlaceholder": "Anything you know that doesn't fit above: nicknames, occupation, family stories.",
+    "duplicates": {
+      "title": "Already in your tree?",
+      "body": "{count, plural, one {One person has} other {# people have}} a similar name. Open a record to check before adding a new one.",
+      "open": "Open",
+      "lifespanUnknown": "dates unknown"
+    },
+    "save": "Save person",
+    "saveEdit": "Save changes",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "created": "Added {name}",
+    "updated": "Changes saved",
+    "createFailed": "Could not add this person",
+    "updateFailed": "Could not save changes"
   }
 }

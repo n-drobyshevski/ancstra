@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { ChevronsUpDown, Check, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
@@ -76,7 +77,8 @@ interface PlaceInputProps {
   defaultValue?: string;
   /** Whether the input is disabled */
   disabled?: boolean;
-  /** Responsive height classes */
+  /** id for the place text input; the label points at it */
+  id?: string;
   className?: string;
 }
 
@@ -98,7 +100,10 @@ function parsePlaceValue(value: string): { city: string; country: string } {
   return { city: value, country: '' };
 }
 
-export function PlaceInput({ name, label, defaultValue, disabled, className }: PlaceInputProps) {
+export function PlaceInput({ name, label, defaultValue, disabled, id, className }: PlaceInputProps) {
+  const t = useTranslations('persons.editor');
+  const autoId = useId();
+  const inputId = id ?? autoId;
   const parsed = parsePlaceValue(defaultValue ?? '');
   const [city, setCity] = useState(parsed.city);
   const [country, setCountry] = useState(parsed.country);
@@ -108,17 +113,19 @@ export function PlaceInput({ name, label, defaultValue, disabled, className }: P
   const combinedValue = country ? (city ? `${city}, ${country}` : country) : city;
 
   return (
-    <div className="space-y-2">
-      <Label>{label}</Label>
+    <div className={cn('space-y-1.5', className)}>
+      <Label htmlFor={inputId}>{label}</Label>
       <input type="hidden" name={name} value={combinedValue} />
 
       {/* City/Region text input */}
       <Input
-        placeholder="e.g. Springfield, IL"
+        id={inputId}
+        placeholder={t('placePlaceholder')}
         value={city}
         onChange={(e) => setCity(e.target.value)}
         disabled={disabled}
-        className={cn('h-10 md:h-8', className)}
+        autoComplete="off"
+        enterKeyHint="next"
       />
 
       {/* Country combobox */}
@@ -129,21 +136,22 @@ export function PlaceInput({ name, label, defaultValue, disabled, className }: P
             variant="outline"
             role="combobox"
             aria-expanded={open}
+            aria-label={country ? `${label}: ${country}` : t('countryPlaceholder')}
             disabled={disabled}
             className={cn(
-              'h-10 w-full justify-between font-normal md:h-8',
+              'w-full justify-between font-normal',
               !country && 'text-muted-foreground',
             )}
           >
-            {country || 'Select country (optional)'}
+            {country || t('countryPlaceholder')}
             <ChevronsUpDown className="ml-auto size-4 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+        <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
           <Command>
-            <CommandInput placeholder="Search countries..." />
+            <CommandInput placeholder={t('countrySearch')} />
             <CommandList>
-              <CommandEmpty>No country found. Type a custom value in city field.</CommandEmpty>
+              <CommandEmpty>{t('countryEmpty')}</CommandEmpty>
               {country && (
                 <CommandGroup>
                   <CommandItem
@@ -154,11 +162,11 @@ export function PlaceInput({ name, label, defaultValue, disabled, className }: P
                     }}
                   >
                     <X className="mr-2 size-4 text-muted-foreground" />
-                    Clear country
+                    {t('countryClear')}
                   </CommandItem>
                 </CommandGroup>
               )}
-              <CommandGroup heading="Modern">
+              <CommandGroup heading={t('countryModern')}>
                 {MODERN_COUNTRIES.map((c) => (
                   <CommandItem
                     key={c}
@@ -178,7 +186,7 @@ export function PlaceInput({ name, label, defaultValue, disabled, className }: P
                   </CommandItem>
                 ))}
               </CommandGroup>
-              <CommandGroup heading="Historical">
+              <CommandGroup heading={t('countryHistorical')}>
                 {HISTORICAL_COUNTRIES.map((c) => (
                   <CommandItem
                     key={c}
