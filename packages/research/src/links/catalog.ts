@@ -23,6 +23,7 @@ export const CATEGORY_LABELS: Record<ResearchLinkCategory, string> = {
 
 /**
  * Built-in catalogue. Canonical source for docs/research/sources.md.
+ * `period` only where the entry's own `notes` state years (centuries read as 1700–1799 for the 18th); never guessed.
  * Only add a `searchTemplate` when the site's GET search params are known.
  * `templateStatus: 'reported'` = params come from published URLs/libraries
  * (the live site blocks bots); omitted/'verified' = checked against the site.
@@ -57,6 +58,7 @@ export const RESEARCH_LINKS: ResearchLink[] = [
     category: 'vital',
     lang: ['be', 'ru'],
     notes: 'Indexes of metric books, revision lists and inventories (18th–20th c.), mostly Minsk region, shown on a map.',
+    period: { from: 1700, to: 1999 },
     templateStatus: 'verified',
   },
   {
@@ -283,6 +285,7 @@ export const RESEARCH_LINKS: ResearchLink[] = [
     category: 'vital',
     lang: ['pl', 'de', 'la'],
     notes: '19th-century marriage index for Greater Poland.',
+    period: { from: 1800, to: 1899 },
   },
   {
     id: 'lubgens',

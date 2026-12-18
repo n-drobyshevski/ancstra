@@ -7,6 +7,8 @@ import {
   validateUrlTemplate,
   buildGenealogyQuery,
   WebSearchProvider,
+  regionsForPlaces,
+  linkRelevance,
 } from '../index';
 
 const ivan = { given: 'Ivan', surname: 'Ivanov', birthYear: 1890, place: 'Minsk' };
@@ -150,5 +152,44 @@ describe('RESEARCH_LINKS catalogue', () => {
     if (l.templateStatus) expect(l.searchTemplate).toBeTruthy();
     if (l.searchTemplate) expect(l.templateStatus).toBeDefined();
     expect(l.homeUrl).toMatch(/^https:\/\//);
+  });
+});
+
+describe('catalogue periods', () => {
+  it('exist only where the notes state years', () => {
+    const withPeriod = RESEARCH_LINKS.filter((l) => l.period).map((l) => l.id).sort();
+    expect(withPeriod).toEqual(['janka', 'poznan-project']);
+    expect(byId('janka').period).toEqual({ from: 1700, to: 1999 }); // "18th–20th c."
+    expect(byId('janka').notes).toContain('18th–20th c.');
+    expect(byId('poznan-project').period).toEqual({ from: 1800, to: 1899 }); // "19th-century"
+    expect(byId('poznan-project').notes).toContain('19th-century');
+  });
+
+  it('are documented in docs/research/sources.md', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { resolve } = await import('node:path');
+    const doc = readFileSync(resolve(__dirname, '../../../../docs/research/sources.md'), 'utf8');
+    expect(doc).toContain('Period: 1700–1999');
+    expect(doc).toContain('Period: 1800–1899');
+  });
+});
+
+describe('regionsForPlaces / linkRelevance', () => {
+  it('reads regions from place text, Latin and Cyrillic', () => {
+    expect(regionsForPlaces(['Minsk Governorate, Russian Empire'])).toEqual(['by-lt']);
+    expect(regionsForPlaces(['д. Тестовка, Минской губ.'])).toEqual(['by-lt']);
+    expect(regionsForPlaces(['Poznań, Prussia', 'Kyiv'])).toEqual(['ru-ua', 'pl']);
+    expect(regionsForPlaces(['Testville', null, undefined])).toEqual([]);
+    expect(regionsForPlaces([])).toEqual([]);
+  });
+
+  it('matches by region, global always, web never; a stated period must overlap', () => {
+    expect(linkRelevance(byId('niab'), ['by-lt'])).toBe('region match');
+    expect(linkRelevance(byId('niab'), ['pl'])).toBeNull();
+    expect(linkRelevance(byId('familysearch'), [])).toBe('region match');
+    expect(linkRelevance(byId('google'), ['by-lt'])).toBeNull();
+    expect(linkRelevance(byId('poznan-project'), ['pl'], { from: 1850, to: 1910 })).toBe('region and period match');
+    expect(linkRelevance(byId('poznan-project'), ['pl'], { from: 1950, to: 2010 })).toBeNull();
+    expect(linkRelevance(byId('poznan-project'), ['pl'])).toBe('region match');
   });
 });
