@@ -3,13 +3,15 @@
 /**
  * Inline editing for the person detail views (desktop panel and phone
  * sheet): an edit mode in which dates, places and notes become tappable
- * fields that save on blur / Enter and cancel on Escape.
+ * fields that save on blur / Enter and cancel on Escape, and sex is picked
+ * from a segmented control that saves on tap.
  */
 
 import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { useState, useCallback, useRef, useLayoutEffect } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
+import { useRouter } from 'next/navigation';
 import type { Person } from '@ancstra/shared';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -18,6 +20,7 @@ import { cn } from '@/lib/utils';
 import { Linkified } from '@/lib/linkify';
 import { SectionHeading, VitalRow, VitalSkeleton } from './detail-sections';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
+import { SexControl, type Sex } from '@/components/persons/sex-control';
 
 /* -------------------------------------------------------------------------- */
 /*  useInlineEdit                                                             */
@@ -37,6 +40,7 @@ interface InlineEditState {
 
 export function useInlineEdit(personId: string, onSaved: () => void) {
   const t = useTranslations('tree.detail.vital');
+  const router = useRouter();
   const [state, setState] = useState<InlineEditState>({
     forPerson: personId, isEditMode: false, editingField: null, editValue: '', originalValue: '', isSaving: false,
   });
@@ -112,7 +116,33 @@ export function useInlineEdit(personId: string, onSaved: () => void) {
     }
   }, [personId, onSaved, cancelEdit, t]);
 
-  return { ...state, toggleEdit, startEdit, cancelEdit, setEditValue, saveField };
+  // Sex is picked from three options, so it saves on the tap itself.
+  const saveSex = useCallback(async (sex: Sex) => {
+    if (stateRef.current.isSaving) return;
+    setState((prev) => ({ ...prev, isSaving: true }));
+    try {
+      const res = await fetch(`/api/persons/${personId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sex }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        toast.error(data.error || t('saveFailed'));
+        return;
+      }
+      personDetailCache.invalidate(personId);
+      onSaved();
+      // The card's colour stripe and the fan chart read sex from tree data.
+      router.refresh();
+    } catch {
+      toast.error(t('saveFailed'));
+    } finally {
+      setState((prev) => ({ ...prev, isSaving: false }));
+    }
+  }, [personId, onSaved, router, t]);
+
+  return { ...state, toggleEdit, startEdit, cancelEdit, setEditValue, saveField, saveSex };
 }
 
 export type EditState = ReturnType<typeof useInlineEdit>;
@@ -185,6 +215,7 @@ export function DetailVitalInfo({
 }) {
   const t = useTranslations('tree.detail.vital');
   const tFields = useTranslations('tree.detail.vital.fields');
+  const tSex = useTranslations('persons.editor');
   const locale = useLocale();
 
   if (isLoading) return <VitalSkeleton />;
@@ -211,7 +242,21 @@ export function DetailVitalInfo({
         {showDeath && (
           <VitalRow label={t('died')} value={date('deathDate', fullPerson.deathDate)} place={place('deathPlace', fullPerson.deathPlace)} />
         )}
+        {edit && (
+          <div className="grid grid-cols-[4rem_1fr] items-center gap-x-3 py-1">
+            <dt id={`sex-label-${fullPerson.id}`} className="text-xs text-muted-foreground">{tSex('sex')}</dt>
+            <dd className="min-w-0">
+              <SexControl
+                labelledBy={`sex-label-${fullPerson.id}`}
+                value={(fullPerson.sex ?? 'U') as Sex}
+                onChange={(v) => { if (v !== fullPerson.sex) void editState.saveSex(v); }}
+                disabled={editState.isSaving}
+              />
+            </dd>
+          </div>
+        )}
       </dl>
+
     </section>
   );
 }

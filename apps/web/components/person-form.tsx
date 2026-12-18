@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, Suspense, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useState, Suspense, type KeyboardEvent } from 'react';
 import { useFormStatus } from 'react-dom';
 import { unstable_rethrow, useRouter, useSearchParams } from 'next/navigation';
 import { useFormatter, useTranslations } from 'next-intl';
@@ -32,9 +32,9 @@ import { PossibleDuplicates } from '@/components/persons/possible-duplicates';
 import { createRelatedPerson } from '@/server/api/routers/person/_actions';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { cn } from '@/lib/utils';
+import { SexControl } from '@/components/persons/sex-control';
 
 type Sex = 'M' | 'F' | 'U';
-const SEXES: readonly Sex[] = ['M', 'F', 'U'];
 const RELATIONS = ['father', 'mother', 'spouse', 'child', 'sibling'] as const;
 type Relation = (typeof RELATIONS)[number];
 
@@ -89,57 +89,6 @@ function defaultSex(relation: Relation | null, ofSex: string | null): Sex {
   if (relation === 'mother') return 'F';
   if (relation === 'spouse') return ofSex === 'M' ? 'F' : ofSex === 'F' ? 'M' : 'U';
   return 'U';
-}
-
-function SexControl({ value, onChange }: { value: Sex; onChange: (v: Sex) => void }) {
-  const t = useTranslations('persons.editor');
-  const refs = useRef<(HTMLButtonElement | null)[]>([]);
-
-  // Radio-group keyboard model: arrows move and select, Tab leaves the group.
-  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    const step = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0;
-    if (!step) return;
-    e.preventDefault();
-    const next = (SEXES.indexOf(value) + step + SEXES.length) % SEXES.length;
-    onChange(SEXES[next]);
-    refs.current[next]?.focus();
-  }
-
-  return (
-    <div className="space-y-1.5">
-      <Label id="sex-label">{t('sex')}</Label>
-      <input type="hidden" name="sex" value={value} />
-      <div
-        role="radiogroup"
-        aria-labelledby="sex-label"
-        onKeyDown={onKeyDown}
-        className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1 md:inline-grid md:w-auto"
-      >
-        {SEXES.map((s, i) => {
-          const active = value === s;
-          return (
-            <button
-              key={s}
-              ref={(el) => { refs.current[i] = el; }}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              tabIndex={active ? 0 : -1}
-              onClick={() => onChange(s)}
-              className={cn(
-                'h-10 rounded-md px-4 text-sm font-medium transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:h-7',
-                active
-                  ? 'bg-background text-foreground shadow-sm ring-1 ring-foreground/10'
-                  : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {t(`sexValues.${s}`)}
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
 }
 
 function SectionTitle({ id, children }: { id: string; children: React.ReactNode }) {
@@ -497,7 +446,7 @@ function PersonFormInner({ person }: PersonFormProps) {
 
               <PossibleDuplicates givenName={givenName} surname={surname} excludeId={person?.id} />
 
-              <SexControl value={shownSex} onChange={pickSex} />
+              <SexControl value={shownSex} onChange={pickSex} name="sex" />
             </section>
 
             <section aria-labelledby="sec-birth" className="space-y-4 border-t pt-6">
