@@ -71,12 +71,13 @@ export async function DashboardIntro({
   if (overview.places[0]) facts.push(overview.places[0].place);
 
   return (
-    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b pb-5">
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 border-b pb-4 md:pb-5">
       <div className="min-w-0">
-        <h1 className="truncate text-2xl font-semibold tracking-tight">{familyName ?? t('fallbackTitle')}</h1>
+        <h1 className="truncate text-xl font-semibold tracking-tight md:text-2xl">{familyName ?? t('fallbackTitle')}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{facts.join(' · ')}</p>
       </div>
-      <div className="flex items-center gap-2">
+      {/* Phones have the tree in the bottom nav and "add person" on the FAB. */}
+      <div className="hidden items-center gap-2 md:flex">
         <Button variant="outline" size="sm" asChild>
           <Link href="/tree">{t('openTree')}</Link>
         </Button>
@@ -97,6 +98,9 @@ export async function DashboardIntro({
 /*  Lives, by generation                                                       */
 /* -------------------------------------------------------------------------- */
 
+/** People per generation shown on phones; desktop shows every row it is given. */
+const PHONE_ROWS = 2;
+
 /**
  * One bar per person from birth to death — or to today for the living —
  * grouped by generation. Bars share one year axis, so the eye reads overlap
@@ -110,6 +114,8 @@ export async function LifeChartSection({ chart }: { chart: LifeChart }) {
   const at = (year: number) => `${((year - chart.fromYear) / span) * 100}%`;
   const ticks: number[] = [];
   for (let y = chart.fromYear; y <= chart.toYear; y += 20) ticks.push(y);
+  // Phones fit about five year labels across the track.
+  const labelEvery = Math.ceil(ticks.length / 5);
 
   const yearsText = (r: LifeChart['generations'][number]['rows'][number]) => {
     const prefix = r.approximate ? '~' : '';
@@ -119,10 +125,12 @@ export async function LifeChartSection({ chart }: { chart: LifeChart }) {
       ? t('range', { birth: `${prefix}${r.birth}`, death: r.death, age })
       : t('living', { birth: `${prefix}${r.birth}`, age });
   };
+  const sexColor = (sex: 'M' | 'F' | 'U') =>
+    `var(--sex-${sex === 'M' ? 'male' : sex === 'F' ? 'female' : 'unknown'})`;
 
   return (
-    <section className="rounded-xl border bg-card p-5 sm:p-6">
-      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
+    <section className="rounded-xl border bg-card p-4 sm:p-6">
+      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1.5 sm:mb-4">
         <h2 className="text-sm font-semibold">{t('title')}</h2>
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
           <span className="inline-flex items-center gap-1.5">
@@ -139,61 +147,73 @@ export async function LifeChartSection({ chart }: { chart: LifeChart }) {
 
       <div className="overflow-x-auto">
         <div className="sm:min-w-[640px]">
-          {chart.generations.map((g) => (
-            <div key={g.index}>
-              <div className="grid h-8 grid-cols-1 items-end border-b sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
-                <span className="pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  {t('generation', { n: roman(g.index + 1) })}
-                </span>
-                <span className="hidden sm:block" />
-              </div>
-              {g.rows.map((r) => (
-                <div key={r.id} className="grid grid-cols-1 items-center pt-2 sm:h-10 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:pt-0">
-                  <div className="flex min-w-0 items-baseline justify-between gap-3 pr-3">
-                    <Link href={`/tree?focus=${r.id}`} className="truncate text-sm hover:underline">
-                      <PersonName givenName={r.givenName} surname={r.surname} />
-                    </Link>
-                    {/* On phones the years sit beside the name: the track is too narrow to label. */}
-                    <span className="shrink-0 text-xs tabular-nums text-muted-foreground sm:hidden">{yearsText(r)}</span>
-                  </div>
-                  <div className="relative h-6 sm:h-10">
-                    {ticks.map((y) => (
-                      <span key={y} className="absolute inset-y-0 w-px bg-border/60" style={{ left: at(y) }} aria-hidden />
-                    ))}
-                    {r.end != null ? (
-                      <span
-                        className="absolute top-[7px] h-2.5 rounded-full sm:top-[15px]"
-                        style={{
-                          left: at(r.birth),
-                          width: `max(10px, ${((r.end - r.birth) / span) * 100}%)`,
-                          backgroundColor: `var(--sex-${r.sex === 'M' ? 'male' : r.sex === 'F' ? 'female' : 'unknown'})`,
-                        }}
-                        aria-hidden
-                      />
-                    ) : (
-                      <span
-                        className="absolute top-[7px] size-2.5 rounded-full sm:top-[15px]"
-                        style={{
-                          left: at(r.birth),
-                          backgroundColor: `var(--sex-${r.sex === 'M' ? 'male' : r.sex === 'F' ? 'female' : 'unknown'})`,
-                        }}
-                        aria-hidden
-                      />
-                    )}
-                    <span
-                      className="absolute top-[11px] hidden whitespace-nowrap pl-2 text-xs tabular-nums text-muted-foreground sm:block"
-                      style={{ left: at(r.end ?? r.birth) }}
-                    >
-                      {yearsText(r)}
-                    </span>
-                  </div>
-                </div>
+          <div className="relative">
+            {/* Year gridlines, drawn once for the whole chart instead of in every row. */}
+            <div className="pointer-events-none absolute inset-y-0 right-0 left-52 hidden sm:block" aria-hidden>
+              {ticks.map((y) => (
+                <span key={y} className="absolute inset-y-0 w-px bg-border/60" style={{ left: at(y) }} />
               ))}
-              {g.more > 0 && (
-                <p className="py-1.5 text-xs text-muted-foreground">{t('more', { count: g.more })}</p>
-              )}
             </div>
-          ))}
+            {chart.generations.map((g) => (
+              <div key={g.index}>
+                <div className="flex h-7 items-end border-b sm:h-8">
+                  <span className="pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    {t('generation', { n: roman(g.index + 1) })}
+                  </span>
+                </div>
+                {g.rows.map((r, i) => (
+                  <div
+                    key={r.id}
+                    className={cn(
+                      'grid grid-cols-1 items-center pt-1.5 sm:h-10 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)] sm:pt-0',
+                      // Phones show the first few of each generation; the rest are counted below.
+                      i >= PHONE_ROWS && 'max-sm:hidden',
+                    )}
+                  >
+                    <div className="flex min-w-0 items-baseline justify-between gap-3 sm:pr-3">
+                      <Link href={`/tree?focus=${r.id}`} className="truncate text-sm hover:underline">
+                        <PersonName givenName={r.givenName} surname={r.surname} />
+                      </Link>
+                      {/* On phones the years sit beside the name: the track is too narrow to label. */}
+                      <span className="shrink-0 text-xs tabular-nums text-muted-foreground sm:hidden">{yearsText(r)}</span>
+                    </div>
+                    <div className="relative h-3 sm:h-10">
+                      <span
+                        className={cn(
+                          'absolute top-0.5 h-2 rounded-full sm:top-[15px] sm:h-2.5',
+                          r.end == null && 'w-2 sm:w-2.5',
+                        )}
+                        style={{
+                          left: at(r.birth),
+                          width: r.end != null ? `max(8px, ${((r.end - r.birth) / span) * 100}%)` : undefined,
+                          backgroundColor: sexColor(r.sex),
+                        }}
+                        aria-hidden
+                      />
+                      <span
+                        className={cn(
+                          'absolute top-[11px] hidden whitespace-nowrap text-xs tabular-nums text-muted-foreground sm:block',
+                          // A birth-only dot is drawn from the birth year rightwards; clear it.
+                          r.end == null ? 'pl-4' : 'pl-2',
+                        )}
+                        style={{ left: at(r.end ?? r.birth) }}
+                      >
+                        {yearsText(r)}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+                {g.more + Math.max(0, g.rows.length - PHONE_ROWS) > 0 && (
+                  <p className="py-1.5 text-xs text-muted-foreground sm:hidden">
+                    {t('more', { count: g.more + Math.max(0, g.rows.length - PHONE_ROWS) })}
+                  </p>
+                )}
+                {g.more > 0 && (
+                  <p className="hidden py-1.5 text-xs text-muted-foreground sm:block">{t('more', { count: g.more })}</p>
+                )}
+              </div>
+            ))}
+          </div>
 
           <div className="mt-1.5 grid grid-cols-1 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)]">
             <span className="hidden sm:block" />
@@ -201,7 +221,13 @@ export async function LifeChartSection({ chart }: { chart: LifeChart }) {
               {ticks.map((y, i) => (
                 <span
                   key={y}
-                  className={cn('absolute', i === 0 ? '' : i === ticks.length - 1 ? '-translate-x-full' : '-translate-x-1/2')}
+                  className={cn(
+                    'absolute',
+                    i === 0 ? '' : i === ticks.length - 1 ? '-translate-x-full' : '-translate-x-1/2',
+                    i % labelEvery !== 0 && 'max-sm:hidden',
+                    // "Today" is labelled on wider screens; tick labels next to it would collide.
+                    Math.abs(y - chart.nowYear) < 20 && 'sm:invisible',
+                  )}
                   style={{ left: at(y) }}
                 >
                   {y}
@@ -238,38 +264,48 @@ export async function FrontierSection({
 }) {
   const t = await getTranslations('dashboard.overview.frontier');
 
-  const Ghost = ({ id, label }: { id: string; label: string }) => canEdit ? (
+  const Ghost = ({ id, label, className }: { id: string; label: string; className?: string }) => canEdit ? (
     <Link
       href={`/tree?focus=${id}`}
-      className="flex h-11 flex-1 items-center justify-center rounded-lg border-[1.5px] border-dashed border-muted-foreground/40 bg-card text-xs font-medium text-primary hover:border-primary hover:bg-accent"
+      className={cn(
+        'flex h-11 flex-1 items-center justify-center rounded-lg border-[1.5px] border-dashed border-muted-foreground/40 bg-card px-3 text-xs font-medium text-primary hover:border-primary hover:bg-accent',
+        className,
+      )}
     >
       {label}
     </Link>
   ) : (
-    <span className="flex h-11 flex-1 items-center justify-center rounded-lg border-[1.5px] border-dashed border-muted-foreground/30 text-xs text-muted-foreground">
+    <span
+      className={cn(
+        'flex h-11 flex-1 items-center justify-center rounded-lg border-[1.5px] border-dashed border-muted-foreground/30 px-3 text-xs text-muted-foreground',
+        className,
+      )}
+    >
       ?
     </span>
   );
 
   return (
-    <section className="rounded-xl border bg-card p-5 sm:p-6">
+    <section className="rounded-xl border bg-card p-4 sm:p-6">
       <div className="mb-1 flex items-baseline justify-between gap-3">
         <h2 className="text-sm font-semibold">{t('title')}</h2>
         {frontier.total > frontier.people.length && <SectionLink href="/tree">{t('openTree')}</SectionLink>}
       </div>
-      <p className="mb-5 text-sm text-muted-foreground">
+      <p className="mb-4 text-sm text-muted-foreground sm:mb-5">
         {frontier.total > 0 ? t('description', { count: frontier.total }) : t('empty')}
       </p>
       {frontier.people.length > 0 && (
-        <ul className="grid grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] gap-x-8 gap-y-6">
+        <ul className="space-y-2 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] sm:gap-x-8 sm:gap-y-6 sm:space-y-0">
           {frontier.people.map((p) => {
             const l = lifespanParts(p.birthDate, p.deathDate, p.isLiving);
             const yearsLabel = l.kind === 'range' ? `${l.birth}–${l.death}`
               : l.kind === 'living' || l.kind === 'born' ? `b. ${l.birth}`
               : l.kind === 'died' ? `d. ${l.death}` : '';
             return (
-              <li key={p.id} className="flex flex-col items-center">
-                <div className="flex w-full gap-2.5">
+              // Phones: one row, the person then a single dashed slot for the missing parents.
+              // Wider screens: a small pedigree, the empty parent slots above the person.
+              <li key={p.id} className="flex items-stretch gap-2 sm:flex-col sm:items-center sm:gap-0">
+                <div className="hidden w-full gap-2.5 sm:flex">
                   {p.parentCount === 0 ? (
                     <>
                       <Ghost id={p.id} label={t('addFather')} />
@@ -281,28 +317,33 @@ export async function FrontierSection({
                 </div>
                 <span
                   className={cn(
-                    'h-3.5 border-[1.5px] border-t-0 border-dashed border-muted-foreground/40',
+                    'hidden h-3.5 border-[1.5px] border-t-0 border-dashed border-muted-foreground/40 sm:block',
                     p.parentCount === 0 ? 'w-1/2 rounded-b-md' : 'w-0 border-r-0',
                   )}
                   aria-hidden
                 />
-                <span className="h-3 border-l-[1.5px] border-dashed border-muted-foreground/40" aria-hidden />
+                <span className="hidden h-3 border-l-[1.5px] border-dashed border-muted-foreground/40 sm:block" aria-hidden />
                 <Link
                   href={`/tree?focus=${p.id}`}
-                  className="flex w-full items-stretch overflow-hidden rounded-lg border bg-card hover:bg-accent"
+                  className="flex min-w-0 flex-1 items-stretch overflow-hidden rounded-lg border bg-card hover:bg-accent sm:w-full sm:flex-none"
                 >
                   <SexMark sex={p.sex} className="w-1 rounded-none" />
                   <span className="min-w-0 px-3 py-2">
                     <span className="block truncate text-sm">
                       <PersonName givenName={p.givenName} surname={p.surname} />
                     </span>
-                    <span className="block text-xs tabular-nums text-muted-foreground">
+                    <span className="block truncate text-xs tabular-nums text-muted-foreground">
                       {yearsLabel}
                       {yearsLabel && ' · '}
                       {p.parentCount === 0 ? t('noParents') : t('oneParent')}
                     </span>
                   </span>
                 </Link>
+                <Ghost
+                  id={p.id}
+                  label={p.parentCount === 0 ? t('addParents') : t('addParent')}
+                  className="h-auto min-h-11 flex-none sm:hidden"
+                />
               </li>
             );
           })}
@@ -333,7 +374,7 @@ export async function ComingUpSection({
   const marked = new Set(anniversaries.map((a) => a.offset));
 
   return (
-    <section className="rounded-xl border bg-card p-5 sm:p-6">
+    <section className="rounded-xl border bg-card p-4 sm:p-6">
       <h2 className="mb-3.5 text-sm font-semibold">{t('title', { days })}</h2>
       <ol className="grid grid-cols-7 gap-1" aria-label={t('calendarLabel', { days })}>
         {Array.from({ length: days }, (_, i) => {
@@ -342,7 +383,7 @@ export async function ComingUpSection({
             <li
               key={i}
               className={cn(
-                'relative flex h-10 flex-col items-center justify-center rounded-md text-[11px]',
+                'relative flex h-11 flex-col items-center justify-center rounded-md pb-1.5 text-[11px]',
                 i === 0 ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground',
               )}
             >
