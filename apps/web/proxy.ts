@@ -431,5 +431,9 @@ export async function proxy(...args: Parameters<typeof authedProxy>) {
 export const config = {
   matcher: [
     '/((?!api/auth|api/debug|api/mcp|api/oauth|\\.well-known|monitoring|_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]+$).*)',
+    // tRPC paths end in a procedure name (`/api/trpc/treeGroups.list`), which the
+    // dotted-file rule above mistakes for a file. Without the proxy a request
+    // carries no x-family-id and cannot be tied to the open family.
+    '/api/trpc/:path*',
   ],
 };
