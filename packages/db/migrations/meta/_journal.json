@@ -113,6 +113,13 @@
       "when": 1779784231829,
       "tag": "0015_brave_sabretooth",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1797593279005,
+      "tag": "0016_wandering_wrecker",
+      "breakpoints": true
     }
   ]
 }
