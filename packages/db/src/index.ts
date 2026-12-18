@@ -552,6 +552,31 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
     )
   `);
 
+  // Change batches — mirror of the change_batches migration.
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS change_batches (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      created_by TEXT NOT NULL,
+      token_id TEXT,
+      created_at TEXT NOT NULL,
+      undone_at TEXT,
+      summary TEXT NOT NULL DEFAULT '',
+      undoes_batch_id TEXT
+    )
+  `);
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS change_batch_items (
+      batch_id TEXT NOT NULL REFERENCES change_batches(id) ON DELETE CASCADE,
+      table_name TEXT NOT NULL,
+      row_id TEXT NOT NULL,
+      action TEXT NOT NULL,
+      before_json TEXT,
+      PRIMARY KEY (batch_id, table_name, row_id)
+    )
+  `);
+  await db.run(sql`CREATE INDEX IF NOT EXISTS idx_change_items_row ON change_batch_items(table_name, row_id)`);
+
   await db.run(sql`
     CREATE TABLE IF NOT EXISTS person_summary (
       person_id TEXT PRIMARY KEY REFERENCES persons(id) ON DELETE CASCADE,
@@ -920,3 +945,4 @@ export { ensurePersonsFts, rebuildPersonsFts } from './persons-fts';
 export { backupDatabase, pruneBackups, restoreDatabase } from './backup';
 export * from './vocab';
 export { withFamilyTransaction } from './transaction';
+export * from './change-batches';
