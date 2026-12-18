@@ -7,6 +7,7 @@ import {
   abandonThread,
   getResearchItem,
   getThread,
+  listCandidates,
   getThreadTimelinePage,
   listFactsheets,
   pauseThread,
@@ -209,7 +210,7 @@ export function registerResearchReadTools(server: McpServer) {
     {
       title: 'Get a research thread',
       description:
-        'A research thread: its question, summary, status (with the reason it was paused, resolved or abandoned), seed person (an id only when they may be living), the factsheets created in or attached to it, its search log and a page of its timeline, newest first. When nextCursor is not null, pass it as cursor to read older events; later pages carry only the timeline.',
+        'A research thread: its question, summary, status (with the reason it was paused, resolved or abandoned), seed person (an id only when they may be living), the factsheets created in or attached to it, its search log, its candidates (set_candidates) and a page of its timeline, newest first. When nextCursor is not null, pass it as cursor to read older events; later pages carry only the timeline.',
       inputSchema: z.object({
         family: familyArg,
         thread_id: z.string().min(1),
@@ -244,7 +245,7 @@ export function registerResearchReadTools(server: McpServer) {
       };
       if (cursor) return { id: thread.id, timeline };
 
-      const [seed, sheets, attempts, statusEvent] = await Promise.all([
+      const [seed, sheets, attempts, statusEvent, candidateRows] = await Promise.all([
         thread.seedPersonId ? maskPersonsById(fam.db, [thread.seedPersonId]) : [],
         listFactsheets(fam.db, { threadId: thread.id, limit: THREAD_SHEETS_CAP }),
         listSearchAttempts(fam.db, { threadId: thread.id, limit: THREAD_SEARCH_CAP }),
@@ -257,7 +258,12 @@ export function registerResearchReadTools(server: McpServer) {
               .orderBy(desc(researchThreadEvents.occurredAt))
               .limit(1)
               .get(),
+        listCandidates(fam.db, thread.id),
       ]);
+      const candidateSheets = candidateRows.length
+        ? await fam.db.select({ id: factsheets.id, title: factsheets.title }).from(factsheets).where(inArray(factsheets.id, candidateRows.map((c) => c.factsheetId))).all()
+        : [];
+      const candidateTitle = new Map(candidateSheets.map((f) => [f.id, f.title]));
       return {
         id: thread.id,
         title: thread.title,
@@ -271,6 +277,9 @@ export function registerResearchReadTools(server: McpServer) {
         eventCount: thread.eventCount,
         factsheets: sheets.map((f) => ({ id: f.id, title: f.title, status: f.status })),
         searchLog: searchLogView(attempts),
+        candidates: candidateRows.map((c) => ({
+          factsheetId: c.factsheetId, title: candidateTitle.get(c.factsheetId) ?? null, role: c.role, status: c.status, reason: c.reason, updatedAt: c.updatedAt,
+        })),
         timeline,
       };
     }),

@@ -6,6 +6,7 @@ import { registerPromoteTools } from './tools/promote';
 import { registerResearchReadTools } from './tools/research-read';
 import { registerResearchCorrectTools } from './tools/research-correct';
 import { registerFamilyGroupTool } from './tools/family-group';
+import { registerCandidateTools } from './tools/candidates';
 
 /**
  * Sent to the client on initialize. Short on purpose: the rules that matter
@@ -30,5 +31,6 @@ export function registerAncstraMcp(server: McpServer) {
   registerBriefTool(server);
   registerResearchCorrectTools(server);
   registerFamilyGroupTool(server);
+  registerCandidateTools(server);
   registerPromoteTools(server);
 }

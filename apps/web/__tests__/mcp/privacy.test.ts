@@ -289,6 +289,37 @@ const SCENARIOS: Record<string, Scenario> = {
     return [];
   },
 
+  set_candidates: async (call) => {
+    const { threadId, sourceId } = await baseline(call);
+    const sheet = await lookAlikeFactsheet(call, sourceId);
+    const res = await call('set_candidates', { thread_id: threadId, role: 'parent', candidates: [{ factsheet_id: sheet, status: 'likely', reason: 'Same birth year.' }] });
+    expect(res.isError).toBe(false);
+    // Candidates are factsheets: a tree person's id is not one.
+    const person = await call('set_candidates', { thread_id: threadId, role: 'parent', candidates: [{ factsheet_id: LIVING, status: 'open' }] });
+    expect(person.isError).toBe(true);
+    await call('get_thread', { thread_id: threadId });
+    return [];
+  },
+
+  compare_candidates: async (call) => {
+    const { threadId, sourceId } = await baseline(call);
+    const sheet = await lookAlikeFactsheet(call, sourceId);
+    await call('set_candidates', { thread_id: threadId, role: 'parent', candidates: [{ factsheet_id: sheet, status: 'open' }] });
+    for (const target of [LIVING, LIVING_STALE]) {
+      const res = await call('compare_candidates', { thread_id: threadId, role: 'parent', target_person_id: target });
+      expect(res.data.target).toEqual({ personId: target, living: true });
+      expect(res.data.candidates[0].dateChecks.every((d: { verdict: string }) => d.verdict === 'unknown')).toBe(true);
+    }
+    // A thread seeded with a living person: the default target is shown as an id only.
+    const seeded = crypto.randomUUID();
+    await mcp.familyDb.run(sql`INSERT INTO research_threads (id, title, status, seed_person_id, created_by, created_at, updated_at) VALUES (${seeded}, 'Question about a relative', 'active', ${LIVING}, 'u-alice', ${NOW}, ${NOW})`);
+    await call('set_candidates', { thread_id: seeded, role: 'parent', candidates: [{ factsheet_id: sheet, status: 'open' }] });
+    const res = await call('compare_candidates', { thread_id: seeded, role: 'parent' });
+    expect(res.data.target).toEqual({ personId: LIVING, living: true });
+    await call('compare_candidates', { thread_id: threadId, role: 'parent', target_person_id: FATHER });
+    return [];
+  },
+
   get_thread: async (call) => {
     const id = crypto.randomUUID();
     await mcp.familyDb.run(sql`INSERT INTO research_threads (id, title, status, seed_person_id, created_by, created_at, updated_at) VALUES (${id}, 'Question about a relative', 'active', ${LIVING}, 'u-alice', ${NOW}, ${NOW})`);
