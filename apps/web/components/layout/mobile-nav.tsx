@@ -60,3 +60,19 @@ export function MobileNav() {
   }
   return <MobileBottomDock />;
 }
+
+/**
+ * Suspense fallback while the server resolves the viewer's role: the bar's
+ * frame without tabs, so the page keeps its bottom edge and no tab appears
+ * in one place and then moves.
+ */
+export function MobileNavPlaceholder() {
+  const pathname = usePathname();
+  if (hidesMobileNav(pathname)) return null;
+  return (
+    <div
+      aria-hidden
+      className="fixed inset-x-0 bottom-0 z-40 h-14 border-t bg-sidebar pb-safe md:hidden"
+    />
+  );
+}

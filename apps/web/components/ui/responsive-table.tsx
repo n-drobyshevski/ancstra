@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { cn } from "@/lib/utils"
+import { useBelowMd } from "@/lib/device/form-factor"
 
 interface ResponsiveTableProps {
   /** Rendered at `md` and up. Typically a `<Table>...</Table>` block. */
@@ -18,8 +19,10 @@ interface ResponsiveTableProps {
 
 /**
  * Layout primitive: shows the desktop slot at `md+` and the mobile slot
- * below `md`. Both subtrees are mounted (CSS-driven), so no hydration flash;
- * for very large datasets, prefer rendering the heavy variant lazily.
+ * below `md`. Under a `FormFactorProvider` only the slot for the current
+ * width is mounted: a phone doesn't render and hydrate a hidden table. With
+ * no hint (no provider) both are mounted and CSS picks one, as before, so
+ * the server HTML never flashes the wrong layout.
  */
 function ResponsiveTable({
   desktop,
@@ -28,6 +31,7 @@ function ResponsiveTable({
   pending = false,
   ariaBusy,
 }: ResponsiveTableProps) {
+  const belowMd = useBelowMd()
   return (
     <div
       className={cn(
@@ -36,8 +40,8 @@ function ResponsiveTable({
       )}
       aria-busy={ariaBusy ?? pending}
     >
-      <div className="hidden md:block">{desktop}</div>
-      <div className="md:hidden">{mobile}</div>
+      {belowMd !== true && <div className="hidden md:block">{desktop}</div>}
+      {belowMd !== false && <div className="md:hidden">{mobile}</div>}
     </div>
   )
 }

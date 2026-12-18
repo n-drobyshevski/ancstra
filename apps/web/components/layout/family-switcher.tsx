@@ -72,6 +72,24 @@ export function sectionPathFor(pathname: string): string {
   return '/' + [locale, ...keep].filter(Boolean).join('/');
 }
 
+/**
+ * Placeholder with the trigger's own footprint: on phones a 44px button
+ * holding the family mark, wider screens the mark and the name. A plain
+ * name-width bar on phones pushed the page title right and then let it jump
+ * back when the 44px button arrived.
+ */
+export function FamilySwitcherSkeleton() {
+  return (
+    <div
+      aria-hidden
+      className="-ml-1 flex h-8 items-center gap-2 px-1.5 max-sm:ml-0 max-sm:size-11 max-sm:shrink-0 max-sm:justify-center max-sm:px-0"
+    >
+      <Skeleton className="size-5 shrink-0 rounded-[5px]" />
+      <Skeleton className="h-4 w-28 max-sm:hidden" />
+    </div>
+  );
+}
+
 type FamilyRow = { id: string; name: string; role: string; isActive: boolean };
 
 export function FamilySwitcher() {
@@ -84,7 +102,7 @@ export function FamilySwitcher() {
   const familiesQuery = trpc.family.listMine.useQuery(undefined, { staleTime: 60_000 });
 
   if (familiesQuery.isLoading) {
-    return <Skeleton className="h-7 w-36" />;
+    return <FamilySwitcherSkeleton />;
   }
 
   const families = (familiesQuery.data ?? []) as FamilyRow[];

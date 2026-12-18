@@ -1,12 +1,16 @@
 import { Suspense } from 'react';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
+import { headers } from 'next/headers';
+import { userAgent } from 'next/server';
 import type { SearchParams } from 'nuqs/server';
 import {
   getCachedTreeData,
   getCachedDefaultLayout,
   getCachedProposedRelationships,
+  getCachedPhoneTreeLayout,
+  treeLayoutFingerprint,
 } from '@/lib/cache/tree';
+import { PHONE_LAYOUT_MIN_PERSONS, type PhoneTreeLayout } from '@/lib/tree/phone-layout';
 import { getCachedTreeTableRows } from '@/lib/cache/tree-table';
 import { getCachedTreeYearBounds } from '@/lib/cache/person';
 import { requirePagePermission } from '@/lib/auth/page-guard';
@@ -14,11 +18,8 @@ import { treeTableCache } from '@/lib/tree/search-params';
 import { TreeCanvasSkeleton } from '@/components/skeletons/tree-canvas-skeleton';
 import { TreeTableSkeleton } from '@/components/skeletons/tree-table-skeleton';
 import { withSpan } from '@ancstra/shared/perf';
+import { TreePageClient } from '@/components/tree/tree-page-client';
 
-const TreePageClient = dynamic(
-  () => import('@/components/tree/tree-page-client').then(m => m.TreePageClient),
-  { loading: () => null }
-);
 
 // Static shell — no top-level awaits. Auth + view-specific data resolve
 // inside the Suspense boundary so the page HTML can be prerendered and
@@ -133,6 +134,21 @@ async function TreePageContent({
     );
   }
 
+  // Phones get the canvas layout computed on the server (see
+  // getCachedPhoneTreeLayout). Not awaited: the promise streams in after the
+  // tree data, and the phone canvas keeps its skeleton until it lands. A
+  // layout for a different tree version, or a failure, resolves to null and
+  // the phone computes the layout itself.
+  const { device } = userAgent({ headers: await headers() });
+  let phoneLayout: Promise<PhoneTreeLayout | null> | null = null;
+  if (device.type === 'mobile' && treeData.persons.length >= PHONE_LAYOUT_MIN_PERSONS) {
+    phoneLayout = getCachedPhoneTreeLayout(authContext.dbFilename)
+      .then((layout) =>
+        layout && layout.fingerprint === treeLayoutFingerprint(treeData) ? layout : null,
+      )
+      .catch(() => null);
+  }
+
   return (
     <TreePageClient
       viewData={{
@@ -140,6 +156,7 @@ async function TreePageContent({
         treeData,
         defaultLayout,
         proposedRelationships,
+        phoneLayout,
       }}
       focusPersonId={focus}
     />

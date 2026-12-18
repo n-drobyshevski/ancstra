@@ -12,7 +12,11 @@ import { LensProvider } from '@/lib/lens/provider';
 import { AccessDeniedToast } from '@/components/auth/access-denied-toast';
 import { LensActiveBanner } from '@/components/lens/lens-active-banner';
 import { ContextualFab } from '@/components/layout/contextual-fab';
-import { MobileNav } from '@/components/layout/mobile-nav';
+import { MobileNav, MobileNavPlaceholder } from '@/components/layout/mobile-nav';
+import { getServerNavState } from '@/lib/nav/get-server-nav-state';
+import { ServerNavStateProvider } from '@/lib/nav/server-nav-state';
+import { getFormFactorHint } from '@/lib/device/form-factor-server';
+import { FormFactorProvider } from '@/lib/device/form-factor';
 import { InstallPrompt } from '@/components/pwa/install-prompt';
 
 // Auth/membership enforcement lives in proxy.ts — by the time this layout
@@ -21,11 +25,42 @@ import { InstallPrompt } from '@/components/pwa/install-prompt';
 async function AppSidebarServer() {
   const authContext = await getAuthContext();
   if (!authContext) return null;
-  const [factsheetCount, inboxCount] = await Promise.all([
+  const [factsheetCount, inboxCount, navState, hint] = await Promise.all([
     getCachedFactsheetCount(authContext.dbFilename),
     getCachedInboxCount(authContext.dbFilename),
+    getServerNavState(),
+    getFormFactorHint(),
   ]);
-  return <AppSidebar factsheetCount={factsheetCount} inboxCount={inboxCount} />;
+  // Phones navigate from the bottom bar; with the hint the sidebar renders
+  // nothing there instead of hydrating hidden desktop markup.
+  const sidebar = (
+    <FormFactorProvider hint={hint}>
+      <AppSidebar factsheetCount={factsheetCount} inboxCount={inboxCount} />
+    </FormFactorProvider>
+  );
+  return navState ? <ServerNavStateProvider value={navState}>{sidebar}</ServerNavStateProvider> : sidebar;
+}
+
+/**
+ * The mobile nav and add button with the server-resolved role, so
+ * permissioned tabs (Tree, Research) and the button are in the server HTML
+ * instead of appearing after the client session loads.
+ */
+async function MobileNavServer() {
+  const navState = await getServerNavState();
+  const nav = (
+    <>
+      <MobileNav />
+      {/* Mobile-only floating action button. Picks its primary action from
+          the current pathname; renders nothing on routes without a
+          registered action. md:hidden via the component itself. Sits above
+          the bottom dock, and reads the same server role so it's in the
+          first paint. */}
+      <ContextualFab />
+    </>
+  );
+  if (!navState) return nav;
+  return <ServerNavStateProvider value={navState}>{nav}</ServerNavStateProvider>;
 }
 
 export default function AuthLayout({
@@ -69,12 +104,9 @@ export default function AuthLayout({
                   default) or the full tab bar (NEXT_PUBLIC_SIDEBAR_VARIANT=
                   tabbar-full). Sits above the home indicator via pb-safe;
                   hidden on md+. */}
-              <MobileNav />
-              {/* Mobile-only floating action button. Picks its primary action
-                  from the current pathname; renders nothing on routes without
-                  a registered action. md:hidden via the component itself.
-                  Sits above the bottom dock. */}
-              <ContextualFab />
+              <Suspense fallback={<MobileNavPlaceholder />}>
+                <MobileNavServer />
+              </Suspense>
               {/* Mobile-only PWA install banner. Renders nothing until Chrome
                   fires beforeinstallprompt and the user has not suppressed it
                   in the last 30 days. Sits above the bottom dock. */}

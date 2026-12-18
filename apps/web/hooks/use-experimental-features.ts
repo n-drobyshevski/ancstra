@@ -8,6 +8,7 @@ import {
   type ResolvedExperimentalState,
 } from '@ancstra/auth/experimental';
 import { trpc } from '@/lib/trpc/client';
+import { useServerNavState } from '@/lib/nav/server-nav-state';
 
 const ALL_OFF: Record<ExperimentalFeatureKey, boolean> = {
   biography: false,
@@ -64,7 +65,16 @@ export function useExperimentalFeatures(): UseExperimentalFeaturesResult {
   }, [query.data, query.isLoading]);
 }
 
-/** Shorthand for the research preview gate used by nav and entry points. */
+/**
+ * Shorthand for the research preview gate used by nav and entry points.
+ * Inside the navigation (ServerNavStateProvider) the server's answer stands
+ * in while the query loads, so the Research entries don't appear late.
+ */
 export function useResearchPreview(): boolean {
-  return useExperimentalFeatures().isPreviewEnabled('research');
+  const features = useExperimentalFeatures();
+  const server = useServerNavState();
+  // `state` (not `isLoading`): isLoading is false during SSR, where queries
+  // don't fetch, but true on the first client render, which would mismatch.
+  if (features.state === null && server) return server.researchOn;
+  return features.isPreviewEnabled('research');
 }

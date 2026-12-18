@@ -53,6 +53,7 @@ import { useTreeOverlay } from '@/lib/research/tree-overlay';
 import { PersonThreadsModal } from '@/components/research/threads/person-threads-modal';
 import {
   treeDataToFlow,
+  personNodeGeometry,
   applyDagreLayout,
   applyPositionMap,
   extractPositions,
@@ -79,6 +80,7 @@ import {
 } from '@/lib/tree/node-style-storage';
 import { readShowDates, readShowLivingIndicator, readShowCitations } from '@/lib/tree/view-prefs-storage';
 import type { DefaultTreeLayout } from '@/lib/cache/tree';
+import { applyPhoneTreeLayout, type PhoneTreeLayout } from '@/lib/tree/phone-layout';
 import type { ProposedRelationshipForCanvas } from '@/lib/queries';
 import { useTreeViewPrefs } from '@/lib/tree/use-tree-view-prefs';
 import { useTreeExport } from '@/lib/tree/use-tree-export';
@@ -118,6 +120,10 @@ interface TreeCanvasProps {
    *  its saved positions instead of fresh dagre — eliminates the post-mount
    *  flash that would otherwise reorder all nodes ~300ms after mount. */
   defaultLayout?: DefaultTreeLayout | null;
+  /** Phones only: positions computed on the server for this exact tree.
+   *  Replaces the first auto-layout run, which costs a slow phone a few
+   *  hundred ms on a large tree. Ignored when it doesn't fit the current nodes or options. */
+  phoneLayout?: PhoneTreeLayout | null;
   /** Pending proposed relationships. Rendered as ghost edges only when
    *  `prefs.showProposals` is true. Empty array if none. */
   proposedRelationships?: ProposedRelationshipForCanvas[];
@@ -174,7 +180,7 @@ interface TreeCanvasProps {
   onHighlightStyleChange?: (s: SurnameHighlightStyle) => void;
 }
 
-function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focusPersonId, focusKey, paletteOpen, onTogglePalette, onSelectPerson, view, onSetView, isMobile, detailSnap, showGaps: externalShowGaps, onShowGapsChange: _onShowGapsChange, mobileToolbarSlot, onFocusPerson, onSetTopologyAnchor, topologyVisibleIds, activeHighlightSurname = null, onHighlightSurnameChange, highlightStyle = 'overlay', onHighlightStyleChange }: TreeCanvasProps) {
+function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelationships, focusPersonId, focusKey, paletteOpen, onTogglePalette, onSelectPerson, view, onSetView, isMobile, detailSnap, showGaps: externalShowGaps, onShowGapsChange: _onShowGapsChange, mobileToolbarSlot, onFocusPerson, onSetTopologyAnchor, topologyVisibleIds, activeHighlightSurname = null, onHighlightSurnameChange, highlightStyle = 'overlay', onHighlightStyleChange }: TreeCanvasProps) {
   void _onShowGapsChange;
   const reactFlow = useReactFlow();
   const { fitView, screenToFlowPosition, getNodes } = reactFlow;
@@ -228,12 +234,13 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     const initShowDates = readShowDates() ?? true;
     const initShowLivingIndicator = readShowLivingIndicator() ?? true;
     const initShowCitations = readShowCitations() ?? false;
-    const laid = applyDagreLayout(
-      rawNodes,
-      rawEdges,
-      undefined,
-      initStyle,
-      { genealogicalOrdering },
+    const precomputed =
+      isMobile && phoneLayout && genealogicalOrdering && initStyle === 'compact'
+        ? applyPhoneTreeLayout(rawNodes, phoneLayout)
+        : null;
+    const laid = (
+      precomputed ??
+      applyDagreLayout(rawNodes, rawEdges, undefined, initStyle, { genealogicalOrdering })
     ).map((n) =>
       n.type === 'person'
         ? {
@@ -255,7 +262,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     const { positions } = parseLayoutData(defaultLayout.layoutData);
     return applyPositionMap(laid, positions);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- isMobile is fixed per mount
-  }, [rawNodes, rawEdges, initStyle, defaultLayout, genealogicalOrdering]);
+  }, [rawNodes, rawEdges, initStyle, defaultLayout, genealogicalOrdering, phoneLayout]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(rawEdges);
@@ -1139,6 +1146,13 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
   // shouldn't disappear when the user pins a topology anchor. This keeps
   // tones + style stable across auto-layout, drag, and other state
   // mutations (mirrors the pattern used by `filteredEdges` below).
+  const handleInit = useCallback(
+    (instance: { fitView: typeof fitView }) => {
+      void instance.fitView(isMobile ? MOBILE_FIT : undefined);
+    },
+    [isMobile],
+  );
+  const personGeometry = personNodeGeometry(effectiveNodeStyle);
   const decoratedNodes = useMemo(
     () => nodes.map((n) => {
       if (n.type !== 'person') return n;
@@ -1201,6 +1215,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
       }
       return {
         ...n,
+        ...personGeometry,
         hidden: hiddenByTopology,
         data: {
           ...n.data,
@@ -1215,6 +1230,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     [
       homePersonId,
       nodes,
+      personGeometry,
       coloringMap,
       prefs.coloringStyle,
       topologyVisibleIds,
@@ -1791,10 +1807,13 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           edgesReconnectable={false}
           onDragOver={isMobile ? undefined : onDragOver}
           onDrop={isMobile ? undefined : onDrop}
-          fitView
+          // Fit once React Flow's pan/zoom is ready. The `fitView` prop
+          // doesn't work here: person nodes declare their size up front
+          // (see personNodeGeometry), so React Flow tries the fit as soon
+          // as it receives the nodes, before pan/zoom exists, and drops it.
           // Phones: never open so far out that names can't be read. A tree
           // wider than the screen is panned, as a map is.
-          fitViewOptions={isMobile ? MOBILE_FIT : undefined}
+          onInit={handleInit}
           onlyRenderVisibleElements
           minZoom={0.1}
           maxZoom={2}

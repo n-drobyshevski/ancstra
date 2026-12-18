@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -129,12 +129,12 @@ export function PersonMobileCard({
   }
 
   return (
-    <Link
+    <IntentPrefetchLink
       href={`/persons/${person.id}`}
       className="flex min-h-16 items-stretch gap-3 px-4 py-2.5 outline-none active:bg-accent/60 focus-visible:bg-accent/60"
       style={{ viewTransitionName: `person-${person.id}` }}
     >
       {body}
-    </Link>
+    </IntentPrefetchLink>
   );
 }

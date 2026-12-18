@@ -8,6 +8,7 @@ import { Slot } from "radix-ui"
 // shadcn copy-paste keeps working unchanged.
 import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
+import { useBelowMd } from "@/lib/device/form-factor"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
@@ -330,6 +331,11 @@ function Sidebar({
   // must hydrate that same markup first: during hydration this reads the
   // server snapshot (false) and only then switches to the mobile drawer.
   const hydrated = React.useSyncExternalStore(subscribeNoop, getTrue, getFalse)
+  // Under a FormFactorProvider the server already guessed the width from the
+  // user agent, so a phone skips the hidden desktop markup altogether.
+  const belowMd = useBelowMd()
+
+  if (mobile === "none" && belowMd === true) return null
 
   if (collapsible === "none") {
     return (
