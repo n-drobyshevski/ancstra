@@ -15,6 +15,7 @@ import {
   ProviderRegistry,
   NARAProvider,
   ChroniclingAmericaProvider,
+  createWebSearchProvider,
   getThread,
   getThreadTimeline,
 } from '@ancstra/research';
@@ -130,6 +131,8 @@ export async function POST(request: Request) {
     const registry = new ProviderRegistry();
     registry.register(new NARAProvider());
     registry.register(new ChroniclingAmericaProvider());
+    const webSearch = createWebSearchProvider();
+    if (webSearch) registry.register(webSearch);
 
     // Assemble all tools; wrap each execute in a named Sentry span so
     // per-tool latency is visible in traces.
