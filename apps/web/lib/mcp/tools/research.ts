@@ -10,7 +10,7 @@ import {
   checkDuplicates,
   createFactsheet,
   createFactsheetLink,
-  createResearchItem,
+  saveResearchExcerpt,
   createThread,
   detectFactsheetConflicts,
   getFactsheet,
@@ -322,7 +322,7 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Save a source',
       description:
-        'Save one page or record you relied on, with a verbatim excerpt of the passage that supports your claims. Every fact must point to a saved source. If the URL is already saved, its existing id is returned and nothing is duplicated.',
+        'Save one passage you relied on, with a verbatim excerpt of the text that supports your claims. Every fact must point to a saved source. One page may hold several records (forum posts, register entries): call this once per passage, each with its own excerpt and a locator. Returns status "created" (new URL), "added_excerpt" (this URL was saved before, but this excerpt is new, so it gets its own source id) or "exists" (the same excerpt of this URL is already saved: its id is returned and title, notes and locator are not changed).',
       inputSchema: z.object({
         family: familyArg,
         title: z.string().min(3).max(300).describe('What the record is, e.g. "1900 US Census, Cook County, IL, ED 1023, sheet 5A".'),
@@ -332,6 +332,7 @@ export function registerResearchTools(server: McpServer) {
           .min(20)
           .max(20000)
           .describe('Exact text copied from the source (transcription for images). No paraphrase, no summary.'),
+        locator: z.string().max(200).optional().describe('Where on the page the excerpt is, e.g. "post #12" or "page 34, entry 5". Tells records on one page apart.'),
         notes: z.string().max(4000).optional().describe('Your reading of the source: who is who, doubts, what is missing.'),
         person_ids: z.array(z.string()).max(20).optional().describe('Tree people this source is about.'),
         search_query: z.string().max(300).optional().describe('The search that found it.'),
@@ -344,23 +345,18 @@ export function registerResearchTools(server: McpServer) {
       await assertThread(fam.db, input.thread_id);
       await assertPersons(fam.db, input.person_ids ?? []);
 
-      const existing = await fam.db
-        .select({ id: researchItems.id })
-        .from(researchItems)
-        .where(eq(researchItems.url, input.url))
-        .get();
-      const itemId = existing
-        ? existing.id
-        : (await createResearchItem(fam.db, {
-            title: input.title.trim(),
-            url: input.url,
-            snippet: input.excerpt.slice(0, 300),
-            fullText: input.excerpt,
-            notes: input.notes,
-            discoveryMethod: 'ai_suggestion',
-            searchQuery: input.search_query,
-            createdBy: caller.userId,
-          })).id;
+      const saved = await saveResearchExcerpt(fam.db, {
+        title: input.title.trim(),
+        url: input.url,
+        snippet: input.excerpt.slice(0, 300),
+        fullText: input.excerpt,
+        locator: input.locator?.trim() || undefined,
+        notes: input.notes,
+        discoveryMethod: 'ai_suggestion',
+        searchQuery: input.search_query,
+        createdBy: caller.userId,
+      });
+      const itemId = saved.id;
 
       for (const personId of new Set(input.person_ids ?? [])) {
         try {
@@ -369,15 +365,15 @@ export function registerResearchTools(server: McpServer) {
           /* already tagged */
         }
       }
-      if (!existing) {
+      if (saved.status !== 'exists') {
         await logThreadEvent(fam.db, input.thread_id, {
           eventType: 'item_attached',
           actorId: caller.userId,
           researchItemId: itemId,
-          payload: { via: 'mcp', url: input.url },
+          payload: { via: 'mcp', url: input.url, locator: input.locator ?? null },
         });
       }
-      return { sourceId: itemId, alreadySaved: Boolean(existing) };
+      return { sourceId: itemId, status: saved.status, alreadySaved: saved.status === 'exists' };
     }),
   );
 

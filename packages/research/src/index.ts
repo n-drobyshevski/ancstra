@@ -45,6 +45,9 @@ export {
   getUnanchoredCount,
 } from './items/queries';
 export type { CreateResearchItemInput, ResearchItemFilters, UpdateResearchItemContentInput } from './items/queries';
+export { saveResearchExcerpt } from './items/save-excerpt';
+export type { SaveExcerptResult, SaveExcerptStatus } from './items/save-excerpt';
+export { excerptHash } from './items/excerpt-hash';
 
 // Research Facts CRUD
 export {

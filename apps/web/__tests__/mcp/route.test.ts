@@ -62,9 +62,10 @@ describe('/api/mcp', () => {
     });
     expect(source.isError).toBe(false);
     const again = await callTool(token, 'save_source', {
-      title: 'same page', url: 'https://example.org/records/1850-12', excerpt: 'Jan, son of Piotr Nowak and Anna z Kowalskich',
+      title: 'same page', url: 'https://example.org/records/1850-12',
+      excerpt: 'Jan, son of Piotr Nowak and Anna z Kowalskich, baptised 3 March 1850',
     });
-    expect(again.data).toEqual({ sourceId: source.data.sourceId, alreadySaved: true });
+    expect(again.data).toEqual({ sourceId: source.data.sourceId, status: 'exists', alreadySaved: true });
 
     const orphan = await callTool(token, 'add_facts', {
       source_id: 'nope', facts: [{ type: 'name', value: 'Piotr Nowak', confidence: 'high' }],

@@ -28,6 +28,12 @@ export const researchItems = sqliteTable('research_items', {
   url: text('url'),
   snippet: text('snippet'),
   fullText: text('full_text'),
+  // Several items may share one URL (one page, several records). `excerptHash`
+  // is sha256 of the excerpt with whitespace collapsed and lowercased; null on
+  // rows saved before it existed (compare by hashing full_text then).
+  excerptHash: text('excerpt_hash'),
+  // Where on the page, e.g. "post #12" or "page 34, entry 5".
+  locator: text('locator'),
   notes: text('notes'),
   archivedHtmlPath: text('archived_html_path'),
   screenshotPath: text('screenshot_path'),
@@ -51,6 +57,7 @@ export const researchItems = sqliteTable('research_items', {
   index('idx_research_items_provider').on(table.providerId),
   index('idx_research_items_created_by').on(table.createdBy),
   index('idx_research_items_created_at').on(table.createdAt),
+  index('idx_research_items_url').on(table.url),
 ]);
 
 // ==================== RESEARCH ITEM <-> PERSONS (M:N) ====================

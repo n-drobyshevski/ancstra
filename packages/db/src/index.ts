@@ -293,6 +293,18 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
     await db.run(sql`PRAGMA foreign_keys = ON`);
   }
 
+  // Several excerpts per URL: research_items gains excerpt_hash and locator.
+  // Existing rows keep NULL; readers hash full_text on comparison.
+  try {
+    await db.run(sql`ALTER TABLE research_items ADD COLUMN excerpt_hash TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    await db.run(sql`ALTER TABLE research_items ADD COLUMN locator TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    await db.run(sql`CREATE INDEX IF NOT EXISTS idx_research_items_url ON research_items(url)`);
+  } catch { /* research_items has no url column on a very old fixture */ }
+
   // Bundle A 2026-05-23: research_items.status rename to lifecycle vocab.
   // 'merged' collapses into 'extracted' (was only set when an item fed multiple
   // factsheets, which 'extracted' already implies — see spec §3.3).

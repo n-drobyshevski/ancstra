@@ -1,12 +1,15 @@
 import { eq, desc, and, sql } from 'drizzle-orm';
 import { researchItems, researchItemPersons } from '@ancstra/db';
 import type { Database, ResearchItemStatus } from '@ancstra/db';
+import { excerptHash } from './excerpt-hash';
 
 export interface CreateResearchItemInput {
   title: string;
   url?: string;
   snippet?: string;
   fullText?: string;
+  /** Where on the page the excerpt is, e.g. "post #12". */
+  locator?: string;
   notes?: string;
   providerId?: string;
   providerRecordId?: string;
@@ -33,6 +36,8 @@ export async function createResearchItem(db: Database, input: CreateResearchItem
       url: input.url ?? null,
       snippet: input.snippet ?? null,
       fullText: input.fullText ?? null,
+      excerptHash: input.fullText ? excerptHash(input.fullText) : null,
+      locator: input.locator ?? null,
       notes: input.notes ?? null,
       providerId: input.providerId ?? null,
       providerRecordId: input.providerRecordId ?? null,
@@ -157,7 +162,10 @@ export async function updateResearchItemContent(
   const fields: Record<string, unknown> = { updatedAt: new Date().toISOString() };
   if (input.title !== undefined) fields.title = input.title;
   if (input.snippet !== undefined) fields.snippet = input.snippet;
-  if (input.fullText !== undefined) fields.fullText = input.fullText;
+  if (input.fullText !== undefined) {
+    fields.fullText = input.fullText;
+    fields.excerptHash = input.fullText ? excerptHash(input.fullText) : null;
+  }
 
   await db.update(researchItems)
     .set(fields as any)

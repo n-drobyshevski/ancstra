@@ -246,6 +246,8 @@ CREATE TABLE IF NOT EXISTS research_items (
   url TEXT,
   snippet TEXT,
   full_text TEXT,
+  excerpt_hash TEXT,
+  locator TEXT,
   notes TEXT,
   archived_html_path TEXT,
   screenshot_path TEXT,
@@ -264,6 +266,7 @@ CREATE INDEX IF NOT EXISTS idx_research_items_status ON research_items(status);
 CREATE INDEX IF NOT EXISTS idx_research_items_provider ON research_items(provider_id);
 CREATE INDEX IF NOT EXISTS idx_research_items_created_by ON research_items(created_by);
 CREATE INDEX IF NOT EXISTS idx_research_items_created_at ON research_items(created_at);
+CREATE INDEX IF NOT EXISTS idx_research_items_url ON research_items(url);
 
 -- ==================== RESEARCH ITEM PERSONS (research-schema) ====================
 CREATE TABLE IF NOT EXISTS research_item_persons (
