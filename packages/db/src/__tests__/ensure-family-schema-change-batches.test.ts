@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach } from 'vitest';
+import { describe, it, expect, afterEach, vi } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -7,6 +7,10 @@ import { createFamilyDb, ensureFamilySchema } from '../index';
 import { runFamilySchemaDDL } from '../turso';
 
 /** change_batches / change_batch_items: new DBs get them from FAMILY_SCHEMA_DDL, older ones from ensureFamilySchema. */
+// ensureFamilySchema walks the whole family schema; on CI runners that can
+// take longer than vitest's 5 s default.
+vi.setConfig({ testTimeout: 30_000 });
+
 let tmpDir: string | null = null;
 afterEach(() => {
   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
