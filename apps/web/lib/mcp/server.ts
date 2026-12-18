@@ -10,6 +10,7 @@ import { registerCandidateTools } from './tools/candidates';
 import { registerReviewTools } from './tools/review';
 import { registerReportTool } from './tools/report';
 import { registerTreeEditTools } from './tools/tree-edit';
+import { registerTreeGroupTools } from './tools/tree-groups';
 import { registerPersonEditTools, registerPersonMergeTool } from './tools/person-edit';
 
 /**
@@ -23,7 +24,7 @@ export const MCP_INSTRUCTIONS = `Ancstra holds the user's family tree and their 
 3. save_source for every page or record you rely on, with an exact excerpt. A fact without a saved source cannot be recorded.
 4. add_facts: one claim per fact, in the source's own wording, each with a quote. Mark inferences, and kinship guessed from a patronymic, "low". A document that lists several people: save_family_group.
 5. build_factsheet and link_factsheets for people not yet in the tree; propose_relationship for two people already in it. Run review_factsheet before marking a factsheet ready. Never promote_factsheet unless the user asked in this conversation.
-6. Tree changes (update_person, merge_people, import_gedcom, create_family, undo_batch) only when the user asked for them, with a preview first. Everything else writes only to the research layer.
+6. Tree changes (update_person, merge_people, import_gedcom, create_family, undo_batch, and tree groups, the frames on the canvas) only when the user asked for them, with a preview first. Everything else writes only to the research layer.
 7. Living people are shown only as an id. Do not research them.
 8. Skills hold the detail: research-question, factsheet-builder, evidence-review, record-list-extraction, archive-request, ancstra-genealogy. When you finish, report what you saved with the ids, what conflicts remain, and what you could not verify.`;
 
@@ -41,4 +42,5 @@ export function registerAncstraMcp(server: McpServer) {
   registerTreeEditTools(server);
   registerPersonEditTools(server);
   registerPersonMergeTool(server);
+  registerTreeGroupTools(server);
 }
