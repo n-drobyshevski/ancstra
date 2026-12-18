@@ -9,6 +9,7 @@ import {
   looksLikeMcpToken,
   parseMcpScopes,
 } from '@/lib/mcp/tokens';
+import { TREE_EDIT_SCOPE } from '@/lib/mcp/token-constants';
 import { callerFromAuthInfo, McpToolError, openFamily, verifyMcpToken } from '@/lib/mcp/auth';
 
 vi.mock('@ancstra/db', async (importOriginal) => {
@@ -88,6 +89,12 @@ describe('token helpers', () => {
     expect(parseMcpScopes('not json')).toEqual(['research']);
     expect(parseMcpScopes(null)).toEqual(['research']);
   });
+
+  it('accepts tree:edit and keeps it separate from promote', () => {
+    expect(parseMcpScopes('["research","tree:edit"]')).toEqual(['research', 'tree:edit']);
+    expect(parseMcpScopes('["tree:edit"]')).toEqual(['research', 'tree:edit']);
+    expect(parseMcpScopes('["research","promote"]')).not.toContain('tree:edit');
+  });
 });
 
 describe('verifyMcpToken', () => {
@@ -152,6 +159,22 @@ describe('openFamily', () => {
     await expect(openFamily(central(), caller, 'f1', 'person:create', 'promote')).rejects.toThrow(/promote/);
     const promoter = { ...caller, scopes: ['research' as const, 'promote' as const] };
     await expect(openFamily(central(), promoter, 'f1', 'person:create', 'promote')).resolves.toBeTruthy();
+  });
+
+  it('requires the tree:edit scope and says how to get it', async () => {
+    await enableConnector('u-alice');
+    await seedFamily('f1', 'Smiths', 'u-alice', 'owner');
+    const promoter = { ...caller, scopes: ['research' as const, 'promote' as const] };
+    await expect(openFamily(central(), promoter, 'f1', 'person:edit', TREE_EDIT_SCOPE)).rejects.toThrow(/tree editing/);
+    const editor = { ...caller, scopes: ['research' as const, 'tree:edit' as const] };
+    await expect(openFamily(central(), editor, 'f1', 'person:edit', TREE_EDIT_SCOPE)).resolves.toBeTruthy();
+  });
+
+  it('still enforces the family role for a tree:edit token', async () => {
+    await enableConnector('u-alice');
+    await seedFamily('f2', 'Novaks', 'u-alice', 'viewer');
+    const editor = { ...caller, scopes: ['research' as const, 'tree:edit' as const] };
+    await expect(openFamily(central(), editor, 'f2', 'person:edit', TREE_EDIT_SCOPE)).rejects.toThrow(/person:edit/);
   });
 
   it('stops working once the membership is deactivated', async () => {

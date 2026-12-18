@@ -7,8 +7,9 @@ import {
   MCP_TOKEN_EXPIRY_DAYS,
   generateMcpToken,
   mcpTokenExpiry,
+  OPTIONAL_MCP_SCOPES,
   parseMcpScopes,
-  type McpScope,
+  withResearchScope,
   type McpTokenExpiryDays,
 } from '@/lib/mcp/tokens';
 import { activeMcpTokenCondition } from '@/lib/mcp/oauth';
@@ -67,7 +68,10 @@ export const mcpTokensRouter = createTRPCRouter({
     .input(z.object({
       name: z.string().trim().min(1).max(60),
       expiresInDays: expirySchema,
+      /** Legacy flag, kept for existing callers; same as `scopes: ['promote']`. */
       allowPromote: z.boolean().default(false),
+      /** Optional scopes to switch on (`research` is always present). */
+      scopes: z.array(z.enum(OPTIONAL_MCP_SCOPES)).max(OPTIONAL_MCP_SCOPES.length).default([]),
     }))
     .mutation(async ({ ctx, input }) => {
       const now = new Date();
@@ -87,7 +91,7 @@ export const mcpTokensRouter = createTRPCRouter({
       }
 
       const { token, hash, displayPrefix } = generateMcpToken();
-      const scopes: McpScope[] = input.allowPromote ? ['research', 'promote'] : ['research'];
+      const scopes = withResearchScope([...input.scopes, ...(input.allowPromote ? ['promote'] : [])]);
       const id = crypto.randomUUID();
       const expiresAt = mcpTokenExpiry(input.expiresInDays, now);
       await ctx.centralDb

@@ -123,7 +123,9 @@ export async function openFamily(
 
   if (requiredScope && !caller.scopes.includes(requiredScope)) {
     throw new McpToolError(
-      `This token lacks the '${requiredScope}' scope. The user can create a token with it under Settings → Labs.`,
+      requiredScope === 'tree:edit'
+        ? "This token cannot change the tree: it lacks the 'tree:edit' scope. The user can reconnect the Claude app and tick tree editing, or create a new token with tree editing under Settings → Labs."
+        : `This token lacks the '${requiredScope}' scope. The user can create a token with it under Settings → Labs.`,
     );
   }
 

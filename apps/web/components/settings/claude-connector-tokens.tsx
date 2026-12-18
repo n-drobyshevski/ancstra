@@ -88,6 +88,7 @@ export function ClaudeConnectorTokens() {
   const [name, setName] = useState('Claude Code');
   const [expiry, setExpiry] = useState<McpTokenExpiryDays>(90);
   const [allowPromote, setAllowPromote] = useState(false);
+  const [allowTreeEdit, setAllowTreeEdit] = useState(false);
   const [created, setCreated] = useState<CreatedToken | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<{ id: string; name: string } | null>(null);
 
@@ -95,6 +96,7 @@ export function ClaudeConnectorTokens() {
     onSuccess: (result) => {
       setCreated({ token: result.token, name: result.name });
       setAllowPromote(false);
+      setAllowTreeEdit(false);
       utils.mcpTokens.list.invalidate();
     },
     onError: (err) => toast.error(err.message || t('createFailed')),
@@ -148,7 +150,11 @@ export function ClaudeConnectorTokens() {
             className="grid gap-4 sm:grid-cols-[1fr_10rem]"
             onSubmit={(e) => {
               e.preventDefault();
-              create.mutate({ name, expiresInDays: expiry, allowPromote });
+              create.mutate({
+                name,
+                expiresInDays: expiry,
+                scopes: [...(allowPromote ? (['promote'] as const) : []), ...(allowTreeEdit ? (['tree:edit'] as const) : [])],
+              });
             }}
           >
             <div className="space-y-1.5">
@@ -186,6 +192,19 @@ export function ClaudeConnectorTokens() {
                 <p className="text-xs text-muted-foreground mt-1">{t('promoteHint')}</p>
               </div>
             </div>
+            <div className="flex items-start gap-3 sm:col-span-2">
+              <Checkbox
+                id="mcp-token-tree-edit"
+                checked={allowTreeEdit}
+                onCheckedChange={(v) => setAllowTreeEdit(v === true)}
+                aria-describedby="mcp-token-tree-edit-hint"
+                className="mt-0.5"
+              />
+              <div>
+                <Label htmlFor="mcp-token-tree-edit">{t('treeEditLabel')}</Label>
+                <p id="mcp-token-tree-edit-hint" className="text-xs text-muted-foreground mt-1">{t('treeEditHint')}</p>
+              </div>
+            </div>
             <div className="sm:col-span-2">
               <Button type="submit" disabled={create.isPending || name.trim().length === 0}>
                 {create.isPending ? t('creating') : t('create')}
@@ -221,6 +240,7 @@ export function ClaudeConnectorTokens() {
                         <code className="font-mono text-xs text-muted-foreground">{tok.tokenPrefix}…</code>
                       )}
                       {tok.scopes.includes('promote') && <Badge variant="outline">{t('promoteBadge')}</Badge>}
+                      {tok.scopes.includes('tree:edit') && <Badge variant="outline">{t('treeEditBadge')}</Badge>}
                       {tok.expired && <Badge variant="secondary">{t('expiredBadge')}</Badge>}
                     </div>
                     <p className="text-xs text-muted-foreground">

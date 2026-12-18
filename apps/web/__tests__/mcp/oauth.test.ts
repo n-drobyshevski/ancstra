@@ -6,6 +6,7 @@ import * as centralSchema from '@ancstra/db/central-schema';
 import type { CentralDatabase } from '@ancstra/db';
 import { verifyMcpToken } from '@/lib/mcp/auth';
 import { MAX_ACTIVE_MCP_TOKENS, generateMcpToken } from '@/lib/mcp/tokens';
+import type { McpScope } from '@/lib/mcp/token-constants';
 
 const {
   OAuthFlowError,
@@ -52,7 +53,7 @@ function authorizeQuery(clientId: string, extra: Record<string, string> = {}) {
   });
 }
 
-async function issueCode(clientId: string, userId: string, scopes: ('research' | 'promote')[] = ['research']) {
+async function issueCode(clientId: string, userId: string, scopes: McpScope[] = ['research']) {
   return createAuthorizationCode(central(), {
     clientId, userId, redirectUri: REDIRECT, codeChallenge: CHALLENGE, scopes, resource: null,
   }, NOW);
@@ -83,6 +84,12 @@ describe('helpers', () => {
     expect(parseRequestedScopes(null)).toEqual(['research']);
     expect(parseRequestedScopes('research promote')).toEqual(['research', 'promote']);
     expect(() => parseRequestedScopes('admin')).toThrow(OAuthFlowError);
+  });
+
+  it('accepts tree:edit only when asked, in a stable order', () => {
+    expect(parseRequestedScopes('research tree:edit')).toEqual(['research', 'tree:edit']);
+    expect(parseRequestedScopes('tree:edit promote')).toEqual(['research', 'promote', 'tree:edit']);
+    expect(parseRequestedScopes('research promote')).not.toContain('tree:edit');
   });
 
   it('checks PKCE S256', () => {
@@ -206,7 +213,7 @@ describe('authorization code exchange', () => {
 });
 
 describe('refresh and revoke', () => {
-  async function connected(scopes: ('research' | 'promote')[] = ['research']) {
+  async function connected(scopes: McpScope[] = ['research']) {
     const client = await registerClaude();
     const code = await issueCode(client.id, 'u1', scopes);
     const tokens = await exchangeAuthorizationCode(central(), exchangeForm(client.id, code), NOW);
@@ -237,6 +244,27 @@ describe('refresh and revoke', () => {
     await expect(refreshAccessToken(central(), new URLSearchParams({
       client_id: client.id, refresh_token: narrowed.refresh_token, scope: 'research promote',
     }), NOW)).rejects.toMatchObject({ code: 'invalid_scope' });
+  });
+
+  it('keeps the original scopes on refresh and never adds tree:edit', async () => {
+    const { client, tokens } = await connected(['research', 'promote']);
+    const next = await refreshAccessToken(central(), new URLSearchParams({
+      client_id: client.id, refresh_token: tokens.refresh_token,
+    }), NOW);
+    expect(next.scope).toBe('research promote');
+    await expect(refreshAccessToken(central(), new URLSearchParams({
+      client_id: client.id, refresh_token: next.refresh_token, scope: 'research tree:edit',
+    }), NOW)).rejects.toMatchObject({ code: 'invalid_scope' });
+    const row = await db.select().from(centralSchema.mcpTokens).get();
+    expect(JSON.parse(row!.scopes)).toEqual(['research', 'promote']);
+  });
+
+  it('keeps tree:edit across refresh when it was granted', async () => {
+    const { client, tokens } = await connected(['research', 'tree:edit']);
+    const next = await refreshAccessToken(central(), new URLSearchParams({
+      client_id: client.id, refresh_token: tokens.refresh_token,
+    }), NOW);
+    expect(next.scope).toBe('research tree:edit');
   });
 
   it('stops working after revocation from Labs or RFC 7009', async () => {
