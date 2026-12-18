@@ -25,6 +25,23 @@ declare module '@tanstack/react-table' {
   }
 }
 
+const SEX_EDGE: Record<string, string> = {
+  M: 'bg-[var(--sex-male)]',
+  F: 'bg-[var(--sex-female)]',
+  U: 'bg-[var(--sex-unknown)]',
+};
+
+/** Given name, then surname in small caps: the same as on the tree cards. */
+export function PersonName({ givenName, surname }: { givenName: string; surname: string }) {
+  return (
+    <>
+      {givenName}
+      {givenName && surname ? ' ' : ''}
+      <span className="font-medium tracking-wide [font-variant-caps:all-small-caps]">{surname}</span>
+    </>
+  );
+}
+
 function formatRelative(iso: string | undefined): string {
   if (!iso) return '—';
   try {
@@ -146,28 +163,32 @@ export function usePersonsColumns(): ColumnDef<PersonListItem>[] {
           />
         ),
         cell: ({ row }) => (
-          <Link
-            href={`/persons/${row.original.id}`}
-            className="font-medium text-primary underline-offset-4 hover:underline"
-            style={{ viewTransitionName: `person-${row.original.id}` }}
-          >
-            {row.original.givenName} {row.original.surname}
-          </Link>
+          <span className="flex min-w-0 items-center gap-2.5">
+            {/* Sex as the same coloured edge the tree cards use, not a pill. */}
+            <span
+              aria-label={tSex(row.original.sex)}
+              role="img"
+              className={`h-5 w-1 shrink-0 rounded-full ${SEX_EDGE[row.original.sex] ?? SEX_EDGE.U}`}
+            />
+            <Link
+              href={`/persons/${row.original.id}`}
+              className="truncate underline-offset-4 hover:underline"
+              style={{ viewTransitionName: `person-${row.original.id}` }}
+            >
+              <PersonName givenName={row.original.givenName} surname={row.original.surname} />
+            </Link>
+            {row.original.validation === 'proposed' && (
+              <Badge
+                variant="outline"
+                className="shrink-0 border-status-warning-text bg-status-warning-bg text-[11px] text-status-warning-text"
+              >
+                {tValidation('proposed')}
+              </Badge>
+            )}
+          </span>
         ),
         enableHiding: false,
         enableSorting: true,
-      },
-      {
-        id: 'sex',
-        accessorKey: 'sex',
-        header: tHeaders('sex'),
-        cell: ({ row }) => (
-          <Badge variant="secondary" className="text-xs">
-            {tSex(row.original.sex)}
-          </Badge>
-        ),
-        enableSorting: false,
-        size: 64,
       },
       {
         id: 'born',
@@ -179,13 +200,19 @@ export function usePersonsColumns(): ColumnDef<PersonListItem>[] {
             onClick={() => column.toggleSorting(column.getIsSorted() === 'asc')}
           />
         ),
-        cell: ({ row }) => (
-          <span className="text-muted-foreground tabular-nums">
-            {row.original.birthDate ? formatGenealogicalDate(row.original.birthDate, locale) : tTable('emDash')}
-          </span>
-        ),
+        cell: ({ row }) => {
+          const { birthDate, birthPlace } = row.original;
+          if (!birthDate && !birthPlace) return <span className="text-muted-foreground/60">{tTable('emDash')}</span>;
+          return (
+            <span className="block max-w-[18rem] truncate text-muted-foreground">
+              {birthDate && <span className="tabular-nums text-foreground/80">{formatGenealogicalDate(birthDate, locale)}</span>}
+              {birthDate && birthPlace && <span aria-hidden> · </span>}
+              {birthPlace}
+            </span>
+          );
+        },
         enableSorting: true,
-        size: 96,
+        size: 240,
       },
       {
         id: 'died',
@@ -198,7 +225,7 @@ export function usePersonsColumns(): ColumnDef<PersonListItem>[] {
           />
         ),
         cell: ({ row }) => (
-          <span className="text-muted-foreground tabular-nums">
+          <span className={row.original.deathDate ? 'tabular-nums text-foreground/80' : 'text-muted-foreground/60'}>
             {row.original.deathDate ? formatGenealogicalDate(row.original.deathDate, locale) : tTable('emDash')}
           </span>
         ),
@@ -232,32 +259,12 @@ export function usePersonsColumns(): ColumnDef<PersonListItem>[] {
           </div>
         ),
         cell: ({ row }) => (
-          <div className="text-right tabular-nums text-muted-foreground">
+          <div className={`text-right tabular-nums ${row.original.sourcesCount ? '' : 'text-muted-foreground/60'}`}>
             {row.original.sourcesCount ?? 0}
           </div>
         ),
         enableSorting: true,
         size: 80,
-      },
-      {
-        id: 'validation',
-        accessorKey: 'validation',
-        header: tHeaders('validation'),
-        cell: ({ row }) => {
-          const v = row.original.validation ?? 'confirmed';
-          return v === 'proposed' ? (
-            <Badge
-              variant="outline"
-              className="border-status-warning-text bg-status-warning-bg text-status-warning-text"
-            >
-              {tValidation('proposed')}
-            </Badge>
-          ) : (
-            <span className="text-xs text-muted-foreground">{tValidation('confirmed')}</span>
-          );
-        },
-        enableSorting: false,
-        size: 96,
       },
       {
         id: 'updatedAt',
@@ -291,8 +298,10 @@ export const COLUMN_ID_TO_SORT_KEY: Record<string, string> = {
   completeness: 'compl', sourcesCount: 'sources', updatedAt: 'edited',
 };
 
+// Sex and validation are shown in the name cell now, so they're no longer
+// separate columns to toggle (the keys stay valid in old URLs).
 export const HIDABLE_COLUMN_IDS: readonly HidableColumn[] = [
-  'sex', 'birthDate', 'deathDate', 'completeness', 'sourcesCount', 'validation', 'updatedAt',
+  'birthDate', 'deathDate', 'completeness', 'sourcesCount', 'updatedAt',
 ];
 
 export const COLUMN_ID_TO_HIDE_KEY: Record<string, HidableColumn> = {

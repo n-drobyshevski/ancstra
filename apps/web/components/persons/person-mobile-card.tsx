@@ -2,141 +2,129 @@
 
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
-import { formatDistanceToNow, parseISO } from 'date-fns';
-import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
-import { Progress } from '@/components/ui/progress';
-import {
-  DataCard,
-  DataCardBody,
-  DataCardLeading,
-  DataCardMeta,
-  DataCardSubtitle,
-  DataCardTitle,
-} from '@/components/ui/data-card';
+import { cn } from '@/lib/utils';
 import { getCompletenessBreakdown } from '@/lib/persons/completeness';
 import type { PersonListItem } from '@ancstra/shared';
+import { PersonName } from './persons-columns';
 
-const SEX_BG: Record<string, string> = {
-  M: 'bg-[var(--sex-male-bg)] text-[var(--sex-male)]',
-  F: 'bg-[var(--sex-female-bg)] text-[var(--sex-female)]',
-  U: 'bg-[var(--sex-unknown-bg)] text-[var(--sex-unknown)]',
+const SEX_EDGE: Record<string, string> = {
+  M: 'bg-[var(--sex-male)]',
+  F: 'bg-[var(--sex-female)]',
+  U: 'bg-[var(--sex-unknown)]',
 };
 
-function initialsOf(givenName: string, surname: string): string {
-  const g = (givenName?.[0] ?? '').toUpperCase();
-  const s = (surname?.[0] ?? '').toUpperCase();
-  return (g + s) || '?';
-}
-
-function lifespan(person: PersonListItem): string {
-  const b = person.birthDate ?? '';
-  const d = person.deathDate ?? '';
-  if (!b && !d) return '';
-  return `${b || '?'} — ${d || ''}`.replace(/—\s*$/, '— ').trim();
-}
-
-function formatRelative(iso: string | undefined): string | null {
-  if (!iso) return null;
-  try {
-    return formatDistanceToNow(parseISO(iso), { addSuffix: true });
-  } catch {
-    return null;
-  }
+/** "1948–2020", "b. 1978", "d. 1990" — years only; the record has the dates. */
+function yearsOf(person: PersonListItem, born: string, died: string): string {
+  const y = (d?: string | null) => d?.match(/\d{4}/)?.[0] ?? null;
+  const b = y(person.birthDate);
+  const d = y(person.deathDate);
+  if (b && d) return `${b}–${d}`;
+  if (b) return `${born} ${b}`;
+  if (d) return `${died} ${d}`;
+  return '';
 }
 
 interface PersonMobileCardProps {
   person: PersonListItem;
   selected: boolean;
   onToggleSelect: (id: string) => void;
-  /** When true, leading slot renders the selection checkbox. */
+  /** Selection mode: the row toggles instead of opening the person. */
   showSelection: boolean;
 }
 
+/**
+ * One person as a list row on phones, like a contacts list: the tree's sex
+ * edge, the name, then years and birthplace. Completeness sits on the right
+ * as a plain number. No card chrome: the rows are separated by hairlines.
+ */
 export function PersonMobileCard({
   person,
   selected,
   onToggleSelect,
   showSelection,
 }: PersonMobileCardProps) {
-  const tHeaders = useTranslations('persons.table.headers');
+  const t = useTranslations('persons.list');
+  const tTable = useTranslations('persons.table');
   const tSex = useTranslations('persons.table.sex');
   const tValidation = useTranslations('persons.table.validation');
-  const tTable = useTranslations('persons.table');
+  const tHeaders = useTranslations('persons.table.headers');
 
   const fullName = `${person.givenName} ${person.surname}`.trim();
-  const span = lifespan(person);
-  const updated = formatRelative(person.updatedAt);
-  const compl = getCompletenessBreakdown(person);
-  const isProposed = (person.validation ?? 'confirmed') === 'proposed';
+  const years = yearsOf(person, t('born'), t('died'));
+  const compl = getCompletenessBreakdown(person).total;
+  const isProposed = person.validation === 'proposed';
+
+  const body = (
+    <>
+      <span
+        role="img"
+        aria-label={tSex(person.sex)}
+        className={cn('w-1 self-stretch shrink-0 rounded-full', SEX_EDGE[person.sex] ?? SEX_EDGE.U)}
+      />
+      <span className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-0.5">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate text-[15px] leading-snug">
+            {fullName ? <PersonName givenName={person.givenName} surname={person.surname} /> : tTable('emDash')}
+          </span>
+          {isProposed && (
+            <Badge
+              variant="outline"
+              className="shrink-0 border-status-warning-text bg-status-warning-bg text-[10px] text-status-warning-text"
+            >
+              {tValidation('proposed')}
+            </Badge>
+          )}
+        </span>
+        {(years || person.birthPlace) && (
+          <span className="truncate text-[13px] text-muted-foreground">
+            {years && <span className="tabular-nums">{years}</span>}
+            {years && person.birthPlace && <span aria-hidden> · </span>}
+            {person.birthPlace}
+          </span>
+        )}
+      </span>
+      <span
+        className="shrink-0 self-center text-xs tabular-nums text-muted-foreground"
+        aria-label={`${tHeaders('completeness')} ${compl}%`}
+      >
+        {compl}%
+      </span>
+    </>
+  );
+
+  if (showSelection) {
+    return (
+      <label
+        className={cn(
+          'flex min-h-16 cursor-pointer items-stretch gap-3 px-4 py-2.5',
+          selected && 'bg-accent/60',
+        )}
+      >
+        <span className="flex shrink-0 items-center">
+          <Checkbox
+            checked={selected}
+            onCheckedChange={() => onToggleSelect(person.id)}
+            aria-label={
+              selected
+                ? tTable('deselectPerson', { name: fullName })
+                : tTable('selectPerson', { name: fullName })
+            }
+          />
+        </span>
+        {body}
+      </label>
+    );
+  }
 
   return (
-    <DataCard selected={selected}>
-      {showSelection ? (
-        <DataCardLeading>
-          <div className="flex min-h-11 min-w-11 items-center justify-center">
-            <Checkbox
-              checked={selected}
-              onCheckedChange={() => onToggleSelect(person.id)}
-              aria-label={
-                selected
-                  ? tTable('deselectPerson', { name: fullName })
-                  : tTable('selectPerson', { name: fullName })
-              }
-            />
-          </div>
-        </DataCardLeading>
-      ) : (
-        <DataCardLeading>
-          <Avatar className={`size-9 ${SEX_BG[person.sex] ?? ''}`}>
-            <AvatarFallback className={SEX_BG[person.sex] ?? ''}>
-              {initialsOf(person.givenName, person.surname)}
-            </AvatarFallback>
-          </Avatar>
-        </DataCardLeading>
-      )}
-
-      <Link
-        href={`/persons/${person.id}`}
-        className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 outline-none focus-visible:ring-3 focus-visible:ring-ring/50 rounded-md"
-        style={{ viewTransitionName: `person-${person.id}` }}
-      >
-        <DataCardBody>
-          <DataCardTitle>
-            <span className="text-primary">{fullName || tTable('emDash')}</span>
-          </DataCardTitle>
-          {span ? <DataCardSubtitle>{span}</DataCardSubtitle> : null}
-          <DataCardMeta>
-            <Badge variant="secondary" className="text-[0.7rem]">
-              {tSex(person.sex)}
-            </Badge>
-            <span className="tabular-nums">
-              {person.sourcesCount ?? 0} {tHeaders('sources').toLowerCase()}
-            </span>
-            {isProposed ? (
-              <Badge
-                variant="outline"
-                className="border-status-warning-text bg-status-warning-bg text-status-warning-text text-[0.7rem]"
-              >
-                {tValidation('proposed')}
-              </Badge>
-            ) : null}
-            <span
-              className="ml-auto inline-flex items-center gap-1.5 tabular-nums"
-              aria-label={`${tHeaders('completeness')} ${compl.total}%`}
-            >
-              <Progress value={compl.total} className="h-1.5 w-12" />
-              <span>{compl.total}%</span>
-            </span>
-          </DataCardMeta>
-          {updated ? (
-            <DataCardSubtitle className="text-[0.7rem]">
-              {tHeaders('lastEdited')}: {updated}
-            </DataCardSubtitle>
-          ) : null}
-        </DataCardBody>
-      </Link>
-    </DataCard>
+    <Link
+      href={`/persons/${person.id}`}
+      className="flex min-h-16 items-stretch gap-3 px-4 py-2.5 outline-none active:bg-accent/60 focus-visible:bg-accent/60"
+      style={{ viewTransitionName: `person-${person.id}` }}
+    >
+      {body}
+    </Link>
   );
 }
