@@ -34,7 +34,7 @@ async function sourceWithFacts(token: string, opts: { threadId?: string; url?: s
     source_id: source.data.sourceId,
     thread_id: opts.threadId,
     facts: [
-      { type: 'birth_date', value: '3 March 1850', confidence: 'high' },
+      { type: 'birth_date', value: '3 March 1850', confidence: 'medium' },
       { type: 'birth_place', value: 'Testville', confidence: 'medium' },
     ],
   });
@@ -66,7 +66,7 @@ describe('get_source', () => {
     expect(res.text.toLowerCase()).not.toContain(SURNAME.toLowerCase());
     const byId = Object.fromEntries(res.data.facts.map((f: { id: string }) => [f.id, f]));
     expect(byId[factIds[0]]).toMatchObject({
-      type: 'birth_date', value: '3 March 1850', confidence: 'high', factsheetId: sheet.data.factsheetId, status: 'draft',
+      type: 'birth_date', value: '3 March 1850', confidence: 'medium', factsheetId: sheet.data.factsheetId, status: 'draft',
     });
     expect(byId[factIds[1]]).toMatchObject({ type: 'birth_place', factsheetId: null, status: null });
   });

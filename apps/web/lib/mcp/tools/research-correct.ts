@@ -25,6 +25,7 @@ import { LIVING_REFUSAL, livingPersonIds } from '../privacy';
 import { runTool } from '../tool-kit';
 import { DATE_FACT_TYPES, assertThread, familyArg, isSexValue, revalidateResearch, threadArg } from './shared';
 import { factViews } from './research-read';
+import { loadSources, quoteArg, quoteProblems } from './evidence';
 
 const MAX_CHANGES = 50;
 const CONFIDENCES = ['high', 'medium', 'low'] as const;
@@ -76,6 +77,7 @@ const changeShape = z.object({
   factsheet_id: z.string().optional().describe('Move the fact into this factsheet.'),
   unassign: z.boolean().optional().describe('true: take the fact out of its factsheet (the fact is kept).'),
   contested: z.boolean().optional().describe('true: mark the fact disputed (needs reason).'),
+  quote: quoteArg,
   value: z.string().optional().describe('The corrected value, 1-500 characters (needs reason). The old value is kept in the history.'),
   reason: z.string().optional().describe('Why. Required with value and contested.'),
 });
@@ -88,7 +90,7 @@ export function registerResearchCorrectTools(server: McpServer) {
     {
       title: 'Correct saved facts',
       description:
-        `Correct up to ${MAX_CHANGES} saved facts in one call. Per change, give fact_id and any of: confidence (high/medium/low); factsheet_id (move the fact to that factsheet) or unassign: true (take it out of its factsheet; the fact stays); contested: true (mark it disputed, needs reason); value (the corrected wording, needs reason; the old value is kept in the thread timeline, or on the fact when it has no thread, and shown by get_source as corrections). ` +
+        `Correct up to ${MAX_CHANGES} saved facts in one call. Per change, give fact_id and any of: confidence (high/medium/low; high needs a quote, sent here or already stored on the fact); quote (the exact words of the fact's source, checked against its excerpt: only whitespace is ignored); factsheet_id (move the fact to that factsheet) or unassign: true (take it out of its factsheet; the fact stays); contested: true (mark it disputed, needs reason); value (the corrected wording, needs reason; the old value is kept in the thread timeline, or on the fact when it has no thread, and shown by get_source as corrections). ` +
         'All changes are checked first: if anything is wrong the reply lists every problem as changes[i] and nothing is changed; otherwise all are applied together. Facts that were promoted to the tree cannot change here (use update_person). Pass thread_id to log the work in a thread; otherwise the fact\'s own thread is used.',
       inputSchema: z.object({
         family: familyArg,
@@ -123,8 +125,8 @@ export function registerResearchCorrectTools(server: McpServer) {
         if (c.contested === true && !c.reason?.trim()) errors.push(`${at}.reason: required when marking a fact disputed.`);
         if (c.factsheet_id !== undefined && c.unassign) errors.push(`${at}: give factsheet_id (move) or unassign, not both.`);
         if (c.factsheet_id !== undefined && !c.factsheet_id.trim()) errors.push(`${at}.factsheet_id: must not be empty.`);
-        const hasOp = c.confidence !== undefined || c.factsheet_id !== undefined || c.unassign || c.contested !== undefined || c.value !== undefined;
-        if (!hasOp) errors.push(`${at}: nothing to change; give confidence, factsheet_id, unassign, contested or value.`);
+        const hasOp = c.confidence !== undefined || c.quote !== undefined || c.factsheet_id !== undefined || c.unassign || c.contested !== undefined || c.value !== undefined;
+        if (!hasOp) errors.push(`${at}: nothing to change; give confidence, quote, factsheet_id, unassign, contested or value.`);
       });
 
       // 2. Against the database.
@@ -134,6 +136,7 @@ export function registerResearchCorrectTools(server: McpServer) {
       const targetIds = input.changes.flatMap((c: Change) => (c.factsheet_id?.trim() ? [c.factsheet_id.trim()] : []));
       const sheets = await loadSheets(fam.db, [...facts.flatMap((f) => (f.factsheetId ? [f.factsheetId] : [])), ...targetIds]);
       const living = await livingPersonIds(fam.db, facts.flatMap((f) => (f.personId ? [f.personId] : [])));
+      const sources = await loadSources(fam.db, facts.flatMap((f) => (f.researchItemId ? [f.researchItemId] : [])));
       input.changes.forEach((c: Change, i) => {
         const at = `changes[${i}]`;
         const fact = c.fact_id ? factById.get(c.fact_id) : undefined;
@@ -154,6 +157,13 @@ export function registerResearchCorrectTools(server: McpServer) {
             if (block) errors.push(`${at}.factsheet_id: ${block}`);
             else if (target.status === 'dismissed') errors.push(`${at}.factsheet_id: factsheet ${target.id} is dismissed and can no longer change.`);
           }
+        }
+        if (c.quote !== undefined || (c.confidence === 'high' && fact.confidence !== 'high')) {
+          errors.push(...quoteProblems(
+            at,
+            { quote: c.quote, confidence: c.confidence ?? fact.confidence, storedQuote: fact.quote },
+            fact.researchItemId ? sources.get(fact.researchItemId) ?? null : null,
+          ));
         }
         if (c.value !== undefined && fact.factType === 'sex' && !isSexValue(c.value)) {
           errors.push(`${at}.value: a sex fact's value must be M, F or U.`);
@@ -203,6 +213,10 @@ export function registerResearchCorrectTools(server: McpServer) {
           if (newSheetId !== fact.factsheetId) {
             set.factsheetId = newSheetId;
             delta.factsheetId = { from: fact.factsheetId, to: newSheetId };
+          }
+          if (c.quote !== undefined && c.quote.trim() !== fact.quote) {
+            set.quote = c.quote.trim();
+            delta.quote = { from: fact.quote, to: set.quote };
           }
           const newValue = c.value !== undefined ? (fact.factType === 'sex' ? c.value.trim().toUpperCase() : c.value.trim()) : undefined;
           if (newValue !== undefined && newValue !== fact.factValue) {

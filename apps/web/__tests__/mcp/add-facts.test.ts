@@ -33,9 +33,9 @@ describe('add_facts', () => {
     const res = await callTool(token, 'add_facts', {
       source_id: await source(token),
       facts: [
-        { type: 'given_name', value: 'Pyotr Sergeevich', confidence: 'high' },
-        { type: 'surname', value: 'Testov', confidence: 'high' },
-        { type: 'sex', value: 'm', confidence: 'high' },
+        { type: 'given_name', value: 'Pyotr Sergeevich', confidence: 'medium' },
+        { type: 'surname', value: 'Testov', confidence: 'medium' },
+        { type: 'sex', value: 'm', confidence: 'medium' },
       ],
     });
     expect(res.isError).toBe(false);
@@ -50,7 +50,7 @@ describe('add_facts', () => {
     const token = await seedToken();
     const res = await callTool(token, 'add_facts', {
       source_id: await source(token),
-      facts: [{ type: 'sex', value: 'male', confidence: 'high' }],
+      facts: [{ type: 'sex', value: 'male', confidence: 'medium' }],
     });
     expect(res.isError).toBe(true);
     expect(res.text).toMatch(/M, F, U/);

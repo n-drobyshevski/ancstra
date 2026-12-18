@@ -282,6 +282,13 @@ const SCENARIOS: Record<string, Scenario> = {
     return [];
   },
 
+  update_source: async (call) => {
+    const { sourceId } = await baseline(call);
+    await call('update_source', { source_id: sourceId, source_kind: 'primary' });
+    await call('get_source', { source_id: sourceId });
+    return [];
+  },
+
   get_thread: async (call) => {
     const id = crypto.randomUUID();
     await mcp.familyDb.run(sql`INSERT INTO research_threads (id, title, status, seed_person_id, created_by, created_at, updated_at) VALUES (${id}, 'Question about a relative', 'active', ${LIVING}, 'u-alice', ${NOW}, ${NOW})`);

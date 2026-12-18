@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
-import { factsheets, researchFacts, researchThreadEvents, type FamilyDatabase } from '@ancstra/db';
+import { SOURCE_KINDS, factsheets, researchFacts, researchThreadEvents, withFamilyTransaction, type FamilyDatabase } from '@ancstra/db';
 import {
   abandonThread,
   getResearchItem,
@@ -11,15 +11,19 @@ import {
   listFactsheets,
   pauseThread,
   resolveThread,
+  recordEvent,
   resumeThread,
+  updateResearchItemEvidence,
   updateResearchItemNotes,
+  wouldCycle,
   updateThread,
 } from '@ancstra/research';
 import { listSearchAttempts } from '@/lib/research/search-attempts';
 import { McpToolError, openFamily } from '../auth';
 import { livingPersonIds, maskPersonsById } from '../privacy';
 import { runTool } from '../tool-kit';
-import { READ_ONLY, decodeCursor, encodeCursor, familyArg } from './shared';
+import { READ_ONLY, assertThread, decodeCursor, encodeCursor, familyArg, threadArg } from './shared';
+import { SOURCE_KIND_HELP } from './evidence';
 import { searchLogView } from './views';
 
 const TIMELINE_DEFAULT = 20;
@@ -50,6 +54,7 @@ export async function factViews(db: FamilyDatabase, rows: Array<typeof researchF
     id: f.id,
     type: f.factType,
     value: f.personId && living.has(f.personId) ? null : f.factValue,
+    quote: f.personId && living.has(f.personId) ? null : f.quote,
     confidence: f.confidence,
     factsheetId: f.factsheetId,
     status: f.factsheetId ? statusOf.get(f.factsheetId) ?? null : null,
@@ -88,7 +93,7 @@ export function registerResearchReadTools(server: McpServer) {
     {
       title: 'Get a saved source',
       description:
-        'One saved source in full: the whole excerpt (fullText), your notes, url, title, locator, when it was saved, the tree people it is about (a person who may be living appears as an id only) and every fact that cites it, with the factsheet each fact sits in and that factsheet\'s status. list_research only shows a short preview. Facts that were corrected carry their earlier values in corrections.',
+        'One saved source in full: the whole excerpt (fullText), your notes, its sourceKind (primary, derivative, authored or null) and derivedFromSourceId (the source it relies on), url, title, locator, when it was saved, the tree people it is about (a person who may be living appears as an id only) and every fact that cites it, with the factsheet each fact sits in and that factsheet\'s status. list_research only shows a short preview. Facts that were corrected carry their earlier values in corrections.',
       inputSchema: z.object({ family: familyArg, source_id: z.string().min(1) }),
       annotations: { ...READ_ONLY, openWorldHint: false },
     },
@@ -107,6 +112,8 @@ export function registerResearchReadTools(server: McpServer) {
         title: item.title,
         url: item.url,
         locator: item.locator,
+        sourceKind: item.sourceKind,
+        derivedFromSourceId: item.derivedFromItemId,
         notes: item.notes,
         fullText: item.fullText,
         savedAt: item.createdAt,
@@ -137,6 +144,63 @@ export function registerResearchReadTools(server: McpServer) {
       if (!item) throw new McpToolError(`No saved source ${input.source_id}.`);
       await updateResearchItemNotes(fam.db, item.id, input.notes);
       return { sourceId: item.id, notes: input.notes };
+    }),
+  );
+
+  server.registerTool(
+    'update_source',
+    {
+      title: 'Update a source\'s kind or derivation',
+      description:
+        `Set what kind of source a saved source is (source_kind) and which saved source it relies on (derived_from_source_id: it is a reprint, an index or a copy of that document). This decides how many independent sources stand behind a fact in get_factsheet. ${SOURCE_KIND_HELP} Pass null to clear a value. The excerpt can never be changed through the connector, and notes have update_source_notes. Pass thread_id to log the change in a thread.`,
+      inputSchema: z.strictObject({
+        family: familyArg,
+        source_id: z.string().min(1),
+        source_kind: z.enum(SOURCE_KINDS).nullable().optional(),
+        derived_from_source_id: z.string().min(1).nullable().optional(),
+        thread_id: threadArg,
+      }),
+      annotations: WRITE,
+    },
+    runTool('update_source', async (input, { centralDb, caller }) => {
+      const fam = await openFamily(centralDb, caller, input.family, 'ai:research', 'research');
+      if (input.thread_id) await assertThread(fam.db, input.thread_id);
+      const item = await getResearchItem(fam.db, input.source_id);
+      if (!item) throw new McpToolError(`No saved source ${input.source_id}.`);
+      if (input.source_kind === undefined && input.derived_from_source_id === undefined) {
+        throw new McpToolError('Nothing to change: give source_kind and/or derived_from_source_id (null clears).');
+      }
+      if (input.derived_from_source_id) {
+        if (!(await getResearchItem(fam.db, input.derived_from_source_id))) {
+          throw new McpToolError(`derived_from_source_id: no saved source ${input.derived_from_source_id}.`);
+        }
+        if (await wouldCycle(fam.db, item.id, input.derived_from_source_id)) {
+          throw new McpToolError('derived_from_source_id: a source cannot rely on itself, directly or through other sources.');
+        }
+      }
+      const next = {
+        sourceKind: input.source_kind === undefined ? item.sourceKind : input.source_kind,
+        derivedFromItemId: input.derived_from_source_id === undefined ? item.derivedFromItemId : input.derived_from_source_id,
+      };
+      await withFamilyTransaction(fam.db, async (tx) => {
+        await updateResearchItemEvidence(tx, item.id, next);
+        if (input.thread_id) {
+          await recordEvent(tx, {
+            threadId: input.thread_id,
+            eventType: 'note_added',
+            actorId: caller.userId,
+            researchItemId: item.id,
+            reason: 'Source kind or derivation updated',
+            payload: {
+              via: 'mcp', kind: 'source_updated', sourceId: item.id,
+              from: { sourceKind: item.sourceKind, derivedFromSourceId: item.derivedFromItemId },
+              to: { sourceKind: next.sourceKind, derivedFromSourceId: next.derivedFromItemId },
+            },
+          });
+        }
+      });
+      revalidateTag('factsheets', 'max');
+      return { sourceId: item.id, sourceKind: next.sourceKind, derivedFromSourceId: next.derivedFromItemId };
     }),
   );
 

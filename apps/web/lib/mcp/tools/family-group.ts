@@ -1,7 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
-import { FACT_SEX_VALUES, FACT_TYPES, factsheets, researchItems, researchThreads } from '@ancstra/db';
+import { FACT_SEX_VALUES, FACT_TYPES, SOURCE_KINDS, factsheets, researchItems, researchThreads } from '@ancstra/db';
 import {
   analyzeFactsheet,
   checkDuplicates,
@@ -13,6 +13,7 @@ import {
 } from '@ancstra/research';
 import { parseDateToSort } from '@ancstra/shared';
 import { openFamily } from '../auth';
+import { quoteProblems, loadSources } from './evidence';
 import { idempotencyKeyArg, runIdempotent } from '../idempotency';
 import { maskDuplicate } from '../privacy';
 import { runTool } from '../tool-kit';
@@ -39,6 +40,8 @@ const inputShape = z.object({
       url: z.string().optional().describe('New source: http(s) URL of the page.'),
       excerpt: z.string().optional().describe('New source: exact text copied from the source (20-20000 characters). No paraphrase.'),
       locator: z.string().optional().describe('New source: where on the page the excerpt is (max 200).'),
+      source_kind: z.string().optional().describe(`New source: ${SOURCE_KINDS.join(', ')}. Leave out when unknown (counts as derivative).`),
+      derived_from_source_id: z.string().optional().describe('New source: id of the saved source this one relies on (a reprint or index of it).'),
     })
     .describe('The one document all people and facts come from.'),
   people: z
@@ -51,7 +54,8 @@ const inputShape = z.object({
             z.object({
               type: z.string().describe(`${FACT_TYPE_HELP} One of: ${FACT_TYPES.join(', ')}.`),
               value: z.string().describe('The source\'s own wording (1-500 characters).'),
-              confidence: z.string().describe('high, medium or low.'),
+              confidence: z.string().describe('high, medium or low. high needs a quote.'),
+              quote: z.string().optional().describe('The exact words of the source that state this fact (max 2000). Whitespace is ignored when checked against the excerpt; everything else must match. Required for high.'),
             }),
           )
           .describe('1-50 facts read from the source about this person.'),
@@ -78,6 +82,7 @@ const factSchema = z
     type: z.enum(FACT_TYPES),
     value: z.string().min(1).max(500),
     confidence: CONFIDENCE,
+    quote: z.string().max(2000).optional(),
   })
   .refine((f) => f.type !== 'sex' || isSexValue(f.value), {
     message: `A sex fact's value must be one of ${FACT_SEX_VALUES.join(', ')}.`,
@@ -126,7 +131,7 @@ export function validateGroupInput(input: Pick<Input, 'source' | 'people' | 'lin
   const s = input.source;
   if (s.id !== undefined) {
     if (s.id.trim() === '') errors.push('source.id: must not be empty.');
-    for (const k of ['title', 'url', 'excerpt', 'locator'] as const) {
+    for (const k of ['title', 'url', 'excerpt', 'locator', 'source_kind', 'derived_from_source_id'] as const) {
       if (s[k] !== undefined) errors.push(`source.${k}: give either source.id or a new source (title + excerpt), not both.`);
     }
   } else {
@@ -135,13 +140,25 @@ export function validateGroupInput(input: Pick<Input, 'source' | 'people' | 'lin
       url: z.url({ protocol: /^https?$/ }).max(2000).optional(),
       excerpt: z.string().min(20).max(20000),
       locator: z.string().max(200).optional(),
-    }).safeParse({ title: s.title, url: s.url, excerpt: s.excerpt, locator: s.locator });
+      source_kind: z.enum(SOURCE_KINDS).optional(),
+      derived_from_source_id: z.string().min(1).optional(),
+    }).safeParse({ title: s.title, url: s.url, excerpt: s.excerpt, locator: s.locator, source_kind: s.source_kind, derived_from_source_id: s.derived_from_source_id });
     if (!t.success) {
       for (const issue of t.error.issues) {
         const k = fmtPath(issue.path);
         errors.push(`source.${k}: ${issue.message}${issue.code === 'invalid_type' ? ' (required unless source.id is given)' : ''}`);
       }
     }
+  }
+
+  // Quotes against the new excerpt; a source given by id is checked against its stored text by the caller.
+  if (s.id === undefined && typeof s.excerpt === 'string') {
+    input.people.forEach((p, i) => {
+      (p.facts ?? []).forEach((f, j) => {
+        if (typeof f?.quote !== 'string' && f?.confidence !== 'high') return;
+        errors.push(...quoteProblems(`people[${i}].facts[${j}]`, { quote: typeof f.quote === 'string' ? f.quote : undefined, confidence: f.confidence }, { id: 'source', fullText: s.excerpt ?? null }));
+      });
+    });
   }
 
   // Refs.
@@ -221,7 +238,7 @@ export function registerFamilyGroupTool(server: McpServer) {
         'Save everything one document says about a group of related people in one call: the source, each person as a factsheet, their facts and the family links between them. Use it when a single record lists several people: a census or revision-list household, a family list, a metric (birth/marriage/death) record naming the parents. It never changes the tree; the factsheets stay drafts for the user to review. ' +
         'Give each person a ref of your own (e.g. "father"); links refer to people by ref. For parent_child, from_ref is the parent and to_ref the child; spouse and sibling have no direction. A person needs at least one fact; put names, sex, dates and places each in their own fact, in the source\'s own wording. ' + NAME_FORMAT_HELP + ' ' +
         'All input is checked first: if anything is wrong (duplicate or unknown refs, a person linked to themselves, parent cycles, bad sex values, invalid facts) the reply lists every problem with its path, e.g. people[3].ref or links[2], and nothing is saved. Otherwise everything is saved in one transaction or not at all. ' +
-        'The source is either {id} of one saved earlier, or {title, url?, excerpt, locator?} for a new one; an excerpt of a URL that was already saved is reused, not duplicated. ' +
+        'The source is either {id} of one saved earlier, or {title, url?, excerpt, locator?, source_kind?, derived_from_source_id?} for a new one; an excerpt of a URL that was already saved is reused, not duplicated (and keeps its kind). Each fact may carry a quote (exact words of the excerpt, whitespace ignored); a fact with confidence "high" must have one. ' +
         'Pass idempotency_key to make retries safe: the same key with the same input returns the first result and writes nothing; the same key with different input is an error. Keys live in the family database for 7 days per account and tool. Without a key, repeating the call saves a second copy of the people, facts and links. ' +
         'Returns sourceId, sourceStatus (created, added_excerpt or exists), people [{ref, factsheetId, factIds}], links [{from_ref, to_ref, linkId}], conflicts (facts of one person that really disagree) and lookAlikes (people in the tree who may be the same; living people appear as id and score only).',
       inputSchema: inputShape,
@@ -242,8 +259,21 @@ export function registerFamilyGroupTool(server: McpServer) {
         if (!thread) errors.push(`thread_id: no research thread ${input.thread_id}.`);
       }
       if (input.source.id && errors.every((e) => !e.startsWith('source.'))) {
-        const found = await fam.db.select({ id: researchItems.id }).from(researchItems).where(eq(researchItems.id, input.source.id)).get();
+        const found = await fam.db.select({ id: researchItems.id, fullText: researchItems.fullText }).from(researchItems).where(eq(researchItems.id, input.source.id)).get();
         if (!found) errors.push(`source.id: no saved source ${input.source.id}; call save_source first or give title + excerpt.`);
+        else {
+          input.people.forEach((p, i) => {
+            (p.facts ?? []).forEach((f, j) => {
+              if (typeof f?.quote !== 'string' && f?.confidence !== 'high') return;
+              errors.push(...quoteProblems(`people[${i}].facts[${j}]`, { quote: typeof f.quote === 'string' ? f.quote : undefined, confidence: f.confidence }, found));
+            });
+          });
+        }
+      }
+      if (input.source.derived_from_source_id && errors.every((e) => !e.startsWith('source.derived_from_source_id'))) {
+        if (!(await loadSources(fam.db, [input.source.derived_from_source_id])).size) {
+          errors.push(`source.derived_from_source_id: no saved source ${input.source.derived_from_source_id}.`);
+        }
       }
       if (errors.length > 0) {
         throw new McpToolError(`Nothing was saved. ${errors.length} problem${errors.length === 1 ? '' : 's'}:\n${errors.map((e) => `- ${e}`).join('\n')}`);
@@ -272,6 +302,8 @@ export function registerFamilyGroupTool(server: McpServer) {
               snippet: s.excerpt!.slice(0, 300),
               fullText: s.excerpt!,
               locator: s.locator?.trim() || undefined,
+              sourceKind: s.source_kind as (typeof SOURCE_KINDS)[number] | undefined,
+              derivedFromItemId: s.derived_from_source_id,
               discoveryMethod: 'ai_suggestion',
               createdBy: caller.userId,
             });
@@ -283,6 +315,8 @@ export function registerFamilyGroupTool(server: McpServer) {
               snippet: s.excerpt!.slice(0, 300),
               fullText: s.excerpt!,
               locator: s.locator?.trim() || undefined,
+              sourceKind: s.source_kind as (typeof SOURCE_KINDS)[number] | undefined,
+              derivedFromItemId: s.derived_from_source_id,
               discoveryMethod: 'ai_suggestion',
               createdBy: caller.userId,
             });
@@ -311,6 +345,7 @@ export function registerFamilyGroupTool(server: McpServer) {
                 factDateSort: DATE_FACT_TYPES.has(f.type) ? parseDateToSort(f.value) ?? undefined : undefined,
                 researchItemId: sourceId,
                 factsheetId: sheetIds.get(p.ref.trim()),
+                quote: f.quote?.trim(),
                 confidence: f.confidence as 'high' | 'medium' | 'low',
                 provenance: 'derived' as const,
                 extractionMethod: 'ai_extracted' as const,

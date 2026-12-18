@@ -18,6 +18,9 @@ import {
   getFactsheet,
   getThread,
   isFactsheetPromotable,
+  analyzeSupport,
+  confidenceWarning,
+  loadEvidenceItems,
   listFactsheetsWithCounts,
   listResearchItems,
   listThreads,
@@ -40,6 +43,7 @@ import {
   decodeCursor, encodeCursor, isSexValue, logThreadEvent, revalidateResearch, threadArg,
 } from './shared';
 import { searchLogView } from './views';
+import { derivedFromArg, loadSources, nothingSaved, quoteArg, quoteProblems, sourceKindArg } from './evidence';
 
 export async function assertPersons(db: FamilyDatabase, ids: string[]) {
   const unique = [...new Set(ids)];
@@ -337,7 +341,7 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Get a factsheet',
       description:
-        'A factsheet (working hypothesis about one person) with its facts, links to other factsheets, conflicts (values that really disagree), compatible values (same thing at different precision, e.g. "1903" and "abt 1903"; they do not block promotion), likely duplicates already in the tree, and whether it can be promoted.',
+        'A factsheet (working hypothesis about one person) with its facts (each with its quote and independentSources: how many independent sources state the same or a compatible value; reprints of one document count once), warnings (facts whose confidence is higher than their sources allow; confidence is never changed for you), links to other factsheets, conflicts (values that really disagree), compatible values (same thing at different precision, e.g. "1903" and "abt 1903"; they do not block promotion), likely duplicates already in the tree, and whether it can be promoted.',
       inputSchema: z.object({ family: familyArg, factsheet_id: z.string().min(1) }),
       annotations: READ_ONLY,
     },
@@ -357,6 +361,12 @@ export function registerResearchTools(server: McpServer) {
           .limit(20)
           .all(),
       ]);
+      const items = await loadEvidenceItems(fam.db, sheet.facts.flatMap((f) => (f.researchItemId ? [f.researchItemId] : [])));
+      const support = new Map(sheet.facts.map((f) => [f.id, analyzeSupport(f, sheet.facts, items)]));
+      const warnings = sheet.facts.flatMap((f) => {
+        const message = confidenceWarning(f.confidence, support.get(f.id)!);
+        return message ? [{ factId: f.id, type: f.factType, confidence: f.confidence, message }] : [];
+      });
       return {
         id: sheet.id,
         title: sheet.title,
@@ -365,8 +375,10 @@ export function registerResearchTools(server: McpServer) {
         promotedPersonId: sheet.promotedPersonId,
         facts: sheet.facts.map((f) => ({
           id: f.id, type: f.factType, value: f.factValue, confidence: f.confidence,
-          accepted: f.accepted, sourceId: f.researchItemId,
+          accepted: f.accepted, sourceId: f.researchItemId, quote: f.quote,
+          independentSources: support.get(f.id)!.independentSources,
         })),
+        warnings,
         links: sheet.links.map((l) => ({
           id: l.id, from: l.fromFactsheetId, to: l.toFactsheetId, relationship: l.relationshipType, confidence: l.confidence,
         })),
@@ -424,7 +436,7 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Save a source',
       description:
-        'Save one passage you relied on, with a verbatim excerpt of the text that supports your claims. Every fact must point to a saved source. One page may hold several records (forum posts, register entries): call this once per passage, each with its own excerpt and a locator. Returns status "created" (new URL), "added_excerpt" (this URL was saved before, but this excerpt is new, so it gets its own source id) or "exists" (the same excerpt of this URL is already saved: its id is returned and title, notes and locator are not changed).',
+        'Save one passage you relied on, with a verbatim excerpt of the text that supports your claims. Every fact must point to a saved source. One page may hold several records (forum posts, register entries): call this once per passage, each with its own excerpt and a locator. Returns status "created" (new URL), "added_excerpt" (this URL was saved before, but this excerpt is new, so it gets its own source id) or "exists" (the same excerpt of this URL is already saved: its id is returned and title, notes, locator, source_kind and derived_from_source_id are not changed; use update_source for those). Say what kind of source it is with source_kind (primary, derivative or authored) and, for a reprint or index of a document you already saved, derived_from_source_id: this is how independent corroboration is counted.',
       inputSchema: z.object({
         family: familyArg,
         title: z.string().min(3).max(300).describe('What the record is, e.g. "1900 US Census, Cook County, IL, ED 1023, sheet 5A".'),
@@ -435,6 +447,8 @@ export function registerResearchTools(server: McpServer) {
           .max(20000)
           .describe('Exact text copied from the source (transcription for images). No paraphrase, no summary.'),
         locator: z.string().max(200).optional().describe('Where on the page the excerpt is, e.g. "post #12" or "page 34, entry 5". Tells records on one page apart.'),
+        source_kind: sourceKindArg,
+        derived_from_source_id: derivedFromArg,
         notes: z.string().max(4000).optional().describe('Your reading of the source: who is who, doubts, what is missing.'),
         person_ids: z.array(z.string()).max(20).optional().describe('Tree people this source is about.'),
         search_query: z.string().max(300).optional().describe('The search that found it.'),
@@ -446,6 +460,9 @@ export function registerResearchTools(server: McpServer) {
       const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
       await assertThread(fam.db, input.thread_id);
       await assertPersons(fam.db, input.person_ids ?? []);
+      if (input.derived_from_source_id && !(await loadSources(fam.db, [input.derived_from_source_id])).size) {
+        throw new McpToolError(`derived_from_source_id: no saved source ${input.derived_from_source_id}.`);
+      }
 
       const saved = await saveResearchExcerpt(fam.db, {
         title: input.title.trim(),
@@ -453,6 +470,8 @@ export function registerResearchTools(server: McpServer) {
         snippet: input.excerpt.slice(0, 300),
         fullText: input.excerpt,
         locator: input.locator?.trim() || undefined,
+        sourceKind: input.source_kind,
+        derivedFromItemId: input.derived_from_source_id,
         notes: input.notes,
         discoveryMethod: 'ai_suggestion',
         searchQuery: input.search_query,
@@ -484,7 +503,7 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Add facts from a source',
       description:
-        'Record facts read from one saved source. One fact is one claim (a date, a place, a name, a relationship). Keep the source\'s own wording for dates and places ("abt 1852", "Wilno, Russian Empire"); do not normalise or guess. Use person_id when the fact is about someone already in the tree, factsheet_id when it belongs to a hypothesis. ' + NAME_FORMAT_HELP + ' Returns facts: [{id, type, value}] in the order sent.',
+        'Record facts read from one saved source. One fact is one claim (a date, a place, a name, a relationship). Keep the source\'s own wording for dates and places ("abt 1852", "Wilno, Russian Empire"); do not normalise or guess. Use person_id when the fact is about someone already in the tree, factsheet_id when it belongs to a hypothesis. ' + NAME_FORMAT_HELP + ' Give each fact a quote: the exact words of the source that state it (checked against the saved excerpt; only whitespace is ignored). A fact with confidence "high" must have one. Returns facts: [{id, type, value}] in the order sent.',
       inputSchema: z.object({
         family: familyArg,
         source_id: z.string().min(1).describe('Id from save_source.'),
@@ -495,6 +514,7 @@ export function registerResearchTools(server: McpServer) {
                 type: z.enum(FACT_TYPES).describe(FACT_TYPE_HELP),
                 value: z.string().min(1).max(500),
                 confidence: CONFIDENCE,
+                quote: quoteArg,
                 person_id: z.string().optional(),
                 factsheet_id: z.string().optional(),
               })
@@ -513,11 +533,13 @@ export function registerResearchTools(server: McpServer) {
       const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
       await assertThread(fam.db, input.thread_id);
       const source = await fam.db
-        .select({ id: researchItems.id })
+        .select({ id: researchItems.id, fullText: researchItems.fullText })
         .from(researchItems)
         .where(eq(researchItems.id, input.source_id))
         .get();
       if (!source) throw new McpToolError(`No saved source ${input.source_id}; call save_source first.`);
+      const quoteErrors = input.facts.flatMap((f, i) => quoteProblems(`facts[${i}]`, { quote: f.quote, confidence: f.confidence }, source));
+      if (quoteErrors.length > 0) nothingSaved(quoteErrors);
       await assertPersons(fam.db, input.facts.flatMap((f) => (f.person_id ? [f.person_id] : [])));
       await assertFactsheets(fam.db, input.facts.flatMap((f) => (f.factsheet_id ? [f.factsheet_id] : [])));
 
@@ -530,6 +552,7 @@ export function registerResearchTools(server: McpServer) {
           factDateSort: DATE_FACT_TYPES.has(f.type) ? parseDateToSort(f.value) ?? undefined : undefined,
           researchItemId: source.id,
           factsheetId: f.factsheet_id,
+          quote: f.quote?.trim(),
           confidence: f.confidence,
           // Read from a saved research item, not a formal citation yet.
           provenance: 'derived' as const,
