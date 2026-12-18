@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
-import { researchLinks } from '@ancstra/db';
+import { researchLinks, researchLinkPins } from '@ancstra/db';
 import { eq } from 'drizzle-orm';
 import { updateLinkSchema } from '../schema';
 
@@ -73,6 +73,8 @@ export async function DELETE(
     }
 
     await familyDb.delete(researchLinks).where(eq(researchLinks.id, id)).run();
+    // No FK (built-in keys aren't rows), so remove everyone's pins for this link here.
+    await familyDb.delete(researchLinkPins).where(eq(researchLinkPins.linkKey, `custom:${id}`)).run();
     return NextResponse.json({ success: true });
   } catch (err) {
     try { return handleAuthError(err); } catch { /* not an auth error */ }

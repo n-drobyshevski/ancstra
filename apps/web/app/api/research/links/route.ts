@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
-import { researchLinks } from '@ancstra/db';
+import { researchLinks, researchLinkPins } from '@ancstra/db';
 import { hasPermission } from '@ancstra/auth';
-import { asc } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { createLinkSchema } from './schema';
 
-/** Read: any family member. Response includes `canEdit` so the UI can hide write controls. */
+/** Read: any family member. Response includes `canEdit` (hide write controls) and the caller's `pins`. */
 export async function GET(request: Request) {
   try {
     const { ctx, familyDb } = await withAuth('tree:view', request);
@@ -14,7 +14,17 @@ export async function GET(request: Request) {
       .from(researchLinks)
       .orderBy(asc(researchLinks.name))
       .all();
-    return NextResponse.json({ links, canEdit: hasPermission(ctx.role, 'ai:research') });
+    const pinRows = await familyDb
+      .select({ linkKey: researchLinkPins.linkKey })
+      .from(researchLinkPins)
+      .where(eq(researchLinkPins.userId, ctx.userId))
+      .orderBy(asc(researchLinkPins.createdAt), sql`rowid`)
+      .all();
+    return NextResponse.json({
+      links,
+      canEdit: hasPermission(ctx.role, 'ai:research'),
+      pins: pinRows.map((r) => r.linkKey),
+    });
   } catch (err) {
     try { return handleAuthError(err); } catch { /* not an auth error */ }
     console.error('[research/links GET]', err);

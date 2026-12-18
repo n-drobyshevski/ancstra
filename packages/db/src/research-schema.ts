@@ -324,3 +324,13 @@ export const researchLinks = sqliteTable('research_links', {
   createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
   updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
 });
+
+// ==================== RESEARCH LINK PINS (per user, per family) ====================
+// `linkKey` is "builtin:<catalog id>" or "custom:<research_links.id>". No FK: built-in keys aren't rows.
+export const researchLinkPins = sqliteTable('research_link_pins', {
+  userId: text('user_id').notNull(),
+  linkKey: text('link_key').notNull(),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.linkKey] }),
+]);

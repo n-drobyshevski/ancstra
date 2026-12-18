@@ -489,6 +489,16 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
     )
   `);
 
+  // Research link pins — mirror of migration 0012.
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS research_link_pins (
+      user_id TEXT NOT NULL,
+      link_key TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, link_key)
+    )
+  `);
+
   await db.run(sql`
     CREATE TABLE IF NOT EXISTS person_summary (
       person_id TEXT PRIMARY KEY REFERENCES persons(id) ON DELETE CASCADE,

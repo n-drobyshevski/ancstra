@@ -1,10 +1,20 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { ExternalLink, Loader2, Info, Plus, MoreVertical, Pencil, Trash2 } from 'lucide-react';
+import {
+  ChevronDown,
+  ExternalLink,
+  Info,
+  Loader2,
+  MoreVertical,
+  Pencil,
+  Plus,
+  Search,
+  Star,
+  Trash2,
+} from 'lucide-react';
 import {
   RESEARCH_LINKS,
-  REGION_LABELS,
   CATEGORY_LABELS,
   buildLinkUrl,
   type LinkContext,
@@ -12,21 +22,39 @@ import {
   type ResearchLinkRegion,
   type ResearchLinkCategory,
 } from '@ancstra/research/links';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from '@/components/ui/collapsible';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { cn } from '@/lib/utils';
+import { useClientHydratedState } from '@/hooks/use-client-hydrated-state';
 import { useCustomLinks, type CustomResearchLink } from '@/lib/research/links-client';
+import {
+  EMPTY_USAGE,
+  getLinkUsage,
+  getSavedRegion,
+  recordOpen,
+  saveRegion,
+  selectYourLinks,
+  type LinkUsage,
+} from '@/lib/research/link-usage';
+import {
+  REGION_CHIP_LABELS,
+  contextSummary,
+  hostOf,
+  isPrefilled,
+  matchesQuery,
+} from '@/lib/research/link-display';
 import { CustomLinkDialog, DeleteLinkDialog } from './custom-link-dialog';
 
 interface ResearchLinksPanelProps {
@@ -34,6 +62,8 @@ interface ResearchLinksPanelProps {
   context?: LinkContext;
   /** Living people: home URLs only so their name never appears in a URL. */
   isLiving?: boolean;
+  /** Two-column lists (hub). Defaults to true when there is no person context. */
+  wide?: boolean;
 }
 
 const REGION_ORDER: ResearchLinkRegion[] = ['by-lt', 'ru-ua', 'pl', 'global', 'web'];
@@ -45,27 +75,56 @@ interface DisplayLink {
   notes?: string;
   region: ResearchLinkRegion;
   category: ResearchLinkCategory;
+  categoryLabel: string;
+  host: string;
   href: string;
+  prefilled: boolean;
   custom: boolean;
   source?: CustomResearchLink;
 }
 
 function toBuiltIn(l: ResearchLink, ctx?: LinkContext): DisplayLink {
+  const href = buildLinkUrl(l, ctx);
   return {
     key: `builtin:${l.id}`,
     name: l.name,
     notes: l.notes,
     region: l.region,
     category: l.category,
-    href: buildLinkUrl(l, ctx),
+    categoryLabel: CATEGORY_LABELS[l.category],
+    host: hostOf(l.homeUrl),
+    href,
+    prefilled: isPrefilled(href, l.homeUrl, !!ctx),
     custom: false,
   };
 }
 
-export function ResearchLinksPanel({ context, isLiving = false }: ResearchLinksPanelProps) {
-  const { links: custom, canEdit, isLoading, error, refresh } = useCustomLinks();
+function toCustom(c: CustomResearchLink, ctx?: LinkContext): DisplayLink {
+  const href = buildLinkUrl(c.urlTemplate, ctx);
+  return {
+    key: `custom:${c.id}`,
+    name: c.name,
+    notes: c.notes ?? undefined,
+    region: c.region,
+    category: c.category,
+    categoryLabel: CATEGORY_LABELS[c.category],
+    host: hostOf(c.urlTemplate),
+    href,
+    prefilled: isPrefilled(href, buildLinkUrl(c.urlTemplate), !!ctx),
+    custom: true,
+    source: c,
+  };
+}
+
+export function ResearchLinksPanel({ context, isLiving = false, wide }: ResearchLinksPanelProps) {
+  const { links: custom, canEdit, pins, setPin, isLoading, error, refresh } = useCustomLinks();
   const [editing, setEditing] = useState<CustomResearchLink | 'new' | null>(null);
   const [toDelete, setToDelete] = useState<CustomResearchLink | null>(null);
+  const [usage, setUsage] = useClientHydratedState<LinkUsage>(EMPTY_USAGE, getLinkUsage);
+  const [region, setRegionState] = useClientHydratedState<string>(ALL, getSavedRegion);
+  const [query, setQuery] = useState('');
+  const [openOverride, setOpenOverride] = useState<Partial<Record<ResearchLinkRegion, boolean>>>({});
+
   // Radix can't restore focus here (dialogs are mounted on demand, not via a Trigger),
   // so remember the last Add/menu button focused and return to it on close.
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -76,43 +135,117 @@ export function ResearchLinksPanel({ context, isLiving = false }: ResearchLinksP
       const el = returnFocus.current;
       (el?.isConnected ? el : addRef.current)?.focus();
     }, 0);
-  const [region, setRegion] = useState<string>(ALL);
-  const [category, setCategory] = useState<string>(ALL);
 
   const effectiveCtx = isLiving ? undefined : context;
+  const summary = contextSummary(effectiveCtx);
+  const twoCol = wide ?? !context;
 
-  const items = useMemo<DisplayLink[]>(() => {
-    const builtIn = RESEARCH_LINKS.map((l) => toBuiltIn(l, effectiveCtx));
-    const own: DisplayLink[] = custom.map((c) => ({
-      key: `custom:${c.id}`,
-      name: c.name,
-      notes: c.notes ?? undefined,
-      region: c.region,
-      category: c.category,
-      href: buildLinkUrl(c.urlTemplate, effectiveCtx),
-      custom: true,
-      source: c,
-    }));
-    return [...own, ...builtIn];
-  }, [custom, effectiveCtx]);
-
-  const filtered = items.filter(
-    (i) => (region === ALL || i.region === region) && (category === ALL || i.category === category),
+  const items = useMemo<DisplayLink[]>(
+    () => [...custom.map((c) => toCustom(c, effectiveCtx)), ...RESEARCH_LINKS.map((l) => toBuiltIn(l, effectiveCtx))],
+    [custom, effectiveCtx],
   );
 
-  const grouped = REGION_ORDER.map((r) => ({
-    region: r,
-    items: filtered.filter((i) => i.region === r),
-  })).filter((g) => g.items.length > 0);
+  const yourKeys = useMemo(() => new Set(selectYourLinks(items, pins, usage)), [items, pins, usage]);
+  const yourOrdered = useMemo(() => {
+    const order = selectYourLinks(items, pins, usage);
+    const byKey = new Map(items.map((i) => [i.key, i]));
+    return order.map((k) => byKey.get(k)!).filter((i) => matchesQuery(i, query));
+  }, [items, pins, usage, query]);
+
+  const browse = items.filter(
+    (i) => !yourKeys.has(i.key) && (region === ALL || i.region === region) && matchesQuery(i, query),
+  );
+  const grouped = REGION_ORDER.map((r) => ({ region: r, items: browse.filter((i) => i.region === r) })).filter(
+    (g) => g.items.length > 0,
+  );
+  const narrowed = region !== ALL || query.trim() !== '';
+  const nothing = yourOrdered.length === 0 && grouped.length === 0;
+  const showYoursEmpty = !isLoading && yourOrdered.length === 0 && query.trim() === '';
+
+  const setRegion = (r: string) => {
+    setRegionState(r);
+    saveRegion(r);
+    setOpenOverride({});
+  };
+
+  const renderRow = (i: DisplayLink) => (
+    <li key={i.key} className="flex min-h-10 items-stretch rounded-lg border border-border bg-card">
+      <a
+        href={i.href}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={() => setUsage(recordOpen(i.key))}
+        onAuxClick={(e) => { if (e.button === 1) setUsage(recordOpen(i.key)); }}
+        title={i.notes}
+        className="flex min-w-0 flex-1 items-start gap-2 rounded-lg px-3 py-2 text-sm transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2">
+            <span className="min-w-0 truncate font-medium">{i.name}</span>
+            {i.prefilled && (
+              <Badge variant="outline" className="shrink-0 text-muted-foreground">Prefilled</Badge>
+            )}
+          </span>
+          <span className="block truncate text-xs text-muted-foreground">
+            {[i.host, i.categoryLabel + (i.custom ? ' · custom' : '')].filter(Boolean).join(' · ')}
+          </span>
+          {i.notes && (
+            <span className="line-clamp-1 text-xs text-muted-foreground">{i.notes}</span>
+          )}
+        </span>
+        <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+        <span className="sr-only">(opens in a new tab)</span>
+      </a>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        className="size-10 shrink-0 self-center"
+        aria-pressed={pins.includes(i.key)}
+        aria-label={`Pin ${i.name}`}
+        onClick={() => setPin(i.key, !pins.includes(i.key))}
+      >
+        <Star
+          className={cn('size-4', pins.includes(i.key) ? 'fill-current text-foreground' : 'text-muted-foreground')}
+          aria-hidden
+        />
+      </Button>
+      {canEdit && i.source && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="icon" className="mr-1 size-10 shrink-0 self-center" aria-label={`Actions for ${i.name}`} onFocus={rememberFocus}>
+              <MoreVertical className="size-4" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => setEditing(i.source!)}>
+              <Pencil className="size-3.5" aria-hidden /> Edit
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onSelect={() => setToDelete(i.source!)}>
+              <Trash2 className="size-3.5" aria-hidden /> Delete
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </li>
+  );
+
+  const listClass = cn('grid gap-1.5', twoCol && 'lg:grid-cols-2');
 
   return (
-    <section aria-label="Research links" className="space-y-3">
+    <section aria-label="Research links" className="min-w-0 space-y-3">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h3 className="text-sm font-semibold">Research links</h3>
-          <p className="text-xs text-muted-foreground">
-            External sites to search by hand. Links open in a new tab.
-          </p>
+          {summary && !isLiving ? (
+            <p className="break-words text-xs text-muted-foreground">
+              Searching for <span className="font-medium text-foreground">{summary}</span>
+            </p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              External sites to search by hand. Links open in a new tab.
+            </p>
+          )}
         </div>
         {canEdit && (
           <Button ref={addRef} type="button" variant="outline" size="sm" className="shrink-0" onFocus={rememberFocus} onClick={() => setEditing('new')}>
@@ -129,29 +262,46 @@ export function ResearchLinksPanel({ context, isLiving = false }: ResearchLinksP
         </p>
       )}
 
-      <div className="flex flex-col gap-2 sm:flex-row">
-        <Select value={region} onValueChange={setRegion}>
-          <SelectTrigger className="w-full sm:w-48" aria-label="Filter by region">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All regions</SelectItem>
-            {REGION_ORDER.map((r) => (
-              <SelectItem key={r} value={r}>{REGION_LABELS[r]}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select value={category} onValueChange={setCategory}>
-          <SelectTrigger className="w-full sm:w-48" aria-label="Filter by category">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL}>All categories</SelectItem>
-            {(Object.keys(CATEGORY_LABELS) as ResearchLinkCategory[]).map((c) => (
-              <SelectItem key={c} value={c}>{CATEGORY_LABELS[c]}</SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+      {/* Your links: pinned, custom, most opened */}
+      {(yourOrdered.length > 0 || showYoursEmpty) && (
+        <div>
+          <h4 className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Your links</h4>
+          {yourOrdered.length > 0 ? (
+            <ul className={listClass}>{yourOrdered.map(renderRow)}</ul>
+          ) : (
+            <p className="text-xs text-muted-foreground">Pin the sites you use most and they&apos;ll stay here.</p>
+          )}
+        </div>
+      )}
+
+      {/* Search + region chips */}
+      <div className="space-y-2">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search sites, e.g. мемор, Geneteka"
+            aria-label="Search research links"
+            className="pl-8"
+          />
+        </div>
+        <div role="group" aria-label="Filter by region" className="flex flex-wrap gap-1.5">
+          {[ALL, ...REGION_ORDER].map((r) => (
+            <Button
+              key={r}
+              type="button"
+              size="sm"
+              variant={region === r ? 'secondary' : 'outline'}
+              aria-pressed={region === r}
+              className="h-8 rounded-full px-3 text-xs"
+              onClick={() => setRegion(r)}
+            >
+              {r === ALL ? 'All' : REGION_CHIP_LABELS[r as ResearchLinkRegion]}
+            </Button>
+          ))}
+        </div>
       </div>
 
       {isLoading && (
@@ -165,64 +315,35 @@ export function ResearchLinksPanel({ context, isLiving = false }: ResearchLinksP
         </p>
       )}
 
-      {grouped.length === 0 ? (
-        <p className="py-4 text-center text-sm text-muted-foreground">
-          No links match these filters.
-        </p>
+      {nothing ? (
+        <div className="py-4 text-center text-sm text-muted-foreground">
+          <p>No links match.</p>
+          <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => { setQuery(''); setRegion(ALL); }}>
+            Clear search
+          </Button>
+        </div>
       ) : (
-        <div className="space-y-4">
-          {grouped.map((g) => (
-            <div key={g.region}>
-              <h4 className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                {REGION_LABELS[g.region]}
-              </h4>
-              <ul className="divide-y divide-border rounded-lg border border-border">
-                {g.items.map((i) => (
-                  <li key={i.key} className="flex items-stretch">
-                    <a
-                      href={i.href}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex min-w-0 flex-1 items-start gap-2 px-3 py-2 text-sm transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="flex flex-wrap items-center gap-x-2">
-                          <span className="font-medium">{i.name}</span>
-                          <span className="text-xs text-muted-foreground">
-                            {CATEGORY_LABELS[i.category]}{i.custom ? ' · custom' : ''}
-                          </span>
-                        </span>
-                        {i.notes && (
-                          <span className="line-clamp-2 block text-xs text-muted-foreground">
-                            {i.notes}
-                          </span>
-                        )}
-                      </span>
-                      <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                      <span className="sr-only">(opens in a new tab)</span>
-                    </a>
-                    {canEdit && i.source && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button type="button" variant="ghost" size="icon" className="mr-1 size-8 self-center" aria-label={`Actions for ${i.name}`} onFocus={rememberFocus}>
-                            <MoreVertical className="size-4" aria-hidden />
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                          <DropdownMenuItem onSelect={() => setEditing(i.source!)}>
-                            <Pencil className="size-3.5" aria-hidden /> Edit
-                          </DropdownMenuItem>
-                          <DropdownMenuItem variant="destructive" onSelect={() => setToDelete(i.source!)}>
-                            <Trash2 className="size-3.5" aria-hidden /> Delete
-                          </DropdownMenuItem>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
+        <div className="space-y-2">
+          {grouped.map((g) => {
+            const open = openOverride[g.region] ?? narrowed;
+            return (
+              <Collapsible
+                key={g.region}
+                open={open}
+                onOpenChange={(o) => setOpenOverride((prev) => ({ ...prev, [g.region]: o }))}
+              >
+                <CollapsibleTrigger className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-sm font-medium hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                  <span>
+                    {REGION_CHIP_LABELS[g.region]} <span className="text-muted-foreground">· {g.items.length}</span>
+                  </span>
+                  <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', open && 'rotate-180')} aria-hidden />
+                </CollapsibleTrigger>
+                <CollapsibleContent className="pt-1">
+                  <ul className={listClass}>{g.items.map(renderRow)}</ul>
+                </CollapsibleContent>
+              </Collapsible>
+            );
+          })}
         </div>
       )}
 

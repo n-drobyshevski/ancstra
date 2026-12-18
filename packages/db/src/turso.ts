@@ -332,6 +332,14 @@ CREATE TABLE IF NOT EXISTS research_links (
   updated_at TEXT NOT NULL
 );
 
+-- ==================== RESEARCH LINK PINS (research-schema) ====================
+CREATE TABLE IF NOT EXISTS research_link_pins (
+  user_id TEXT NOT NULL,
+  link_key TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, link_key)
+);
+
 -- ==================== AI USAGE TRACKING (ai-schema) ====================
 CREATE TABLE IF NOT EXISTS ai_usage (
   id TEXT PRIMARY KEY,
