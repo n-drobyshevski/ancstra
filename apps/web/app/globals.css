@@ -532,6 +532,30 @@ body {
   animation-duration: 280ms;
 }
 
+/*
+ * In-place swaps (<ViewSwap>, view-transition-class "view-swap"): the old
+ * content fades out quickly while the new fades in with a slight settle,
+ * e.g. the tree page's Tree / Fan / List switch. The rest of the page
+ * (root) doesn't animate, so headers and sidebars never flicker.
+ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+}
+::view-transition-group(.view-swap) {
+  animation-duration: 240ms;
+}
+::view-transition-old(.view-swap) {
+  animation: vt-fade-out 140ms ease-in both;
+}
+::view-transition-new(.view-swap) {
+  animation: vt-swap-in 240ms cubic-bezier(0.32, 0.72, 0, 1) both;
+}
+@keyframes vt-swap-in {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 /* Respect reduced motion — disable all view transitions */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),

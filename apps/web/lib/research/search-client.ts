@@ -45,6 +45,9 @@ interface SearchState {
   data: SearchResponse | null;
   providers: ProviderProgress[];
   isComplete: boolean;
+  /** The previous query's results, still on screen while the new search
+   *  waits for its first source (so the list doesn't blank to a skeleton). */
+  stale?: boolean;
 }
 
 const EMPTY_STATE: SearchState = { data: null, providers: [], isComplete: false };
@@ -67,7 +70,8 @@ type StreamLine =
  * waiting for the slowest source (the server times slow ones out).
  *
  * `isLoading` is true only until the first provider answers; `isComplete`
- * flips when every provider has settled.
+ * flips when every provider has settled. While a new search waits for its
+ * first source, the previous results stay up with `isStale` set.
  */
 export function useResearchSearch(query: string, enabled = true, providers?: string) {
   const key = searchCacheKey(query, providers);
@@ -98,7 +102,9 @@ export function useResearchSearch(query: string, enabled = true, providers?: str
     }
 
     const controller = new AbortController();
-    setState(EMPTY_STATE);
+    // Keep what's on screen (dimmed by the caller) until the first source
+    // answers; with nothing on screen, start from empty.
+    setState((prev) => (prev.data?.results.length ? { ...prev, stale: true } : EMPTY_STATE));
     setIsLoading(true);
     setError(null);
 
@@ -112,6 +118,10 @@ export function useResearchSearch(query: string, enabled = true, providers?: str
           ...current,
           providers: line.providers.map((p) => ({ id: p.id, name: p.name, status: 'pending', count: 0 })),
         };
+        // Show the new sources as pending, but keep the old results until
+        // one of them answers.
+        setState((prev) => (prev.stale ? { ...prev, providers: current.providers } : current));
+        return;
       } else if (line.type === 'provider') {
         const results = [...(current.data?.results ?? []), ...line.results];
         current = {
@@ -157,6 +167,7 @@ export function useResearchSearch(query: string, enabled = true, providers?: str
       if ((current.data?.results.length ?? 0) > 0) {
         setState({ ...current, isComplete: true });
       } else {
+        setState(EMPTY_STATE);
         setError(err instanceof Error ? err : new Error('Search failed'));
       }
       setIsLoading(false);
@@ -170,6 +181,7 @@ export function useResearchSearch(query: string, enabled = true, providers?: str
     data: state.data,
     providers: state.providers,
     isComplete: state.isComplete,
+    isStale: !!state.stale,
     error,
     isLoading,
   };

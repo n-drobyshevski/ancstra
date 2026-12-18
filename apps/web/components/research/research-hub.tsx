@@ -43,6 +43,7 @@ export function ResearchHub({ onAskAi, onOpenAiPanel, onSearchContextChange, aiP
     error: searchError,
     providers: searchProviders,
     isComplete: searchComplete,
+    isStale: searchStale,
   } = useResearchSearch(query, !!query, providerParam);
 
   const {
@@ -176,6 +177,7 @@ export function ResearchHub({ onAskAi, onOpenAiPanel, onSearchContextChange, aiP
                 bookmarkedUrls={bookmarkedUrls}
                 providers={searchProviders}
                 isComplete={searchComplete}
+                isStale={searchStale}
               />
               {!aiPanelOpen && (
                 <div className="hidden lg:block">
