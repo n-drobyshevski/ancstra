@@ -312,6 +312,13 @@
     "created": "Added {name}",
     "updated": "Changes saved",
     "createFailed": "Could not add this person",
-    "updateFailed": "Could not save changes"
+    "updateFailed": "Could not save changes",
+    "draftRestored": "Restored the draft you started {time}.",
+    "draftDiscard": "Start over",
+    "draftKeep": "Keep",
+    "leaveTitle": "Discard this person?",
+    "leaveBody": "What you entered will not be saved.",
+    "leaveKeep": "Keep editing",
+    "leaveDiscard": "Discard"
   }
 }

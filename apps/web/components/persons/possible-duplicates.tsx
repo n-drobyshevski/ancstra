@@ -90,7 +90,7 @@ export function PossibleDuplicates({ givenName, surname, excludeId }: PossibleDu
             </div>
             <Link
               href={`/persons/${m.id}`}
-              className="shrink-0 rounded-md px-2 py-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              className="inline-flex shrink-0 items-center rounded-md px-2 py-1.5 text-sm font-medium text-primary max-md:min-h-11 max-md:px-3 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               {t('open')}
               <span className="sr-only">

@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState, Suspense, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, Suspense, type KeyboardEvent } from 'react';
 import { useFormStatus } from 'react-dom';
 import { unstable_rethrow, useRouter, useSearchParams } from 'next/navigation';
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { ArrowLeft } from 'lucide-react';
 import { toast } from 'sonner';
 import { parseDateInput } from '@ancstra/shared/date-input';
@@ -14,7 +14,18 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Switch } from '@/components/ui/switch';
-import { PlaceInput } from '@/components/place-input';
+import { PlaceInput, formatPlaceValue, parsePlaceValue, type PlaceValue } from '@/components/place-input';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import { usePersonDraft } from '@/components/persons/use-person-draft';
 import { RoleGate } from '@/components/auth/role-gate';
 import { DateInputField, dateFieldState, dateFieldValue } from '@/components/persons/date-input-field';
 import { PossibleDuplicates } from '@/components/persons/possible-duplicates';
@@ -32,6 +43,45 @@ const PRESUMED_DEAD_AFTER_YEARS = 100;
 
 interface PersonFormProps {
   person?: PersonDetail;
+}
+
+/** What a draft keeps. Plain data so it round-trips through JSON. */
+interface DraftData {
+  givenName: string;
+  surname: string;
+  sex: Sex;
+  sexTouched: boolean;
+  birthDate: string;
+  birthPlace: PlaceValue;
+  livingOverride: boolean | null;
+  deathDate: string;
+  deathPlace: PlaceValue;
+  notes: string;
+}
+
+const EMPTY_PLACE: PlaceValue = { city: '', country: '' };
+
+/**
+ * Enter on a phone's "Next" key would submit the form (enterkeyhint only
+ * changes the label). Move to the next field instead; Ctrl/Cmd+Enter saves.
+ */
+function onFormKeyDown(e: KeyboardEvent<HTMLFormElement>) {
+  if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+  const form = e.currentTarget;
+  if (e.metaKey || e.ctrlKey) {
+    e.preventDefault();
+    form.requestSubmit();
+    return;
+  }
+  const el = e.target;
+  if (!(el instanceof HTMLInputElement) || el.type === 'hidden') return;
+  // Search boxes inside the country picker portal bubble here through React.
+  if (!form.contains(el) || el.closest('[cmdk-root]')) return;
+  e.preventDefault();
+  const fields = Array.from(
+    form.querySelectorAll<HTMLElement>('input:not([type=hidden]):not(:disabled), textarea:not(:disabled)'),
+  );
+  fields[fields.indexOf(el) + 1]?.focus();
 }
 
 function defaultSex(relation: Relation | null, ofSex: string | null): Sex {
@@ -132,6 +182,11 @@ function PersonFormInner({ person }: PersonFormProps) {
   const [sexTouched, setSexTouched] = useState(isEditMode);
   const [birthDate, setBirthDate] = useState(person?.birthDate ?? '');
   const [deathDate, setDeathDate] = useState(person?.deathDate ?? '');
+  const [birthPlace, setBirthPlace] = useState<PlaceValue>(() => parsePlaceValue(person?.birthPlace));
+  const [deathPlace, setDeathPlace] = useState<PlaceValue>(() => parsePlaceValue(person?.deathPlace));
+  const [notes, setNotes] = useState(person?.notes ?? '');
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const format = useFormatter();
 
   // Living is inferred from the birth date until the person flips the switch.
   const [livingOverride, setLivingOverride] = useState<boolean | null>(isEditMode ? person.isLiving : null);
@@ -167,6 +222,61 @@ function PersonFormInner({ person }: PersonFormProps) {
     setSex(next);
   }
 
+  const draftData = useMemo<DraftData>(
+    () => ({ givenName, surname, sex, sexTouched, birthDate, birthPlace, livingOverride, deathDate, deathPlace, notes }),
+    [givenName, surname, sex, sexTouched, birthDate, birthPlace, livingOverride, deathDate, deathPlace, notes],
+  );
+  const isDirty = !!(
+    givenName.trim() || surname.trim() || birthDate.trim() || deathDate.trim() || notes.trim() ||
+    formatPlaceValue(birthPlace) || formatPlaceValue(deathPlace)
+  );
+
+  const draft = usePersonDraft<DraftData>({
+    enabled: !isEditMode,
+    relation,
+    ofPersonId,
+    data: draftData,
+    isDirty,
+    onRestore: (d) => {
+      setGivenName(d.givenName);
+      setSurname(d.surname);
+      setSex(d.sex);
+      setSexTouched(d.sexTouched);
+      setBirthDate(d.birthDate);
+      setBirthPlace(d.birthPlace ?? EMPTY_PLACE);
+      setLivingOverride(d.livingOverride);
+      setDeathDate(d.deathDate);
+      setDeathPlace(d.deathPlace ?? EMPTY_PLACE);
+      setNotes(d.notes);
+    },
+  });
+
+  function leave() {
+    draft.clear();
+    router.back();
+  }
+
+  function requestLeave() {
+    if (isDirty && !isEditMode) setConfirmLeave(true);
+    else router.back();
+  }
+
+  function discardDraft() {
+    draft.clear();
+    setGivenName('');
+    setSurname('');
+    setSex(defaultSex(relation, null));
+    setSexTouched(false);
+    setBirthDate('');
+    setBirthPlace(EMPTY_PLACE);
+    setLivingOverride(null);
+    setDeathDate('');
+    setDeathPlace(EMPTY_PLACE);
+    setNotes('');
+    draft.resume(false);
+    document.getElementById('givenName')?.focus();
+  }
+
   /** Blocks submission on dates that cannot be right. Returns false to stop. */
   function checkDates(): boolean {
     const bad = dateFieldState(birthDate) === 'future' ? 'birthDate' : !isLiving && dateFieldState(deathDate) === 'future' ? 'deathDate' : null;
@@ -175,10 +285,10 @@ function PersonFormInner({ person }: PersonFormProps) {
     return false;
   }
 
-  function collect(form: FormData) {
+  function collect() {
     // Edit uses PUT semantics: '' clears a stored value, undefined keeps it.
-    const opt = (v: FormDataEntryValue | null) => {
-      const s = typeof v === 'string' ? v.trim() : '';
+    const opt = (v: string) => {
+      const s = v.trim();
       return isEditMode ? s : s || undefined;
     };
     return {
@@ -186,11 +296,11 @@ function PersonFormInner({ person }: PersonFormProps) {
       surname: surname.trim(),
       sex: shownSex,
       birthDate: opt(dateFieldValue(birthDate)),
-      birthPlace: opt(form.get('birthPlace')),
+      birthPlace: opt(formatPlaceValue(birthPlace)),
       deathDate: opt(isLiving ? '' : dateFieldValue(deathDate)),
-      deathPlace: opt(isLiving ? '' : form.get('deathPlace')),
+      deathPlace: opt(isLiving ? '' : formatPlaceValue(deathPlace)),
       isLiving,
-      notes: opt(form.get('notes')),
+      notes: opt(notes),
     };
   }
 
@@ -218,7 +328,8 @@ function PersonFormInner({ person }: PersonFormProps) {
     setErrors({});
     setLoading(true);
 
-    const body = collect(new FormData(e.currentTarget));
+    const body = collect();
+    draft.clear();
     const res = await fetch(isEditMode ? `/api/persons/${person.id}` : '/api/persons', {
       method: isEditMode ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -227,6 +338,7 @@ function PersonFormInner({ person }: PersonFormProps) {
 
     if (!res.ok) {
       applyIssues(await res.json().catch(() => ({})), t(isEditMode ? 'updateFailed' : 'createFailed'));
+      if (!isEditMode) draft.resume();
       setLoading(false);
       return;
     }
@@ -249,10 +361,12 @@ function PersonFormInner({ person }: PersonFormProps) {
   // through); anything else used to fail silently, so say so.
   const createRelated = createRelatedPerson as unknown as (formData: FormData) => Promise<void>;
   async function relatedAction(formData: FormData) {
+    draft.clear();
     try {
       await createRelated(formData);
     } catch (err) {
       unstable_rethrow(err);
+      draft.resume();
       toast.error(t('createFailed'));
     }
   }
@@ -274,7 +388,7 @@ function PersonFormInner({ person }: PersonFormProps) {
           type="button"
           variant="ghost"
           size="icon"
-          onClick={() => router.back()}
+          onClick={requestLeave}
           aria-label={t('back')}
           className="-ml-2 shrink-0 md:hidden"
         >
@@ -282,13 +396,43 @@ function PersonFormInner({ person }: PersonFormProps) {
         </Button>
         <div className="min-w-0 pt-1.5 md:pt-0">
           <h1 className="text-lg font-semibold leading-tight md:text-xl">{title}</h1>
-          {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
+          {subtitle && (
+            // The generic hint costs two lines on a phone; the relation
+            // subtitle (who this person is linked to) always shows.
+            <p className={cn('mt-1 text-sm text-muted-foreground', !isRelationContext && 'max-md:hidden')}>
+              {subtitle}
+            </p>
+          )}
         </div>
       </header>
 
       <Card className="max-md:gap-0 max-md:overflow-visible max-md:rounded-none max-md:bg-transparent max-md:py-0 max-md:ring-0">
         <CardContent className="max-md:px-0 md:px-6 md:py-2">
-          <form id="person-form" {...actionProps} onSubmit={handleSubmit} className="space-y-7">
+          {draft.restored && (
+            <div
+              role="status"
+              className="mb-6 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg bg-muted py-2 pr-1.5 pl-3 text-sm"
+            >
+              <span className="py-1">{t('draftRestored', { time: format.relativeTime(draft.restored.savedAt, draft.restored.now) })}</span>
+              <span className="-ml-2.5 flex gap-1 md:ml-0">
+                <Button type="button" variant="ghost" size="sm" onClick={discardDraft} className="max-md:h-9">
+                  {t('draftDiscard')}
+                </Button>
+                <Button type="button" variant="ghost" size="sm" onClick={draft.dismissNotice} className="max-md:h-9">
+                  {t('draftKeep')}
+                </Button>
+              </span>
+            </div>
+          )}
+          {/* scroll-margin keeps a focused field clear of the sticky app
+              header and of the pinned phone action bar. */}
+          <form
+            id="person-form"
+            {...actionProps}
+            onSubmit={handleSubmit}
+            onKeyDown={onFormKeyDown}
+            className="space-y-7 [&_input]:scroll-mt-20 [&_textarea]:scroll-mt-20 max-md:[&_input]:scroll-mb-28 max-md:[&_textarea]:scroll-mb-28"
+          >
             {isRelationContext && (
               <>
                 <input type="hidden" name="relation" value={relation ?? ''} />
@@ -370,7 +514,8 @@ function PersonFormInner({ person }: PersonFormProps) {
                   id="birthPlace"
                   name="birthPlace"
                   label={t('place')}
-                  defaultValue={person?.birthPlace ?? ''}
+                  value={birthPlace}
+                  onChange={setBirthPlace}
                 />
               </div>
             </section>
@@ -409,7 +554,8 @@ function PersonFormInner({ person }: PersonFormProps) {
                     id="deathPlace"
                     name="deathPlace"
                     label={t('place')}
-                    defaultValue={person?.deathPlace ?? ''}
+                    value={deathPlace}
+                    onChange={setDeathPlace}
                   />
                 </div>
               </section>
@@ -423,7 +569,8 @@ function PersonFormInner({ person }: PersonFormProps) {
                 id="notes"
                 name="notes"
                 rows={3}
-                defaultValue={person?.notes ?? ''}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
                 placeholder={t('notesPlaceholder')}
               />
             </section>
@@ -433,7 +580,7 @@ function PersonFormInner({ person }: PersonFormProps) {
               <RoleGate permission={submitPermission}>
                 <SubmitButton busy={loading} label={submitLabel} />
               </RoleGate>
-              <Button type="button" variant="ghost" onClick={() => router.back()}>
+              <Button type="button" variant="ghost" onClick={requestLeave}>
                 {t('cancel')}
               </Button>
             </div>
@@ -441,7 +588,7 @@ function PersonFormInner({ person }: PersonFormProps) {
             {/* Phone actions: pinned above the home indicator. The bottom nav
                 is hidden on this route (see hidesMobileNav). */}
             <div className="fixed inset-x-0 bottom-0 z-50 flex gap-2 border-t bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm md:hidden">
-              <Button type="button" variant="outline" onClick={() => router.back()} className="flex-1">
+              <Button type="button" variant="outline" onClick={requestLeave} className="flex-1">
                 {t('cancel')}
               </Button>
               <RoleGate permission={submitPermission}>
@@ -451,6 +598,21 @@ function PersonFormInner({ person }: PersonFormProps) {
           </form>
         </CardContent>
       </Card>
+
+      <AlertDialog open={confirmLeave} onOpenChange={setConfirmLeave}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('leaveTitle')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('leaveBody')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('leaveKeep')}</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={leave}>
+              {t('leaveDiscard')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
