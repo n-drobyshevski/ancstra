@@ -1,5 +1,9 @@
 'use client';
 
+import { LocaleSwitcher } from '@/components/sidebar/locale-switcher';
+import { ThemePrefRow } from '@/components/mode-toggle';
+import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer';
+import { useResearchPreview } from '@/hooks/use-experimental-features';
 import type { CSSProperties } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -115,12 +119,15 @@ function NavGroup({
   pathname,
   className,
   style,
+  onNavigate,
 }: {
   label?: string;
   items: NavItem[];
   pathname: string;
   className?: string;
   style?: CSSProperties;
+  /** Called after a link is followed (closes whichever menu holds the group). */
+  onNavigate?: () => void;
 }) {
   const { setOpenMobile } = useSidebar();
   const t = useTranslations('navigation.items');
@@ -151,7 +158,7 @@ function NavGroup({
                 isActive={isActive}
                 tooltip={title}
               >
-                <Link href={item.href} onClick={() => setOpenMobile(false)}>
+                <Link href={item.href} onClick={() => { setOpenMobile(false); onNavigate?.(); }}>
                   <item.icon />
                   <span>{title}</span>
                 </Link>
@@ -182,6 +189,8 @@ export function AppSidebar({ factsheetCount = 0, inboxCount = 0 }: AppSidebarPro
   const tGroups = useTranslations('navigation.groups');
   const tItems = useTranslations('navigation.items');
   const tTooltips = useTranslations('navigation.tooltips');
+  // Research is a preview area: its group only appears once turned on in Labs.
+  const researchOn = useResearchPreview();
 
   // Inject live badge counts into nav items
   const researchWithBadges = researchItems.map((item) => {
@@ -203,7 +212,15 @@ export function AppSidebar({ factsheetCount = 0, inboxCount = 0 }: AppSidebarPro
     openMobile && isMobile ? { animationDelay: `${i * 30}ms` } : undefined;
 
   return (
-    <Sidebar collapsible="icon" role="navigation" aria-label={tNav('ariaLabel')}>
+    <>
+    {isMobile && (
+      <MobileMoreSheet
+        open={openMobile}
+        onOpenChange={setOpenMobile}
+        researchItems={researchOn ? researchWithBadges : []}
+      />
+    )}
+    <Sidebar collapsible="icon" mobile="none" role="navigation" aria-label={tNav('ariaLabel')}>
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
@@ -225,13 +242,15 @@ export function AppSidebar({ factsheetCount = 0, inboxCount = 0 }: AppSidebarPro
           className={staggerClass}
           style={staggerStyle(0)}
         />
-        <NavGroup
-          label={tGroups('research')}
-          items={researchWithBadges}
-          pathname={pathname}
-          className={staggerClass}
-          style={staggerStyle(1)}
-        />
+        {researchOn && (
+          <NavGroup
+            label={tGroups('research')}
+            items={researchWithBadges}
+            pathname={pathname}
+            className={staggerClass}
+            style={staggerStyle(1)}
+          />
+        )}
         <NavGroup
           label={tGroups('data')}
           items={dataItems}
@@ -270,5 +289,69 @@ export function AppSidebar({ factsheetCount = 0, inboxCount = 0 }: AppSidebarPro
       </SidebarFooter>
       <SidebarRail />
     </Sidebar>
+    </>
+  );
+}
+
+/**
+ * Phones: "More" in the bottom bar opens this sheet from the bottom, next to
+ * the thumb that tapped it. It lists only what the bar doesn't already
+ * have (Dashboard, People and Tree are one tap away down there).
+ */
+function MobileMoreSheet({
+  open,
+  onOpenChange,
+  researchItems: research,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  researchItems: NavItem[];
+}) {
+  const pathname = usePathname();
+  const locale = useLocale();
+  const tGroups = useTranslations('navigation.groups');
+  const tItems = useTranslations('navigation.items');
+  const tDock = useTranslations('navigation.mobileDock');
+  const close = () => onOpenChange(false);
+
+  return (
+    <Drawer open={open} onOpenChange={onOpenChange}>
+      <DrawerContent className="bg-sidebar text-sidebar-foreground pb-safe">
+        <DrawerTitle className="sr-only">{tDock('more')}</DrawerTitle>
+        <DrawerDescription className="sr-only">{tDock('moreDescription')}</DrawerDescription>
+        <div className="overflow-y-auto overscroll-contain px-2 pb-3 pt-1 [&_[data-sidebar=menu-button]]:h-11 [&_[data-sidebar=menu-button]]:text-[15px]">
+          {research.length > 0 && (
+            <NavGroup label={tGroups('research')} items={research} pathname={pathname} onNavigate={close} />
+          )}
+          <NavGroup label={tGroups('data')} items={dataItems} pathname={pathname} onNavigate={close} />
+          {/* Preferences sit with Settings and Help as ordinary rows; the
+              header has no room for language and theme on phones. */}
+          <SidebarGroup>
+            <SidebarMenu>
+              <LensSelector />
+              <LocaleSwitcher />
+              <ThemePrefRow />
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild isActive={pathname.includes('/settings')}>
+                  <Link href="/settings" onClick={close}>
+                    <Settings />
+                    <span>{tItems('settings')}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+              <SidebarMenuItem>
+                <SidebarMenuButton asChild>
+                  <a href={docsUrl(locale, '')} target="_blank" rel="noopener noreferrer" onClick={close}>
+                    <HelpCircle />
+                    <span>{tItems('help')}</span>
+                  </a>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroup>
+          <AppVersionBadge />
+        </div>
+      </DrawerContent>
+    </Drawer>
   );
 }

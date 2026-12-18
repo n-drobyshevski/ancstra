@@ -26,7 +26,8 @@
       "admin": "Администратор",
       "editor": "Редактор",
       "viewer": "Наблюдатель"
-    }
+    },
+    "viewAsShort": "Смотреть как"
   },
   "localeSwitcher": {
     "label": "Язык"
@@ -81,7 +82,8 @@
     "toggle": "Переключить тему",
     "light": "Светлая",
     "dark": "Тёмная",
-    "system": "Системная"
+    "system": "Системная",
+    "label": "Тема"
   },
   "experimentalBadge": {
     "label": "Эксперимент",

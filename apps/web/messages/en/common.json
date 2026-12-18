@@ -26,7 +26,8 @@
       "admin": "Admin",
       "editor": "Editor",
       "viewer": "Viewer"
-    }
+    },
+    "viewAsShort": "View as"
   },
   "localeSwitcher": {
     "label": "Language"
@@ -81,7 +82,8 @@
     "toggle": "Toggle theme",
     "light": "Light",
     "dark": "Dark",
-    "system": "System"
+    "system": "System",
+    "label": "Theme"
   },
   "experimentalBadge": {
     "label": "Experimental",

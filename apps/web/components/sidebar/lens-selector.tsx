@@ -1,5 +1,6 @@
 'use client';
 
+import { PrefRow } from '@/components/ui/pref-row';
 import * as React from 'react';
 import { toast } from 'sonner';
 import { Check, Glasses, RotateCcw } from 'lucide-react';
@@ -144,76 +145,25 @@ export function LensSelector() {
         </DropdownMenu>
       </SidebarMenuItem>
 
-      {/* Mobile: compact inline segmented control */}
-      <SidebarMenuItem className="md:hidden">
-        <div className="flex flex-col gap-1 px-2 py-1">
-          <div className="flex items-center gap-2">
-            <Glasses
-              className={cn(
-                'size-4 shrink-0',
-                isActive && activeTheme
-                  ? activeTheme.itemIconClass
-                  : 'text-sidebar-foreground/60',
-              )}
-              aria-hidden
-            />
-            <span className="sr-only">{t('viewAs')}</span>
-            <div
-              role="radiogroup"
-              aria-label={t('viewAs')}
-              className="flex h-10 min-w-0 flex-1 items-stretch rounded-md border border-sidebar-border bg-sidebar-accent/10 p-0.5"
-            >
-              {lenses.map((role) => {
-                const theme = LENS_THEME[role as LensableRole];
-                const selected = lens === role;
-                const ItemIcon = theme.icon;
-                return (
-                  <button
-                    key={role}
-                    type="button"
-                    role="radio"
-                    aria-checked={selected}
-                    aria-label={tRoles(role)}
-                    onClick={() => activate(role)}
-                    className={cn(
-                      'inline-flex min-w-0 flex-1 items-center justify-center gap-1 rounded-sm px-1 text-xs font-medium transition-colors',
-                      'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring',
-                      selected
-                        ? 'bg-sidebar text-sidebar-accent-foreground shadow-sm'
-                        : 'text-sidebar-foreground/70 active:bg-sidebar-accent/30',
-                    )}
-                  >
-                    <ItemIcon
-                      className={cn('size-3.5 shrink-0', theme.itemIconClass)}
-                      aria-hidden
-                    />
-                    <span className="truncate">{tRoles(role)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-          {isActive && (
-            <div className="flex items-center justify-between gap-2 pl-6 pr-1">
-              <span className="text-[10px] font-medium uppercase tracking-wide text-sidebar-foreground/60">
-                {t('youPrefix', { role: tRoles(actualRole) })}
-              </span>
-              <button
-                type="button"
-                onClick={reset}
-                className={cn(
-                  'inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-[11px] font-medium text-destructive transition-colors',
-                  'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring',
-                  'hover:bg-destructive/10 active:bg-destructive/15',
-                )}
-              >
-                <RotateCcw className="size-3" aria-hidden />
-                <span>{t('resetLabel')}</span>
-              </button>
-            </div>
-          )}
-        </div>
-      </SidebarMenuItem>
+      {/* Mobile: a labelled segmented control. "You" is the first segment,
+          so going back to your own access is the same gesture as choosing a
+          lens, and something is always visibly selected. Monochrome: the
+          active lens is already signalled by the banner at the top. */}
+      <PrefRow<string>
+        className="md:hidden"
+        icon={Glasses}
+        label={t('viewAsShort')}
+        value={lens ?? 'self'}
+        onChange={(v) => (v === 'self' ? reset() : activate(v as Role))}
+        options={[
+          { value: 'self', label: t('youPrefix', { role: tRoles(actualRole) }) },
+          ...lenses.map((role) => ({
+            value: role as string,
+            label: tRoles(role),
+            marker: <span aria-hidden className={cn('size-1.5 rounded-full', LENS_THEME[role as LensableRole].dotClass)} />,
+          })),
+        ]}
+      />
     </>
   );
 }
