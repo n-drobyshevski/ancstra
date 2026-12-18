@@ -30,8 +30,11 @@ export async function createTursoDatabase(name: string): Promise<{ url: string }
   });
 
   if (!res.ok) throw new Error(`Turso API error: ${res.status} ${await res.text()}`);
-  const data = await res.json();
-  const hostname = data.database?.hostname || `${name}-${org}.turso.io`;
+  // The API capitalises this field. Never guess the address from the name: it
+  // can contain a region, and a wrong guess answers 404 on the first query.
+  const data = (await res.json()) as { database?: { Hostname?: string } };
+  const hostname = data.database?.Hostname;
+  if (!hostname) throw new Error(`Turso API returned no Hostname for database ${name}`);
   return { url: `libsql://${hostname}` };
 }
 
@@ -428,5 +431,22 @@ CREATE TABLE IF NOT EXISTS person_summary (
 export async function runFamilySchemaDDL(dbUrl: string): Promise<void> {
   const httpsUrl = dbUrl.startsWith('libsql://') ? dbUrl.replace('libsql://', 'https://') : dbUrl;
   const client = createClient({ url: httpsUrl, authToken: process.env.TURSO_AUTH_TOKEN?.trim() });
-  await client.executeMultiple(FAMILY_SCHEMA_DDL);
+  // A database that was just provisioned can answer 404 until its address is
+  // live. The DDL is all IF NOT EXISTS, so running it again is safe.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await client.executeMultiple(FAMILY_SCHEMA_DDL);
+      return;
+    } catch (err) {
+      const delay = NOT_READY_RETRY_DELAYS_MS[attempt];
+      if (delay === undefined || !isNotFound(err)) throw err;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
+const NOT_READY_RETRY_DELAYS_MS = [250, 500, 1000, 2000];
+
+function isNotFound(err: unknown): boolean {
+  return err instanceof Error && /HTTP status 404/.test(err.message);
 }
