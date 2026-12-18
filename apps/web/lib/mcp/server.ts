@@ -10,7 +10,7 @@ import { registerPromoteTools } from './tools/promote';
 export const MCP_INSTRUCTIONS = `Ancstra holds the user's family tree and their genealogy research. Use your own web search to find records; use these tools to read the tree and to save what you find.
 
 How to work:
-1. Find the person first with search_people or get_person, and check list_research so you do not repeat earlier work. For a multi-step question, start_thread and pass thread_id to later calls. For records your own web search does not find, especially Eastern European archives, call get_research_links with the person_id and work through the relevant URLs.
+1. Find the person first with search_people or get_person, and check list_research (with person_id, it includes the search log) so you do not repeat earlier work. After every search call log_search, including when nothing was found. For a multi-step question, start_thread and pass thread_id to later calls. For records your own web search does not find, especially Eastern European archives, call get_research_links with the person_id and work through the relevant URLs.
 2. Save every page or record you rely on with save_source, with an exact excerpt. A fact without a saved source cannot be recorded.
 3. add_facts: one claim per fact, in the source's own wording for dates and places. Mark inferences and weak matches "low". Do not fill gaps with guesses.
 4. For someone not yet in the tree, group the facts with build_factsheet and link relatives with link_factsheets. For two people already in the tree, use propose_relationship.
