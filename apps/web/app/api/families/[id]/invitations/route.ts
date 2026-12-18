@@ -5,6 +5,16 @@ import { requirePermission, createInvitation, revokeInvite, logActivity, type Ac
 import { createCentralDb, centralSchema } from '@ancstra/db';
 import { eq, and, isNull, gt } from 'drizzle-orm';
 
+/**
+ * The caller's role comes from their active family (requireAuthContext), so
+ * the family in the URL must be that same family. Otherwise an admin of one
+ * family could manage another family's invitations with their own role.
+ */
+function wrongFamily(ctx: { familyId: string }, urlFamilyId: string) {
+  if (ctx.familyId === urlFamilyId) return null;
+  return NextResponse.json({ error: 'Not a member of this family' }, { status: 403 });
+}
+
 export async function GET(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
@@ -12,6 +22,8 @@ export async function GET(
   try {
     const ctx = await requireAuthContext(request);
     const { id: familyId } = await params;
+    const forbidden = wrongFamily(ctx, familyId);
+    if (forbidden) return forbidden;
 
     requirePermission(ctx.role, 'members:manage');
 
@@ -51,6 +63,8 @@ export async function POST(
   try {
     const ctx = await requireAuthContext(request);
     const { id: familyId } = await params;
+    const forbidden = wrongFamily(ctx, familyId);
+    if (forbidden) return forbidden;
 
     requirePermission(ctx.role, 'members:manage');
 
@@ -108,7 +122,9 @@ export async function DELETE(
 ) {
   try {
     const ctx = await requireAuthContext(request);
-    await params; // consume params for consistency
+    const { id: familyId } = await params;
+    const forbidden = wrongFamily(ctx, familyId);
+    if (forbidden) return forbidden;
 
     requirePermission(ctx.role, 'members:manage');
 
@@ -123,6 +139,21 @@ export async function DELETE(
     }
 
     const centralDb = createCentralDb();
+
+    // Only revoke invitations that belong to this family.
+    const invitation = await centralDb
+      .select({ id: centralSchema.invitations.id })
+      .from(centralSchema.invitations)
+      .where(
+        and(
+          eq(centralSchema.invitations.id, invitationId),
+          eq(centralSchema.invitations.familyId, familyId)
+        )
+      )
+      .get();
+    if (!invitation) {
+      return NextResponse.json({ error: 'Invitation not found' }, { status: 404 });
+    }
 
     await revokeInvite(centralDb, invitationId, ctx.userId);
 
