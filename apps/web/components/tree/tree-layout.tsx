@@ -8,7 +8,11 @@ import { readHomePerson } from '@/lib/tree/view-prefs-storage';
 import { useHasPermission } from '@/lib/auth/use-has-permission';
 import { useTranslations } from 'next-intl';
 import { TreeCanvasSkeleton } from '@/components/skeletons/tree-canvas-skeleton';
+import { TreeTableBodySkeleton } from '@/components/skeletons/tree-table-skeleton';
+import type { PhoneTreeLayout } from '@/lib/tree/phone-layout';
 import {
+  Suspense,
+  use,
   useState,
   useCallback,
   useEffect,
@@ -16,6 +20,7 @@ import {
   useRef,
   useTransition,
   useSyncExternalStore,
+  type ReactNode,
 } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -70,15 +75,43 @@ function readStoredDensity(): TreeDensity | null {
   return v === 'compact' || v === 'comfortable' || v === 'spacious' ? v : null;
 }
 
+// Both carry their own skeleton while the chunk loads; without one the page
+// went blank between the server skeleton and the first canvas paint. The
+// canvas renders its toolbar itself, so its skeleton includes the toolbar;
+// the table's toolbar is already on screen, so only the body is drawn.
 const TreeCanvas = dynamic(
   () => import('./tree-canvas').then((m) => ({ default: m.TreeCanvas })),
-  { ssr: false },
+  { ssr: false, loading: () => <TreeCanvasSkeleton /> },
 );
 
 const TreeTable = dynamic(
   () => import('./tree-table').then((m) => ({ default: m.TreeTable })),
-  { ssr: false },
+  { ssr: false, loading: () => <TreeTableBodySkeleton /> },
 );
+
+type PhoneLayoutSource = {
+  treeData: TreeData;
+  promise: Promise<PhoneTreeLayout | null>;
+};
+
+/**
+ * Waits for the server-computed phone layout, then hands it to the canvas.
+ * Only the layout made for this exact `treeData` object is used: after a
+ * refresh brings new tree data, the canvas lays the new tree out itself
+ * instead of suspending again.
+ */
+function PhoneLayoutGate({
+  source,
+  treeData,
+  children,
+}: {
+  source: PhoneLayoutSource | null;
+  treeData: TreeData;
+  children: (layout: PhoneTreeLayout | null) => ReactNode;
+}) {
+  const layout = source && source.treeData === treeData ? use(source.promise) : null;
+  return children(layout);
+}
 
 export type TreeViewData =
   | {
@@ -90,6 +123,9 @@ export type TreeViewData =
       /** Pending proposed relationships rendered as a toggleable overlay
        *  when `prefs.showProposals` is true. */
       proposedRelationships: ProposedRelationshipForCanvas[];
+      /** Phones only: canvas positions computed on the server, streamed
+       *  after the tree data. null when the server didn't compute one. */
+      phoneLayout?: Promise<PhoneTreeLayout | null> | null;
     }
   | {
       kind: 'table';
@@ -121,6 +157,13 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
   // and React Flow store. null until the viewport is known (server render,
   // hydration) — a skeleton stands in until then.
   const isDesktop = useSyncExternalStore(subscribeDesktop, getDesktop, getDesktopServer);
+  // The first page load's phone layout, pinned to the tree it was made for.
+  // Later refreshes send a new promise; the mounted canvas doesn't need it.
+  const [phoneLayoutSource] = useState<PhoneLayoutSource | null>(() =>
+    viewData.kind === 'canvas' && viewData.phoneLayout
+      ? { treeData: viewData.treeData, promise: viewData.phoneLayout }
+      : null,
+  );
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -723,71 +766,78 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
                 />
               )}
             </div>
-          ) : isDesktop === false ? (<>
-            <TreeCanvas
-              treeData={viewData.treeData}
-              defaultLayout={viewData.defaultLayout}
-              proposedRelationships={viewData.proposedRelationships}
-              focusPersonId={runtimeFocusId ?? focusPersonId}
-              focusKey={focusKey}
-              paletteOpen={false}
-              onTogglePalette={handleTogglePalette}
-              onSelectPerson={handleSelectPerson}
-              view={view}
-              onSetView={setView}
-              isMobile
-              detailSnap={selectedPerson ? detailSnap : null}
-              showGaps={showGaps}
-              onShowGapsChange={setShowGaps}
-              onFocusPerson={handleFocusNode}
-              onSetTopologyAnchor={handleSetTopologyAnchor}
-              topologyVisibleIds={topologyVisibleIds}
-              activeHighlightSurname={activeHighlightSurname}
-              onHighlightSurnameChange={handleHighlightSurnameChange}
-              highlightStyle={surnameHighlightStyle}
-              onHighlightStyleChange={handleSurnameHighlightStyleChange}
-              mobileToolbarSlot={(canvasActions) => (
-                <MobileViewBar
-                  view={view}
-                  onSetView={setView}
-                  chart={chart}
-                  onSetChart={setChart}
-                  search={canvasActions.search}
-                  filterState={filterState}
-                  onToggleFilter={handleToggleFilter}
-                  showGaps={showGaps}
-                  onToggleGaps={handleToggleGaps}
-                  topologyMode={topologyMode}
-                  onTopologyModeChange={setTopologyMode}
-                  topologyReferenceName={topologyReferenceName}
-                  density={density}
-                  onDensityChange={handleDensityChange}
-                  extraMenuItems={
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={canvasActions.onAutoLayout}>
-                        <LayoutGrid className="mr-2 size-4" />
-                        {tMobileMenu('autoLayout')}
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={canvasActions.onExportPng}>
-                        <Download className="mr-2 size-4" />
-                        {tMobileMenu('exportPng')}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={canvasActions.onExportSvg}>
-                        <Download className="mr-2 size-4" />
-                        {tMobileMenu('exportSvg')}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={canvasActions.onExportPdf}>
-                        <Download className="mr-2 size-4" />
-                        {tMobileMenu('exportPdf')}
-                      </DropdownMenuItem>
-                    </>
-                  }
-                />
-              )}
-            />
-          </>) : isDesktop === null ? <TreeCanvasSkeleton /> : null
+          ) : isDesktop === false ? (
+            <Suspense fallback={<TreeCanvasSkeleton />}>
+              <PhoneLayoutGate source={phoneLayoutSource} treeData={viewData.treeData}>
+                {(phoneLayout) => (
+                  <TreeCanvas
+                    treeData={viewData.treeData}
+                    defaultLayout={viewData.defaultLayout}
+                    phoneLayout={phoneLayout}
+                    proposedRelationships={viewData.proposedRelationships}
+                    focusPersonId={runtimeFocusId ?? focusPersonId}
+                    focusKey={focusKey}
+                    paletteOpen={false}
+                    onTogglePalette={handleTogglePalette}
+                    onSelectPerson={handleSelectPerson}
+                    view={view}
+                    onSetView={setView}
+                    isMobile
+                    detailSnap={selectedPerson ? detailSnap : null}
+                    showGaps={showGaps}
+                    onShowGapsChange={setShowGaps}
+                    onFocusPerson={handleFocusNode}
+                    onSetTopologyAnchor={handleSetTopologyAnchor}
+                    topologyVisibleIds={topologyVisibleIds}
+                    activeHighlightSurname={activeHighlightSurname}
+                    onHighlightSurnameChange={handleHighlightSurnameChange}
+                    highlightStyle={surnameHighlightStyle}
+                    onHighlightStyleChange={handleSurnameHighlightStyleChange}
+                    mobileToolbarSlot={(canvasActions) => (
+                      <MobileViewBar
+                        view={view}
+                        onSetView={setView}
+                        chart={chart}
+                        onSetChart={setChart}
+                        search={canvasActions.search}
+                        filterState={filterState}
+                        onToggleFilter={handleToggleFilter}
+                        showGaps={showGaps}
+                        onToggleGaps={handleToggleGaps}
+                        topologyMode={topologyMode}
+                        onTopologyModeChange={setTopologyMode}
+                        topologyReferenceName={topologyReferenceName}
+                        density={density}
+                        onDensityChange={handleDensityChange}
+                        extraMenuItems={
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={canvasActions.onAutoLayout}>
+                              <LayoutGrid className="mr-2 size-4" />
+                              {tMobileMenu('autoLayout')}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={canvasActions.onExportPng}>
+                              <Download className="mr-2 size-4" />
+                              {tMobileMenu('exportPng')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={canvasActions.onExportSvg}>
+                              <Download className="mr-2 size-4" />
+                              {tMobileMenu('exportSvg')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={canvasActions.onExportPdf}>
+                              <Download className="mr-2 size-4" />
+                              {tMobileMenu('exportPdf')}
+                            </DropdownMenuItem>
+                          </>
+                        }
+                      />
+                    )}
+                  />
+                )}
+              </PhoneLayoutGate>
+            </Suspense>
+          ) : isDesktop === null ? <TreeCanvasSkeleton /> : null
         ) : (
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             <MobileViewBar

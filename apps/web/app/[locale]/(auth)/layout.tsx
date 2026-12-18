@@ -33,18 +33,25 @@ async function AppSidebarServer() {
 }
 
 /**
- * The mobile nav with the server-resolved role, so permissioned tabs (Tree,
- * Research) are in the server HTML instead of appearing after the client
- * session loads and pushing the other tabs aside.
+ * The mobile nav and add button with the server-resolved role, so
+ * permissioned tabs (Tree, Research) and the button are in the server HTML
+ * instead of appearing after the client session loads.
  */
 async function MobileNavServer() {
   const navState = await getServerNavState();
-  if (!navState) return <MobileNav />;
-  return (
-    <ServerNavStateProvider value={navState}>
+  const nav = (
+    <>
       <MobileNav />
-    </ServerNavStateProvider>
+      {/* Mobile-only floating action button. Picks its primary action from
+          the current pathname; renders nothing on routes without a
+          registered action. md:hidden via the component itself. Sits above
+          the bottom dock, and reads the same server role so it's in the
+          first paint. */}
+      <ContextualFab />
+    </>
   );
+  if (!navState) return nav;
+  return <ServerNavStateProvider value={navState}>{nav}</ServerNavStateProvider>;
 }
 
 export default function AuthLayout({
@@ -91,11 +98,6 @@ export default function AuthLayout({
               <Suspense fallback={<MobileNavPlaceholder />}>
                 <MobileNavServer />
               </Suspense>
-              {/* Mobile-only floating action button. Picks its primary action
-                  from the current pathname; renders nothing on routes without
-                  a registered action. md:hidden via the component itself.
-                  Sits above the bottom dock. */}
-              <ContextualFab />
               {/* Mobile-only PWA install banner. Renders nothing until Chrome
                   fires beforeinstallprompt and the user has not suppressed it
                   in the last 30 days. Sits above the bottom dock. */}

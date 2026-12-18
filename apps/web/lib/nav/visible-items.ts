@@ -1,6 +1,6 @@
 'use client';
 
-import type { Permission } from '@ancstra/auth/types';
+import type { Permission, Role } from '@ancstra/auth/types';
 import { hasPermission } from '@ancstra/auth/permissions';
 import { useEffectiveMembership } from '@/lib/auth/use-has-permission';
 import { useIsHydrated } from '@/hooks/use-is-hydrated';
@@ -27,11 +27,17 @@ export interface PermissionGated {
   permission?: Permission | Permission[];
 }
 
-export function useVisibleNavItems<T extends PermissionGated>(items: T[]): T[] {
+/** The viewer's role for nav affordances: the client session once it has
+ *  loaded, the server-resolved role before that (see above). */
+export function useNavRole(): Role | null {
   const isHydrated = useIsHydrated();
   const membership = useEffectiveMembership();
   const server = useServerNavState();
-  const role = isHydrated && membership ? membership.role : (server?.role ?? null);
+  return isHydrated && membership ? membership.role : (server?.role ?? null);
+}
+
+export function useVisibleNavItems<T extends PermissionGated>(items: T[]): T[] {
+  const role = useNavRole();
   return items.filter((item) => {
     if (!item.permission) return true;
     if (!role) return false;

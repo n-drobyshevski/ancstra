@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { Plus } from 'lucide-react';
-import { RoleGate } from '@/components/auth/role-gate';
+import { hasPermission } from '@ancstra/auth/permissions';
+import { useNavRole } from '@/lib/nav/visible-items';
 import type { Permission } from '@ancstra/auth/types';
 import { hidesMobileNav } from '@/components/layout/mobile-nav';
 
@@ -50,19 +51,21 @@ export function ContextualFab() {
   const pathname = usePathname();
   const t = useTranslations('navigation.fab');
   const action = resolveAction(pathname);
-  if (!action) return null;
+  // Same role source as the bottom dock: the server's answer until the
+  // client session loads, so the button is in the first paint instead of
+  // appearing over the page a moment later.
+  const role = useNavRole();
+  if (!action || !role || !hasPermission(role, action.permission)) return null;
 
   return (
-    <RoleGate permission={action.permission}>
-      <Link
-        href={action.href}
-        // bottom-20 (5 rem) clears the 3.5 rem mobile bottom dock plus a 1.5 rem
-        // breathing gap. mb-safe stacks above the home-indicator inset.
-        className="fixed bottom-20 right-4 z-30 mb-safe flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 active:scale-95 md:hidden"
-        aria-label={t(`actions.${action.labelKey}`)}
-      >
-        <Plus className="size-6" />
-      </Link>
-    </RoleGate>
+    <Link
+      href={action.href}
+      // bottom-20 (5 rem) clears the 3.5 rem mobile bottom dock plus a 1.5 rem
+      // breathing gap. mb-safe stacks above the home-indicator inset.
+      className="fixed bottom-20 right-4 z-30 mb-safe flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-lg transition-transform hover:scale-105 active:scale-95 md:hidden"
+      aria-label={t(`actions.${action.labelKey}`)}
+    >
+      <Plus className="size-6" />
+    </Link>
   );
 }
