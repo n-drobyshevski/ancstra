@@ -570,7 +570,14 @@
     "fatherOf": "{name}, father of {child}",
     "motherOf": "{name}, mother of {child}",
     "missingFather": "Father of {name} not recorded",
-    "missingMother": "Mother of {name} not recorded"
+    "missingMother": "Mother of {name} not recorded",
+    "addFather": "Add the father of {name}",
+    "addMother": "Add the mother of {name}",
+    "addTitle": "{role, select, father {Father of {name}} other {Mother of {name}}}",
+    "addDescription": "Nobody is recorded here yet.",
+    "linkExisting": "Link someone in the tree",
+    "addNew": "Add a new person",
+    "cancel": "Cancel"
   },
   "mobileViews": {
     "label": "View",

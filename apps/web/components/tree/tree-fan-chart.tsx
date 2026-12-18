@@ -1,8 +1,19 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { ArrowLeft, Minus, Plus } from 'lucide-react';
+import { ArrowLeft, Link2, Minus, Plus, UserPlus } from 'lucide-react';
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from '@/components/ui/drawer';
+import { PersonCreateDialog } from '@/components/person-create-dialog';
+import { PersonLinkDialog } from '@/components/person-link-dialog';
+import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import type { PersonListItem, TreeData } from '@ancstra/shared';
 import { buildFan, slotAngles, type FanSlot } from '@/lib/tree/fan';
 import { yearLabel } from '@/lib/tree/lifespan';
@@ -16,8 +27,9 @@ import { cn } from '@/lib/utils';
  *
  * Tap a segment to open that person in the detail sheet; press and hold to
  * make them the centre (the gesture the FamilySearch app uses). Empty
- * segments show where the tree stops; tapping one opens the person whose
- * parent is missing, whose sheet has the Add action.
+ * segments show where the tree stops. For people who can add relatives they
+ * carry a +, and tapping one adds that parent: link someone already in the
+ * tree, or add a new person. Viewers get the child's details instead.
  */
 
 const MIN_GENERATIONS = 2;
@@ -61,6 +73,11 @@ function truncate(s: string, max: number) {
 
 export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSelect, canEdit }: TreeFanChartProps) {
   const t = useTranslations('tree.fan');
+  const router = useRouter();
+  // An empty slot that was tapped: which child is missing which parent. The
+  // chooser asks how to fill it, then the matching dialog opens.
+  const [adding, setAdding] = useState<{ childId: string; role: 'father' | 'mother' } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: 'link' | 'create'; childId: string; role: 'father' | 'mother' } | null>(null);
   const [generations, setGenerations] = useState(4);
   const [history, setHistory] = useState<string[]>([]);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -139,6 +156,19 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
     cancelPress();
     onSelect(slot.personId ?? slot.childId);
   };
+  // The + in an empty slot adds that parent. Without edit rights there is no
+  // +, and the slot opens the child, as before.
+  const onClickEmpty = (slot: FanSlot) => () => {
+    if (!canEdit) { onSelect(slot.childId); return; }
+    setAdding({ childId: slot.childId, role: slot.role === 'father' ? 'father' : 'mother' });
+  };
+  const addingChild = adding ? byId.get(adding.childId) : undefined;
+  const addingName = addingChild ? fullName(addingChild) : '';
+  const afterAdd = () => {
+    if (dialog) personDetailCache.invalidate(dialog.childId);
+    setDialog(null);
+    router.refresh();
+  };
 
   const R = size / 2 - 4;
   const r0 = Math.max(36, R * 0.24);
@@ -153,6 +183,12 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
     const p = byId.get(slot.personId);
     const name = p ? fullName(p) : '';
     return slot.role === 'father' ? t('fatherOf', { name, child: childName }) : t('motherOf', { name, child: childName });
+  };
+
+  const addLabel = (slot: FanSlot) => {
+    const child = byId.get(slot.childId);
+    const name = child ? fullName(child) : '';
+    return slot.role === 'father' ? t('addFather', { name }) : t('addMother', { name });
   };
 
   const renderText = (slot: FanSlot, p: PersonListItem, r1: number, r2: number, a1: number, a2: number) => {
@@ -279,9 +315,9 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
                     key={key}
                     role="button"
                     tabIndex={0}
-                    aria-label={label(slot)}
-                    onClick={onClickSlot(slot)}
-                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(slot.childId); } }}
+                    aria-label={canEdit ? addLabel(slot) : label(slot)}
+                    onClick={onClickEmpty(slot)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClickEmpty(slot)(); } }}
                     className="cursor-pointer outline-none [&:focus-visible>path]:stroke-primary"
                   >
                     <path
@@ -347,6 +383,55 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
         )}
       </div>
       <p className="shrink-0 px-3 pb-3 text-center text-xs text-muted-foreground">{t('hint')}</p>
+
+      <Drawer open={adding !== null} onOpenChange={(open) => { if (!open) setAdding(null); }}>
+        <DrawerContent>
+          {adding && (
+            <>
+              <DrawerHeader className="text-left">
+                <DrawerTitle>
+                  {t('addTitle', { role: adding.role, name: addingName })}
+                </DrawerTitle>
+                <DrawerDescription>{t('addDescription')}</DrawerDescription>
+              </DrawerHeader>
+              <div className="grid gap-2 px-4 pb-6">
+                <button
+                  type="button"
+                  onClick={() => { setDialog({ kind: 'link', ...adding }); setAdding(null); }}
+                  className="inline-flex h-12 items-center gap-3 rounded-md border px-4 text-sm font-medium active:bg-muted"
+                >
+                  <Link2 className="size-4 text-muted-foreground" aria-hidden />
+                  {t('linkExisting')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setDialog({ kind: 'create', ...adding }); setAdding(null); }}
+                  className="inline-flex h-12 items-center gap-3 rounded-md border px-4 text-sm font-medium active:bg-muted"
+                >
+                  <UserPlus className="size-4 text-muted-foreground" aria-hidden />
+                  {t('addNew')}
+                </button>
+              </div>
+            </>
+          )}
+        </DrawerContent>
+      </Drawer>
+
+      {dialog && (() => {
+        const child = byId.get(dialog.childId);
+        if (!child) return null;
+        const common = {
+          open: true,
+          onOpenChange: (open: boolean) => { if (!open) setDialog(null); },
+          personId: child.id,
+          personName: fullName(child),
+          personSex: child.sex,
+          relationType: dialog.role,
+        };
+        return dialog.kind === 'link'
+          ? <PersonLinkDialog {...common} onLinked={afterAdd} />
+          : <PersonCreateDialog {...common} onCreated={afterAdd} />;
+      })()}
     </div>
   );
 }
