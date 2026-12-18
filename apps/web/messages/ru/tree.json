@@ -570,7 +570,14 @@
     "fatherOf": "{child}: отец — {name}",
     "motherOf": "{child}: мать — {name}",
     "missingFather": "{name}: отец не указан",
-    "missingMother": "{name}: мать не указана"
+    "missingMother": "{name}: мать не указана",
+    "addFather": "Добавить отца: {name}",
+    "addMother": "Добавить мать: {name}",
+    "addTitle": "{role, select, father {{name}: отец} other {{name}: мать}}",
+    "addDescription": "Здесь пока никого нет.",
+    "linkExisting": "Связать с человеком из древа",
+    "addNew": "Добавить нового человека",
+    "cancel": "Отмена"
   },
   "mobileViews": {
     "label": "Вид",
