@@ -8,6 +8,9 @@ import {
   useInternalNode,
 } from '@xyflow/react';
 import type { EdgeStyle } from '@/lib/tree/view-prefs-storage';
+import { useBusOffset } from '@/lib/tree/use-bus-lanes';
+import { useFanHub } from '@/lib/tree/fan-context';
+import { getFanEdgePath } from '@/lib/tree/fan-layout';
 
 type ParentChildEdgeType = Edge<{
   validationStatus: string;
@@ -32,20 +35,24 @@ interface PathArgs {
   sourceY: number;
   targetX: number;
   targetY: number;
+  /** Shift of the horizontal bus from halfway down, so families that sit
+   *  side by side don't draw one shared line. */
+  busOffset?: number;
 }
 
 // Switch React Flow path algorithm by user pref. Default ('curved') preserves
 // today's look (smoothstep with borderRadius 8) so first paint is unchanged
 // for users who haven't touched the menu.
-export function getParentChildEdgePath(style: EdgeStyle | undefined, args: PathArgs): string {
+export function getParentChildEdgePath(style: EdgeStyle | undefined, { busOffset = 0, ...args }: PathArgs): string {
+  const centerY = busOffset ? (args.sourceY + args.targetY) / 2 + busOffset : undefined;
   switch (style) {
     case 'straight':
       return getStraightPath(args)[0];
     case 'stepped':
-      return getSmoothStepPath({ ...args, borderRadius: 0 })[0];
+      return getSmoothStepPath({ ...args, borderRadius: 0, centerY })[0];
     case 'curved':
     default:
-      return getSmoothStepPath({ ...args, borderRadius: 8 })[0];
+      return getSmoothStepPath({ ...args, borderRadius: 8, centerY })[0];
   }
 }
 
@@ -57,6 +64,8 @@ export interface FamilyPathArgs {
   parentBottomY: number;
   targetX: number;
   targetY: number;
+  /** See {@link PathArgs.busOffset}. */
+  busOffset?: number;
 }
 
 const r = (n: number) => Math.round(n * 100) / 100;
@@ -69,7 +78,7 @@ const r = (n: number) => Math.round(n * 100) / 100;
  */
 export function getFamilyEdgePath(style: EdgeStyle | undefined, a: FamilyPathArgs): string {
   const { junctionX: jx, junctionY: jy, parentBottomY, targetX: tx, targetY: ty } = a;
-  const busY = parentBottomY + (ty - parentBottomY) / 2;
+  const busY = parentBottomY + (ty - parentBottomY) / 2 + (a.busOffset ?? 0);
 
   if (style === 'straight') {
     return `M ${r(jx)},${r(jy)} L ${r(jx)},${r(parentBottomY)} L ${r(tx)},${r(ty)}`;
@@ -103,15 +112,27 @@ function nodeBox(n: ReturnType<typeof useInternalNode>) {
 }
 
 function ParentChildEdgeComponent({
-  id, source, sourceX, sourceY, targetX, targetY, data,
+  id, source, target, sourceX, sourceY, targetX, targetY, data,
 }: EdgeProps<ParentChildEdgeType>) {
   const primary = useInternalNode(source);
   const coParent = useInternalNode(data?.coParentId ?? '');
+  const child = useInternalNode(target);
+  const busOffset = useBusOffset(data?.familyId, child?.internals.positionAbsolute.y);
+
+  const fan = useFanHub();
 
   let edgePath: string | null = null;
   const a = nodeBox(primary);
   const b = nodeBox(coParent);
-  if (a && b) {
+  const c = nodeBox(child);
+  if (fan && a && c) {
+    // Fan: from the middle of the couple (or the one parent) out along the
+    // rings to the child. Partners on one ring are not level, so only
+    // their distance decides whether they count as side by side.
+    const together = b && Math.hypot(a.cx - b.cx, a.cy - b.cy) <= (a.w + b.w) / 2 + 120;
+    const from = together ? { x: (a.cx + b.cx) / 2, y: (a.cy + b.cy) / 2 } : { x: a.cx, y: a.cy };
+    edgePath = getFanEdgePath(fan, from, { x: c.cx, y: c.cy }, data?.pathStyle === 'straight');
+  } else if (a && b) {
     // Only use the junction when the two parents are actually neighbours on
     // the same row. After free dragging (or with a spouse in between) the
     // midpoint could land on another card, so fall back to the plain edge.
@@ -124,11 +145,12 @@ function ParentChildEdgeComponent({
         parentBottomY: sourceY,
         targetX,
         targetY,
+        busOffset,
       });
     }
   }
   if (!edgePath) {
-    edgePath = getParentChildEdgePath(data?.pathStyle, { sourceX, sourceY, targetX, targetY });
+    edgePath = getParentChildEdgePath(data?.pathStyle, { sourceX, sourceY, targetX, targetY, busOffset });
   }
 
   if (data?.pending) {

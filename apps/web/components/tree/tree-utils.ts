@@ -661,6 +661,16 @@ export function extractPositions(
 export interface LayoutDataV2 {
   positions: Record<string, { x: number; y: number }>;
   nodeStyle?: NodeStyle;
+  /** Hub of the rings when the layout is arranged as a fan. */
+  fan?: { cx: number; cy: number };
+}
+
+function readFan(raw: unknown): LayoutDataV2['fan'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const { cx, cy } = raw as { cx?: unknown; cy?: unknown };
+  return typeof cx === 'number' && typeof cy === 'number' && Number.isFinite(cx) && Number.isFinite(cy)
+    ? { cx, cy }
+    : undefined;
 }
 
 /** Parse layoutData JSON — handles legacy flat positions and new v2 format */
@@ -669,9 +679,11 @@ export function parseLayoutData(json: string): LayoutDataV2 {
 
   // New format: has a `positions` key that is an object of {x,y} values
   if (raw.positions && typeof raw.positions === 'object' && !Array.isArray(raw.positions)) {
+    const fan = readFan(raw.fan);
     return {
       positions: raw.positions,
       nodeStyle: raw.nodeStyle === 'compact' ? 'compact' : undefined,
+      ...(fan ? { fan } : {}),
     };
   }
 
@@ -688,8 +700,9 @@ export function parseLayoutData(json: string): LayoutDataV2 {
  * migration on load. */
 export function serializeLayoutData(
   positions: Record<string, { x: number; y: number }>,
+  fan?: LayoutDataV2['fan'] | null,
 ): string {
-  const data: LayoutDataV2 = { positions };
+  const data: LayoutDataV2 = fan ? { positions, fan } : { positions };
   return JSON.stringify(data);
 }
 

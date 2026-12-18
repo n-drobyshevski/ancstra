@@ -28,6 +28,9 @@ import { cn } from '@/lib/utils';
 import { PersonNode } from './person-node';
 import { PartnerEdge } from './partner-edge';
 import { ParentChildEdge } from './parent-child-edge';
+import { BusLanesContext, useBusLanes } from '@/lib/tree/use-bus-lanes';
+import { FanHubContext } from '@/lib/tree/fan-context';
+import { bendIntoFan, type FanHub } from '@/lib/tree/fan-layout';
 import { ProposedEdge } from './proposed-edge';
 import { TreeToolbar } from './tree-toolbar';
 import { computeGroupFrames } from './group-frames';
@@ -107,6 +110,7 @@ import { TreeTrail } from './tree-trail';
 
 const nodeTypes = { person: PersonNode, draftPerson: DraftPersonNode, draftFactsheet: DraftFactsheetNode, groupFrame: GroupFrameNode, groupChip: GroupChipNode };
 const edgeTypes = { partner: PartnerEdge, parentChild: ParentChildEdge, proposed: ProposedEdge };
+const NO_EDGES: Edge[] = [];
 /** Fit on phones: stop zooming out at a scale where card text is still legible. */
 const MOBILE_FIT = { padding: 0.1, minZoom: 0.75 } as const;
 /** The detail sheet's first snap point, as a share of the screen height (see mobile-detail-sheet). */
@@ -286,6 +290,12 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(rawEdges);
+  // Set while the canvas is arranged as a fan: the hub the lines bend
+  // around. Saved with the layout. Phones always use their own row layout.
+  const [fanHub, setFanHub] = useState<FanHub | null>(() =>
+    !isMobile && defaultLayout ? (parseLayoutData(defaultLayout.layoutData).fan ?? null) : null,
+  );
+  const getFanHub = useLatest(fanHub);
 
   // Active research thread overlay: when a thread is set, persons it has
   // touched get a `threadOverlay: 'highlighted'`, others get `'dimmed'`.
@@ -417,7 +427,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       void fetch(`/api/layouts/${activeLayoutId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ layoutData: serializeLayoutData(extractPositions(laid)) }),
+        body: JSON.stringify({ layoutData: serializeLayoutData(extractPositions(laid), getFanHub()) }),
       });
     }
 
@@ -430,7 +440,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         return [...rawEdges, ...optimistic];
       });
     });
-  }, [treeData, rawNodes, rawEdges, getNodes, setNodes, setEdges, showGaps, effectiveNodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering, takePendingPositions, isMobile, activeLayoutId]);
+  }, [treeData, rawNodes, rawEdges, getNodes, setNodes, setEdges, showGaps, effectiveNodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering, takePendingPositions, isMobile, activeLayoutId, getFanHub]);
 
   const autoSaveRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -496,14 +506,14 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
             fetch(`/api/layouts/${activeLayoutId}`, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ layoutData: serializeLayoutData(positions) }),
+              body: JSON.stringify({ layoutData: serializeLayoutData(positions, getFanHub()) }),
             });
             return currentNodes;
           });
         }, 2000);
       }
     },
-    [onNodesChange, setNodes, activeLayoutId],
+    [onNodesChange, setNodes, activeLayoutId, getFanHub],
   );
 
   const onNodeClick = useCallback(
@@ -610,9 +620,9 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   // every load with compact cards, and their positions would break the
   // desktop layout everyone else loads.
   const saveLayoutPositions = useCallback(
-    async (positions: Record<string, Point>) => {
+    async (positions: Record<string, Point>, fan: FanHub | null) => {
       if (isMobile) return;
-      const layoutData = serializeLayoutData(positions);
+      const layoutData = serializeLayoutData(positions, fan);
       const id = getActiveLayoutId();
       try {
         const res = id
@@ -640,33 +650,49 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     [isMobile, getActiveLayoutId, refreshLayouts, tAutoLayout],
   );
 
-  const handleAutoLayout = useCallback(() => {
-    const laid = applyDagreLayout(
+  // Rows (the family layout) or the same rows bent into a fan. Both glide
+  // the cards, refit the view, save, and offer Undo, which also brings back
+  // the arrangement's shape.
+  const arrange = useCallback((shape: 'rows' | 'fan', { announce = true, style = effectiveNodeStyle }: { announce?: boolean; style?: NodeStyle } = {}) => {
+    let laid = applyDagreLayout(
       rawNodes,
       rawEdges,
       showGaps ? 82 : undefined,
-      effectiveNodeStyle,
+      style,
       { genealogicalOrdering },
     );
+    let hub: FanHub | null = null;
+    if (shape === 'fan') {
+      const bent = bendIntoFan(laid, cardSpacing(style));
+      laid = bent.nodes;
+      hub = bent.hub;
+    }
     const target = new Map(laid.map((n) => [n.id, n.position] as const));
     const before = getNodes().filter((n) => target.has(n.id));
     const previous = new Map(before.map((n) => [n.id, n.position] as const));
+    const previousHub = getFanHub();
     const fit = () =>
       fitView(isMobile ? { ...MOBILE_FIT, duration: 300 } : { padding: 0.2, duration: 300 });
 
+    setFanHub(hub);
     moveNodesTo(target, fit);
-    void saveLayoutPositions(extractPositions(laid));
-    toast(tAutoLayout('done'), {
+    void saveLayoutPositions(extractPositions(laid), hub);
+    if (!announce) return;
+    toast(tAutoLayout(shape === 'fan' ? 'doneFan' : 'done'), {
       id: 'tree-auto-layout',
       action: {
         label: tAutoLayout('undo'),
         onClick: () => {
+          setFanHub(previousHub);
           moveNodesTo(previous, fit);
-          void saveLayoutPositions(extractPositions(before));
+          void saveLayoutPositions(extractPositions(before), previousHub);
         },
       },
     });
-  }, [rawNodes, rawEdges, showGaps, effectiveNodeStyle, genealogicalOrdering, getNodes, fitView, isMobile, moveNodesTo, saveLayoutPositions, tAutoLayout]);
+  }, [rawNodes, rawEdges, showGaps, effectiveNodeStyle, genealogicalOrdering, getNodes, getFanHub, fitView, isMobile, moveNodesTo, saveLayoutPositions, tAutoLayout]);
+
+  const handleAutoLayout = useCallback(() => arrange('rows'), [arrange]);
+  const handleFanLayout = useCallback(() => arrange('fan'), [arrange]);
 
   const handleNodeStyleChange = useCallback((style: NodeStyle) => {
     // Capture the current mode BEFORE setNodeStyle commits — rescaling
@@ -675,6 +701,13 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     const prevStyle: NodeStyle = effectiveNodeStyle;
     setNodeStyle(style);
     writeNodeStylePreference(style);
+    // A fan is laid out again for the new card size: the spacing fixes
+    // below work on rows.
+    if (getFanHub() && !isMobile) {
+      setNodes((nds) => nds.map((n) => n.type === 'person' ? { ...n, data: { ...n.data, nodeStyle: style } } : n));
+      arrange('fan', { announce: false, style });
+      return;
+    }
     const autoSpreadEnabled = userPrefs?.treeAutoSpread ?? true;
     let nudgedNodes: Node[] = [];
     setNodes(nds => {
@@ -726,18 +759,19 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       void fetch(`/api/layouts/${activeLayoutId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ layoutData: serializeLayoutData(positions) }),
+        body: JSON.stringify({ layoutData: serializeLayoutData(positions, getFanHub()) }),
       });
     }
     setTimeout(() => fitView(isMobile ? { ...MOBILE_FIT, duration: 300 } : { padding: 0.2, duration: 300 }), 50);
-  }, [isMobile, setNodes, fitView, edges, activeLayoutId, userPrefs?.treeAutoSpread, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, effectiveNodeStyle]);
+  }, [isMobile, setNodes, fitView, edges, activeLayoutId, userPrefs?.treeAutoSpread, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, effectiveNodeStyle, getFanHub, arrange]);
 
   const handleLoadLayout = useCallback(
     (id: string) => {
       fetch(`/api/layouts/${id}`)
         .then((r) => r.json())
         .then((layout) => {
-          const { positions } = parseLayoutData(layout.layoutData);
+          const { positions, fan } = parseLayoutData(layout.layoutData);
+          if (!isMobile) setFanHub(fan ?? null);
           // Loading a saved layout moves the cards only: filters, drafts and
           // the node-style preference (a per-browser setting, not part of
           // the snapshot) stay as they are. People the layout doesn't know
@@ -764,7 +798,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       fetch('/api/layouts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, layoutData: serializeLayoutData(positions) }),
+        body: JSON.stringify({ name, layoutData: serializeLayoutData(positions, getFanHub()) }),
       })
         .then((r) => r.json())
         .then((layout) => {
@@ -775,7 +809,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         });
       return currentNodes;
     });
-  }, [setNodes, refreshLayouts]);
+  }, [setNodes, refreshLayouts, getFanHub]);
 
   const handleUpdateLayout = useCallback(() => {
     if (!activeLayoutId) {
@@ -787,13 +821,13 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       fetch(`/api/layouts/${activeLayoutId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ layoutData: serializeLayoutData(positions) }),
+        body: JSON.stringify({ layoutData: serializeLayoutData(positions, getFanHub()) }),
       }).then(() => {
         toast.success('Layout updated');
       });
       return currentNodes;
     });
-  }, [activeLayoutId, setNodes]);
+  }, [activeLayoutId, setNodes, getFanHub]);
 
   const handleSetDefault = useCallback(() => {
     if (!activeLayoutId) return;
@@ -1437,6 +1471,10 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     }
     return styled;
   }, [edges, nodes, prefs.edges, prefs.showProposals, proposedRelationships, topologyVisibleIds, deletionState, treeData]);
+  // Families side by side on one row get their child lines at different
+  // heights, so nobody's children seem to hang from the wrong parents.
+  // The fan bends its lines along the rings instead.
+  const busLanes = useBusLanes(fanHub ? NO_EDGES : filteredEdges);
 
   // Export helpers (mobile toolbar slot consumes these; desktop uses
   // `<TreeExportMenu />` which calls the same hook).
@@ -1902,6 +1940,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         onDeleteLayout={handleDeleteLayout}
         onRenameLayout={handleRenameLayout}
         onAutoLayout={handleAutoLayout}
+        onFanLayout={handleFanLayout}
         nodeStyle={nodeStyle}
         onNodeStyleChange={handleNodeStyleChange}
         showDates={prefs.showDates}
@@ -1937,6 +1976,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           native scroll on the wrapper itself; React Flow handles its own
           touch interaction so we leave it browser-default. */}
       <div ref={canvasBoxRef} className="flex-1 relative overflow-hidden overscroll-contain [-webkit-touch-callout:none]">
+        <FanHubContext value={fanHub}>
+        <BusLanesContext value={busLanes}>
         <ReactFlow
           aria-label="Family tree"
           proOptions={{ hideAttribution: true }}
@@ -1968,7 +2009,9 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           // wider than the screen is panned, as a map is.
           onInit={handleInit}
           onlyRenderVisibleElements
-          minZoom={0.1}
+          // A fan of a wide tree is much larger than its rows; let the view
+          // zoom out far enough to show the whole fan.
+          minZoom={fanHub ? 0.02 : 0.1}
           maxZoom={2}
           deleteKeyCode={null}
           selectionOnDrag={!isMobile}
@@ -2027,6 +2070,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
             />
           )}
         </ReactFlow>
+        </BusLanesContext>
+        </FanHubContext>
 
         {!isMobile && !filtersOpen && (
           <TreeTrail

@@ -1,5 +1,6 @@
 import { memo } from 'react';
-import { type Edge, type EdgeProps, getStraightPath, BaseEdge } from '@xyflow/react';
+import { type Edge, type EdgeProps, getStraightPath, BaseEdge, useInternalNode } from '@xyflow/react';
+import { useFanHub } from '@/lib/tree/fan-context';
 
 type RelationshipType = 'married' | 'civil_union' | 'domestic_partner' | 'unmarried' | 'unknown';
 
@@ -31,9 +32,26 @@ export function getDoubleLinePath(
   );
 }
 
+function centre(n: ReturnType<typeof useInternalNode>) {
+  const w = n?.measured?.width ?? n?.width;
+  const h = n?.measured?.height ?? n?.height;
+  if (!n || !w || !h) return null;
+  const { x, y } = n.internals.positionAbsolute;
+  return { x: x + w / 2, y: y + h / 2 };
+}
+
 function PartnerEdgeComponent({
-  id, sourceX, sourceY, targetX, targetY, data,
+  id, source, target, data, ...props
 }: EdgeProps<PartnerEdgeType>) {
+  let { sourceX, sourceY, targetX, targetY } = props;
+  // In the fan, partners side by side on a ring are not level, so the line
+  // joins the two cards' centres; the cards cover all but the gap.
+  const fan = useFanHub();
+  const a = centre(useInternalNode(source));
+  const b = centre(useInternalNode(target));
+  if (fan && a && b) {
+    [sourceX, sourceY, targetX, targetY] = [a.x, a.y, b.x, b.y];
+  }
   if (data?.pending) {
     const [edgePath] = getStraightPath({ sourceX, sourceY, targetX, targetY });
     return (
