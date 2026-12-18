@@ -16,6 +16,7 @@ vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
 
 import { disputeFamilyRow } from '../../lib/research/dispute-family-row';
 import { revalidateTag } from 'next/cache';
+import { expectedRevalidateProfile } from '../helpers/revalidate-profile';
 
 // ---------------------------------------------------------------------------
 // DDL — minimal tables required by disputeFamilyRow:
@@ -146,9 +147,9 @@ describe('GEDCOM dispute round-trip (Bundle B integration)', () => {
     expect(tags).toContain('tree-data');
     expect(tags).toContain('persons');
     expect(tags).toContain('inbox-count');
-    // All calls must include the 'max' second argument
-    for (const [, second] of vi.mocked(revalidateTag).mock.calls) {
-      expect(second).toBe('max');
+    // 'max' everywhere except the tree's tags, which expire immediately
+    for (const [tag, second] of vi.mocked(revalidateTag).mock.calls) {
+      expect(second).toEqual(expectedRevalidateProfile(tag));
     }
   });
 

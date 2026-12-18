@@ -30,8 +30,8 @@ export async function POST(
       threadId,
     });
 
-    revalidateTag('persons', 'max');
-    revalidateTag('tree-data', 'max');
+    revalidateTag('persons', { expire: 0 });
+    revalidateTag('tree-data', { expire: 0 });
     revalidateTag('dashboard-stats', 'max');
     revalidateTag('factsheets-list', 'max');
     revalidateTag(`factsheet-${factsheetId}`, 'max');

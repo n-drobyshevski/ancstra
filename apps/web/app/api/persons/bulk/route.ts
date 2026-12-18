@@ -88,9 +88,9 @@ export async function POST(request: Request) {
     const { affected } = await bulkDeletePersons(familyDb, ids);
 
     // Cache invalidation: broad tags cover all per-person entries
-    revalidateTag('persons', 'max');
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    revalidateTag('tree-data', { expire: 0 });
     revalidateTag('dashboard-stats', 'max');
 
     // Single audit log entry per bulk op (Q4). Nothing deleted (all ids

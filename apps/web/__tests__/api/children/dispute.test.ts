@@ -25,6 +25,7 @@ vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
 import { POST } from '@/app/api/children/[id]/dispute/route';
 import { withAuth } from '@/lib/auth/api-guard';
 import { revalidateTag } from 'next/cache';
+import { expectedRevalidateProfile } from '../../helpers/revalidate-profile';
 
 // ---------------------------------------------------------------------------
 // Minimal DDL — children (no updated_at) + research_thread_events.
@@ -213,9 +214,9 @@ describe('POST /api/children/:id/dispute', () => {
     expect(tags).toContain('persons');
     expect(tags).toContain('inbox-count');
 
-    // All calls must use 'max' as second argument
-    for (const [, second] of calls) {
-      expect(second).toBe('max');
+    // 'max' everywhere except the tree's tags, which expire immediately
+    for (const [tag, second] of calls) {
+      expect(second).toEqual(expectedRevalidateProfile(tag));
     }
   });
 });

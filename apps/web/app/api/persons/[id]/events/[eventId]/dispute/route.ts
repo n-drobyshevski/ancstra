@@ -51,7 +51,7 @@ export async function POST(
       throw err;
     }
 
-    revalidateTag('persons', 'max');
+    revalidateTag('persons', { expire: 0 });
     revalidateTag(`person-${personId}`, 'max');
     revalidateTag('inbox-count', 'max');
 

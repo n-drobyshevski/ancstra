@@ -146,8 +146,8 @@ export async function PUT(
     }
 
     const [updated] = await familyDb.select().from(families).where(eq(families.id, id)).all();
-    revalidateTag('tree-data', 'max');
-    revalidateTag('persons', 'max');
+    revalidateTag('tree-data', { expire: 0 });
+    revalidateTag('persons', { expire: 0 });
     return NextResponse.json(updated);
   } catch (error) {
     return handleAuthError(error);
@@ -212,8 +212,8 @@ export async function DELETE(
 
     if (existing.partner1Id) await refreshSummary(familyDb, existing.partner1Id);
     if (existing.partner2Id) await refreshSummary(familyDb, existing.partner2Id);
-    revalidateTag('tree-data', 'max');
-    revalidateTag('persons', 'max');
+    revalidateTag('tree-data', { expire: 0 });
+    revalidateTag('persons', { expire: 0 });
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleAuthError(error);

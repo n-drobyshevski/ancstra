@@ -64,9 +64,9 @@ export async function POST(request: Request) {
     if (data.personId) {
       await refreshSummary(familyDb, data.personId);
     }
-    revalidateTag('persons', 'max');
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    revalidateTag('tree-data', { expire: 0 });
     revalidateTag('dashboard-stats', 'max');
     return NextResponse.json(created, { status: 201 });
   } catch (error) {
