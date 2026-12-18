@@ -234,4 +234,4 @@ Link status:
 - Try Belarusian, Russian, Polish and Lithuanian spellings of a name, plus pre-1918 orthography.
 - Start with Radzima to find the parish, then search Geneteka, Zhnivo or Yandex Archive.
 - JewishGen and Yad Vashem need Latin transliteration.
-
+- Claude can fetch these links with the MCP tool `get_research_links`. The [ancstra-genealogy skill](../../skills/ancstra-genealogy/README.md) adds research guidance for the Claude app.

@@ -1,0 +1,129 @@
+---
+name: ancstra-genealogy
+description: Genealogy research with the Ancstra connector, especially Eastern European (Belarus, Lithuania, Poland, Russia, Ukraine) and Jewish ancestry. Use for finding records, parishes, metric books, revision lists, military losses, repression victims and surname spelling variants, and for saving sources and facts to the family tree. Requires the Ancstra connector.
+---
+
+# Ancstra genealogy research
+
+Use this with the Ancstra connector. The connector's own instructions cover the rules for saving data. This skill covers how to research well, especially in Eastern Europe. For URLs, always call `get_research_links`; do not type site addresses from memory.
+
+## Workflow
+
+Work in this order. Skip a step only when it clearly does not apply.
+
+1. `search_people` or `get_person`: find the person in the tree. Read their events, places and relatives. If they are living, stop (see Evidence rules).
+2. `list_research`: see what was already saved for this person. Do not repeat a search that is recorded.
+3. `start_thread`: for any question that needs more than one search. Pass `thread_id` to later calls so the steps stay together.
+4. `get_research_links` with the `person_id`: get search URLs prefilled with the person's name, years and place. Filter with `region` or `category` when you know where to look.
+5. Find: use your own web search first. Then work through the relevant links. Try the spelling variants below, one at a time.
+6. `save_source`: for every page or record you rely on, with an exact excerpt copied from it.
+7. `add_facts`: one claim per fact, linked to the saved source.
+8. `build_factsheet` for people not yet in the tree, `link_factsheets` for their relatives. For two people already in the tree, use `propose_relationship`.
+9. Report what you saved (with ids), what conflicts, and what you could not check.
+
+Never call `promote_factsheet` unless the user asked, in this conversation, to add the person to the tree. Otherwise mark the factsheet ready and stop.
+
+## Names and spelling
+
+A name in a record may differ from the name in the tree. Search every plausible form before you conclude a record does not exist.
+
+Forms to try:
+- Cyrillic, Russian form and Belarusian form. Belarusian spelling often differs: `Ковалевский` (ru) and `Кавалеўскі` (be).
+- Polish and Lithuanian forms: `Kowalewski`, `Kovalevskis`.
+- Latin forms in Catholic registers: given names are in Latin (`Joannes`, `Stanislaus`, `Josephus`) and surnames may be Latinised or Polonised.
+- Pre-1918 Russian orthography: `ѣ`, `і`, a hard sign `ъ` at the end of words. `Ковалевскій` is the same surname as `Ковалевский`. Full-text archive search usually handles this, but try both.
+- Yiddish and Hebrew to Latin, for JewishGen and Yad Vashem: one name has many spellings. Try them all: `Kovalevsky`, `Kovalevski`, `Kowalewski`, `Kovalevskii`. Prefer the phonetic option on the site.
+
+Worked example, one surname across scripts:
+
+| Where | Form |
+|---|---|
+| Tree | Kowalewski |
+| Russian record | Ковалевский, later pre-1918 Ковалевскій |
+| Belarusian record | Кавалеўскі |
+| Polish register | Kowalewski |
+| Lithuanian record | Kovalevskis (male), Kovalevskienė (married woman) |
+| JewishGen, Yad Vashem | Kovalevsky, Kovalevski, Kowalewski |
+
+Female surnames:
+- Russian and Belarusian add an ending: `Ковалевская`, `Кавалеўская`. The male form is `Ковалевский`.
+- Polish: `Kowalewska` (married or unmarried), `Kowalewscy` for the family.
+- Lithuanian: `Kovalevskienė` (married), `Kovalevskaitė` (unmarried).
+- Search the male form of the surname to find the family, then the female form for her own records.
+
+Patronymics:
+- Russian records give a patronymic: `Иван Петрович` is Ivan, son of Peter. Look for the father's first name in the patronymic and record it as a possible fact with `low` confidence until a source states it.
+- Belarusian: `Іван Пятровіч`. Polish records rarely use patronymics; they write "son of Piotr" (`syn Piotra`).
+- In revision lists, the name often reads "Ivan, son of Peter, Kovalevsky, 34, his wife Maria, daughter of Yakov".
+
+Women appear under maiden names in Catholic registers (`Anna z Kowalskich`) and under husbands' surnames in Russian lists. Record both forms.
+
+## Places
+
+Find the parish or the uezd and gubernia first. Most archive searches need the place as it was named at the time.
+
+- For Belarus, Lithuania and Podlasie, start from the Radzima gazetteer (use `get_research_links` with `category: "archives"`) to find the parish, church and nearest town.
+- Before 1918, a village belongs to a parish and a district (uezd) within a province (gubernia): for example Minsk gubernia, Igumen uezd. Modern country names do not help. Record the gubernia and uezd in your notes.
+- Borders and names changed. A place in modern Belarus may have been in Poland between the wars (1921–1939) and in the Russian Empire before. A Lithuanian town may be known under a Polish, Russian, Yiddish and Lithuanian name. Search all of them.
+- A Catholic family may be in a parish that is not in the nearest village. Check neighbouring parishes.
+- Orthodox, Catholic, Uniate (Greek Catholic), Jewish and Lutheran families have separate registers. Ask which religion before choosing a register.
+- Keep the old place name in `add_facts` exactly as the source wrote it.
+
+## Which source for which question
+
+This matches `docs/research/sources.md`. The URLs come from `get_research_links`.
+
+Nobility (szlachta, дворянство):
+- Zhnivo nobility lists. Try Belarusian, Russian and Polish spellings of the surname.
+
+Births, marriages and deaths:
+- Geneteka, by region: indexes of Polish parish records, with sections for Belarus, Lithuania and Ukraine. Pick the region first.
+- Yandex Archive full-text search: handwriting-recognised metric books and revision lists, in Russian.
+- FamilySearch: free, needs a sign-in. Strong for Ukraine, Poland and Belarus.
+- Janka: indexes of metric books and revision lists, mostly Minsk region.
+
+WWII and WWI military:
+- OBD Memorial: WWII fallen and missing. Cyrillic only.
+- Pamyat Naroda: WWII service, awards and losses.
+- Podvig Naroda: WWII award documents.
+- gwar: WWI losses and awards (1914–1918).
+
+Repression victims:
+- Memorial victims database.
+- Open List (Открытый список).
+
+Jewish ancestry:
+- JewishGen: phonetic surname search, Latin transliteration, free login.
+- Yad Vashem Shoah victims' names: Latin transliteration.
+- Arolsen Archives: persecution documents and the Central Name Index.
+
+Ukraine:
+- The archive portals (Ukrderzharkhiv, the interarchive search portal, CDIAK). They are catalogues, not name indexes, so search by place and read the file lists.
+
+Search tips:
+- Searching a very common surname with only a year gives noise. Add a place or a given name.
+- Test the same query in another script before giving up.
+- If a site gives too many results, add the place. If it gives none, drop the year.
+
+## Evidence rules
+
+- Quote the source's own wording for names, dates and places. Do not modernise or translate in the excerpt. Put a translation in a separate note.
+- One claim per fact. "Born 1890 in Minsk to Piotr" is three facts.
+- Confidence: `high` when the source states the fact directly and is close to the event (a baptism record for a birth). `medium` when it states it but later or second-hand (an age on a revision list). `low` for inferences, name matches without other details, and guesses from a patronymic.
+- Never merge people on a name match alone. Check at least one more detail: place, age, parents, spouse.
+- When two sources disagree, save both and say so. Do not choose silently.
+- Record negative results. If you searched a database with a given spelling and found nothing, log it in the thread: what site, what query, what range. This stops the next search from repeating it. A negative result does not prove a record does not exist.
+- Never research living people. If `get_person` shows only an id and "Living person", do not look for them, do not guess their name, and do not search for their relatives in a way that identifies them.
+- Save only what you read. Do not save a source you could not open.
+
+## When a site blocks access
+
+Many of these sites block automated access (bot checks, captchas, 403).
+
+1. If fetching a URL fails, do not retry it, and do not try a proxy or a cached copy.
+2. Give the user the prefilled link from `get_research_links`, name the site, and say what to look for.
+3. Ask them to paste what they find: the record text, the page title and the URL.
+4. Call `save_source` with their pasted text as the excerpt and note that the user supplied it.
+5. Then continue with `add_facts` as normal.
+
+Some sites need a sign-in (FamilySearch, JewishGen). Tell the user so, and keep the request short: one link, one thing to look for.
