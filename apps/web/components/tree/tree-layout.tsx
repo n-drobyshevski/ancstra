@@ -86,7 +86,7 @@ const TreeCanvas = dynamic(
 
 const TreeTable = dynamic(
   () => import('./tree-table').then((m) => ({ default: m.TreeTable })),
-  { ssr: false, loading: () => <TreeTableBodySkeleton /> },
+  { ssr: false, loading: () => <TreeTableBodySkeleton inset={false} /> },
 );
 
 type PhoneLayoutSource = {
@@ -156,6 +156,8 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
   // only the visible one mounts a canvas: each instance runs its own layout
   // and React Flow store. null until the viewport is known (server render,
   // hydration) — a skeleton stands in until then.
+  // The table follows the same rule: a hidden instance measures as fully
+  // visible, so its infinite scroll kept asking for the next page.
   const isDesktop = useSyncExternalStore(subscribeDesktop, getDesktop, getDesktopServer);
   // The first page load's phone layout, pinned to the tree it was made for.
   // Later refreshes send a new promise; the mounted canvas doesn't need it.
@@ -599,10 +601,17 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     }));
   }, [viewData, filterSignature, filters.page]);
 
+  // One "load more" per server response. The table's scroll effects re-run
+  // on every render, and can call this again before the next page's rows
+  // (or even the pending flag) arrive; each call used to queue another page
+  // and React stopped the loop with "maximum update depth exceeded".
+  const loadMoreRequestedFor = useRef<TreeViewData | null>(null);
   const handleLoadMore = useCallback(() => {
     if (viewData.kind !== 'table') return;
     if (!viewData.hasMore) return;
     if (isFilterPending) return;
+    if (loadMoreRequestedFor.current === viewData) return;
+    loadMoreRequestedFor.current = viewData;
     void setFilters({ page: filters.page + 1 });
   }, [viewData, filters.page, isFilterPending, setFilters]);
 
@@ -621,7 +630,11 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
   const showPalette = paletteOpen && view === 'canvas' && viewData.kind === 'canvas';
 
   return (
-    <div className="h-full min-w-0 overflow-hidden">
+    // contain-size: the page's height comes from the layout (viewport minus
+    // header and dock), never from its content. Without it the List view's
+    // rows stretched the page, the table's scroll box grew to fit them all,
+    // and the virtualizer saw every row as visible and kept loading pages.
+    <div className="h-full min-w-0 overflow-hidden contain-size">
       {/* Desktop layout */}
       <div className="hidden h-full min-w-0 md:flex" onClick={dismissSidebar}>
         {showPalette && <PersonPalette onClose={() => setPaletteOpen(false)} />}
@@ -675,39 +688,41 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
                 >
                   <TreeActiveFilters topologyReferenceName={topologyReferenceName} />
                   <div className="flex-1 min-h-0">
-                    <TreeTable
-                      rows={accumulatedRows}
-                      total={viewData.total}
-                      relationships={accumulatedRels}
-                      onSelectPerson={handleSelectPersonById}
-                      onSetTopologyAnchor={handleSetTopologyAnchor}
-                      onSeeOnTree={handleSeeOnTree}
-                      sort={filters.sort}
-                      dir={filters.dir}
-                      onSortChange={handleSortChange}
-                      density={density}
-                      hiddenColumns={filters.hide}
-                      onClearFilters={handleClearFilters}
-                      isFiltered={
-                        !!filters.q ||
-                        filters.sex.length > 0 ||
-                        filters.living.length > 0 ||
-                        filters.topologyMode !== 'all' ||
-                        filters.validation.length > 0 ||
-                        filters.bornFrom !== null ||
-                        filters.bornTo !== null ||
-                        filters.diedFrom !== null ||
-                        filters.diedTo !== null ||
-                        filters.place.trim() !== '' ||
-                        filters.citations !== 'any' ||
-                        filters.hasProposals ||
-                        filters.complGte !== null
-                      }
-                      selectedPersonId={selectedPerson?.id ?? null}
-                      onLoadMore={handleLoadMore}
-                      hasMore={viewData.hasMore}
-                      isAppending={isFilterPending && filters.page > 1}
-                    />
+                    {isDesktop ? (
+                      <TreeTable
+                        rows={accumulatedRows}
+                        total={viewData.total}
+                        relationships={accumulatedRels}
+                        onSelectPerson={handleSelectPersonById}
+                        onSetTopologyAnchor={handleSetTopologyAnchor}
+                        onSeeOnTree={handleSeeOnTree}
+                        sort={filters.sort}
+                        dir={filters.dir}
+                        onSortChange={handleSortChange}
+                        density={density}
+                        hiddenColumns={filters.hide}
+                        onClearFilters={handleClearFilters}
+                        isFiltered={
+                          !!filters.q ||
+                          filters.sex.length > 0 ||
+                          filters.living.length > 0 ||
+                          filters.topologyMode !== 'all' ||
+                          filters.validation.length > 0 ||
+                          filters.bornFrom !== null ||
+                          filters.bornTo !== null ||
+                          filters.diedFrom !== null ||
+                          filters.diedTo !== null ||
+                          filters.place.trim() !== '' ||
+                          filters.citations !== 'any' ||
+                          filters.hasProposals ||
+                          filters.complGte !== null
+                        }
+                        selectedPersonId={selectedPerson?.id ?? null}
+                        onLoadMore={handleLoadMore}
+                        hasMore={viewData.hasMore}
+                        isAppending={isFilterPending && filters.page > 1}
+                      />
+                    ) : isDesktop === null ? <TreeTableBodySkeleton inset={false} /> : null}
                   </div>
                 </div>
               </div>
@@ -865,39 +880,41 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             >
               <TreeActiveFilters topologyReferenceName={topologyReferenceName} />
               <div className="flex-1 min-h-0">
-                <TreeTable
-                  rows={accumulatedRows}
-                  total={viewData.total}
-                  relationships={accumulatedRels}
-                  onSelectPerson={handleSelectPersonById}
-                  onSetTopologyAnchor={handleSetTopologyAnchor}
-                  onSeeOnTree={handleSeeOnTree}
-                  sort={filters.sort}
-                  dir={filters.dir}
-                  onSortChange={handleSortChange}
-                  density={density}
-                  hiddenColumns={filters.hide}
-                  onClearFilters={handleClearFilters}
-                  isFiltered={
-                    !!filters.q ||
-                    filters.sex.length > 0 ||
-                    filters.living.length > 0 ||
-                    filters.topologyMode !== 'all' ||
-                    filters.validation.length > 0 ||
-                    filters.bornFrom !== null ||
-                    filters.bornTo !== null ||
-                    filters.diedFrom !== null ||
-                    filters.diedTo !== null ||
-                    filters.place.trim() !== '' ||
-                    filters.citations !== 'any' ||
-                    filters.hasProposals ||
-                    filters.complGte !== null
-                  }
-                  selectedPersonId={selectedPerson?.id ?? null}
-                  onLoadMore={handleLoadMore}
-                  hasMore={viewData.hasMore}
-                  isAppending={isFilterPending && filters.page > 1}
-                />
+                {isDesktop === false ? (
+                  <TreeTable
+                    rows={accumulatedRows}
+                    total={viewData.total}
+                    relationships={accumulatedRels}
+                    onSelectPerson={handleSelectPersonById}
+                    onSetTopologyAnchor={handleSetTopologyAnchor}
+                    onSeeOnTree={handleSeeOnTree}
+                    sort={filters.sort}
+                    dir={filters.dir}
+                    onSortChange={handleSortChange}
+                    density={density}
+                    hiddenColumns={filters.hide}
+                    onClearFilters={handleClearFilters}
+                    isFiltered={
+                      !!filters.q ||
+                      filters.sex.length > 0 ||
+                      filters.living.length > 0 ||
+                      filters.topologyMode !== 'all' ||
+                      filters.validation.length > 0 ||
+                      filters.bornFrom !== null ||
+                      filters.bornTo !== null ||
+                      filters.diedFrom !== null ||
+                      filters.diedTo !== null ||
+                      filters.place.trim() !== '' ||
+                      filters.citations !== 'any' ||
+                      filters.hasProposals ||
+                      filters.complGte !== null
+                    }
+                    selectedPersonId={selectedPerson?.id ?? null}
+                    onLoadMore={handleLoadMore}
+                    hasMore={viewData.hasMore}
+                    isAppending={isFilterPending && filters.page > 1}
+                  />
+                ) : isDesktop === null ? <TreeTableBodySkeleton inset={false} /> : null}
               </div>
             </div>
           </div>

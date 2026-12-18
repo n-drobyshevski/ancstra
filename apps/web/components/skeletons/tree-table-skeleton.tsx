@@ -13,10 +13,11 @@ export function TreeTableSkeleton() {
   );
 }
 
-/** The table area alone, for when the toolbar is already on screen. */
-export function TreeTableBodySkeleton() {
+/** The table area alone, for when the toolbar is already on screen.
+ *  `inset={false}` drops the padding when the parent already has it. */
+export function TreeTableBodySkeleton({ inset = true }: { inset?: boolean }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 p-4" aria-busy="true">
+    <div className={`flex h-full min-h-0 flex-1 flex-col gap-3 ${inset ? 'p-4' : ''}`} aria-busy="true">
       {/* Table card */}
       <div className="flex-1 min-h-0 rounded-md border overflow-hidden">
         {/* Header strip */}
