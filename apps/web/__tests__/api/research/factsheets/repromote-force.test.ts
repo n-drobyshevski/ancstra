@@ -47,6 +47,7 @@ import {
   type PatchDiff,
 } from '@ancstra/research';
 import { revalidateTag } from 'next/cache';
+import { expectedRevalidateProfile } from '../../../helpers/revalidate-profile';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -304,8 +305,8 @@ describe('POST /api/research/factsheets/:id/repromote-force', () => {
     const tags = vi.mocked(revalidateTag).mock.calls.map(([t]) => t);
     expect(tags).toContain('inbox-count');
     expect(tags).toContain(`factsheet-${FACTSHEET_ID}`);
-    for (const [, second] of vi.mocked(revalidateTag).mock.calls) {
-      expect(second).toBe('max');
+    for (const [tag, second] of vi.mocked(revalidateTag).mock.calls) {
+      expect(second).toEqual(expectedRevalidateProfile(tag));
     }
   });
 
@@ -423,9 +424,9 @@ describe('POST /api/research/factsheets/:id/repromote-force', () => {
     const calls = vi.mocked(revalidateTag).mock.calls;
     const tags = calls.map(([tag]) => tag);
     expect(tags).toContain('inbox-count');
-    // All revalidateTag calls must use 'max' as the second arg
-    for (const [, second] of calls) {
-      expect(second).toBe('max');
+    // 'max' everywhere except the tree's tags, which expire immediately
+    for (const [tag, second] of calls) {
+      expect(second).toEqual(expectedRevalidateProfile(tag));
     }
   });
 

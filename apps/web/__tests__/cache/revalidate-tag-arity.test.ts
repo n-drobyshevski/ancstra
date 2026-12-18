@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import * as ts from 'typescript';
+import { IMMEDIATE_TAGS } from '../helpers/revalidate-profile';
 
 /**
  * Regression anchor for commits 5ae1584 + b26b347 (chronological yo-yo):
@@ -18,6 +19,9 @@ import * as ts from 'typescript';
  *   2. The second argument is the string literal 'max'. (Allowing a
  *      different profile would be a deliberate decision deserving a
  *      separate code change + this test update.)
+ *      The one such decision: the tree's tags ('tree-data', 'persons')
+ *      expire immediately with `{ expire: 0 }`, so the router.refresh()
+ *      after an edit shows it (see tree-invalidation.test.ts).
  *
  * Both halves trip if someone yo-yo's the pattern again or copies a
  * single-arg call from older code.
@@ -68,7 +72,12 @@ function findRevalidateTagCalls(filePath: string): CallSite[] {
         const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
         const secondArg = node.arguments[1];
         const secondArgText = secondArg ? secondArg.getText(sf) : null;
-        const secondArgIsMaxLiteral = !!secondArg && ts.isStringLiteral(secondArg) && secondArg.text === 'max';
+        const firstArg = node.arguments[0];
+        const immediateTag = !!firstArg && ts.isStringLiteral(firstArg) && IMMEDIATE_TAGS.has(firstArg.text);
+        const isExpireZero = !!secondArg && secondArg.getText(sf).replace(/\s+/g, '') === '{expire:0}';
+        const secondArgIsMaxLiteral =
+          (!!secondArg && ts.isStringLiteral(secondArg) && secondArg.text === 'max') ||
+          (immediateTag && isExpireZero);
         calls.push({
           filePath,
           line: line + 1,

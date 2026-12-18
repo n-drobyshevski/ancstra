@@ -52,6 +52,7 @@ import {
   type PendingEdgeChanges,
 } from '@ancstra/research';
 import { revalidateTag } from 'next/cache';
+import { expectedRevalidateProfile } from '../../../helpers/revalidate-profile';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -315,9 +316,9 @@ describe('POST /api/research/factsheets/:id/promote (auto-detect)', () => {
     const calls = vi.mocked(revalidateTag).mock.calls;
     const tags = calls.map(([tag]) => tag);
     expect(tags).toContain('inbox-count');
-    // Verify all revalidateTag calls use the 'max' second argument
-    for (const [, second] of calls) {
-      expect(second).toBe('max');
+    // 'max' everywhere except the tree's tags, which expire immediately
+    for (const [tag, second] of calls) {
+      expect(second).toEqual(expectedRevalidateProfile(tag));
     }
   });
 
