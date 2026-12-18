@@ -1,10 +1,22 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { createFamily, signUp, uniqueEmail } from './helpers';
 
-// Web search is only registered when SEARXNG_URL (or BRAVE_API_KEY) is set for
-// the server. apps/web/.env.local sets SEARXNG_URL; Next loads it on its own,
-// so this spec runs unless E2E_SKIP_WEB_SEARCH is set (e.g. in CI without it).
-test.skip(!!process.env.E2E_SKIP_WEB_SEARCH, 'web search disabled for this run');
+// Web search is only registered when the server has SEARXNG_URL or
+// BRAVE_API_KEY. The dev server reads them from apps/web/.env.local, which
+// this process does not load, so look there too. CI has neither: skip.
+function webSearchConfigured() {
+  if (process.env.SEARXNG_URL?.trim() || process.env.BRAVE_API_KEY?.trim()) return true;
+  try {
+    const env = fs.readFileSync(path.resolve(__dirname, '../../apps/web/.env.local'), 'utf8');
+    return /^(SEARXNG_URL|BRAVE_API_KEY)=\S/m.test(env);
+  } catch {
+    return false;
+  }
+}
+
+test.skip(!webSearchConfigured(), 'no web search backend configured (SEARXNG_URL / BRAVE_API_KEY)');
 
 test.describe('Web search', () => {
   test('returns web results through the research search API', async ({ page }) => {
