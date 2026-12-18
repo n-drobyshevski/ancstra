@@ -8,8 +8,9 @@ import { Skeleton } from '@/components/ui/skeleton';
 export default function Loading() {
   return (
     <PagePadding>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
+      <div className="space-y-4 md:space-y-6">
+        {/* Phones have no title row: the app header names the page. */}
+        <div className="flex items-center justify-between max-md:hidden">
           <Skeleton className="h-7 w-24" />
           <Skeleton className="h-9 w-36" />
         </div>

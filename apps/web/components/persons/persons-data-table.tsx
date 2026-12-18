@@ -19,12 +19,7 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import {
-  ResponsiveTable,
-  MobileCardList,
-  MobileCardListItem,
-  MobileCardListEmpty,
-} from '@/components/ui/responsive-table';
+import { ResponsiveTable, MobileCardListEmpty } from '@/components/ui/responsive-table';
 import { personsParsers, type PersonsFilters } from '@/lib/persons/search-params';
 import {
   usePersonsColumns,
@@ -35,7 +30,7 @@ import {
 } from './persons-columns';
 import type { SelectionState } from './use-selection';
 import { SelectAllBanner } from './select-all-banner';
-import { PersonMobileCard } from './person-mobile-card';
+import { PersonsMobileList } from './persons-mobile-list';
 import type { PersonListItem } from '@ancstra/shared';
 
 interface PersonsDataTableProps {
@@ -201,23 +196,18 @@ export function PersonsDataTable({
       </Button>
     </MobileCardListEmpty>
   ) : (
-    // Edge to edge, hairline-separated: a list, not a stack of cards.
-    <MobileCardList gap="tight" className="-mx-3 gap-0 divide-y border-y sm:-mx-4">
-      {data.map((person) => (
-        <MobileCardListItem key={person.id}>
-          <PersonMobileCard
-            person={person}
-            selected={isRowChecked(selection, person.id)}
-            onToggleSelect={onToggleRow}
-            showSelection={selecting}
-          />
-        </MobileCardListItem>
-      ))}
-    </MobileCardList>
+    <PersonsMobileList
+      data={data}
+      sort={filters.sort}
+      isChecked={(id) => isRowChecked(selection, id)}
+      onToggleRow={onToggleRow}
+      selecting={selecting}
+    />
   );
 
   return (
-    <div className="space-y-3">
+    // Phones: room below the last row or pager for the + button.
+    <div className="space-y-3 max-md:pb-20">
       <SelectAllBanner
         selection={selection}
         pageIds={pageIds}
@@ -232,34 +222,56 @@ export function PersonsDataTable({
         pending={isPending}
       />
 
-      {/* One page needs no pager; the count is in the toolbar. */}
-      {pageCount > 1 && <div
-        className="flex items-center justify-between text-sm text-muted-foreground"
-        role="status"
-        aria-live="polite"
-      >
-        <span>
-          {tTable('pageOf', { page: filters.page, total: pageCount, count: total.toLocaleString() })}
-        </span>
-        <div className="flex gap-2">
+      {/* One page needs no pager; the count is in the toolbar. Phones get
+          two wide buttons around "2 / 5". */}
+      {pageCount > 1 && (
+        <div
+          className="flex items-center justify-between gap-3 text-sm text-muted-foreground"
+          role="status"
+          aria-live="polite"
+        >
+          <span className="hidden md:inline">
+            {tTable('pageOf', { page: filters.page, total: pageCount, count: total.toLocaleString() })}
+          </span>
           <Button
             variant="outline"
-            size="sm"
+            className="h-11 flex-1 md:hidden"
             disabled={filters.page <= 1}
             onClick={() => void setFilters({ page: filters.page - 1 })}
           >
             {tTable('previous')}
           </Button>
+          <span className="tabular-nums md:hidden" aria-label={tTable('pageOf', { page: filters.page, total: pageCount, count: total.toLocaleString() })}>
+            {filters.page} / {pageCount}
+          </span>
           <Button
             variant="outline"
-            size="sm"
+            className="h-11 flex-1 md:hidden"
             disabled={filters.page >= pageCount}
             onClick={() => void setFilters({ page: filters.page + 1 })}
           >
             {tTable('next')}
           </Button>
+          <div className="hidden gap-2 md:flex">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={filters.page <= 1}
+              onClick={() => void setFilters({ page: filters.page - 1 })}
+            >
+              {tTable('previous')}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={filters.page >= pageCount}
+              onClick={() => void setFilters({ page: filters.page + 1 })}
+            >
+              {tTable('next')}
+            </Button>
+          </div>
         </div>
-      </div>}
+      )}
     </div>
   );
 }

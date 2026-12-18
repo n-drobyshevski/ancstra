@@ -40,10 +40,13 @@ export async function queryPersonsList(
 
   const sortCol = SORT_COLUMN[filters.sort];
   const dir = filters.dir === 'desc' ? sql.raw('DESC') : sql.raw('ASC');
+  // By name means surname, then given name, as in a phone's contacts.
   const sortClause =
     filters.sort === 'born' || filters.sort === 'died'
       ? sql`ORDER BY ${sql.raw(sortCol)} ${dir} NULLS LAST, ps.person_id ASC`
-      : sql`ORDER BY ${sql.raw(sortCol)} ${dir}, ps.person_id ASC`;
+      : filters.sort === 'name'
+        ? sql`ORDER BY ps.surname ${dir}, ps.given_name ${dir}, ps.person_id ASC`
+        : sql`ORDER BY ${sql.raw(sortCol)} ${dir}, ps.person_id ASC`;
 
   const offset = (filters.page - 1) * filters.size;
 

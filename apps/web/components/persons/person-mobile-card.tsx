@@ -5,7 +5,6 @@ import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
-import { getCompletenessBreakdown } from '@/lib/persons/completeness';
 import type { PersonListItem } from '@ancstra/shared';
 import { PersonName } from './persons-columns';
 
@@ -32,28 +31,31 @@ interface PersonMobileCardProps {
   onToggleSelect: (id: string) => void;
   /** Selection mode: the row toggles instead of opening the person. */
   showSelection: boolean;
+  /** Right-hand value: whatever the list is sorted by (edited, %, sources). */
+  trailing?: { text: string; label: string } | null;
 }
 
 /**
  * One person as a list row on phones, like a contacts list: the tree's sex
- * edge, the name, then years and birthplace. Completeness sits on the right
- * as a plain number. No card chrome: the rows are separated by hairlines.
+ * edge, the name, then years and birthplace. The right side shows the value
+ * the list is sorted by, as Mail shows the date: nothing when sorted by name
+ * or dates, since those are already on the row. No card chrome: the rows are
+ * separated by hairlines.
  */
 export function PersonMobileCard({
   person,
   selected,
   onToggleSelect,
   showSelection,
+  trailing,
 }: PersonMobileCardProps) {
   const t = useTranslations('persons.list');
   const tTable = useTranslations('persons.table');
   const tSex = useTranslations('persons.table.sex');
   const tValidation = useTranslations('persons.table.validation');
-  const tHeaders = useTranslations('persons.table.headers');
 
   const fullName = `${person.givenName} ${person.surname}`.trim();
   const years = yearsOf(person, t('born'), t('died'));
-  const compl = getCompletenessBreakdown(person).total;
   const isProposed = person.validation === 'proposed';
 
   const body = (
@@ -77,20 +79,28 @@ export function PersonMobileCard({
             </Badge>
           )}
         </span>
-        {(years || person.birthPlace) && (
+        {/* Always two lines, so rows keep one height and an undated
+            person reads as undated rather than as a shorter row. */}
+        {years || person.birthPlace ? (
           <span className="truncate text-[13px] text-muted-foreground">
             {years && <span className="tabular-nums">{years}</span>}
             {years && person.birthPlace && <span aria-hidden> · </span>}
             {person.birthPlace}
           </span>
+        ) : (
+          <span className="truncate text-[13px] text-muted-foreground/70">{t('noDates')}</span>
         )}
       </span>
-      <span
-        className="shrink-0 self-center text-xs tabular-nums text-muted-foreground"
-        aria-label={`${tHeaders('completeness')} ${compl}%`}
-      >
-        {compl}%
-      </span>
+      {trailing && (
+        <span
+          className="shrink-0 self-center text-xs tabular-nums text-muted-foreground"
+          aria-label={trailing.label}
+          // Edit times are local: the server's timezone may differ.
+          suppressHydrationWarning
+        >
+          {trailing.text}
+        </span>
+      )}
     </>
   );
 
