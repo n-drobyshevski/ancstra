@@ -94,7 +94,7 @@ async function translateOne(enPath: string, ruPath: string) {
   console.log(`  TRANSLATE: ${relative(REPO_ROOT, enPath)}`);
   const { text, finishReason } = await generateText({
     model: anthropic(MODEL_ID),
-    system: SYSTEM_PROMPT,
+    instructions: SYSTEM_PROMPT,
     prompt: enText,
     maxOutputTokens: 16000,
   });

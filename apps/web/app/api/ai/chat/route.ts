@@ -1,4 +1,11 @@
-import { streamText, stepCountIs, type ToolSet } from 'ai';
+import {
+  convertToModelMessages,
+  createUIMessageStreamResponse,
+  isStepCount,
+  streamText,
+  toUIMessageStream,
+  type ToolSet,
+} from 'ai';
 import { eq } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { withAuthAndExperimental, handleAuthError } from '@/lib/auth/api-guard';
@@ -164,12 +171,15 @@ export async function POST(request: Request) {
 
     const result = streamText({
       model,
-      system: systemPrompt,
-      messages,
+      instructions: systemPrompt,
+      // useChat sends UI messages (parts); the model takes model messages.
+      messages: await convertToModelMessages(messages, {
+        tools: tools as unknown as ToolSet,
+      }),
       tools: tools as unknown as ToolSet,
-      stopWhen: stepCountIs(5),
+      stopWhen: isStepCount(5),
 
-      onFinish: async ({ usage }) => {
+      onEnd: async ({ usage }) => {
         // Record usage after stream completes
         try {
           await recordUsage(familyDb, {
@@ -185,7 +195,9 @@ export async function POST(request: Request) {
       }
     });
 
-    return result.toUIMessageStreamResponse();
+    return createUIMessageStreamResponse({
+      stream: toUIMessageStream({ stream: result.stream }),
+    });
   } catch (err) {
     try { return handleAuthError(err); } catch { /* not an auth error */ }
     console.error('[ai/chat POST]', err);

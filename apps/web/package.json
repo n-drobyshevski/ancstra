@@ -13,8 +13,8 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^3.0.66",
-    "@ai-sdk/react": "^2.0.168",
+    "@ai-sdk/anthropic": "^4.0.125",
+    "@ai-sdk/react": "^4.0.210",
     "@ancstra/ai": "workspace:^",
     "@ancstra/auth": "workspace:*",
     "@ancstra/db": "workspace:^",
@@ -34,7 +34,7 @@
     "@trpc/server": "^11.37.1",
     "@tursodatabase/api": "^2.0.6",
     "@xyflow/react": "^12.10.1",
-    "ai": "^6.0.145",
+    "ai": "^7.1.14",
     "bcryptjs": "^3.0.3",
     "cheerio": "^1.0.0",
     "class-variance-authority": "^0.7.1",
