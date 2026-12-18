@@ -168,3 +168,12 @@ export type CandidateRole = (typeof CANDIDATE_ROLES)[number];
 // Verdict of one date-plausibility check between a candidate and a target.
 export const DATE_CHECK_VERDICTS = ['impossible', 'unlikely', 'ok', 'unknown'] as const;
 export type DateCheckVerdict = (typeof DATE_CHECK_VERDICTS)[number];
+
+// Tree groups (background frames on the canvas). Client-safe: no database imports here.
+export const TREE_GROUP_KINDS = ['manual', 'place'] as const;
+export type TreeGroupKind = (typeof TREE_GROUP_KINDS)[number];
+export const TREE_GROUP_MEMBER_MODES = ['include', 'exclude'] as const;
+export type TreeGroupMemberMode = (typeof TREE_GROUP_MEMBER_MODES)[number];
+/** Palette keys; the colours themselves are CSS variables (--group-<key>). */
+export const TREE_GROUP_COLORS = ['sky', 'moss', 'amber', 'rose', 'slate', 'teal', 'plum', 'sand'] as const;
+export type TreeGroupColor = (typeof TREE_GROUP_COLORS)[number];

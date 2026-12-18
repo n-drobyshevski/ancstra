@@ -14,6 +14,8 @@ import {
   writeShowProposals,
   readShowCitations,
   writeShowCitations,
+  readShowGroupFrames,
+  writeShowGroupFrames,
   readColoring,
   writeColoring,
   readColoringStyle,
@@ -32,6 +34,8 @@ export interface TreeViewPrefs {
   showDataQuality: boolean;
   showProposals: boolean;
   showCitations: boolean;
+  /** Master switch for the tree-group background frames. */
+  showGroupFrames: boolean;
   coloring: Coloring;
   coloringStyle: ColoringStyle;
   edges: EdgeStyle;
@@ -44,6 +48,7 @@ const DEFAULTS: TreeViewPrefs = {
   showDataQuality: false,
   showProposals: false,
   showCitations: false,
+  showGroupFrames: true,
   coloring: 'off',
   coloringStyle: 'fill',
   edges: 'curved',
@@ -56,6 +61,7 @@ export interface TreeViewPrefsApi extends TreeViewPrefs {
   setShowDataQuality: (v: boolean) => void;
   setShowProposals: (v: boolean) => void;
   setShowCitations: (v: boolean) => void;
+  setShowGroupFrames: (v: boolean) => void;
   setColoring: (v: Coloring) => void;
   setColoringStyle: (v: ColoringStyle) => void;
   setEdges: (v: EdgeStyle) => void;
@@ -75,6 +81,7 @@ export function useTreeViewPrefs(): TreeViewPrefsApi {
     showDataQuality: readShowDataQuality() ?? DEFAULTS.showDataQuality,
     showProposals: readShowProposals() ?? DEFAULTS.showProposals,
     showCitations: readShowCitations() ?? DEFAULTS.showCitations,
+    showGroupFrames: readShowGroupFrames() ?? DEFAULTS.showGroupFrames,
     coloring: readColoring() ?? DEFAULTS.coloring,
     coloringStyle: readColoringStyle() ?? DEFAULTS.coloringStyle,
     edges: readEdgeStyle() ?? DEFAULTS.edges,
@@ -110,6 +117,11 @@ export function useTreeViewPrefs(): TreeViewPrefsApi {
     writeShowCitations(v);
   }, []);
 
+  const setShowGroupFrames = useCallback((v: boolean) => {
+    setState((s) => ({ ...s, showGroupFrames: v }));
+    writeShowGroupFrames(v);
+  }, []);
+
   const setColoring = useCallback((v: Coloring) => {
     setState((s) => ({ ...s, coloring: v }));
     writeColoring(v);
@@ -133,6 +145,7 @@ export function useTreeViewPrefs(): TreeViewPrefsApi {
     setShowDataQuality,
     setShowProposals,
     setShowCitations,
+    setShowGroupFrames,
     setColoring,
     setColoringStyle,
     setEdges,

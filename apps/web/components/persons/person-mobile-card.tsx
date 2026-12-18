@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
 import type { PersonListItem } from '@ancstra/shared';
+import { yearLabel } from '@/lib/tree/lifespan';
 import { PersonName } from './persons-columns';
 
 const SEX_EDGE: Record<string, string> = {
@@ -15,10 +16,10 @@ const SEX_EDGE: Record<string, string> = {
 };
 
 /** "1948–2020", "b. 1978", "d. 1990" — years only; the record has the dates. */
-function yearsOf(person: PersonListItem, born: string, died: string): string {
-  const y = (d?: string | null) => d?.match(/\d{4}/)?.[0] ?? null;
-  const b = y(person.birthDate);
-  const d = y(person.deathDate);
+export function yearsOf(person: PersonListItem, born: string, died: string): string {
+  // yearLabel keeps the qualifier: "<1561", ">1900", "~1880".
+  const b = yearLabel(person.birthDate);
+  const d = yearLabel(person.deathDate);
   if (b && d) return `${b}–${d}`;
   if (b) return `${born} ${b}`;
   if (d) return `${died} ${d}`;

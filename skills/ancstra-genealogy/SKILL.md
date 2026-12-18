@@ -30,6 +30,16 @@ Research tools write only to the research layer. These tools change the tree its
 
 Always preview, show the user what will change, and wait for their go-ahead before the commit. Report the `batchId` so the change can be undone. Living people are edited only when the user named them.
 
+## Tree groups (frames on the canvas)
+
+Groups are tinted frames behind people on the tree, for example the branch that lived in one town. They never move or change anyone. Tools: `list_tree_groups`, `preview_place_group`, `create_tree_group`, `update_tree_group`, `set_tree_group_members`, `delete_tree_group`. Writes need the `tree:edit` scope and an editor role.
+
+- Suggest a place group when a branch is tied to a village, town or uyezd. Do not create, change or delete a group unless the user asked.
+- A place group holds everyone whose birth place or any event place (residence, death, marriage, census) contains the text. Always run `preview_place_group` first: look at the count and at the matching place strings.
+- Pick the text to match the name used in the period and its spelling variants. Prefer historical names, as with the Gomel reference. If one text is too broad or misses a variant, make several groups, or a manual group with `person_ids`, rather than an over-broad text.
+- Use `set_tree_group_members` for exceptions: removing someone from a place group keeps them out.
+- Report what you created with the group ids, the member count and the place text used. Living people appear only as ids.
+
 ## Names and spelling
 
 A name in a record may differ from the name in the tree. Search every plausible form before you conclude a record does not exist.

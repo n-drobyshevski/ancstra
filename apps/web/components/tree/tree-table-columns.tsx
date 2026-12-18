@@ -12,6 +12,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
+import { yearLabel } from '@/lib/tree/lifespan';
 import { sexTokens, getInitials } from './detail-sections';
 
 /** Row shape passed to TanStack — PersonListItem + precomputed childCount. */
@@ -40,14 +41,15 @@ declare module '@tanstack/react-table' {
  * pure and locale-aware. Returns "1842 – 1917" / "1842 – Living" / "b. 1842"
  * / "d. 1917" / em-dash fallback.
  */
-function compactLifespan(
+export function compactLifespan(
   birthDate: string | null | undefined,
   deathDate: string | null | undefined,
   isLiving: boolean | undefined,
   s: { living: string; birthPrefix: (year: string) => string; deathPrefix: (year: string) => string; emDash: string },
 ): string {
-  const by = birthDate?.match(/\b(\d{4})\b/)?.[1];
-  const dy = deathDate?.match(/\b(\d{4})\b/)?.[1];
+  // yearLabel keeps the qualifier: "<1561", ">1900", "~1880".
+  const by = yearLabel(birthDate);
+  const dy = yearLabel(deathDate);
   if (by && dy) return `${by} – ${dy}`;
   if (by && isLiving) return `${by} – ${s.living}`;
   if (by) return s.birthPrefix(by);

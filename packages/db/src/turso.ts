@@ -470,6 +470,27 @@ CREATE TABLE IF NOT EXISTS person_summary (
   parent_count INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL
 );
+
+-- ==================== TREE GROUPS (background frames on the canvas) ====================
+CREATE TABLE IF NOT EXISTS tree_groups (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT 'sky',
+  kind TEXT NOT NULL DEFAULT 'manual' CHECK (kind IN ('manual', 'place')),
+  place_query TEXT,
+  visible INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tree_group_members (
+  group_id TEXT NOT NULL REFERENCES tree_groups(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  mode TEXT NOT NULL DEFAULT 'include' CHECK (mode IN ('include', 'exclude')),
+  PRIMARY KEY (group_id, person_id)
+);
+CREATE INDEX IF NOT EXISTS idx_tree_group_members_person ON tree_group_members(person_id);
 `;
 
 /**

@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import type { ReactNode } from 'react';
 import type { PersonListItem, TreeData } from '@ancstra/shared';
 import { Button } from '@/components/ui/button';
 import { Menubar } from '@/components/ui/menubar';
@@ -47,6 +48,9 @@ interface TreeToolbarProps extends TreeViewMenuProps {
   surnameHighlightStyle: SurnameHighlightStyle;
   onSurnameHighlightStyleChange: (s: SurnameHighlightStyle) => void;
 
+  /** Tree-groups button, placed next to the surname highlight. */
+  groupsEntry?: ReactNode;
+
   // Active-thread time-scrubber. Visible only when a research thread is
   // active (canvas passes `threadScrubberVisible=true`). Value is in [0..1]
   // where 1 = "now" and 0 = the earliest event in the thread.
@@ -79,6 +83,7 @@ export function TreeToolbar(props: TreeToolbarProps) {
     onHighlightSurnameChange,
     surnameHighlightStyle,
     onSurnameHighlightStyleChange,
+    groupsEntry,
     threadScrubberVisible,
     threadScrubberValue,
     onThreadScrubberChange,
@@ -144,6 +149,8 @@ export function TreeToolbar(props: TreeToolbarProps) {
           highlightStyle={surnameHighlightStyle}
           onChangeHighlightStyle={onSurnameHighlightStyleChange}
         />
+
+        {groupsEntry}
 
         {/* Sex and living filters live in the filters panel (with chips for
             active ones), so the toolbar keeps one entry point. */}

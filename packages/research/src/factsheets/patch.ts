@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { dateFieldsFromText } from '@ancstra/shared';
 import { createHash } from 'crypto';
 import type { Database } from '@ancstra/db';
 import { FactsheetNotPromotedError } from './unmerge';
@@ -282,15 +283,16 @@ export async function applyPatchDiff(
 
   for (const ev of diff.events.added) {
     const newId = crypto.randomUUID();
+    const typed = dateFieldsFromText(ev.dateOriginal);
     await db.run(sql`
       INSERT INTO events (
         id, event_type, person_id, source_factsheet_id,
-        date_original, date_sort, place_text, description,
+        date_original, date_sort, date_modifier, date_end_sort, place_text, description,
         created_at, updated_at
       )
       VALUES (
         ${newId}, ${ev.eventType}, ${diff.personId}, ${diff.factsheetId},
-        ${ev.dateOriginal}, ${ev.dateSort}, ${ev.placeText}, ${ev.description},
+        ${ev.dateOriginal}, ${ev.dateSort}, ${typed.dateModifier ?? 'exact'}, ${typed.dateEndSort}, ${ev.placeText}, ${ev.description},
         ${now}, ${now}
       )
     `);
@@ -301,9 +303,13 @@ export async function applyPatchDiff(
   for (const ev of diff.events.modified) {
     for (const delta of ev.deltas) {
       if (delta.field === 'dateOriginal') {
+        const typed = dateFieldsFromText(delta.after as string | null);
         await db.run(sql`
           UPDATE events
-          SET date_original = ${delta.after as string | null}, updated_at = ${now}
+          SET date_original = ${delta.after as string | null},
+              date_modifier = ${typed.dateModifier ?? 'exact'},
+              date_end_sort = ${typed.dateEndSort},
+              updated_at = ${now}
           WHERE id = ${ev.eventId}
         `);
       } else if (delta.field === 'dateSort') {

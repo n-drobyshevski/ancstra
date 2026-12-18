@@ -43,6 +43,8 @@ const DDL = `
     event_type TEXT NOT NULL,
     date_original TEXT,
     date_sort INTEGER,
+    date_modifier TEXT DEFAULT 'exact',
+    date_end_sort INTEGER,
     place_text TEXT,
     description TEXT,
     contested INTEGER NOT NULL DEFAULT 0,

@@ -5,6 +5,7 @@ import {
   FileDown,
   FileText,
   ImagePlus,
+  Layers,
   Link2,
   Mail,
   Merge,
@@ -125,6 +126,9 @@ export const ACTIVITY_ACTION_CONFIG: Record<string, ActivityActionConfig> = {
     color: 'text-status-neutral-text',
     badgeBgClass: 'bg-status-neutral-bg',
   },
+  tree_group_created: { icon: Layers, color: 'text-status-info-text', badgeBgClass: 'bg-status-info-bg' },
+  tree_group_updated: { icon: Layers, color: 'text-status-neutral-text', badgeBgClass: 'bg-status-neutral-bg' },
+  tree_group_deleted: { icon: Layers, color: 'text-status-warning-text', badgeBgClass: 'bg-status-warning-bg' },
 };
 
 export type ActivityCategoryKey =
@@ -157,7 +161,7 @@ export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
   },
   {
     key: 'settings',
-    actions: ['family_settings_updated'],
+    actions: ['family_settings_updated', 'tree_group_created', 'tree_group_updated', 'tree_group_deleted'],
   },
   {
     key: 'import',

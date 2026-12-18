@@ -130,6 +130,9 @@
     "family_settings_updated": "Настройки семьи обновлены",
     "family_editor_defaults_updated": "Умолчания редактора обновлены",
     "family_created": "Семья создана",
+    "tree_group_created": "Создана группа на дереве «{name}»",
+    "tree_group_updated": "Изменена группа на дереве «{name}»",
+    "tree_group_deleted": "Удалена группа на дереве «{name}»",
     "redacted": "Зафиксирована активность одного из участников семьи"
   }
 }

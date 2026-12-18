@@ -54,7 +54,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { LayoutGrid, Download } from 'lucide-react';
+import { LayoutGrid, Download, Layers } from 'lucide-react';
 import { deriveLegacyFilterState } from './tree-utils';
 import { computeAncestors, computeDescendants } from '@/lib/tree/topology';
 import {
@@ -177,6 +177,7 @@ const getDesktopServer = (): boolean | null => null;
 
 export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
   const tMobileMenu = useTranslations('tree.mobile.toolbarMenu');
+  const tGroups = useTranslations('tree.groups');
   // Desktop and phone layouts both live in the markup (CSS picks one), but
   // only the visible one mounts a canvas: each instance runs its own layout
   // and React Flow store. null until the viewport is known (server render,
@@ -947,6 +948,10 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
                         extraMenuItems={
                           <>
                             <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={canvasActions.onOpenGroups}>
+                              <Layers className="mr-2 size-4" />
+                              {tGroups('title')}
+                            </DropdownMenuItem>
                             <DropdownMenuItem onSelect={canvasActions.onAutoLayout}>
                               <LayoutGrid className="mr-2 size-4" />
                               {tMobileMenu('autoLayout')}

@@ -4,6 +4,8 @@
  * keep using the raw string.
  */
 
+import { parseDateInput } from './date-input';
+
 type DisplayLocale = 'en' | 'ru';
 
 const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'] as const;
@@ -118,7 +120,14 @@ export function formatGenealogicalDate(
       return `${QUALIFIERS[loc][qualified[1].toUpperCase()]} ${date}`;
     }
 
-    return formatPlainDate(s, loc) ?? raw;
+    const plain = formatPlainDate(s, loc);
+    if (plain !== null) return plain;
+
+    // Typed words the stored form does not use ("before 1561", "до 1561 г."):
+    // read them with the input parser and show the canonical result.
+    const parsed = parseDateInput(s);
+    if (parsed && parsed.value !== s) return formatGenealogicalDate(parsed.value, loc);
+    return raw;
   } catch {
     return typeof dateOriginal === 'string' ? dateOriginal : '';
   }

@@ -1003,3 +1003,18 @@ const PERSON_GEOMETRY: Record<NodeStyle, ReturnType<typeof geometry>> = {
 export function personNodeGeometry(style: NodeStyle) {
   return PERSON_GEOMETRY[style];
 }
+
+/** Spacing the group frames use for a card style, matching the layout's gaps. */
+export function groupFrameOptions(style: NodeStyle) {
+  const compact = style === 'compact';
+  const nodesep = compact ? COMPACT_NODESEP : NODESEP;
+  const height = compact ? COMPACT_NODE_HEIGHT : NODE_HEIGHT;
+  const ranksep = compact ? COMPACT_RANKSEP : RANKSEP;
+  return {
+    padding: compact ? 12 : 16,
+    // Siblings sit nodesep apart and cousins' families 2 × nodesep: one frame covers both.
+    nodeGap: nodesep * 2,
+    rowStep: height + ranksep,
+    insetStep: 6,
+  };
+}
