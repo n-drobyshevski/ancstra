@@ -6,6 +6,10 @@ import {
   events,
   families,
   children,
+  addChildToFamily,
+  removeChildFromFamily,
+  refreshRelatedSummaries,
+  refreshSummary,
 } from '@ancstra/db';
 import type {
   PersonDetail,
@@ -222,47 +226,6 @@ export async function findFamiliesAsPartner(
     .all();
 
   return rows.map((r) => r.id);
-}
-
-// ---------------------------------------------------------------------------
-// Exported: find or create a family record linking a child to a parent
-// ---------------------------------------------------------------------------
-export async function findOrCreateFamilyForChild(
-  db: Database,
-  childId: string,
-  parentId: string,
-  parentRole: 'partner1' | 'partner2',
-): Promise<string> {
-  const existingFamilyIds = await findFamiliesAsChild(db, childId);
-
-  if (existingFamilyIds.length > 0) {
-    // Update the first existing family to set the parent in the given role
-    const familyId = existingFamilyIds[0];
-    const col =
-      parentRole === 'partner1' ? families.partner1Id : families.partner2Id;
-    await db.update(families).set({ [col.name]: parentId }).where(eq(families.id, familyId)).run();
-    return familyId;
-  }
-
-  // No existing family — create one
-  const familyId = crypto.randomUUID();
-  await db.insert(families)
-    .values({
-      id: familyId,
-      ...(parentRole === 'partner1'
-        ? { partner1Id: parentId }
-        : { partner2Id: parentId }),
-    })
-    .run();
-
-  await db.insert(children)
-    .values({
-      familyId,
-      personId: childId,
-    })
-    .run();
-
-  return familyId;
 }
 
 // ---------------------------------------------------------------------------
@@ -576,6 +539,31 @@ export async function linkChildToParent(
   return { familyId, childLinked: true };
 }
 
+/**
+ * Closure-table and summary work after `linkChildToParent`: everything a
+ * caller needs once the families rows have changed. A no-op when nothing was
+ * linked.
+ */
+export async function applyChildLink(
+  db: Database,
+  result: LinkChildResult,
+  parentId: string,
+  childId: string,
+): Promise<void> {
+  if (!result.childLinked) return;
+  if (result.movedFromFamilyId) {
+    // The old children row is gone and the new one exists; the re-walk
+    // rebuilds the child's ancestor paths through the new family.
+    await removeChildFromFamily(db, result.movedFromFamilyId, childId);
+    await softDeleteFamilyIfEmpty(db, result.movedFromFamilyId);
+  }
+  for (const id of result.slotFilledChildIds ?? [childId]) {
+    await addChildToFamily(db, result.familyId, id);
+    await refreshRelatedSummaries(db, id);
+  }
+  await refreshSummary(db, parentId);
+}
+
 // ---------------------------------------------------------------------------
 // Exported: after two people are linked as partners, move the children they
 // were each linked to separately (one single-parent family per parent) into
@@ -634,6 +622,28 @@ export async function mergeSharedChildrenIntoCouple(
     await moveChildLink(db, r.familyId, coupleFamilyId, r.personId);
   }
   return { movedChildIds: shared, sourceFamilyIds: [...sourceFamilyIds] };
+}
+
+// ---------------------------------------------------------------------------
+// Exported: children of `parentId` who have no other parent in the tree —
+// the ones in `parentId`'s single-parent families with no second parent
+// family. After two people are linked as partners, the UI offers to make the
+// new partner their parent too (it can't assume it: they may be step-children).
+// ---------------------------------------------------------------------------
+export async function childrenWithOnlyParent(db: Database, parentId: string): Promise<string[]> {
+  const rows = await db.all<{ person_id: string }>(sql`
+    SELECT DISTINCT c.person_id FROM children c
+    JOIN families f ON f.id = c.family_id AND f.deleted_at IS NULL
+    JOIN persons p ON p.id = c.person_id AND p.deleted_at IS NULL
+    WHERE ((f.partner1_id = ${parentId} AND f.partner2_id IS NULL)
+        OR (f.partner2_id = ${parentId} AND f.partner1_id IS NULL))
+      AND NOT EXISTS (
+        SELECT 1 FROM children c2
+        JOIN families f2 ON f2.id = c2.family_id AND f2.deleted_at IS NULL
+        WHERE c2.person_id = c.person_id AND f2.id <> f.id
+      )
+  `);
+  return rows.map((r) => r.person_id);
 }
 
 // ---------------------------------------------------------------------------
