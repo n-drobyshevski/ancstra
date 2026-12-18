@@ -19,6 +19,8 @@ import type { GedcomImportData } from './types';
 /** Rows per INSERT statement; the same chunk the import has always used. */
 const CHUNK = 500;
 
+export type PrivacyLevel = 'public' | 'private' | 'restricted';
+
 export interface GedcomImportCounts {
   persons: number;
   families: number;
@@ -28,7 +30,7 @@ export interface GedcomImportCounts {
 export interface WriteGedcomOptions {
   userId: string;
   /** The family's default privacy level for imported people. */
-  privacyLevel: string;
+  privacyLevel: PrivacyLevel;
   /** MCP token that made the import; null for the UI. */
   tokenId?: string | null;
 }
@@ -37,7 +39,7 @@ export interface WriteGedcomOptions {
  * Imported persons inherit the family's configured default privacy level
  * (falls back to 'private', the historical schema default).
  */
-export async function loadImportPrivacyLevel(centralDb: CentralDatabase, familyId: string): Promise<string> {
+export async function loadImportPrivacyLevel(centralDb: CentralDatabase, familyId: string): Promise<PrivacyLevel> {
   const family = await centralDb
     .select({ defaultPrivacyLevel: centralSchema.familyRegistry.defaultPrivacyLevel })
     .from(centralSchema.familyRegistry)

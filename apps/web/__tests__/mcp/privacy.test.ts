@@ -13,6 +13,10 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { refreshSummary } from '@ancstra/db';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { beforeAll, afterAll } from 'vitest';
 import { setupMcpFamily, insertPerson, seedToken, rpc, callTool, NOW } from './harness';
 
 const SURNAME = 'Zzlivingtestova';
@@ -38,6 +42,29 @@ const mcp = setupMcpFamily({
 });
 
 afterEach(() => vi.unstubAllGlobals());
+
+// create_family writes a database file under the data directory.
+let dataDir = '';
+let previousDataDir: string | undefined;
+beforeAll(() => {
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ancstra-mcp-privacy-data-'));
+  previousDataDir = process.env.ANCSTRA_DATA_DIR;
+  process.env.ANCSTRA_DATA_DIR = dataDir;
+});
+afterAll(() => {
+  if (previousDataDir === undefined) delete process.env.ANCSTRA_DATA_DIR;
+  else process.env.ANCSTRA_DATA_DIR = previousDataDir;
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+/** An invented file whose first man looks like the living person (same given name, birth year and place, a surname that starts alike). */
+const LOOK_ALIKE_GEDCOM = [
+  '0 HEAD', '1 CHAR UTF-8',
+  '0 @I1@ INDI', '1 NAME Ivan /Zzlivingtestov/', '1 SEX M', '1 BIRT', '2 DATE 1960', '2 PLAC Testville',
+  '0 @I2@ INDI', '1 NAME Olga /Zzlivingtestov/', '1 SEX F', '1 BIRT', '2 DATE 1958', '2 DEAT', '3 DATE 2020',
+  '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@',
+  '0 TRLR', '',
+].join('\n');
 
 type Call = (
   name: string,
@@ -458,6 +485,41 @@ const SCENARIOS: Record<string, Scenario> = {
     return [];
   },
 
+  create_family: async (call) => {
+    const res = await call('create_family', { name: 'Brand new tree' });
+    expect(res.isError).toBe(false);
+    return [];
+  },
+
+  import_gedcom: async (call) => {
+    const preview = await call('import_gedcom', { mode: 'preview', text: LOOK_ALIKE_GEDCOM });
+    expect(preview.isError).toBe(false);
+    const dup = preview.data.probableDuplicates.listed.find((d: { personId: string }) => d.personId === LIVING);
+    expect(dup, 'the living person is listed as a probable duplicate').toBeDefined();
+    expect(dup).toMatchObject({ living: true });
+    expect(dup.givenName).toBeUndefined();
+    expect(dup.surname).toBeUndefined();
+    const commit = await call('import_gedcom', { mode: 'commit', text: LOOK_ALIKE_GEDCOM, hash: preview.data.hash, allow_non_empty: true });
+    expect(commit.isError).toBe(false);
+    await call('undo_batch', { batch_id: commit.data.batchId });
+    return [];
+  },
+
+  undo_batch: async (call) => {
+    const preview = await call('import_gedcom', { mode: 'preview', text: LOOK_ALIKE_GEDCOM });
+    const commit = await call('import_gedcom', { mode: 'commit', text: LOOK_ALIKE_GEDCOM, hash: preview.data.hash, allow_non_empty: true });
+    const fam = (await mcp.familyDb.all<{ id: string }>(sql`SELECT id FROM families WHERE id IN (SELECT row_id FROM change_batch_items WHERE batch_id = ${commit.data.batchId} AND table_name = 'families')`))[0];
+    // A living person from the tree attached as a child of an imported family blocks the undo; the answer names ids only.
+    await mcp.familyDb.run(sql`INSERT INTO children (id, family_id, person_id, created_at) VALUES ('ch-undo-block', ${fam.id}, ${LIVING_STALE}, ${NOW})`);
+    const blocked = await call('undo_batch', { batch_id: commit.data.batchId });
+    expect(blocked.isError).toBe(true);
+    expect(blocked.text).toContain('children');
+    await mcp.familyDb.run(sql`DELETE FROM children WHERE id = 'ch-undo-block'`);
+    const undone = await call('undo_batch', { batch_id: commit.data.batchId });
+    expect(undone.isError).toBe(false);
+    return [];
+  },
+
   promote_factsheet: async (call) => {
     const { sourceId } = await baseline(call);
     // An exact match for a person flagged living (with a death date): a strong duplicate.
@@ -488,14 +550,14 @@ const SCENARIOS: Record<string, Scenario> = {
 
 describe('living people never appear in MCP responses', () => {
   it('has a scenario for every tool tools/list returns, and none for tools that do not exist', async () => {
-    const token = await seedToken(mcp, ['research', 'promote']);
+    const token = await seedToken(mcp, ['research', 'promote', 'tree:edit']);
     const { body } = await rpc(token, 'tools/list');
     const names = (body.result.tools as Array<{ name: string }>).map((t) => t.name).sort();
     expect(Object.keys(SCENARIOS).sort()).toEqual(names);
   });
 
   it.each(Object.keys(SCENARIOS))('%s', async (tool) => {
-    const token = await seedToken(mcp, ['research', 'promote']);
+    const token = await seedToken(mcp, ['research', 'promote', 'tree:edit']);
     const { call, texts } = recorder(token);
     await SCENARIOS[tool](call);
     expect(texts.length).toBeGreaterThan(0);
