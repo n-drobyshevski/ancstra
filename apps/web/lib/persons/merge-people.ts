@@ -36,6 +36,7 @@
  *  biographies.person_id                 repoint; dedupe on UNIQUE (person, tone, length, focus).
  *  historical_context.person_id          repoint; dedupe on UNIQUE (person): keep's survives.
  *  research_item_persons.person_id       repoint; dedupe on the primary key (item, person).
+ *  tree_group_members.person_id          repoint; dedupe on the primary key (group, person): keep's row wins.
  *  research_facts.person_id              repoint.
  *  research_canvas_positions.person_id   repoint; dedupe on UNIQUE (person, node_type, node_id).
  *  match_candidates.person_id            repoint; dedupe on UNIQUE (person, source_system, external_id).
@@ -78,6 +79,7 @@ export const MERGE_RULES: Record<string, MergeRule> = {
   'biographies.person_id': { rule: 'repoint; dedupe tone/length/focus' },
   'historical_context.person_id': { rule: 'repoint; dedupe (one per person)' },
   'research_item_persons.person_id': { rule: 'repoint; dedupe research item' },
+  'tree_group_members.person_id': { rule: 'repoint; dedupe group' },
   'research_facts.person_id': { rule: 'repoint' },
   'research_canvas_positions.person_id': { rule: 'repoint; dedupe node' },
   'match_candidates.person_id': { rule: 'repoint; dedupe source system + external id' },
@@ -155,8 +157,12 @@ async function loadSide(tx: FamilyDatabase, id: string): Promise<PersonSide | nu
 
 // ── The plan ──────────────────────────────────────────────────────────────────
 
-/** Tables whose rows are keyed by the row id, except research_item_persons (keyed by research_item_id, person fixed). */
-const keyCol = (table: string) => (table === 'research_item_persons' ? 'research_item_id' : 'id');
+/** Join tables keyed by (other id, person id): the key is the other id, the person is fixed. */
+export const MERGE_COMPOSITE_KEYS: Record<string, string> = { research_item_persons: 'research_item_id', tree_group_members: 'group_id' };
+const COMPOSITE_KEYS = MERGE_COMPOSITE_KEYS;
+const isComposite = (table: string) => table in COMPOSITE_KEYS;
+/** Tables whose rows are keyed by the row id, except the composite join tables above. */
+const keyCol = (table: string) => COMPOSITE_KEYS[table] ?? 'id';
 
 export class MergePlan {
   /** table → key → columns to set (merged across rules). */
@@ -332,7 +338,7 @@ export async function planMerge(tx: FamilyDatabase, keepId: string, mergeId: str
   const deduped = async (table: string, col: string, keyOf: (r: Row) => string) => {
     const mine = new Set((await readRowsJson(tx, table, sql`${sql.raw(col)} = ${keepId}`)).map(keyOf));
     for (const r of await readRowsJson(tx, table, sql`${sql.raw(col)} = ${mergeId}`)) {
-      const key = table === 'research_item_persons' ? String(r.research_item_id) : String(r.id);
+      const key = String(r[keyCol(table)]);
       if (mine.has(keyOf(r))) { plan.drop(table, key); plan.count(`${table}.${col}`, 'deduped'); }
       else { plan.set(table, key, { [col]: keepId }); plan.count(`${table}.${col}`, 'repointed'); }
     }
@@ -341,6 +347,7 @@ export async function planMerge(tx: FamilyDatabase, keepId: string, mergeId: str
   await deduped('biographies', 'person_id', (r) => [r.tone, r.length, r.focus].join('|'));
   await deduped('historical_context', 'person_id', () => 'one');
   await deduped('research_item_persons', 'person_id', (r) => String(r.research_item_id));
+  await deduped('tree_group_members', 'person_id', (r) => String(r.group_id));
   await simple('research_facts', 'person_id');
   await deduped('research_canvas_positions', 'person_id', (r) => [r.node_type, r.node_id].join('|'));
   await deduped('match_candidates', 'person_id', (r) => [r.source_system, r.external_id].join('|'));
@@ -398,8 +405,8 @@ const inJson = (ids: readonly string[]) => sql`(SELECT value FROM json_each(${JS
 
 async function snapshot(tx: FamilyDatabase, table: string, keys: readonly string[], mergeId: string): Promise<Row[]> {
   if (keys.length === 0) return [];
-  if (table === 'research_item_persons') {
-    return readRowsJson(tx, table, sql`person_id = ${mergeId} AND research_item_id IN ${inJson(keys)}`);
+  if (isComposite(table)) {
+    return readRowsJson(tx, table, sql`person_id = ${mergeId} AND ${sql.raw(keyCol(table))} IN ${inJson(keys)}`);
   }
   return readRowsJson(tx, table, sql`id IN ${inJson(keys)}`);
 }
@@ -458,7 +465,7 @@ export async function applyMerge(
     for (const r of await snapshot(tx, table, [...keys], mergeId)) {
       const key = String(r[keyCol(table)]);
       const isDrop = dropped.has(key);
-      const rowId = table === 'research_item_persons' ? `${key}|${isDrop ? mergeId : keepId}` : key;
+      const rowId = isComposite(table) ? `${key}|${isDrop ? mergeId : keepId}` : key;
       items.push({ tableName: table, rowId, action: isDrop ? 'deleted' : 'updated', beforeJson: JSON.stringify(r) });
     }
   }
@@ -476,16 +483,16 @@ export async function applyMerge(
     }
     for (const { cols, keys } of groups.values()) {
       const set = sql.join(Object.entries(cols).map(([c, v]) => sql`${sql.raw(`"${c}"`)} = ${v}`), sql`, `);
-      if (table === 'research_item_persons') {
-        await tx.run(sql`UPDATE research_item_persons SET ${set} WHERE person_id = ${mergeId} AND research_item_id IN ${inJson(keys)}`);
+      if (isComposite(table)) {
+        await tx.run(sql`UPDATE ${sql.raw(table)} SET ${set} WHERE person_id = ${mergeId} AND ${sql.raw(keyCol(table))} IN ${inJson(keys)}`);
       } else {
         await tx.run(sql`UPDATE ${sql.raw(table)} SET ${set} WHERE id IN ${inJson(keys)}`);
       }
     }
   }
   for (const [table, keys] of plan.drops) {
-    if (table === 'research_item_persons') {
-      await tx.run(sql`DELETE FROM research_item_persons WHERE person_id = ${mergeId} AND research_item_id IN ${inJson([...keys])}`);
+    if (isComposite(table)) {
+      await tx.run(sql`DELETE FROM ${sql.raw(table)} WHERE person_id = ${mergeId} AND ${sql.raw(keyCol(table))} IN ${inJson([...keys])}`);
     } else {
       await tx.run(sql`DELETE FROM ${sql.raw(table)} WHERE id IN ${inJson([...keys])}`);
     }

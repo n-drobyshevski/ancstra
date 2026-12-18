@@ -23,6 +23,7 @@ export const RESTORE_ORDER = [
   'biographies',
   'historical_context',
   'research_item_persons',
+  'tree_group_members',
   'research_canvas_positions',
   'match_candidates',
   'research_facts',
