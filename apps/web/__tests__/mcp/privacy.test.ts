@@ -39,16 +39,24 @@ const mcp = setupMcpFamily({
 
 afterEach(() => vi.unstubAllGlobals());
 
-type Call = (name: string, args: Record<string, unknown>) => Promise<{ isError: boolean; text: string; data: any }>;
+type Call = (
+  name: string,
+  args: Record<string, unknown>,
+  opts?: { echoesInput?: boolean },
+) => Promise<{ isError: boolean; text: string; data: any }>;
 /** A scenario returns every response text it produced. */
 type Scenario = (call: Call) => Promise<string[]>;
 
-/** Calls a tool, records its text, returns the parsed result. */
+/**
+ * Calls a tool, records its text, returns the parsed result. `echoesInput`
+ * skips recording for a call whose response repeats what the caller itself
+ * just sent (add_facts returns each fact's value); nothing was looked up.
+ */
 function recorder(token: string) {
   const texts: string[] = [];
-  const call: Call = async (name, args) => {
+  const call: Call = async (name, args, opts) => {
     const res = await callTool(token, name, args);
-    texts.push(res.text);
+    if (!opts?.echoesInput) texts.push(res.text);
     return res;
   };
   return { call, texts };
@@ -226,7 +234,7 @@ const SCENARIOS: Record<string, Scenario> = {
         { type: 'death_date', value: '2001', confidence: 'low' },
         { type: 'birth_place', value: 'Testville', confidence: 'low' },
       ],
-    });
+    }, { echoesInput: true });
     const sheet = await call('build_factsheet', { title: 'Petr b. 1955, Testville', fact_ids: facts.data.factIds, ready: true });
     const refused = await call('promote_factsheet', {
       factsheet_id: sheet.data.factsheetId, mode: 'create', reason: 'The user asked to add this person to the tree.',
