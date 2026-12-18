@@ -58,6 +58,7 @@ function familyDbStub(captured: CapturedRows) {
     }),
     transaction: vi.fn(async (fn: (tx: unknown) => Promise<void>) => {
       const tx = {
+        run: vi.fn(async () => undefined),
         insert: vi.fn((table: unknown) => ({
           values: vi.fn((rows: unknown) => {
             // Use Drizzle's getTableName helper so we capture only the
