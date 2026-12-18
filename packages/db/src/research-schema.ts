@@ -334,3 +334,19 @@ export const researchLinkPins = sqliteTable('research_link_pins', {
 }, (table) => [
   primaryKey({ columns: [table.userId, table.linkKey] }),
 ]);
+
+// ==================== MCP IDEMPOTENCY KEYS ====================
+// One row per (user, tool, key) for tools that accept an `idempotency_key`
+// (save_family_group, later import_gedcom, merge). `request_hash` is the
+// sha-256 of the canonical request; `response_json` is replayed on a retry.
+// Rows older than 7 days are ignored and deleted opportunistically.
+export const mcpIdempotency = sqliteTable('mcp_idempotency', {
+  userId: text('user_id').notNull(),
+  tool: text('tool').notNull(),
+  key: text('key').notNull(),
+  requestHash: text('request_hash').notNull(),
+  responseJson: text('response_json').notNull(),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.tool, table.key] }),
+]);

@@ -511,6 +511,19 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
     )
   `);
 
+  // MCP idempotency keys — mirror of the mcp_idempotency migration.
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS mcp_idempotency (
+      user_id TEXT NOT NULL,
+      tool TEXT NOT NULL,
+      key TEXT NOT NULL,
+      request_hash TEXT NOT NULL,
+      response_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (user_id, tool, key)
+    )
+  `);
+
   await db.run(sql`
     CREATE TABLE IF NOT EXISTS person_summary (
       person_id TEXT PRIMARY KEY REFERENCES persons(id) ON DELETE CASCADE,
