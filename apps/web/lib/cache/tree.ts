@@ -75,8 +75,8 @@ export async function getCachedProposedRelationships(dbFilename: string) {
 // ---------------------------------------------------------------------------
 // Cached: phone canvas layout (tree profile, remote cache)
 //
-// Dagre on a few thousand people takes seconds of main-thread time on a
-// phone. Phones always use the same compact, genealogically ordered layout,
+// Laying out a few thousand people costs a slow phone a few hundred ms of
+// main-thread time. Phones always use the same compact, genealogically ordered layout,
 // so the server computes it once per tree version and the page streams it to
 // phones. Same tags as tree-data, so edits invalidate both together; the
 // fingerprint guards the window where one entry has refreshed and the other

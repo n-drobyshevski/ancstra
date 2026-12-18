@@ -120,8 +120,8 @@ interface TreeCanvasProps {
    *  flash that would otherwise reorder all nodes ~300ms after mount. */
   defaultLayout?: DefaultTreeLayout | null;
   /** Phones only: positions computed on the server for this exact tree.
-   *  Replaces the first dagre run, which takes seconds on a phone for a
-   *  large tree. Ignored when it doesn't fit the current nodes or options. */
+   *  Replaces the first auto-layout run, which costs a slow phone a few
+   *  hundred ms on a large tree. Ignored when it doesn't fit the current nodes or options. */
   phoneLayout?: PhoneTreeLayout | null;
   /** Pending proposed relationships. Rendered as ghost edges only when
    *  `prefs.showProposals` is true. Empty array if none. */

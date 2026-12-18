@@ -6,9 +6,9 @@ import { applyDagreLayout, treeDataToFlow } from '@/components/tree/tree-utils';
  * Positions for the phone canvas, computed on the server.
  *
  * Phones always draw compact cards with genealogical ordering, so one layout
- * fits every phone. Dagre needs seconds of main-thread time on a phone for a
- * tree of a few thousand people; the server does it once per tree version and
- * the phone only applies the numbers.
+ * fits every phone. Laying out a few thousand people still costs a slow phone
+ * a few hundred milliseconds of main-thread time; the server does it once per
+ * tree version and the phone only applies the numbers.
  *
  * `xs`/`ys` follow the node order of `treeDataToFlow(treeData)`, which is
  * deterministic for a given `TreeData`. `fingerprint` names the exact tree the
@@ -45,7 +45,7 @@ export function computePhoneTreeLayout(
 /**
  * Apply a server layout to the canvas's raw nodes. Returns null when the
  * layout doesn't line up with the nodes, so the caller falls back to running
- * dagre itself.
+ * the layout itself.
  */
 export function applyPhoneTreeLayout(
   rawNodes: Node[],
