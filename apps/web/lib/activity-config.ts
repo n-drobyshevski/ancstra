@@ -12,6 +12,7 @@ import {
   Settings,
   Shield,
   Trash2,
+  Undo2,
   UserCheck,
   UserMinus,
   UserPlus,
@@ -62,6 +63,11 @@ export const ACTIVITY_ACTION_CONFIG: Record<string, ActivityActionConfig> = {
     icon: FileDown,
     color: 'text-status-merged-text',
     badgeBgClass: 'bg-status-merged-bg',
+  },
+  batch_undone: {
+    icon: Undo2,
+    color: 'text-status-warning-text',
+    badgeBgClass: 'bg-status-warning-bg',
   },
   invite_sent: {
     icon: Mail,
@@ -149,7 +155,7 @@ export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
   },
   {
     key: 'import',
-    actions: ['gedcom_imported'],
+    actions: ['gedcom_imported', 'batch_undone'],
   },
   {
     key: 'contrib',
