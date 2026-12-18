@@ -1,6 +1,6 @@
 import { eq, desc, and, sql } from 'drizzle-orm';
 import { researchItems, researchItemPersons } from '@ancstra/db';
-import type { Database, ResearchItemStatus } from '@ancstra/db';
+import type { Database, ResearchItemStatus, SourceKind } from '@ancstra/db';
 import { excerptHash } from './excerpt-hash';
 import { likeContains } from '../like';
 
@@ -11,6 +11,10 @@ export interface CreateResearchItemInput {
   fullText?: string;
   /** Where on the page the excerpt is, e.g. "post #12". */
   locator?: string;
+  /** primary | derivative | authored; omitted = unknown. */
+  sourceKind?: SourceKind;
+  /** The item whose document this one relies on (a reprint, an index of a register). */
+  derivedFromItemId?: string;
   notes?: string;
   providerId?: string;
   providerRecordId?: string;
@@ -45,6 +49,8 @@ export async function createResearchItem(db: Database, input: CreateResearchItem
       fullText: input.fullText ?? null,
       excerptHash: input.fullText ? excerptHash(input.fullText) : null,
       locator: input.locator ?? null,
+      sourceKind: input.sourceKind ?? null,
+      derivedFromItemId: input.derivedFromItemId ?? null,
       notes: input.notes ?? null,
       providerId: input.providerId ?? null,
       providerRecordId: input.providerRecordId ?? null,
@@ -174,6 +180,18 @@ export async function updateResearchItemNotes(db: Database, id: string, notes: s
     .set({ notes, updatedAt: new Date().toISOString() })
     .where(eq(researchItems.id, id))
     .run();
+}
+
+/** Set how a source relates to its event and which source it relies on. `null` clears a value; `undefined` leaves it. The excerpt is never touched. */
+export async function updateResearchItemEvidence(
+  db: Database,
+  id: string,
+  data: { sourceKind?: SourceKind | null; derivedFromItemId?: string | null },
+) {
+  const set: Partial<typeof researchItems.$inferInsert> = { updatedAt: new Date().toISOString() };
+  if (data.sourceKind !== undefined) set.sourceKind = data.sourceKind;
+  if (data.derivedFromItemId !== undefined) set.derivedFromItemId = data.derivedFromItemId;
+  await db.update(researchItems).set(set).where(eq(researchItems.id, id)).run();
 }
 
 export interface UpdateResearchItemContentInput {

@@ -37,6 +37,7 @@ export {
   getResearchItem,
   listResearchItems,
   updateResearchItemNotes,
+  updateResearchItemEvidence,
   updateResearchItemContent,
   tagPersonToItem,
   untagPersonFromItem,
@@ -85,6 +86,7 @@ export type { ConflictPair } from './facts/conflicts';
 export { disputeFact, disputeBlocker, disputeMessage, FactDisputeError } from './facts/dispute';
 export type { FactDisputeCode } from './facts/dispute';
 export { compareFactValues, analyzeFacts } from './facts/conflict-rules';
+export * from './evidence';
 export type { ValueRelation, RuleFact, FactAnalysis, FactFinding } from './facts/conflict-rules';
 
 // Factsheets
