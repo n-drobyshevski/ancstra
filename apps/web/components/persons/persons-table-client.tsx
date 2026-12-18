@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { PersonsToolbar } from './persons-toolbar';
 import { ActiveFilters } from './active-filters';
 import { PersonsDataTable } from './persons-data-table';
@@ -26,6 +26,9 @@ export function PersonsTableClient({
   const { isPending, filters } = usePersonsFilters();
   const { state: selection, toggleRow, togglePage, selectAllMatching, clear } = useSelection();
   const pageIds = useMemo(() => initialPersons.map((p) => p.id), [initialPersons]);
+  // Phones: rows link to the person until "Select" is tapped.
+  const [selecting, setSelecting] = useState(false);
+  const endSelection = () => { clear(); setSelecting(false); };
 
   // Clear selection whenever filters change (URL identity is the source of truth).
   const lastFiltersRef = useRef(JSON.stringify(filters));
@@ -69,14 +72,19 @@ export function PersonsTableClient({
         Skip to results
       </a>
       {selection.kind === 'none' ? (
-        <PersonsToolbar yearBounds={yearBounds} />
+        <PersonsToolbar
+          yearBounds={yearBounds}
+          total={initialTotal}
+          selecting={selecting}
+          onSelectingChange={(next) => (next ? setSelecting(true) : endSelection())}
+        />
       ) : (
         <SelectionBar
           selection={selection}
           pageIds={pageIds}
           total={initialTotal}
           filters={filters}
-          onClear={clear}
+          onClear={endSelection}
         />
       )}
       <ActiveFilters />
@@ -89,6 +97,7 @@ export function PersonsTableClient({
           onTogglePage={togglePage}
           onSelectAllMatching={selectAllMatching}
           onClearSelection={clear}
+          selecting={selecting || selection.kind !== 'none'}
         />
       </div>
     </main>

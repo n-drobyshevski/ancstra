@@ -31,11 +31,13 @@ export default async function PersonsPage({
   const t = await getTranslations('persons.page');
   return (
     <PagePadding>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
+      <div className="space-y-4 md:space-y-6">
+        {/* Phones: the header already says "People" and the + button adds
+            a person, so this row is desktop only (the h1 stays for readers). */}
+        <div className="flex items-center justify-between max-md:sr-only">
           <h1 className="text-xl font-semibold">{t('title')}</h1>
           <RoleGate permission="person:create">
-            <Button asChild>
+            <Button asChild size="sm">
               <Link href="/persons/new">{t('addNewPerson')}</Link>
             </Button>
           </RoleGate>
