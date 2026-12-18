@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { AppHeader } from '@/components/app-header';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { HeaderProvider, useSetHeaderLeaf } from '@/lib/header-context';
 import navigationMessages from '@/messages/en/navigation.json';
 import commonMessages from '@/messages/en/common.json';
 import React from 'react';
@@ -12,7 +14,9 @@ const messages = { navigation: navigationMessages, common: commonMessages };
 function renderWithIntl(ui: React.ReactElement) {
   return render(
     <NextIntlClientProvider locale="en" messages={messages}>
-      {ui}
+      <TooltipProvider>
+        <HeaderProvider>{ui}</HeaderProvider>
+      </TooltipProvider>
     </NextIntlClientProvider>,
   );
 }
@@ -20,8 +24,7 @@ function renderWithIntl(ui: React.ReactElement) {
 // ── sidebar (throws without SidebarProvider) ──────────────────────────────────
 // UserButton (now also in AppHeader) calls useSidebar() unconditionally, so
 // stub that too. SidebarMenuItem / SidebarMenuButton are pulled in by
-// LocaleSwitcher's sidebar branch — but the header renders variant="header"
-// which never uses them. Stub minimally just in case.
+// LocaleSwitcher, which the account menu imports for its locale hook.
 vi.mock('@/components/ui/sidebar', () => ({
   SidebarTrigger: () => <button data-testid="sidebar-trigger" />,
   useSidebar: () => ({ setOpenMobile: vi.fn(), state: 'expanded' }),
@@ -173,7 +176,11 @@ const assign = vi.fn();
 function rerenderHeader(rerender: (ui: React.ReactElement) => void) {
   rerender(
     <NextIntlClientProvider locale="en" messages={messages}>
-      <AppHeader />
+      <TooltipProvider>
+        <HeaderProvider>
+          <AppHeader />
+        </HeaderProvider>
+      </TooltipProvider>
     </NextIntlClientProvider>,
   );
 }
@@ -250,6 +257,27 @@ describe('FamilySwitcher in AppHeader', () => {
   it('shows the current section after the family', () => {
     mockListMineUseQuery.mockReturnValue({ data: [makeFamily('f1', 'Smith Family', 'owner', true)], isLoading: false });
     renderWithIntl(<AppHeader />);
-    expect(screen.getByText('Tree')).toBeDefined();
+    const current = screen.getByText('Tree');
+    expect(current.closest('a')).toBeNull();
+    expect(current.closest('li')?.getAttribute('aria-current')).toBe('page');
+  });
+
+  it('inside a section, links the section and marks the open object as current', () => {
+    mockPathname = '/persons/abc-123';
+    mockListMineUseQuery.mockReturnValue({ data: [makeFamily('f1', 'Smith Family', 'owner', true)], isLoading: false });
+    function PersonPage() {
+      useSetHeaderLeaf('Pavel Novikov');
+      return null;
+    }
+    renderWithIntl(<><AppHeader /><PersonPage /></>);
+    expect(screen.getByRole('link', { name: 'People' }).getAttribute('href')).toBe('/persons');
+    expect(screen.getByText('Pavel Novikov').getAttribute('aria-current')).toBe('page');
+  });
+
+  it('keeps the locale in the section link', () => {
+    mockPathname = '/ru/persons/abc-123';
+    mockListMineUseQuery.mockReturnValue({ data: [makeFamily('f1', 'Smith Family', 'owner', true)], isLoading: false });
+    renderWithIntl(<AppHeader />);
+    expect(screen.getByRole('link', { name: 'People' }).getAttribute('href')).toBe('/ru/persons');
   });
 });

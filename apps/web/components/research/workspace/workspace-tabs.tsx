@@ -21,8 +21,9 @@ import {
 } from 'lucide-react';
 import { hasPermission } from '@ancstra/auth/permissions';
 import type { Permission } from '@ancstra/auth';
-import type { ExperimentalFeatureKey } from '@ancstra/auth/experimental';
+import type { ExperimentalFeatureKey } from '@ancstra/auth/experimental-keys';
 import { useExperimentalFeatures } from '@/hooks/use-experimental-features';
+import { preloadWorkspaceView } from './tab-loaders';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip';
@@ -229,6 +230,7 @@ export function WorkspaceTabs({
 
   const setView = useCallback(
     (view: WorkspaceView) => {
+      preloadWorkspaceView(view);
       const params = new URLSearchParams(searchParams.toString());
       if (view === 'record') {
         params.delete('view');
@@ -331,6 +333,7 @@ export function WorkspaceTabs({
                         role="tab"
                         aria-selected={isActive}
                         tabIndex={isActive ? 0 : -1}
+                        onPointerDown={() => preloadWorkspaceView(tab.value)}
                         onClick={() => setView(tab.value)}
                         className={cn(
                           'relative inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap px-3 py-2',
@@ -383,7 +386,8 @@ export function WorkspaceTabs({
                 role="tab"
                 aria-selected={isActive}
                 tabIndex={isActive ? 0 : -1}
-                onClick={() => setView(tab.value)}
+                onPointerDown={() => preloadWorkspaceView(tab.value)}
+                        onClick={() => setView(tab.value)}
                 className={cn(
                   'relative inline-flex h-11 shrink-0 items-center gap-1 whitespace-nowrap px-3',
                   'text-sm font-medium rounded-md',

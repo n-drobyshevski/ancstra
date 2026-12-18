@@ -364,7 +364,7 @@ export function MemberList({
         </span>
       </div>
       {canBulkManage && selected.size > 0 ? (
-        <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-background/95 px-4 py-2 shadow-sm backdrop-blur">
+        <div className="sticky top-(--app-chrome-h) z-10 flex flex-wrap items-center justify-between gap-3 rounded-md border border-border bg-background/95 px-4 py-2 shadow-sm backdrop-blur">
           <div className="flex items-center gap-2 text-sm">
             <span className="font-medium">{selected.size}</span>
             <span className="text-muted-foreground">

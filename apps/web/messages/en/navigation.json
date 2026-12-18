@@ -3,7 +3,8 @@
   "brand": "Ancstra",
   "header": {
     "search": "Search",
-    "breadcrumb": "Location"
+    "breadcrumb": "Location",
+    "toggleSidebar": "Show or hide the sidebar"
   },
   "items": {
     "dashboard": "Dashboard",

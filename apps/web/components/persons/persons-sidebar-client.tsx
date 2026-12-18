@@ -12,7 +12,7 @@ export function PersonsSidebarClient({ yearBounds }: { yearBounds: TreeYearBound
   if (useBelowMd() === true) return null;
   return (
     <div className="hidden md:block">
-      <div className="rounded-md border bg-card sticky top-4 max-h-[calc(100vh-5rem)] overflow-hidden flex flex-col">
+      <div className="rounded-md border bg-card sticky top-[calc(var(--app-chrome-h)+1rem)] max-h-[calc(100vh-var(--app-chrome-h)-2rem)] overflow-hidden flex flex-col">
         <PersonsSidebar yearBounds={yearBounds} />
       </div>
     </div>

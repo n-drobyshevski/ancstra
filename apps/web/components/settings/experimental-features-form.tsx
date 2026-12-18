@@ -13,7 +13,7 @@ import { ExperimentalBadge } from '@/components/ui/experimental-badge';
 import {
   EXPERIMENTAL_FEATURE_KEYS,
   type ExperimentalFeatureKey,
-} from '@ancstra/auth/experimental';
+} from '@ancstra/auth/experimental-keys';
 
 interface InitialExperimentalState {
   policyAllowsUsers: boolean;

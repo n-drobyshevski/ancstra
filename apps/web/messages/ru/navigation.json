@@ -3,7 +3,8 @@
   "brand": "Ancstra",
   "header": {
     "search": "Поиск",
-    "breadcrumb": "Расположение"
+    "breadcrumb": "Расположение",
+    "toggleSidebar": "Показать или скрыть боковую панель"
   },
   "items": {
     "dashboard": "Панель",

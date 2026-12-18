@@ -3,7 +3,8 @@
 import * as React from 'react';
 import { useTranslations } from 'next-intl';
 import { ErrorShell, type ErrorShellAction } from './error-shell';
-import { DisconnectedBranches } from './illustrations';
+// Imported directly, not lazily: when offline the drawing could not be fetched.
+import { DisconnectedBranches } from './illustrations/disconnected-branches';
 
 export type OfflineStateProps = {
   title?: React.ReactNode;

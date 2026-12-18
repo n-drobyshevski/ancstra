@@ -6,7 +6,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 export function PersonsSidebarSkeleton() {
   return (
     <div className="hidden md:block">
-      <div className="rounded-md border bg-card sticky top-4 max-h-[calc(100vh-5rem)] overflow-hidden flex flex-col">
+      <div className="rounded-md border bg-card sticky top-[calc(var(--app-chrome-h)+1rem)] max-h-[calc(100vh-var(--app-chrome-h)-2rem)] overflow-hidden flex flex-col">
         <aside aria-label="Loading filters" className="flex flex-col h-full">
           <div className="flex items-center justify-between px-3 py-2 border-b">
             <Skeleton className="h-4 w-16" />

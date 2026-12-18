@@ -487,6 +487,26 @@ body {
   }
   html {
     @apply font-sans;
+    /* Keyboard focus and anchor jumps stop below the sticky header. */
+    scroll-padding-top: var(--app-chrome-h);
+  }
+}
+
+/* ── Sticky app header ───────────────────────────────────────
+   On md+ the app header sticks to the top of the window, under the lens
+   banner when one is showing. Anything else that sticks to the window uses
+   `top-(--app-chrome-h)` so it lands below the header instead of behind it.
+   Phones scroll the header away, so the offset there is 0. */
+:root {
+  --lens-banner-h: 0px;
+  --app-chrome-h: 0px;
+}
+:root:has([data-lens-banner]) {
+  --lens-banner-h: 1.75rem;
+}
+@media (width >= 48rem) {
+  :root {
+    --app-chrome-h: calc(3.5rem + var(--lens-banner-h));
   }
 }
 

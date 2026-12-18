@@ -1,14 +1,14 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { ArrowLeft, ChevronRight, ExternalLink, Bookmark, Sparkles, Loader2 } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, ExternalLink, Bookmark, Sparkles, Loader2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ProviderBadge, getProviderConfig } from '../provider-badge';
 import { ContentViewer } from './content-viewer';
-import { useHeaderContent } from '@/lib/header-context';
+import { useSetHeaderLeaf } from '@/lib/header-context';
 import { toast } from 'sonner';
 
 interface PreviewResult {
@@ -31,29 +31,9 @@ interface ItemPreviewShellProps {
 export function ItemPreviewShell({ result }: ItemPreviewShellProps) {
   const router = useRouter();
   const [bookmarking, setBookmarking] = useState(false);
-  const { setHeaderContent } = useHeaderContent();
 
-  // Push breadcrumb into the app header bar
-  useEffect(() => {
-    setHeaderContent(
-      <nav aria-label="Breadcrumb">
-        <ol className="flex items-center gap-1 text-sm">
-          <li>
-            <Link href="/research" className="text-muted-foreground transition-colors hover:text-primary">
-              Research
-            </Link>
-          </li>
-          <li aria-hidden="true">
-            <ChevronRight className="size-3 text-muted-foreground" />
-          </li>
-          <li aria-current="page">
-            <span className="truncate font-medium text-foreground">{result.title}</span>
-          </li>
-        </ol>
-      </nav>
-    );
-    return () => setHeaderContent(null);
-  }, [result.title, setHeaderContent]);
+  // The app header reads Family / Research / <title>.
+  useSetHeaderLeaf(result.title);
 
   async function handleBookmark() {
     setBookmarking(true);

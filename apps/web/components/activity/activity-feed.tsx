@@ -337,7 +337,7 @@ export function ActivityFeed({
           {loading ? <span className="sr-only">{tPage('updating')}</span> : null}
           {dateGroups.map((group) => (
             <section key={group.label} aria-label={group.label}>
-              <h2 className="sticky top-0 z-10 -mx-3 bg-background/95 px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground backdrop-blur-sm sm:mx-0 sm:px-2">
+              <h2 className="sticky top-(--app-chrome-h) z-10 -mx-3 bg-background/95 px-3 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground backdrop-blur-sm sm:mx-0 sm:px-2">
                 {group.label}
               </h2>
               <ul role="list" className="divide-y">
