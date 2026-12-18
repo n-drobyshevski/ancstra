@@ -139,6 +139,14 @@ const authedProxy = auth(async (request) => {
     return intlResponse;
   }
 
+  // ── 1b. Landing page (`/`) — public for visitors, dashboard for members ─
+  if (canonicalPath(pathname) === '/') {
+    if (session?.user?.id) {
+      return NextResponse.redirect(new URL('/dashboard', request.url));
+    }
+    return intlResponse;
+  }
+
   // ── 2. Public routes (login/signup/join/create-family) — no auth check ─
   // These pages handle their own authentication flow. Return intl response
   // so locale rewriting still applies.
