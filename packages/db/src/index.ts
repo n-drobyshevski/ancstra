@@ -845,3 +845,4 @@ export { unlinkDeletedPersons, repairAfterUnlink, type UnlinkedRelatives } from 
 export { ensurePersonsFts, rebuildPersonsFts } from './persons-fts';
 export { backupDatabase, pruneBackups, restoreDatabase } from './backup';
 export * from './vocab';
+export { withFamilyTransaction } from './transaction';
