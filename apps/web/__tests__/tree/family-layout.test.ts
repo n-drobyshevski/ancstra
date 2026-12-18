@@ -291,7 +291,7 @@ describe('family layout: siblings and half-siblings', () => {
       family('f8', 'alek', null),
     ],
     childLinks: [
-      link('f1', 'afan'), link('f2', 'lid'), link('f2', 'ira'), link('f3', 'nad'), link('f3', 'alek'),
+      link('f1', 'afan'), link('f2', 'ira'), link('f2', 'lid'), link('f3', 'alek'), link('f3', 'nad'),
       link('f5', 'mar'), link('f8', 'vlad'),
       link('f7', 'a1'), link('f7', 'a2'), link('f7', 'a3'),
       link('f7b', 's1'), link('f7b', 's2'), link('f7b', 's3'),
@@ -303,6 +303,13 @@ describe('family layout: siblings and half-siblings', () => {
     expect(at('lid').y).toBe(at('ira').y);
     expect(at('petrK').y).toBe(at('afan').y);
     expect(at('petrK').y).toBeLessThan(at('lid').y);
+  });
+
+  it('puts a married-in spouse on the outside of the sibling group', () => {
+    const { at } = layout(data());
+    const [lo, hi] = [at('lid').x, at('ira').x].sort((p, q) => p - q);
+    expect(at('alex').x < lo || at('alex').x > hi).toBe(true);
+    expect(Math.abs(at('alex').x - at('ira').x)).toBe(PAIR_DX);
   });
 
   it("keeps each sibling group together and a father's other children on his side", () => {

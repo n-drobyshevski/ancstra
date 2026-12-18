@@ -562,6 +562,58 @@ export function layoutFamilies(
       }
     }
 
+    // A spouse who married into a sibling group stands on the outside of it,
+    // not between two siblings: there the parents' line runs over the
+    // spouse's card and reads as if they were a child too. Inside each run
+    // of siblings, a sibling whose spouse stands on their right goes last
+    // and one whose spouse stands on their left goes first.
+    {
+      const siblingFamily = (u: number): { f: number; side: number } | null => {
+        const r = finalRank[u];
+        const members = unitMembers[u];
+        let found: { f: number; index: number } | null = null;
+        for (let k = 0; k < members.length; k += 1) {
+          const f = parentFamiliesOf[members[k]].find(
+            (pf) => finalRank[unitOf[families[pf].parents[0]]] < r,
+          );
+          if (f === undefined) continue;
+          if (found) return null; // both partners have parents here
+          found = { f, index: k };
+        }
+        if (!found) return null;
+        const side = members.length === 1 ? 0 : found.index === 0 ? 1 : found.index === members.length - 1 ? -1 : 0;
+        return { f: found.f, side };
+      };
+      const before = totalCrossings();
+      const saved = layers.map((l) => l.slice());
+      let changed = false;
+      for (let r = 1; r <= maxRank; r += 1) {
+        const layer = layers[r];
+        let start = 0;
+        while (start < layer.length) {
+          const head = siblingFamily(layer[start]);
+          let end = start + 1;
+          while (end < layer.length && head && siblingFamily(layer[end])?.f === head.f) end += 1;
+          if (head && end - start > 1) {
+            const run = layer.slice(start, end).map((u, i) => ({ u, side: siblingFamily(u)!.side, i }));
+            run.sort((a, b) => a.side - b.side || a.i - b.i);
+            run.forEach((x, i) => {
+              if (layer[start + i] !== x.u) changed = true;
+              layer[start + i] = x.u;
+            });
+          }
+          start = end;
+        }
+      }
+      if (changed) {
+        refreshPositions();
+        if (totalCrossings() > before) {
+          for (let r = 0; r <= maxRank; r += 1) layers[r] = saved[r];
+          refreshPositions();
+        }
+      }
+    }
+
     // Coordinates. Gap between neighbours: nodesep for siblings, wider
     // between different families so each family reads as a group.
     const sharesParents = (a: number, b: number) => {
