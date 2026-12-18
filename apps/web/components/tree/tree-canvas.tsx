@@ -56,6 +56,7 @@ import {
   personNodeGeometry,
   applyDagreLayout,
   applyPositionMap,
+  cardSpacing,
   extractPositions,
   relaxOverlapsByRank,
   rescaleSpacingByMode,
@@ -66,6 +67,9 @@ import {
   applyFilters,
   applyEdgeFilters,
 } from './tree-utils';
+import type { Point } from '@/lib/tree/tween-positions';
+import { useLatest, useNodeTween, usePendingPositions } from './use-node-tween';
+import { withSavedPositions } from '@/lib/tree/place-new-nodes';
 import { useTreeTableFilters } from './use-tree-table-filters';
 import { trpc } from '@/lib/trpc/client';
 import { useRouter } from 'next/navigation';
@@ -261,8 +265,10 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     // compact cards, so they use their own tight auto-layout instead of
     // inheriting desktop spacing (which left a card-width gap between cards).
     if (!defaultLayout || isMobile) return laid;
+    // People the saved layout doesn't know yet go where auto layout would
+    // put them beside their relatives, instead of on top of someone.
     const { positions } = parseLayoutData(defaultLayout.layoutData);
-    return applyPositionMap(laid, positions);
+    return withSavedPositions(laid, positions, rawEdges, cardSpacing(initStyle));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- isMobile is fixed per mount
   }, [rawNodes, rawEdges, initStyle, defaultLayout, genealogicalOrdering, phoneLayout]);
 
@@ -347,38 +353,60 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   const { qualityData } = useQualityData(showGaps, treeData.persons);
   const [, startTransition] = useTransition();
 
+  // Where dropped draft cards were, for the people they become.
+  const { pin: pinPendingPosition, take: takePendingPositions } = usePendingPositions();
+
   // Sync nodes/edges when treeData changes (after router.refresh)
   const treeDataRef = useRef(treeData);
   useEffect(() => {
     if (treeDataRef.current === treeData) return;
     treeDataRef.current = treeData;
 
-    startTransition(() => {
-      // Preserve existing node positions
-      setNodes((prev) => {
-        const posMap: Record<string, { x: number; y: number }> = {};
-        for (const n of prev) {
-          if (n.type !== 'draftPerson') posMap[n.id] = n.position;
-        }
-        const laid = applyDagreLayout(
-          rawNodes,
-          rawEdges,
-          showGaps ? 82 : undefined,
-          effectiveNodeStyle,
-          { genealogicalOrdering },
-        );
-        return laid.map((n) => ({
-          ...n,
-          position: posMap[n.id] ?? n.position,
-          data: {
-            ...n.data,
-            nodeStyle: effectiveNodeStyle,
-            showDates: prefs.showDates,
-            showLivingIndicator: prefs.showLivingIndicator,
-            showCitations: prefs.showCitations,
-          },
-        }));
+    // Everyone already on the canvas stays where they are. People new to
+    // it (just added, or added elsewhere) go where auto layout would put
+    // them next to their relatives, or where their draft card was dropped.
+    const prev = getNodes();
+    const existing = new Map(
+      prev.filter((n) => n.type === 'person').map((n) => [n.id, n.position] as const),
+    );
+    const laid = withSavedPositions(
+      applyDagreLayout(
+        rawNodes,
+        rawEdges,
+        showGaps ? 82 : undefined,
+        effectiveNodeStyle,
+        { genealogicalOrdering },
+      ),
+      existing,
+      rawEdges,
+      cardSpacing(effectiveNodeStyle),
+      takePendingPositions(),
+    );
+    const next = [
+      ...laid.map((n) => ({
+        ...n,
+        data: {
+          ...n.data,
+          nodeStyle: effectiveNodeStyle,
+          showDates: prefs.showDates,
+          showLivingIndicator: prefs.showLivingIndicator,
+          showCitations: prefs.showCitations,
+        },
+      })),
+      // Drafts still being filled in stay on the canvas.
+      ...prev.filter((n) => n.type === 'draftPerson' || n.type === 'draftFactsheet'),
+    ];
+    // Keep the new people's places in the saved layout, as a drag would.
+    if (!isMobile && activeLayoutId && laid.some((n) => !existing.has(n.id))) {
+      void fetch(`/api/layouts/${activeLayoutId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ layoutData: serializeLayoutData(extractPositions(laid)) }),
       });
+    }
+
+    startTransition(() => {
+      setNodes(next);
       // Replace with server edges, keeping any optimistic edges not yet in server data
       setEdges((prev) => {
         const serverIds = new Set(rawEdges.map(e => e.id));
@@ -386,7 +414,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         return [...rawEdges, ...optimistic];
       });
     });
-  }, [treeData, rawNodes, rawEdges, setNodes, setEdges, showGaps, effectiveNodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering]);
+  }, [treeData, rawNodes, rawEdges, getNodes, setNodes, setEdges, showGaps, effectiveNodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering, takePendingPositions, isMobile, activeLayoutId]);
 
   const autoSaveRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
@@ -550,6 +578,52 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
 
   const onPaneClick = useCallback(() => setContextMenu(null), []);
 
+  // ── Auto layout ──────────────────────────────────────────────────────
+  // Moves the cards to a fresh family layout. Only positions change: drafts,
+  // filter dimming, data-quality badges and selection stay as they are.
+  // Cards glide to their new place, the view refits, and a toast offers
+  // Undo, because the run replaces the user's own arrangement.
+  const tAutoLayout = useTranslations('tree.autoLayout');
+  const moveNodesTo = useNodeTween(getNodes, setNodes);
+  // Read when a save runs: the first auto layout creates the layout, and
+  // an Undo after it must update that one.
+  const getActiveLayoutId = useLatest(activeLayoutId);
+
+  // Saves positions to the active layout, or creates the default layout
+  // when there is none yet. Phones never save: they lay the tree out on
+  // every load with compact cards, and their positions would break the
+  // desktop layout everyone else loads.
+  const saveLayoutPositions = useCallback(
+    async (positions: Record<string, Point>) => {
+      if (isMobile) return;
+      const layoutData = serializeLayoutData(positions);
+      const id = getActiveLayoutId();
+      try {
+        const res = id
+          ? await fetch(`/api/layouts/${id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ layoutData }),
+            })
+          : await fetch('/api/layouts', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name: 'Default', layoutData, isDefault: true }),
+            });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!id) {
+          const layout = (await res.json()) as { id: string };
+          setActiveLayoutId(layout.id);
+          setActiveLayoutName('Default');
+          refreshLayouts();
+        }
+      } catch {
+        toast.error(tAutoLayout('saveFailed'));
+      }
+    },
+    [isMobile, getActiveLayoutId, refreshLayouts, tAutoLayout],
+  );
+
   const handleAutoLayout = useCallback(() => {
     const laid = applyDagreLayout(
       rawNodes,
@@ -558,35 +632,25 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       effectiveNodeStyle,
       { genealogicalOrdering },
     );
-    const newNodes = laid.map(n =>
-      n.type === 'person' ? { ...n, data: { ...n.data, nodeStyle: effectiveNodeStyle, showDates: prefs.showDates, showLivingIndicator: prefs.showLivingIndicator, showCitations: prefs.showCitations } } : n,
-    );
-    setNodes(newNodes);
+    const target = new Map(laid.map((n) => [n.id, n.position] as const));
+    const before = getNodes().filter((n) => target.has(n.id));
+    const previous = new Map(before.map((n) => [n.id, n.position] as const));
+    const fit = () =>
+      fitView(isMobile ? { ...MOBILE_FIT, duration: 300 } : { padding: 0.2, duration: 300 });
 
-    // Persist immediately so the auto-layout survives navigation/reload.
-    // setNodes is queued — extract from `newNodes` directly, not from state.
-    const layoutData = serializeLayoutData(extractPositions(newNodes));
-
-    if (activeLayoutId) {
-      void fetch(`/api/layouts/${activeLayoutId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ layoutData }),
-      });
-    } else {
-      void fetch('/api/layouts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Default', layoutData, isDefault: true }),
-      })
-        .then((r) => r.json())
-        .then((layout: { id: string }) => {
-          setActiveLayoutId(layout.id);
-          setActiveLayoutName('Default');
-          refreshLayouts();
-        });
-    }
-  }, [rawNodes, rawEdges, setNodes, showGaps, effectiveNodeStyle, activeLayoutId, refreshLayouts, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering]);
+    moveNodesTo(target, fit);
+    void saveLayoutPositions(extractPositions(laid));
+    toast(tAutoLayout('done'), {
+      id: 'tree-auto-layout',
+      action: {
+        label: tAutoLayout('undo'),
+        onClick: () => {
+          moveNodesTo(previous, fit);
+          void saveLayoutPositions(extractPositions(before));
+        },
+      },
+    });
+  }, [rawNodes, rawEdges, showGaps, effectiveNodeStyle, genealogicalOrdering, getNodes, fitView, isMobile, moveNodesTo, saveLayoutPositions, tAutoLayout]);
 
   const handleNodeStyleChange = useCallback((style: NodeStyle) => {
     // Capture the current mode BEFORE setNodeStyle commits — rescaling
@@ -658,20 +722,22 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         .then((r) => r.json())
         .then((layout) => {
           const { positions } = parseLayoutData(layout.layoutData);
-          // Loading a saved layout applies its positions but does NOT change
-          // the user's node-style preference — style is a separate per-browser
-          // preference, not a property of the layout snapshot.
+          // Loading a saved layout moves the cards only: filters, drafts and
+          // the node-style preference (a per-browser setting, not part of
+          // the snapshot) stay as they are. People the layout doesn't know
+          // go beside their relatives by the auto-layout rules.
           const style = isMobile ? 'compact' : nodeStyle;
+          const laid = applyDagreLayout(rawNodes, rawEdges, showGaps ? 82 : undefined, style, { genealogicalOrdering });
           // Phones keep their compact auto-layout (see initialNodes).
-          const positioned = isMobile
-            ? applyDagreLayout(rawNodes, rawEdges, undefined, 'compact', { genealogicalOrdering })
-            : applyPositionMap(rawNodes, positions);
-          setNodes(positioned.map(n => n.type === 'person' ? { ...n, data: { ...n.data, nodeStyle: style, showDates: prefs.showDates, showLivingIndicator: prefs.showLivingIndicator, showCitations: prefs.showCitations } } : n));
+          const target = isMobile ? laid : withSavedPositions(laid, positions, rawEdges, cardSpacing(style));
+          moveNodesTo(new Map(target.map((n) => [n.id, n.position] as const)), () =>
+            fitView(isMobile ? { ...MOBILE_FIT, duration: 300 } : { padding: 0.2, duration: 300 }),
+          );
           setActiveLayoutId(layout.id);
           setActiveLayoutName(layout.name);
         });
     },
-    [rawNodes, rawEdges, genealogicalOrdering, setNodes, isMobile, nodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations],
+    [rawNodes, rawEdges, genealogicalOrdering, showGaps, isMobile, nodeStyle, moveNodesTo, fitView],
   );
 
   const handleSaveAsNew = useCallback(() => {
@@ -768,7 +834,10 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           type: 'draftPerson',
           position,
           data: {
-            onSave: () => {
+            onSave: (personId: string) => {
+              // The new person appears where the draft card was left.
+              const at = getNodes().find((node) => node.id === draftId)?.position ?? position;
+              pinPendingPosition(personId, at);
               setNodes((n) => n.filter((node) => node.id !== draftId));
               router.refresh();
             },
@@ -801,7 +870,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     }
 
     if (paletteOpen) onTogglePalette();
-  }, [screenToFlowPosition, setNodes, router, paletteOpen, onTogglePalette]);
+  }, [screenToFlowPosition, getNodes, setNodes, router, paletteOpen, onTogglePalette, pinPendingPosition]);
 
   // Restrict handle pairing: bottom→top (parent-child), right→left (spouse)
   const isValidConnection = useCallback((connection: Edge | Connection) => {

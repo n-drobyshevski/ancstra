@@ -651,7 +651,8 @@ export function extractPositions(
 ): Record<string, { x: number; y: number }> {
   const positions: Record<string, { x: number; y: number }> = {};
   for (const n of nodes) {
-    if (n.type === 'draftPerson') continue;
+    // Drafts are unsaved cards with temporary ids: not part of a layout.
+    if (n.type === 'draftPerson' || n.type === 'draftFactsheet') continue;
     positions[n.id] = { x: n.position.x, y: n.position.y };
   }
   return positions;
@@ -938,6 +939,14 @@ export function applyEdgeFilters(edges: Edge[], nodes: Node[]): Edge[] {
 }
 
 export { NODE_WIDTH, NODE_HEIGHT, COMPACT_NODE_WIDTH, COMPACT_NODE_HEIGHT };
+
+/** Card size and the smallest gap between two cards in a row (a couple's),
+ *  for placing people without overlapping anyone. */
+export function cardSpacing(style: NodeStyle): { width: number; height: number; gap: number } {
+  return style === 'compact'
+    ? { width: COMPACT_NODE_WIDTH, height: COMPACT_NODE_HEIGHT, gap: COMPACT_PARTNER_GAP }
+    : { width: NODE_WIDTH, height: NODE_HEIGHT, gap: PARTNER_GAP };
+}
 
 /** Side of a person card's connection handle (`!h-2 !w-2` in person-node). */
 const HANDLE_SIZE = 8;

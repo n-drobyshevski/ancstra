@@ -6,6 +6,7 @@ import React from 'react';
 import treeMessages from '@/messages/en/tree.json';
 import type { TreeData } from '@ancstra/shared';
 import { TreeViewToggle } from '@/components/tree/tree-view-toggle';
+import { TreePendingTabContext } from '@/components/tree/tree-view-switch';
 import { FanRingsSkeleton, TreeFanSkeleton } from '@/components/skeletons/tree-fan-skeleton';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
@@ -47,6 +48,16 @@ describe('TreeViewToggle', () => {
     expect(onSetChart).toHaveBeenCalledWith('fan');
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'List' }), { button: 0 });
     expect(onSetView).toHaveBeenCalledWith('table');
+  });
+
+  it('shows the picked tab while its view is still loading', () => {
+    withIntl(
+      <TreePendingTabContext value="list">
+        <TreeViewToggle view="canvas" chart="tree" onSetView={vi.fn()} onSetChart={vi.fn()} />
+      </TreePendingTabContext>,
+    );
+    expect(screen.getByRole('tab', { name: 'List' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: 'Tree' }).getAttribute('aria-selected')).toBe('false');
   });
 
   it('keeps Canvas / Table without a chart switch', () => {

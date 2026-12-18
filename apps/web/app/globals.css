@@ -552,6 +552,25 @@ body {
   animation-duration: 280ms;
 }
 
+/* Tree page: switching between Tree, Fan and List. The place stays the
+   same and only its content changes, so the pane crossfades instead of
+   sliding: the old view leaves fast, the new one settles in just after.
+   Set by the <ViewTransition> panes in components/tree/tree-layout.tsx. */
+::view-transition-old(.tree-pane-out) {
+  animation: 120ms ease-in both vt-fade-out;
+}
+::view-transition-new(.tree-pane-in) {
+  animation: 220ms cubic-bezier(0.32, 0.72, 0, 1) 60ms both tree-pane-in;
+}
+@keyframes tree-pane-in {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+/* Clicks made during the switch reach the page instead of the overlay. */
+:root:active-view-transition-type(tree-view)::view-transition {
+  pointer-events: none;
+}
+
 /* Respect reduced motion — disable all view transitions */
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),

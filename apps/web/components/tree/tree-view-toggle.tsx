@@ -1,7 +1,9 @@
 'use client';
 
+import { useContext } from 'react';
 import { useTranslations } from 'next-intl';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { TreePendingTabContext } from './tree-view-switch';
 
 export type TreeChart = 'tree' | 'fan';
 
@@ -17,9 +19,12 @@ interface TreeViewToggleProps {
 export function TreeViewToggle({ view, onSetView, chart = 'tree', onSetChart }: TreeViewToggleProps) {
   const t = useTranslations('tree.viewToggle');
   const tViews = useTranslations('tree.mobileViews');
+  // While a switch is loading, show the tab that was picked, not the one
+  // still on screen.
+  const pendingTab = useContext(TreePendingTabContext);
 
   if (onSetChart) {
-    const value = view === 'table' ? 'list' : chart;
+    const value = pendingTab ?? (view === 'table' ? 'list' : chart);
     return (
       <Tabs
         value={value}
@@ -37,9 +42,10 @@ export function TreeViewToggle({ view, onSetView, chart = 'tree', onSetChart }: 
     );
   }
 
+  const value = pendingTab ? (pendingTab === 'list' ? 'table' : 'canvas') : view;
   return (
     <Tabs
-      value={view}
+      value={value}
       onValueChange={(v) => onSetView(v as 'canvas' | 'table')}
       className="flex-row gap-0"
     >

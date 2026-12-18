@@ -201,6 +201,39 @@ describe('family layout details', () => {
     expect(at('wife').y).toBeGreaterThan(at('gf').y);
   });
 
+  it('turns a couple round when both families are in the tree, so their sibling lines do not cross', () => {
+    const tree: TreeData = {
+      persons: [
+        person('hf', 'M', '1900'), person('hm', 'F', '1902'),
+        person('wf', 'M', '1905'), person('wm', 'F', '1906'),
+        person('husband', 'M', '1930'), person('hs1', 'F', '1932'), person('hs2', 'M', '1935'),
+        person('wife', 'F', '1933'), person('ws1', 'M', '1936'),
+        person('kid', 'U', '1960'),
+      ],
+      families: [
+        family('fh', 'hf', 'hm'),
+        family('fw', 'wf', 'wm'),
+        family('couple', 'husband', 'wife'),
+      ],
+      childLinks: [
+        link('fh', 'husband'), link('fh', 'hs1'), link('fh', 'hs2'),
+        link('fw', 'wife'), link('fw', 'ws1'),
+        link('couple', 'kid'),
+      ],
+    };
+    const { nodes, at } = layout(tree);
+    expect(overlaps(nodes)).toBe(0);
+    expect(Math.abs(at('wife').x - at('husband').x)).toBe(PAIR_DX);
+    // Each family's children occupy their own stretch of the row.
+    const span = (ids: string[]) => {
+      const xs = ids.map((id) => at(id).x);
+      return [Math.min(...xs), Math.max(...xs)];
+    };
+    const [hLo, hHi] = span(['husband', 'hs1', 'hs2']);
+    const [wLo, wHi] = span(['wife', 'ws1']);
+    expect(hHi < wLo || wHi < hLo).toBe(true);
+  });
+
   it('puts people with no relatives beside the tree, not across its top row', () => {
     const tree: TreeData = {
       persons: [

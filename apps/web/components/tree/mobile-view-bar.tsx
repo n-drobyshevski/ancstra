@@ -1,7 +1,7 @@
 'use client';
 
 import { cn } from '@/lib/utils';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,6 +17,7 @@ import {
 import type { TopologyMode } from './topology-toggle';
 import { EllipsisVertical, BarChart3 } from 'lucide-react';
 import { TreeViewToggle } from './tree-view-toggle';
+import { TreePendingTabContext } from './tree-view-switch';
 import { TreeMobileFiltersDrawer } from './tree-mobile-filters-drawer';
 import type { FilterState } from './tree-utils';
 import type { TreeDensity } from '@/lib/tree/search-params';
@@ -81,6 +82,9 @@ export function MobileViewBar({
     showGaps ||
     topologyMode !== 'all';
 
+  // While a switch is loading, mark the picked view, not the one on screen.
+  const pendingTab = useContext(TreePendingTabContext);
+
   return (
     <div className="flex h-12 items-center gap-1.5 border-b bg-background px-2 shrink-0">
       {search ?? <span className="flex-1 truncate text-sm font-semibold px-1">{tMobile('title')}</span>}
@@ -88,7 +92,9 @@ export function MobileViewBar({
       {onSetChart ? (
         <div role="radiogroup" aria-label={tViews('label')} className="flex shrink-0 rounded-lg bg-muted p-0.5">
           {(['tree', 'fan', 'list'] as const).map((k) => {
-            const active = k === 'list' ? view === 'table' : view === 'canvas' && chart === k;
+            const active = pendingTab
+              ? k === pendingTab
+              : k === 'list' ? view === 'table' : view === 'canvas' && chart === k;
             return (
               <button
                 key={k}
