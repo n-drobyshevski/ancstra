@@ -5,3 +5,4 @@ export { logger, createLogger } from './logger';
 export * from './date-display';
 export * from './name-normalize';
 export * from './date-input';
+export * from './privacy';

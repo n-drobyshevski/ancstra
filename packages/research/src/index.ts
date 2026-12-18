@@ -45,6 +45,9 @@ export {
   getUnanchoredCount,
 } from './items/queries';
 export type { CreateResearchItemInput, ResearchItemFilters, UpdateResearchItemContentInput } from './items/queries';
+export { saveResearchExcerpt } from './items/save-excerpt';
+export type { SaveExcerptResult, SaveExcerptStatus } from './items/save-excerpt';
+export { excerptHash } from './items/excerpt-hash';
 
 // Research Facts CRUD
 export {
@@ -73,10 +76,13 @@ export type {
 // Conflict Detection & Resolution
 export {
   detectConflicts,
+  analyzePersonFacts,
   resolveConflict,
   MULTI_VALUED_TYPES,
 } from './facts/conflicts';
 export type { ConflictPair } from './facts/conflicts';
+export { compareFactValues, analyzeFacts } from './facts/conflict-rules';
+export type { ValueRelation, RuleFact, FactAnalysis, FactFinding } from './facts/conflict-rules';
 
 // Factsheets
 export {
@@ -95,6 +101,7 @@ export {
   getFactsheetCluster,
   suggestFactsheetLinks,
   detectFactsheetConflicts,
+  analyzeFactsheet,
   resolveFactsheetConflict,
   isFactsheetPromotable,
   checkDuplicates,

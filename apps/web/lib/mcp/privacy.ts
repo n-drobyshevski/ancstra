@@ -1,0 +1,67 @@
+/**
+ * The one place that decides how a tree person may be shown to Claude.
+ *
+ * Rule: a living person is an id and nothing else. No name, no dates, no
+ * sex, in tool results, errors or text the connector stores (titles, thread
+ * reasons) and that a later call reads back. Tools never build a person's
+ * name by hand; they go through these functions, and
+ * `__tests__/mcp/privacy.test.ts` calls every tool against a living person.
+ */
+import { and, eq, inArray } from 'drizzle-orm';
+import { persons, type FamilyDatabase } from '@ancstra/db';
+import type { DuplicateMatch } from '@ancstra/research';
+import { LIVING_LABEL, maskedName, nameOrId } from '@ancstra/shared';
+import { McpToolError } from './auth';
+
+export { LIVING_LABEL, maskedName, nameOrId };
+
+export const LIVING_REFUSAL =
+  'This person may be living. Ancstra does not research living people through the connector.';
+
+interface PersonNameParts {
+  id: string;
+  isLiving: boolean;
+  givenName?: string | null;
+  surname?: string | null;
+}
+
+export type MaskedPerson = { id: string; name: string; living?: true };
+
+/** The id and display name of a person; a living person is `{ id, name: "Living person", living: true }`. */
+export function maskPerson(p: PersonNameParts): MaskedPerson {
+  return p.isLiving
+    ? { id: p.id, name: LIVING_LABEL, living: true }
+    : { id: p.id, name: maskedName(p) };
+}
+
+export type MaskedDuplicate =
+  | { personId: string; living: true; score: number; matchedFields: string[] }
+  | { personId: string; givenName: string; surname: string; score: number; matchedFields: string[] };
+
+/** A duplicate candidate for Claude: living matches keep the id and the score only. */
+export function maskDuplicate(d: DuplicateMatch): MaskedDuplicate {
+  if (d.living) return { personId: d.personId, living: true, score: d.score, matchedFields: d.matchedFields };
+  return { personId: d.personId, givenName: d.givenName, surname: d.surname, score: d.score, matchedFields: d.matchedFields };
+}
+
+/** How a duplicate candidate reads inside a sentence. */
+export function describeDuplicate(d: DuplicateMatch): string {
+  return d.living ? `a possibly living person (${d.personId})` : `${d.givenName} ${d.surname} (${d.personId})`;
+}
+
+/** Ids among `ids` that belong to a living person. */
+export async function livingPersonIds(db: FamilyDatabase, ids: string[]): Promise<Set<string>> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return new Set();
+  const rows = await db
+    .select({ id: persons.id })
+    .from(persons)
+    .where(and(inArray(persons.id, unique), eq(persons.isLiving, true)))
+    .all();
+  return new Set(rows.map((r) => r.id));
+}
+
+/** Refuse research on living people. The message carries no name. */
+export async function assertNotLiving(db: FamilyDatabase, ids: string[]): Promise<void> {
+  if ((await livingPersonIds(db, ids)).size > 0) throw new McpToolError(LIVING_REFUSAL);
+}
