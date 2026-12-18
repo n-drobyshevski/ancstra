@@ -6,6 +6,7 @@ import type {
   ProviderType,
 } from '../types';
 import { RateLimiter } from '../rate-limiter';
+import { ProviderUnavailableError, RESEARCH_USER_AGENT } from '../errors';
 import type { WikiTreePerson, WikiTreeSearchResponse } from './types';
 
 const WIKITREE_API = 'https://api.wikitree.com/api.php';
@@ -18,6 +19,14 @@ export class WikiTreeProvider implements SearchProvider {
   private limiter = new RateLimiter(30);
 
   async search(query: SearchRequest): Promise<SearchResult[]> {
+    try {
+      return await this.searchStrict(query);
+    } catch {
+      return [];
+    }
+  }
+
+  async searchStrict(query: SearchRequest): Promise<SearchResult[]> {
     try {
       if (!query.surname && !query.givenName && !query.freeText) return [];
 
@@ -35,11 +44,11 @@ export class WikiTreeProvider implements SearchProvider {
       await this.limiter.acquire();
       const res = await fetch(WIKITREE_API, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': RESEARCH_USER_AGENT },
         body: formData.toString(),
       });
 
-      if (!res.ok) return [];
+      if (!res.ok) throw new ProviderUnavailableError(`WikiTree answered HTTP ${res.status}`);
 
       const data = (await res.json()) as WikiTreeSearchResponse;
       const persons = this.extractPersons(data);
@@ -48,8 +57,9 @@ export class WikiTreeProvider implements SearchProvider {
       const deceased = persons.filter((p) => p.IsLiving !== 1);
 
       return deceased.map((p) => this.mapResult(p));
-    } catch {
-      return [];
+    } catch (err) {
+      if (err instanceof ProviderUnavailableError) throw err;
+      throw new ProviderUnavailableError('WikiTree request failed');
     }
   }
 
