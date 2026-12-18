@@ -1,5 +1,6 @@
 'use client';
 
+import { PrefRow } from '@/components/ui/pref-row';
 import { Languages } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { usePathname, useRouter } from 'next/navigation';
@@ -15,7 +16,6 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { routing, type Locale } from '@/i18n/routing';
-import { cn } from '@/lib/utils';
 
 const LOCALE_LABELS: Record<Locale, string> = {
   en: 'English',
@@ -160,46 +160,15 @@ export function LocaleSwitcher({ variant = 'sidebar' }: LocaleSwitcherProps = {}
         </DropdownMenu>
       </SidebarMenuItem>
 
-      {/* Mobile sidebar: compact inline segmented control */}
-      <SidebarMenuItem className="md:hidden">
-        <div className="flex items-center gap-2 px-2 py-1">
-          <Languages
-            className="size-4 shrink-0 text-sidebar-foreground/60"
-            aria-hidden
-          />
-          <span className="sr-only">{t('label')}</span>
-          <div
-            role="radiogroup"
-            aria-label={t('label')}
-            className="flex h-10 min-w-0 flex-1 items-stretch rounded-md border border-sidebar-border bg-sidebar-accent/10 p-0.5"
-          >
-            {routing.locales.map((loc) => {
-              const isActive = loc === currentLocale;
-              return (
-                <button
-                  key={loc}
-                  type="button"
-                  role="radio"
-                  aria-checked={isActive}
-                  onClick={() => switchTo(loc)}
-                  className={cn(
-                    'inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-sm px-2 text-xs font-medium transition-colors',
-                    'focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-sidebar-ring',
-                    isActive
-                      ? 'bg-sidebar text-sidebar-accent-foreground shadow-sm'
-                      : 'text-sidebar-foreground/70 active:bg-sidebar-accent/30',
-                  )}
-                >
-                  <span className="text-sm leading-none" aria-hidden>
-                    {LOCALE_FLAGS[loc]}
-                  </span>
-                  <span className="truncate">{LOCALE_LABELS[loc]}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </SidebarMenuItem>
+      {/* Phones (the More sheet): a plain settings row. */}
+      <PrefRow<Locale>
+        className="md:hidden"
+        icon={Languages}
+        label={t('label')}
+        value={currentLocale}
+        onChange={switchTo}
+        options={routing.locales.map((loc) => ({ value: loc, label: LOCALE_LABELS[loc] }))}
+      />
     </>
   );
 }

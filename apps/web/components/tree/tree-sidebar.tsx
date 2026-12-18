@@ -1,5 +1,6 @@
 'use client';
 
+import { useResearchPreview } from '@/hooks/use-experimental-features';
 import { X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
@@ -17,6 +18,7 @@ interface TreeSidebarProps {
 
 export function TreeSidebar({ yearBounds }: TreeSidebarProps) {
   const t = useTranslations('tree.sidebar');
+  const researchOn = useResearchPreview();
   const { filters, setFilters } = useTreeTableFilters();
   const activeCount = countActiveTreeFilters(filters);
 
@@ -53,9 +55,11 @@ export function TreeSidebar({ yearBounds }: TreeSidebarProps) {
               {t('filtersLabel')}
               {activeCount > 0 && <span className="ml-1 text-muted-foreground">· {activeCount}</span>}
             </TabsTrigger>
-            <TabsTrigger value="threads" className="text-xs h-6 px-2">
-              Threads
-            </TabsTrigger>
+            {researchOn && (
+              <TabsTrigger value="threads" className="text-xs h-6 px-2">
+                Threads
+              </TabsTrigger>
+            )}
           </TabsList>
           {activeCount > 0 && (
             <Button variant="ghost" size="sm" onClick={clearAll} className="h-7 text-xs shrink-0">
@@ -68,11 +72,13 @@ export function TreeSidebar({ yearBounds }: TreeSidebarProps) {
             <TreeFiltersList yearBounds={yearBounds} />
           </ScrollArea>
         </TabsContent>
-        <TabsContent value="threads" className="flex-1 min-h-0 mt-0">
-          <ScrollArea className="h-full">
-            <ThreadsSidebarPanel />
-          </ScrollArea>
-        </TabsContent>
+        {researchOn && (
+          <TabsContent value="threads" className="flex-1 min-h-0 mt-0">
+            <ScrollArea className="h-full">
+              <ThreadsSidebarPanel />
+            </ScrollArea>
+          </TabsContent>
+        )}
       </Tabs>
     </aside>
   );

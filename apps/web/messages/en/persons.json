@@ -1,7 +1,7 @@
 {
   "page": {
     "title": "People",
-    "addNewPerson": "Add New Person",
+    "addNewPerson": "Add person",
     "metadataPerson": "Person",
     "metadataNotFound": "Person not found"
   },
@@ -250,6 +250,13 @@
       "updated": "Search attempt updated.",
       "deleted": "Search attempt deleted."
     }
+  },
+  "list": {
+    "count": "{count, plural, =0 {No people} one {# person} other {# people}}",
+    "select": "Select",
+    "done": "Done",
+    "born": "b.",
+    "died": "d."
   },
   "editor": {
     "titleNew": "Add person",

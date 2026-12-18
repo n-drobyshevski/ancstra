@@ -1,3 +1,4 @@
+import { isResearchPreviewOn } from '@/lib/research/preview';
 import { setRequestLocale } from 'next-intl/server';
 import { hasPermission } from '@ancstra/auth';
 import { getAuthContext } from '@/lib/auth/context';
@@ -46,7 +47,7 @@ export default async function SecondarySlot({
   let extra: React.ReactNode = null;
   if (ctx.role === 'viewer') {
     extra = <FeaturedAncestorCard dbFilename={ctx.dbFilename} familyId={ctx.familyId} />;
-  } else if (ctx.role === 'editor' && hasPermission(ctx.role, 'ai:research')) {
+  } else if (ctx.role === 'editor' && hasPermission(ctx.role, 'ai:research') && (await isResearchPreviewOn(ctx.userId))) {
     extra = <FactsheetsRecent dbFilename={ctx.dbFilename} />;
   } else if (isOwner && hasPermission(ctx.role, 'contributions:review')) {
     extra = (

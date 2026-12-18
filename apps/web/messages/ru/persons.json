@@ -1,7 +1,7 @@
 {
   "page": {
     "title": "Люди",
-    "addNewPerson": "Добавить нового человека",
+    "addNewPerson": "Добавить человека",
     "metadataPerson": "Человек",
     "metadataNotFound": "Человек не найден"
   },
@@ -250,6 +250,13 @@
       "updated": "Попытка поиска обновлена.",
       "deleted": "Попытка поиска удалена."
     }
+  },
+  "list": {
+    "count": "{count, plural, =0 {Нет людей} one {# человек} few {# человека} many {# человек} other {# человека}}",
+    "select": "Выбрать",
+    "done": "Готово",
+    "born": "р.",
+    "died": "ум."
   },
   "editor": {
     "titleNew": "Новый человек",

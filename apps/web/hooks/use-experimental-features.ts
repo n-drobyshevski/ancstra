@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import {
   EXPERIMENTAL_FEATURE_KEYS,
   type ExperimentalFeatureKey,
+  type PreviewFeatureKey,
   type ResolvedExperimentalState,
 } from '@ancstra/auth/experimental';
 import { trpc } from '@/lib/trpc/client';
@@ -25,6 +26,8 @@ export interface UseExperimentalFeaturesResult {
   policyAllowsUsers: boolean;
   masterEnabled: boolean;
   perFeature: Record<ExperimentalFeatureKey, boolean>;
+  /** Preview areas (research…): false while loading and until turned on. */
+  isPreviewEnabled: (key: PreviewFeatureKey) => boolean;
 }
 
 /**
@@ -56,6 +59,12 @@ export function useExperimentalFeatures(): UseExperimentalFeaturesResult {
       policyAllowsUsers: state?.policyAllowsUsers ?? false,
       masterEnabled: state?.masterEnabled ?? false,
       perFeature,
+      isPreviewEnabled: (key: PreviewFeatureKey) => state?.preview?.[key] === true,
     };
   }, [query.data, query.isLoading]);
+}
+
+/** Shorthand for the research preview gate used by nav and entry points. */
+export function useResearchPreview(): boolean {
+  return useExperimentalFeatures().isPreviewEnabled('research');
 }

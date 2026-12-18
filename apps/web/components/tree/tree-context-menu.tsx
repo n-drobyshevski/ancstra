@@ -1,5 +1,6 @@
 'use client';
 
+import { useResearchPreview } from '@/hooks/use-experimental-features';
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -211,6 +212,7 @@ function NodeItems({
 }: TreeContextMenuProps & { surface: { kind: 'node'; nodeId: string } }) {
   const router = useRouter();
   const t = useTranslations('tree.contextMenu');
+  const researchOn = useResearchPreview();
   const tRelations = useTranslations('tree.contextMenu.relations');
   const tToasts = useTranslations('tree.contextMenu.toasts');
   const person = persons.find((p) => p.id === surface.nodeId);
@@ -262,15 +264,17 @@ function NodeItems({
           <DropdownMenuShortcut>{formatShortcut('E')}</DropdownMenuShortcut>
         </DropdownMenuItem>
       </RoleGate>
-      <DropdownMenuItem
-        onSelect={() => {
-          router.push(`/persons/${person.id}?view=board`);
-          onClose();
-        }}
-      >
-        <FlaskConical />
-        <span>{t('research')}</span>
-      </DropdownMenuItem>
+      {researchOn && (
+        <DropdownMenuItem
+          onSelect={() => {
+            router.push(`/persons/${person.id}?view=board`);
+            onClose();
+          }}
+        >
+          <FlaskConical />
+          <span>{t('research')}</span>
+        </DropdownMenuItem>
+      )}
 
       <DropdownMenuSeparator />
 

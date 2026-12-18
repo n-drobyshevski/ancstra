@@ -1,5 +1,6 @@
 'use client';
 
+import { useResearchPreview } from '@/hooks/use-experimental-features';
 import { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -105,8 +106,9 @@ export function MobileTabBar() {
   const [moreOpen, setMoreOpen] = useState(false);
   const tNav = useTranslations('navigation.items');
   const tDock = useTranslations('navigation.mobileDock');
-  const visibleTabs = useVisibleNavItems(TABS);
-  const visibleSecondary = useVisibleNavItems(SECONDARY);
+  const researchOn = useResearchPreview();
+  const visibleTabs = useVisibleNavItems(TABS).filter((t) => researchOn || t.key !== 'research');
+  const visibleSecondary = useVisibleNavItems(SECONDARY).filter((i) => researchOn || i.key !== 'factsheets');
 
   // External help link (kept off the SECONDARY list because it's an anchor,
   // not a next/link Link, and the URL is env-driven).

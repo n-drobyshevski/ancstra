@@ -36,7 +36,8 @@
   },
   "mobileDock": {
     "ariaLabel": "Основная навигация",
-    "more": "Ещё"
+    "more": "Ещё",
+    "moreDescription": "Исследования, данные, настройки и справка"
   },
   "fab": {
     "actions": {

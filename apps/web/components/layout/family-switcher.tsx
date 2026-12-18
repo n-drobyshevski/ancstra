@@ -113,15 +113,17 @@ export function FamilySwitcher() {
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="-ml-1 flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent"
+          // Phones: just the family mark, a 44px button (like a workspace
+          // icon); the name is in the label and in the list it opens.
+          className="-ml-1 flex h-8 min-w-0 items-center gap-2 rounded-md px-1.5 text-sm hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-accent max-sm:ml-0 max-sm:size-11 max-sm:shrink-0 max-sm:justify-center max-sm:px-0"
           aria-label={t('triggerLabel', { name: active.name })}
           disabled={!!switching}
         >
           <FamilyMark id={(switching ?? active).id} name={(switching ?? active).name} />
-          <span className="truncate font-medium max-w-[9rem] sm:max-w-[16rem]">
+          <span className="truncate font-medium max-w-[9rem] sm:max-w-[16rem] max-sm:hidden">
             {switching ? t('switching', { name: switching.name }) : active.name}
           </span>
-          <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground max-sm:hidden" aria-hidden />
         </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-72 p-0">
