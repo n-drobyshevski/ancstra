@@ -4,6 +4,7 @@ import { TreeListSearch } from './tree-list-search';
 import { TreeFanChart } from './tree-fan-chart';
 import { TreeJumpSearch } from './tree-jump-search';
 import { TreeViewToggle } from './tree-view-toggle';
+import { ViewSwap } from '@/components/motion/view-swap';
 import { defaultFanRoot } from '@/lib/tree/fan';
 import { readHomePerson } from '@/lib/tree/view-prefs-storage';
 import { useHasPermission } from '@/lib/auth/use-has-permission';
@@ -630,6 +631,10 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     };
   }, [viewData, accumulatedRows]);
 
+  // Which view is on screen. Switching it (a navigation, so a transition)
+  // crossfades the view area instead of swapping it in one frame.
+  const viewKey = viewData.kind === 'canvas' ? chart : 'list';
+
   // Hide palette in table view
   const showPalette = paletteOpen && view === 'canvas' && viewData.kind === 'canvas';
 
@@ -643,6 +648,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
       <div className="hidden h-full min-w-0 md:flex" onClick={dismissSidebar}>
         {showPalette && <PersonPalette onClose={() => setPaletteOpen(false)} />}
 
+        <ViewSwap name="tree-view-desktop" swapKey={viewKey}>
         {viewData.kind === 'canvas' && chart === 'fan' ? (
           isDesktop ? (
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -764,6 +770,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             </div>
           </div>
         )}
+        </ViewSwap>
 
         {selectedPerson && (
           <TreeDetailPanel
@@ -778,6 +785,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
 
       {/* Mobile layout */}
       <div className="flex h-full flex-col md:hidden">
+        <ViewSwap name="tree-view-phone" swapKey={viewKey}>
         {viewData.kind === 'canvas' ? (
           chart === 'fan' && isDesktop === null ? <TreeFanSkeleton /> : isDesktop === false && chart === 'fan' ? (
             <div className="flex min-h-0 flex-1 flex-col">
@@ -954,6 +962,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             </div>
           </div>
         )}
+        </ViewSwap>
         <MobileDetailSheet
           person={sidebarMobile ? selectedPerson : null}
           treeData={detailPanelTreeData}

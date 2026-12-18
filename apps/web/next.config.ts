@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
     // process instead of sharp. The endpoint is public on the self-hosted
     // server; only WebP, PNG, JPEG and GIF output is supported.
     imgOptSafeMode: true,
+    // React <ViewTransition> on route navigations (components/motion/view-swap).
+    viewTransition: true,
     optimizePackageImports: ['lucide-react', 'recharts', '@xyflow/react', 'date-fns', 'radix-ui'],
   },
   cacheComponents: true,

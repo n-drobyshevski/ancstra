@@ -32,6 +32,8 @@ interface SearchResultsProps {
   providers?: ProviderProgress[];
   /** True once every source has answered (or timed out). */
   isComplete?: boolean;
+  /** Results on screen are from the previous query; the new one is running. */
+  isStale?: boolean;
 }
 
 interface ProviderGroup {
@@ -51,6 +53,7 @@ export function SearchResults({
   bookmarkedUrls,
   providers = [],
   isComplete = true,
+  isStale = false,
 }: SearchResultsProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(loadCollapsed);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -91,9 +94,9 @@ export function SearchResults({
   }, []);
 
   const nothingYet = !results || results.length === 0;
-  if (isLoading || (nothingYet && !isComplete && !error)) {
+  if (!isStale && (isLoading || (nothingYet && !isComplete && !error))) {
     return (
-      <div className="space-y-4" aria-busy="true" aria-label="Loading search results">
+      <div className="space-y-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-300" aria-busy="true" aria-label="Loading search results">
         {providers.length > 0 ? (
           <ProviderStatusStrip providers={providers} />
         ) : (
@@ -149,7 +152,7 @@ export function SearchResults({
 
   if (results && results.length === 0) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200">
         <ProviderStatusStrip providers={providers} />
       <div className="py-12 text-center">
         <p className="text-sm text-muted-foreground mb-3">
@@ -168,22 +171,40 @@ export function SearchResults({
   const pendingCount = providers.filter((p) => p.status === 'pending').length;
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200" aria-busy={isStale || undefined}>
       <div className="space-y-2">
         <p aria-live="polite" className="text-sm text-muted-foreground">
-          {results.length} result{results.length !== 1 ? 's' : ''} found
-          {!isComplete && pendingCount > 0 ? (
-            <span> · still searching {pendingCount} source{pendingCount !== 1 ? 's' : ''}…</span>
-          ) : null}
+          {isStale ? (
+            <span className="inline-flex items-center gap-1.5">
+              <Loader2 aria-hidden className="size-3.5 motion-safe:animate-spin" />
+              Searching for &ldquo;{query}&rdquo;…
+            </span>
+          ) : (
+            <>
+              {results.length} result{results.length !== 1 ? 's' : ''} found
+              {!isComplete && pendingCount > 0 ? (
+                <span> · still searching {pendingCount} source{pendingCount !== 1 ? 's' : ''}…</span>
+              ) : null}
+            </>
+          )}
         </p>
         <ProviderStatusStrip providers={providers} />
       </div>
+      {/* The previous query's results stay, dimmed, until the new search's
+          first source answers: no blank-to-skeleton flash between searches. */}
+      <div
+        className={cn(
+          'space-y-4 transition-opacity duration-200 motion-reduce:transition-none',
+          isStale && 'pointer-events-none opacity-45',
+        )}
+      >
       {groups.map((group) => {
         const Icon = group.icon;
         const isCollapsed = collapsed.has(group.providerId);
 
         return (
-          <div key={group.providerId} className="space-y-2">
+          // A source that answers later fades in rather than popping in.
+          <div key={group.providerId} className="space-y-2 motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-300">
             <button
               type="button"
               onClick={() => toggleGroup(group.providerId)}
@@ -237,6 +258,7 @@ export function SearchResults({
           </div>
         );
       })}
+      </div>
     </div>
   );
 }
