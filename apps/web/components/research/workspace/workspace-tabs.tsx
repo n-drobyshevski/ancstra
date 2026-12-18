@@ -2,6 +2,7 @@
 
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { useCallback, useMemo, useRef, useState, useEffect } from 'react';
+import { useTranslations } from 'next-intl';
 import {
   LayoutGrid,
   Table2,
@@ -47,11 +48,10 @@ export type WorkspaceView =
   | 'proof'
   | 'biography';
 
+/** Label and description live in messages: persons.detail.tabs.<value>. */
 interface TabDef {
   value: WorkspaceView;
-  label: string;
   icon: LucideIcon;
-  description: string;
   /** Required permission to see this tab. Omitted = visible to anyone with a membership. */
   permission?: Permission;
   /**
@@ -65,43 +65,44 @@ interface TabDef {
 }
 
 interface TabGroup {
-  label: string;
+  /** persons.detail.tabs.groups.<key> */
+  key: 'core' | 'research' | 'output';
   tabs: TabDef[];
 }
 
 const TAB_GROUPS: TabGroup[] = [
   {
-    label: 'Core',
+    key: 'core',
     tabs: [
       // Record/Timeline/Conflicts are read-only views available to anyone who
       // can see the person — viewer included. Edit affordances inside the
       // Record tab are gated separately by their own server checks.
-      { value: 'record',       label: 'Record',       icon: UserPen,          description: 'Vital information & family' },
-      { value: 'timeline',     label: 'Timeline',     icon: Clock,            description: 'Chronological events' },
-      { value: 'conflicts',    label: 'Conflicts',    icon: GitCompareArrows, description: 'Contradicting facts' },
+      { value: 'record',       icon: UserPen },
+      { value: 'timeline',     icon: Clock },
+      { value: 'conflicts',    icon: GitCompareArrows },
       // Bundle E 2026-05-26: F1 + F2 — search-attempts log. No permission
       // clause — visible to all roles (viewer+). AI-research gating lives on
       // the write endpoints, not the read surface.
-      { value: 'research-log', label: 'Research log', icon: BookmarkPlus,     description: 'Search attempts and negative results', researchPreview: true },
+      { value: 'research-log', icon: BookmarkPlus,     researchPreview: true },
     ],
   },
   {
-    label: 'Research',
+    key: 'research',
     // Entire group requires ai:research — viewer / editor-without-AI / lensed
     // viewer all see no Research-group tabs at all.
     tabs: [
-      { value: 'board',      label: 'Board',      icon: LayoutGrid, description: 'Sources & fact extraction', permission: 'ai:research', researchPreview: true },
-      { value: 'matrix',     label: 'Matrix',     icon: Table2,     description: 'Fact-by-source comparison',  permission: 'ai:research', researchPreview: true },
-      { value: 'factsheets', label: 'Factsheets', icon: Layers,     description: 'Organized fact collections', permission: 'ai:research', researchPreview: true },
-      { value: 'hints',      label: 'Hints',      icon: BookOpen,   description: 'AI-matched candidates',      permission: 'ai:research', researchPreview: true },
-      { value: 'canvas',     label: 'Canvas',     icon: PenTool,    description: 'Visual evidence map',        permission: 'ai:research', researchPreview: true },
+      { value: 'board',      icon: LayoutGrid, permission: 'ai:research', researchPreview: true },
+      { value: 'matrix',     icon: Table2,     permission: 'ai:research', researchPreview: true },
+      { value: 'factsheets', icon: Layers,     permission: 'ai:research', researchPreview: true },
+      { value: 'hints',      icon: BookOpen,   permission: 'ai:research', researchPreview: true },
+      { value: 'canvas',     icon: PenTool,    permission: 'ai:research', researchPreview: true },
     ],
   },
   {
-    label: 'Output',
+    key: 'output',
     tabs: [
-      { value: 'proof',      label: 'Proof',      icon: FileText,   description: 'Proof statement builder', permission: 'ai:research', researchPreview: true },
-      { value: 'biography',  label: 'Biography',  icon: BookMarked, description: 'AI-generated narrative',   permission: 'ai:research', experimentalFeature: 'biography', researchPreview: true },
+      { value: 'proof',      icon: FileText,   permission: 'ai:research', researchPreview: true },
+      { value: 'biography',  icon: BookMarked, permission: 'ai:research', experimentalFeature: 'biography', researchPreview: true },
     ],
   },
 ];
@@ -216,6 +217,9 @@ export function WorkspaceTabs({
   const tabRefsMap = useRef<Map<WorkspaceView, HTMLButtonElement>>(new Map());
   const [indicator, setIndicator] = useState<IndicatorState>({ left: 0, width: 0 });
   const [sheetOpen, setSheetOpen] = useState(false);
+  const t = useTranslations('persons.detail.tabs');
+  const label = (v: WorkspaceView) => t(`${v}.label`);
+  const description = (v: WorkspaceView) => t(`${v}.description`);
 
   // If a deep-linked view is hidden under the user's effective role (e.g. an
   // admin lensed-down to viewer hits /persons/[id]?view=hints), fall back to
@@ -300,12 +304,12 @@ export function WorkspaceTabs({
         <div
           ref={scrollRef}
           role="tablist"
-          aria-label="Workspace views"
+          aria-label={t('ariaLabel')}
           onKeyDown={handleKeyDown}
           className="relative flex gap-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {visibleGroups.map((group, groupIndex) => (
-            <div key={group.label} className="contents">
+            <div key={group.key} className="contents">
               {/* Divider between groups */}
               {groupIndex > 0 && (
                 <div className="flex items-center mx-4" aria-hidden="true">
@@ -338,13 +342,13 @@ export function WorkspaceTabs({
                         )}
                       >
                         <Icon className="size-3.5" />
-                        {tab.label}
+                        {label(tab.value)}
                         {getBadge(tab.value, conflictCount, hintCount, factsheetCount, searchAttemptCount)}
                       </button>
                     </TooltipTrigger>
                     {shortcut && (
                       <TooltipContent side="bottom" className="text-xs">
-                        {tab.description} <kbd className="ml-1.5 rounded bg-muted px-1 py-0.5 text-[10px] font-mono text-muted-foreground">{shortcut}</kbd>
+                        {description(tab.value)} <kbd className="ml-1.5 rounded bg-muted px-1 py-0.5 text-[10px] font-mono text-muted-foreground">{shortcut}</kbd>
                       </TooltipContent>
                     )}
                   </Tooltip>
@@ -366,7 +370,7 @@ export function WorkspaceTabs({
       <div className="border-b border-border md:hidden">
         <div
           role="tablist"
-          aria-label="Workspace views"
+          aria-label={t('ariaLabel')}
           className="relative flex items-center overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {mobileTabs.map((tab) => {
@@ -381,7 +385,7 @@ export function WorkspaceTabs({
                 tabIndex={isActive ? 0 : -1}
                 onClick={() => setView(tab.value)}
                 className={cn(
-                  'relative inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-3 py-2.5',
+                  'relative inline-flex h-11 shrink-0 items-center gap-1 whitespace-nowrap px-3',
                   'text-sm font-medium rounded-md',
                   'transition-all duration-150',
                   'hover:bg-muted/50 active:scale-[0.98]',
@@ -392,7 +396,7 @@ export function WorkspaceTabs({
                 )}
               >
                 <Icon className="size-3.5" />
-                {tab.label}
+                {label(tab.value)}
                 {getBadge(tab.value, conflictCount, hintCount, factsheetCount, searchAttemptCount)}
               </button>
             );
@@ -402,7 +406,7 @@ export function WorkspaceTabs({
           <button
             onClick={() => setSheetOpen(true)}
             className={cn(
-              'relative inline-flex shrink-0 items-center gap-1 whitespace-nowrap px-3 py-2.5',
+              'relative inline-flex h-11 shrink-0 items-center gap-1 whitespace-nowrap px-3',
               'text-sm font-medium rounded-md',
               'transition-all duration-150',
               'text-muted-foreground hover:bg-muted/50 hover:text-foreground active:scale-[0.98]',
@@ -410,7 +414,7 @@ export function WorkspaceTabs({
             )}
           >
             <ChevronsUpDown className="size-3.5" />
-            More
+            {t('more')}
           </button>
         </div>
       </div>
@@ -419,17 +423,17 @@ export function WorkspaceTabs({
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
         <SheetContent side="bottom" className="max-h-[85dvh]">
           <SheetHeader>
-            <SheetTitle>All Views</SheetTitle>
+            <SheetTitle>{t('allViews')}</SheetTitle>
             <SheetDescription className="sr-only">
-              Select a workspace view
+              {t('selectView')}
             </SheetDescription>
           </SheetHeader>
 
           <div className="overflow-y-auto pb-4">
             {visibleGroups.map((group) => (
-              <div key={group.label}>
+              <div key={group.key}>
                 <p className="px-3 pt-3 pb-1 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  {group.label}
+                  {t(`groups.${group.key}`)}
                 </p>
 
                 <div className="grid gap-0.5">
@@ -453,9 +457,9 @@ export function WorkspaceTabs({
                       >
                         <Icon className="size-4 shrink-0" />
                         <span className="flex-1 text-left">
-                          <span className="block">{tab.label}</span>
+                          <span className="block">{label(tab.value)}</span>
                           <span className="block text-xs font-normal text-muted-foreground">
-                            {tab.description}
+                            {description(tab.value)}
                           </span>
                         </span>
                         {getBadge(tab.value, conflictCount, hintCount, factsheetCount, searchAttemptCount)}

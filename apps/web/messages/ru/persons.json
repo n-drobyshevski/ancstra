@@ -327,5 +327,152 @@
     "leaveBody": "Введённые данные не сохранятся.",
     "leaveKeep": "Продолжить",
     "leaveDiscard": "Не сохранять"
+  },
+  "detail": {
+    "back": "Люди",
+    "breadcrumb": "Навигация",
+    "born": "р. {date}",
+    "died": "ум. {date}",
+    "actions": "Действия",
+    "edit": "Изменить",
+    "searchSources": "Искать источники",
+    "askAi": "Спросить ИИ",
+    "tabs": {
+      "ariaLabel": "Разделы человека",
+      "more": "Ещё",
+      "allViews": "Все разделы",
+      "selectView": "Выберите раздел",
+      "groups": {
+        "core": "Человек",
+        "research": "Исследование",
+        "output": "Итоги"
+      },
+      "record": {
+        "label": "Запись",
+        "description": "Основные сведения и семья"
+      },
+      "timeline": {
+        "label": "Хронология",
+        "description": "События по порядку"
+      },
+      "conflicts": {
+        "label": "Противоречия",
+        "description": "Несовпадающие факты"
+      },
+      "research-log": {
+        "label": "Журнал поиска",
+        "description": "Поиски и отрицательные результаты"
+      },
+      "board": {
+        "label": "Доска",
+        "description": "Источники и извлечение фактов"
+      },
+      "matrix": {
+        "label": "Матрица",
+        "description": "Факты против источников"
+      },
+      "factsheets": {
+        "label": "Сводки",
+        "description": "Сгруппированные факты"
+      },
+      "hints": {
+        "label": "Подсказки",
+        "description": "Возможные совпадения"
+      },
+      "canvas": {
+        "label": "Холст",
+        "description": "Карта доказательств"
+      },
+      "proof": {
+        "label": "Доказательство",
+        "description": "Обоснование вывода"
+      },
+      "biography": {
+        "label": "Биография",
+        "description": "Жизнеописание"
+      }
+    },
+    "record": {
+      "vitals": "Основные сведения",
+      "born": "{sex, select, F {Родилась} other {Родился}}",
+      "died": "{sex, select, F {Умерла} other {Умер}}",
+      "sex": "Пол",
+      "status": "Статус",
+      "living": "{sex, select, F {Жива} other {Жив}}",
+      "deceased": "{sex, select, F {Умерла} other {Умер}}",
+      "notes": "Заметки",
+      "sexValues": {
+        "M": "Мужской",
+        "F": "Женский",
+        "U": "Неизвестен"
+      },
+      "emptyTitle": "Рождение, смерть и заметки ещё не указаны.",
+      "emptyHint": "Добавьте их через «Изменить».",
+      "saved": "Изменения сохранены",
+      "saveFailed": "Не удалось сохранить изменения",
+      "form": {
+        "name": "Имя",
+        "givenName": "Имя",
+        "surname": "Фамилия",
+        "birth": "Рождение",
+        "death": "Смерть",
+        "date": "Дата",
+        "place": "Место",
+        "birthDatePlaceholder": "15 мар 1880",
+        "birthPlacePlaceholder": "Москва, Россия",
+        "deathDatePlaceholder": "22 ноя 1945",
+        "deathPlacePlaceholder": "Минск, Беларусь",
+        "isLiving": "Человек жив",
+        "notesPlaceholder": "Подробности жизни, откуда известны факты…",
+        "save": "Сохранить",
+        "saving": "Сохранение…",
+        "cancel": "Отмена",
+        "notes": "Заметки"
+      },
+      "family": "Семья",
+      "add": "Добавить",
+      "addTo": "Добавить: {section}",
+      "linkExisting": "Связать с человеком из древа",
+      "createNew": "Добавить нового человека",
+      "linkFather": "Связать отца",
+      "newFather": "Добавить нового отца",
+      "linkMother": "Связать мать",
+      "newMother": "Добавить новую мать",
+      "sections": {
+        "spouses": "Супруги",
+        "parents": "Родители",
+        "children": "Дети",
+        "siblings": "Братья и сёстры"
+      },
+      "empty": {
+        "spouses": "Супругов пока нет",
+        "parents": "Родителей пока нет",
+        "children": "Детей пока нет",
+        "siblings": "Братьев и сестёр пока нет"
+      },
+      "relation": {
+        "husband": "Муж",
+        "wife": "Жена",
+        "spouse": "Супруг(а)",
+        "father": "Отец",
+        "mother": "Мать",
+        "parent": "Родитель",
+        "son": "Сын",
+        "daughter": "Дочь",
+        "child": "Ребёнок",
+        "brother": "Брат",
+        "sister": "Сестра",
+        "sibling": "Брат или сестра"
+      },
+      "deleteHint": "Удалить человека вместе с событиями, цитатами и семейными связями.",
+      "delete": "Удалить",
+      "deleting": "Удаление…",
+      "deleteTitle": "Удалить {name}?",
+      "deleteBody": "События, цитаты и семейные связи тоже будут удалены. Это нельзя отменить.",
+      "deleted": "Человек удалён",
+      "deleteFailed": "Не удалось удалить человека",
+      "cancel": "Отмена"
+    },
+    "loading": "Загрузка"
   }
 }

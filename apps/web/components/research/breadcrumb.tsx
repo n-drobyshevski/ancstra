@@ -9,21 +9,8 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import type { WorkspaceView } from './workspace/workspace-tabs';
-
-const VIEW_LABELS: Record<WorkspaceView, string> = {
-  record: 'Record',
-  board: 'Board',
-  matrix: 'Matrix',
-  conflicts: 'Conflicts',
-  timeline: 'Timeline',
-  canvas: 'Canvas',
-  hints: 'Hints',
-  proof: 'Proof',
-  factsheets: 'Factsheets',
-  biography: 'Biography',
-  'research-log': 'Research log',  // Bundle E 2026-05-26
-};
 
 const VIEW_ICONS: Record<WorkspaceView, LucideIcon> = {
   record: UserPen, board: LayoutGrid, matrix: Table2,
@@ -40,18 +27,20 @@ interface ResearchBreadcrumbProps {
 function BreadcrumbInner({ personName }: ResearchBreadcrumbProps) {
   const searchParams = useSearchParams();
   const pathname = usePathname();
-  const view = (searchParams.get('view') as WorkspaceView) || 'record';
-  const viewLabel = VIEW_LABELS[view] ?? 'Record';
+  const t = useTranslations('persons.detail');
+  const requested = (searchParams.get('view') as WorkspaceView) || 'record';
+  const view: WorkspaceView = requested in VIEW_ICONS ? requested : 'record';
+  const viewLabel = t(`tabs.${view}.label`);
 
   return (
-    <nav aria-label="Breadcrumb">
+    <nav aria-label={t('breadcrumb')}>
       <ol className="flex items-center gap-1 text-sm md:text-xs">
         <li>
           <Link
             href="/persons"
             className="text-muted-foreground transition-colors hover:text-primary"
           >
-            People
+            {t('back')}
           </Link>
         </li>
         <li aria-hidden="true">
