@@ -20,6 +20,12 @@ vi.mock('@/components/auth/role-gate', () => ({
   RoleGate: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
 
+// Research preview reads tRPC; the card only needs a boolean here.
+vi.mock('@/hooks/use-experimental-features', () => ({
+  useResearchPreview: () => false,
+  useExperimentalFeatures: () => ({ isEnabled: () => false, isPreviewEnabled: () => false }),
+}));
+
 beforeEach(() => {
   cleanup();
   localStorage.clear();
