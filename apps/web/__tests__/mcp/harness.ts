@@ -5,7 +5,7 @@
  * (runFamilySchemaDDL + ensureFamilySchema) in a temp file.
  *
  * Usage (top level of a test file):
- *   const mcp = useMcpFamily({ familyName: 'Testovas', seed: async (db) => { ... } });
+ *   const mcp = setupMcpFamily({ familyName: 'Testovas', seed: async (db) => { ... } });
  *   ... await callTool(await seedToken(mcp, ['research']), 'list_families', {});
  *
  * Importing this module registers the `@/lib/db-singleton` and `next/cache`
@@ -54,7 +54,7 @@ export interface UseMcpFamilyOptions {
  * Registers beforeAll/beforeEach/afterAll hooks that build a temp family DB
  * and a fresh central DB (user `u-alice`, owner of family `f1`) per test.
  */
-export function useMcpFamily(opts: UseMcpFamilyOptions): McpFamilyContext {
+export function setupMcpFamily(opts: UseMcpFamilyOptions): McpFamilyContext {
   let tmpDir = '';
   let familyUrl = '';
   let familyDb: FamilyDb;

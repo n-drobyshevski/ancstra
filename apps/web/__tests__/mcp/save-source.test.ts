@@ -4,9 +4,9 @@
  */
 import { describe, it, expect } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { useMcpFamily, insertPerson, seedToken as seedTokenFor, callTool, NOW } from './harness';
+import { setupMcpFamily, insertPerson, seedToken as seedTokenFor, callTool, NOW } from './harness';
 
-const mcp = useMcpFamily({
+const mcp = setupMcpFamily({
   familyName: 'Testovas',
   tmpPrefix: 'ancstra-mcp-source-',
   seed: async (db) => {

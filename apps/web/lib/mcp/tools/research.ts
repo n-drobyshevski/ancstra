@@ -12,6 +12,7 @@ import {
   createFactsheetLink,
   saveResearchExcerpt,
   createThread,
+  analyzeFactsheet,
   detectFactsheetConflicts,
   getFactsheet,
   isFactsheetPromotable,
@@ -249,7 +250,7 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Get a factsheet',
       description:
-        'A factsheet (working hypothesis about one person) with its facts, links to other factsheets, unresolved conflicts, likely duplicates already in the tree, and whether it can be promoted.',
+        'A factsheet (working hypothesis about one person) with its facts, links to other factsheets, conflicts (values that really disagree), compatible values (same thing at different precision, e.g. "1903" and "abt 1903"; they do not block promotion), likely duplicates already in the tree, and whether it can be promoted.',
       inputSchema: z.object({ family: familyArg, factsheet_id: z.string().min(1) }),
       annotations: READ_ONLY,
     },
@@ -257,8 +258,8 @@ export function registerResearchTools(server: McpServer) {
       const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
       const sheet = await getFactsheet(fam.db, input.factsheet_id);
       if (!sheet) throw new McpToolError(`No factsheet ${input.factsheet_id}.`);
-      const [conflicts, duplicates, promotable] = await Promise.all([
-        detectFactsheetConflicts(fam.db, sheet.id),
+      const [{ conflicts, compatible }, duplicates, promotable] = await Promise.all([
+        analyzeFactsheet(fam.db, sheet.id),
         checkDuplicates(fam.db, sheet.id),
         isFactsheetPromotable(fam.db, sheet.id),
       ]);
@@ -276,6 +277,8 @@ export function registerResearchTools(server: McpServer) {
           id: l.id, from: l.fromFactsheetId, to: l.toFactsheetId, relationship: l.relationshipType, confidence: l.confidence,
         })),
         conflicts: conflicts.map((c) => ({ type: c.factType, values: c.facts.map((f) => ({ factId: f.id, value: f.factValue })) })),
+        // Values that differ only in precision or looseness ("1903", "abt 1903"). They do not block promotion.
+        compatible: compatible.map((c) => ({ type: c.factType, values: c.facts.map((f) => ({ factId: f.id, value: f.factValue })) })),
         duplicates: duplicates.slice(0, 5).map(maskDuplicate),
         promotable: promotable.promotable,
         blockers: promotable.blockers,

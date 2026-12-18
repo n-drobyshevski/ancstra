@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as schema from '@ancstra/db/schema';
 import { createTestCentralDb, type TestCentralDb } from '@ancstra/db/test-fixtures';
 import { createFact } from '../facts/queries';
-import { detectConflicts, resolveConflict, MULTI_VALUED_TYPES } from '../facts/conflicts';
+import { detectConflicts, analyzePersonFacts, resolveConflict, MULTI_VALUED_TYPES } from '../facts/conflicts';
 
 let sqlite: import('better-sqlite3').Database;
 let db: TestCentralDb;
@@ -208,6 +208,26 @@ describe('Conflict Detection', () => {
 
     const conflicts = await detectConflicts(db as any, 'person-1');
     expect(conflicts).toHaveLength(0);
+  });
+
+  it('uses the shared rules: a father and a mother, and "1903" with "abt 1903", are not conflicts', async () => {
+    const add = (factType: string, factValue: string, item: string) =>
+      createFact(db as any, { personId: 'person-1', factType, factValue, researchItemId: item, provenance: 'derived' } as any);
+    await add('parent_name', 'Pavel Testov', 'item-1');
+    await add('parent_name', 'Anna Testova', 'item-2');
+    await add('birth_date', '1903', 'item-1');
+    await add('birth_date', 'abt 1903', 'item-2');
+    expect(await detectConflicts(db as any, 'person-1')).toHaveLength(0);
+    const { compatible } = await analyzePersonFacts(db as any, 'person-1');
+    expect(compatible.map((c) => [c.valueA, c.valueB].sort())).toEqual([['1903', 'abt 1903']]);
+  });
+
+  it('flags three different parents', async () => {
+    for (const [i, name] of ['Pavel Testov', 'Anna Testova', 'Nikolai Testov'].entries()) {
+      await createFact(db as any, { personId: 'person-1', factType: 'parent_name', factValue: name, researchItemId: i === 2 ? undefined : `item-${i + 1}`, provenance: i === 2 ? 'user_inference' : 'derived' } as any);
+    }
+    expect((await detectConflicts(db as any, 'person-1')).every((c) => c.factType === 'parent_name')).toBe(true);
+    expect(await detectConflicts(db as any, 'person-1')).toHaveLength(3);
   });
 
   it('excludes multi-valued types (residence with different values = no conflict)', async () => {

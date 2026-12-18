@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Database } from '@ancstra/db';
-import { MULTI_VALUED_TYPES } from '../facts/conflicts';
+import { analyzeFacts, isUnresolved, type FactFinding, type RuleFact } from '../facts/conflict-rules';
 
 export interface FactsheetConflict {
   factType: string;
@@ -17,62 +17,76 @@ export interface PromotabilityResult {
   promotable: boolean;
   blockers: string[];
   conflicts: FactsheetConflict[];
+  /** Pairs of facts that differ only in precision or looseness; they do not block promotion. */
+  compatible: CompatibleFactPair[];
+}
+
+interface FactsheetFactRow extends RuleFact {
+  confidence: string;
+}
+
+export interface CompatibleFactPair {
+  factType: string;
+  facts: [FactsheetFactRow, FactsheetFactRow];
+}
+
+export interface FactsheetAnalysis {
+  conflicts: FactsheetConflict[];
+  /** Facts that differ only in precision or looseness ("1903" and "abt 1903"). Shown, never blocking. */
+  compatible: CompatibleFactPair[];
+}
+
+const toConflict = (finding: FactFinding<FactsheetFactRow>): FactsheetConflict => ({
+  factType: finding.factType,
+  facts: finding.facts.map((f) => ({
+    id: f.id,
+    factValue: f.factValue,
+    confidence: f.confidence,
+    accepted: f.accepted ?? null,
+    researchItemId: f.researchItemId,
+  })),
+});
+
+/** The factsheet's facts as the shared conflict rules read them. */
+export async function loadFactsheetFacts(db: Database, factsheetIds: string[]) {
+  if (factsheetIds.length === 0) return new Map<string, FactsheetFactRow[]>();
+  const rows = await db.all<FactsheetFactRow & { factsheetId: string; accepted: number | null }>(sql`
+    SELECT id, factsheet_id AS factsheetId, fact_type AS factType, fact_value AS factValue,
+           confidence, accepted, research_item_id AS researchItemId
+    FROM research_facts
+    WHERE factsheet_id IN (${sql.join(factsheetIds.map((id) => sql`${id}`), sql`, `)})
+    ORDER BY fact_type, fact_value
+  `);
+  const byFactsheet = new Map<string, FactsheetFactRow[]>();
+  for (const { factsheetId, ...row } of rows) {
+    const list = byFactsheet.get(factsheetId) ?? [];
+    list.push({ ...row, accepted: row.accepted === null ? null : row.accepted === 1 });
+    byFactsheet.set(factsheetId, list);
+  }
+  return byFactsheet;
+}
+
+/** Conflicts of a factsheet's facts that still need a decision, per the shared rules. */
+export function unresolvedConflictsOf(facts: FactsheetFactRow[]): FactsheetConflict[] {
+  return analyzeFacts(facts).conflicts.filter(isUnresolved).map(toConflict);
 }
 
 /**
- * Detect conflicts within a factsheet — same fact_type with different values
- * for single-valued types.
+ * Conflicts and compatible pairs within a factsheet, by the shared rules in
+ * facts/conflict-rules.ts.
  */
+export async function analyzeFactsheet(db: Database, factsheetId: string): Promise<FactsheetAnalysis> {
+  const facts = (await loadFactsheetFacts(db, [factsheetId])).get(factsheetId) ?? [];
+  const { conflicts, compatible } = analyzeFacts(facts);
+  return { conflicts: conflicts.map(toConflict), compatible };
+}
+
+/** Detect real conflicts within a factsheet. Compatible values are not conflicts. */
 export async function detectFactsheetConflicts(
   db: Database,
   factsheetId: string,
 ): Promise<FactsheetConflict[]> {
-  const multiValued = MULTI_VALUED_TYPES as readonly string[];
-
-  // Get all facts grouped by type
-  const facts = await db.all<{
-    id: string;
-    factType: string;
-    factValue: string;
-    confidence: string;
-    accepted: number | null;
-    researchItemId: string | null;
-  }>(sql`
-    SELECT id, fact_type as factType, fact_value as factValue,
-           confidence, accepted, research_item_id as researchItemId
-    FROM research_facts
-    WHERE factsheet_id = ${factsheetId}
-    ORDER BY fact_type, fact_value
-  `);
-
-  // Group by type
-  const byType = new Map<string, typeof facts>();
-  for (const fact of facts) {
-    if (multiValued.includes(fact.factType)) continue;
-    const group = byType.get(fact.factType) ?? [];
-    group.push(fact);
-    byType.set(fact.factType, group);
-  }
-
-  // Find types with multiple distinct values
-  const conflicts: FactsheetConflict[] = [];
-  for (const [factType, group] of byType) {
-    const uniqueValues = new Set(group.map(f => f.factValue));
-    if (uniqueValues.size > 1) {
-      conflicts.push({
-        factType,
-        facts: group.map(f => ({
-          id: f.id,
-          factValue: f.factValue,
-          confidence: f.confidence,
-          accepted: f.accepted === null ? null : f.accepted === 1,
-          researchItemId: f.researchItemId,
-        })),
-      });
-    }
-  }
-
-  return conflicts;
+  return (await analyzeFactsheet(db, factsheetId)).conflicts;
 }
 
 /**
@@ -116,19 +130,19 @@ export async function isFactsheetPromotable(
   `);
 
   if (!sheets[0]) {
-    return { promotable: false, blockers: ['Factsheet not found'], conflicts: [] };
+    return { promotable: false, blockers: ['Factsheet not found'], conflicts: [], compatible: [] };
   }
 
   if (sheets[0].status === 'promoted' || sheets[0].status === 'merged') {
-    return { promotable: false, blockers: ['Factsheet already promoted/merged'], conflicts: [] };
+    return { promotable: false, blockers: ['Factsheet already promoted/merged'], conflicts: [], compatible: [] };
   }
 
   if (sheets[0].status === 'dismissed') {
-    return { promotable: false, blockers: ['Factsheet is dismissed'], conflicts: [] };
+    return { promotable: false, blockers: ['Factsheet is dismissed'], conflicts: [], compatible: [] };
   }
 
   // Check for unresolved conflicts
-  const conflicts = await detectFactsheetConflicts(db, factsheetId);
+  const { conflicts, compatible } = await analyzeFactsheet(db, factsheetId);
   const unresolvedConflicts = conflicts.filter(c =>
     c.facts.some(f => f.accepted === null)
   );
@@ -152,5 +166,6 @@ export async function isFactsheetPromotable(
     promotable: blockers.length === 0,
     blockers,
     conflicts,
+    compatible,
   };
 }

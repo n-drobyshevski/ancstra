@@ -13,7 +13,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { refreshSummary } from '@ancstra/db';
-import { useMcpFamily, insertPerson, seedToken, rpc, callTool, NOW } from './harness';
+import { setupMcpFamily, insertPerson, seedToken, rpc, callTool, NOW } from './harness';
 
 const SURNAME = 'Zzlivingtestova';
 const LIVING = 'p-living';
@@ -22,7 +22,7 @@ const FATHER = 'p-father';
 const SPOUSE = 'p-spouse';
 const REFUSAL = 'This person may be living. Ancstra does not research living people through the connector.';
 
-const mcp = useMcpFamily({
+const mcp = setupMcpFamily({
   familyName: 'Testovas',
   tmpPrefix: 'ancstra-mcp-privacy-',
   seed: async (db) => {

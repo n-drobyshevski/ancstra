@@ -76,10 +76,13 @@ export type {
 // Conflict Detection & Resolution
 export {
   detectConflicts,
+  analyzePersonFacts,
   resolveConflict,
   MULTI_VALUED_TYPES,
 } from './facts/conflicts';
 export type { ConflictPair } from './facts/conflicts';
+export { compareFactValues, analyzeFacts } from './facts/conflict-rules';
+export type { ValueRelation, RuleFact, FactAnalysis, FactFinding } from './facts/conflict-rules';
 
 // Factsheets
 export {
@@ -98,6 +101,7 @@ export {
   getFactsheetCluster,
   suggestFactsheetLinks,
   detectFactsheetConflicts,
+  analyzeFactsheet,
   resolveFactsheetConflict,
   isFactsheetPromotable,
   checkDuplicates,
