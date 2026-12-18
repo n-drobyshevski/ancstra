@@ -4,6 +4,8 @@ import { hasPermission } from '@ancstra/auth';
 import { getAuthContext } from '@/lib/auth/context';
 import { getCachedTreeOverview } from '@/lib/cache/dashboard-overview';
 import { getCachedActivityFeed } from '@/lib/cache/activity';
+import { getActivityVisibility, filterEntriesByVisibility } from '@/lib/activity-visibility';
+import { redactActivityForRole } from '@/lib/activity-redaction';
 import { getCachedFamilyHealthSummary } from '@/lib/cache/dashboard-heroes';
 import { isDashboardV2Enabled } from '@/lib/flags/dashboard-v2';
 import type { Locale } from '@/i18n/routing';
@@ -44,6 +46,17 @@ export default async function SecondarySlot({
     isOwner ? getCachedFamilyHealthSummary(ctx.familyId) : Promise.resolve(null),
   ]);
 
+  // The cached feed is role-agnostic: trim to what this role may see and
+  // redact living people before anything reaches the client.
+  const activityItems = await redactActivityForRole(
+    filterEntriesByVisibility(
+      feed.items.filter((i) => !i.metadata?.byPlatformAdmin),
+      getActivityVisibility(ctx.role),
+    ).slice(0, 5),
+    ctx.role,
+    ctx.dbFilename,
+  );
+
   let extra: React.ReactNode = null;
   if (ctx.role === 'viewer') {
     extra = <FeaturedAncestorCard dbFilename={ctx.dbFilename} familyId={ctx.familyId} />;
@@ -63,7 +76,7 @@ export default async function SecondarySlot({
         {hasPermission(ctx.role, 'person:edit') && <CoverageSection overview={overview} />}
         <div className="space-y-8">
           {/* Platform-admin housekeeping isn't family news: keep it on /activity. */}
-          <ActivitySection items={feed.items.filter((i) => !i.metadata?.byPlatformAdmin).slice(0, 5)} />
+          <ActivitySection items={activityItems} />
           {health && <MembersLine total={health.totalMembers} pending={health.pendingInviteCount} />}
         </div>
       </div>

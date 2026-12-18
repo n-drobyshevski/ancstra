@@ -8,6 +8,10 @@ export function ActivityFeedSkeleton() {
           <Skeleton key={i} className="h-8 w-20 rounded-md" />
         ))}
       </div>
+      <div className="flex gap-2">
+        <Skeleton className="h-9 flex-1 rounded-md sm:w-[220px] sm:flex-none" />
+        <Skeleton className="h-9 w-24 rounded-md" />
+      </div>
       <Skeleton className="h-3 w-16" />
       <div className="divide-y">
         {Array.from({ length: 6 }).map((_, i) => (

@@ -4,7 +4,10 @@
     "noActivityHere": "No activity here",
     "tryClearingFilters": "Try clearing filters, or check back as your family tree changes.",
     "loadFailed": "Failed to load activity",
-    "loadMoreFailed": "Failed to load more"
+    "loadMoreFailed": "Failed to load more",
+    "clearFilters": "Clear filters",
+    "loadMore": "Load more",
+    "updating": "Updating…"
   },
   "welcome": {
     "owner": "Everything happening across your family tree, in one place.",
@@ -70,7 +73,9 @@
     "sheetTitle": "Filters",
     "chipQuoted": "“{value}”",
     "removeFilterAriaLabel": "Remove filter {label}",
-    "memberFallback": "member"
+    "memberFallback": "member",
+    "clearAll": "Clear all",
+    "done": "Show results"
   },
   "metadata": {
     "showDetails": "Show details",
