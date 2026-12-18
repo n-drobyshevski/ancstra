@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { persons, personNames, events, refreshSummary } from '@ancstra/db';
 import { createPersonSchema } from '@/lib/validation';
-import { parseDateToSort } from '@ancstra/shared';
+import { dateFieldsFromText } from '@ancstra/shared';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
 import { personsCache } from '@/lib/persons/search-params';
 import { queryPersonsList } from '@/lib/persons/query-persons-list';
@@ -57,8 +57,7 @@ export async function POST(request: Request) {
             id: crypto.randomUUID(),
             personId,
             eventType: 'birth',
-            dateOriginal: data.birthDate ?? null,
-            dateSort: data.birthDate ? parseDateToSort(data.birthDate) : null,
+            ...dateFieldsFromText(data.birthDate),
             placeText: data.birthPlace ?? null,
             createdAt: now,
             updatedAt: now,
@@ -72,8 +71,7 @@ export async function POST(request: Request) {
             id: crypto.randomUUID(),
             personId,
             eventType: 'death',
-            dateOriginal: data.deathDate ?? null,
-            dateSort: data.deathDate ? parseDateToSort(data.deathDate) : null,
+            ...dateFieldsFromText(data.deathDate),
             placeText: data.deathPlace ?? null,
             createdAt: now,
             updatedAt: now,

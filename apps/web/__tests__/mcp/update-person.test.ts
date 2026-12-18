@@ -49,6 +49,15 @@ const anna = async () => ({
 });
 
 describe('update_person', () => {
+  it('stores the parsed modifier with the date, and exact again for a plain year', async () => {
+    const mod = async () => (await mcp.familyDb.all<{ date_original: string; date_modifier: string | null }>(
+      sql`SELECT date_original, date_modifier FROM events WHERE id = 'b-p-anna'`))[0];
+    expect((await call({ birth_date: 'BEF 1900' })).isError).toBe(false);
+    expect(await mod()).toEqual({ date_original: 'BEF 1900', date_modifier: 'before' });
+    expect((await call({ version: 2, birth_date: '1900' })).isError).toBe(false);
+    expect(await mod()).toEqual({ date_original: '1900', date_modifier: 'exact' });
+  });
+
   it('is listed with a title and write annotations', async () => {
     const { body } = await rpc(await editToken(), 'tools/list');
     const tool = (body.result.tools as Array<{ name: string; title?: string; annotations: Record<string, boolean> }>).find((t) => t.name === 'update_person')!;

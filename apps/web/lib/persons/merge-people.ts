@@ -444,7 +444,7 @@ export async function applyMerge(
     if (!k || !m) continue; // one side has none: the other's row is simply kept (repointed)
     const want = { date: final[`${type}_date`], place: final[`${type}_place`] };
     const cols: Record<string, Cell> = {};
-    if (want.date !== blank(k.date_original)) { cols.date_original = String(m.date_original); cols.date_sort = (m.date_sort as number | null) ?? (want.date ? parseDateToSort(want.date) : null); cols.date_modifier = (m.date_modifier as string | null) ?? null; }
+    if (want.date !== blank(k.date_original)) { cols.date_original = String(m.date_original); cols.date_sort = (m.date_sort as number | null) ?? (want.date ? parseDateToSort(want.date) : null); cols.date_modifier = (m.date_modifier as string | null) ?? null; cols.date_end_sort = (m.date_end_sort as number | null) ?? null; }
     if (want.place !== blank(k.place_text)) cols.place_text = m.place_text as string | null;
     if (Object.keys(cols).length > 0) plan.set('events', String(k.id), { ...cols, updated_at: now });
   }

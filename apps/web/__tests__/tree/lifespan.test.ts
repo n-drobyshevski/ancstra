@@ -32,3 +32,36 @@ describe('lifespanParts', () => {
     expect(lifespanParts(null, null, true)).toEqual({ kind: 'none' });
   });
 });
+
+describe('yearLabel with the words input accepts', () => {
+  it('reads before/after/about in English and Russian', () => {
+    expect(yearLabel('before 1561')).toBe('<1561');
+    expect(yearLabel('after 1561')).toBe('>1561');
+    expect(yearLabel('about 1561')).toBe('~1561');
+    expect(yearLabel('circa 1561')).toBe('~1561');
+    expect(yearLabel('c. 1561')).toBe('~1561');
+    expect(yearLabel('до 1561')).toBe('<1561');
+    expect(yearLabel('после 1561')).toBe('>1561');
+    expect(yearLabel('около 1561')).toBe('~1561');
+    expect(yearLabel('<1561')).toBe('<1561');
+  });
+
+  it('lets a stored qualifier win over the text', () => {
+    expect(yearLabel('1561', 'before')).toBe('<1561');
+    expect(yearLabel('BEF 1561', 'after')).toBe('>1561');
+    expect(yearLabel('1561', 'between')).toBe('~1561');
+    expect(yearLabel('before 1561', null)).toBe('<1561');
+  });
+
+  it('reads the text when the stored modifier is a stale exact', () => {
+    expect(yearLabel('BEF 1561', 'exact')).toBe('<1561');
+    expect(yearLabel('before 1561', 'exact')).toBe('<1561');
+    expect(yearLabel('1561', 'exact')).toBe('1561');
+  });
+});
+
+describe('lifespanParts with qualified dates', () => {
+  it('keeps the sign on a death-only person', () => {
+    expect(lifespanParts(null, 'before 1561', false)).toEqual({ kind: 'died', death: '<1561' });
+  });
+});
