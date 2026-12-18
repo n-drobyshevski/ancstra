@@ -4,10 +4,10 @@ import { immediateRelatives } from '@/lib/tree/fan';
 import { useEffect, useCallback, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Network, UserPlus, FileText, Target, Link2 } from 'lucide-react';
+import { Network, UserPlus, FileText, Target, Link2, Pencil, Check } from 'lucide-react';
 import { RoleGate } from '@/components/auth/role-gate';
 import { useTranslations } from 'next-intl';
-import type { PersonListItem, TreeData } from '@ancstra/shared';
+import type { Event as PersonEvent, PersonListItem, TreeData } from '@ancstra/shared';
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer';
 import {
   usePersonDetail,
@@ -18,6 +18,9 @@ import {
   DetailNotesReadOnly,
   DetailSources,
 } from './detail-sections';
+import { useInlineEdit, DetailVitalInfo, DetailNotes } from './detail-edit';
+import { EventCreateDialog } from '@/components/event-create-dialog';
+import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PersonCreateDialog } from '@/components/person-create-dialog';
 import { AddRelativeMenu, type AddMenuGroup } from '@/components/add-relative-menu';
@@ -58,6 +61,7 @@ function SheetContent({
   onFocusNode,
   onSeeOnTree,
   onCentreFan,
+  onExpand,
 }: {
   person: PersonListItem;
   treeData: TreeData;
@@ -65,6 +69,8 @@ function SheetContent({
   onFocusNode: (personId: string) => void;
   onSeeOnTree: (personId: string) => void;
   onCentreFan?: (personId: string) => void;
+  /** Open the sheet fully (edit mode needs the scrolling body). */
+  onExpand: () => void;
 }) {
   const tRel = useTranslations('tree.mobile.relatives');
   const relatives = useMemo(() => immediateRelatives(treeData, person.id), [treeData, person.id]);
@@ -73,7 +79,16 @@ function SheetContent({
   const tAdd = useTranslations('tree.mobile.addRelation');
   const tRelations = useTranslations('tree.mobile.addRelation.relations');
   const tActions = useTranslations('tree.detail.actionStrip');
-  const { person: fullPerson, events, citationCount, isLoading } = usePersonDetail(person.id);
+  const { person: fullPerson, events, citationCount, isLoading, refresh } = usePersonDetail(person.id);
+  // Same inline editing as the desktop panel: dates, places and notes become
+  // tappable fields; family and timeline show their add / remove controls.
+  const editState = useInlineEdit(person.id, refresh);
+  // null = closed; { event: undefined } = create; { event: <ev> } = edit
+  const [eventDialog, setEventDialog] = useState<{ event?: PersonEvent } | null>(null);
+  const toggleEdit = () => {
+    if (!editState.isEditMode) onExpand();
+    editState.toggleEdit();
+  };
   // 0.85 is the "fully open" snap where the body scrolls. 0.6 is the new
   // intermediate "reading" snap added in Phase 6; treat it like full so users
   // can scroll content without having to drag all the way up.
@@ -105,6 +120,20 @@ function SheetContent({
     setDialog(null);
   }, [person.id, router]);
 
+  // Remove buttons in DetailFamily / DetailTimeline (edit mode).
+  const handleAfterRemoval = useCallback(() => {
+    personDetailCache.invalidate(person.id);
+    refresh();
+    router.refresh();
+  }, [person.id, refresh, router]);
+
+  const handleAfterEvent = useCallback(() => {
+    personDetailCache.invalidate(person.id);
+    refresh();
+    router.refresh();
+    setEventDialog(null);
+  }, [person.id, refresh, router]);
+
   return (
     <>
       {/* Accessibility title */}
@@ -113,7 +142,7 @@ function SheetContent({
       </DrawerTitle>
 
       {/* Peek header — always visible */}
-      <div className="shrink-0 border-b px-4 pb-3 pt-2">
+      <div className={cn('shrink-0 border-b px-4 pb-3 pt-2', editState.isEditMode && 'bg-muted/40')}>
         <PersonHeader person={person} fullPerson={fullPerson} isLoading={isLoading} size="compact" />
         {relatives.length > 0 && (
           // One tap to a parent, partner or child without opening the full
@@ -175,12 +204,30 @@ function SheetContent({
               }
             />
           </RoleGate>
+          <RoleGate permission="person:edit">
+            <button
+              type="button"
+              onClick={toggleEdit}
+              aria-pressed={editState.isEditMode}
+              className={cn(
+                'inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-md border text-sm font-medium',
+                editState.isEditMode
+                  ? 'border-primary bg-primary text-primary-foreground active:bg-primary/90'
+                  : 'text-foreground active:bg-muted',
+              )}
+            >
+              {editState.isEditMode ? <Check className="size-4" aria-hidden /> : <Pencil className="size-4" aria-hidden />}
+              {editState.isEditMode ? tActions('done') : tActions('edit')}
+            </button>
+          </RoleGate>
+          {/* Icon only, so four actions fit a phone row. */}
           <Link
             href={`/persons/${person.id}?view=record`}
-            className="inline-flex h-11 flex-1 items-center justify-center gap-1.5 rounded-md border text-sm font-medium text-foreground active:bg-muted"
+            aria-label={tActions('fullPage')}
+            title={tActions('fullPage')}
+            className="inline-flex size-11 shrink-0 items-center justify-center rounded-md border text-foreground active:bg-muted"
           >
             <FileText className="size-4" aria-hidden />
-            {tActions('fullPage')}
           </Link>
         </div>
       </div>
@@ -196,6 +243,28 @@ function SheetContent({
             <Skeleton className="h-3 w-48" />
             <Skeleton className="h-3 w-36" />
           </div>
+        ) : editState.isEditMode ? (
+          <>
+            <DetailVitalInfo fullPerson={fullPerson} isLoading={isLoading} editState={editState} />
+            <DetailFamily
+              person={person}
+              treeData={treeData}
+              onFocusNode={onFocusNode}
+              editMode
+              onAddRelation={(kind, relation) => setDialog({ kind, relation })}
+              onMutated={handleAfterRemoval}
+            />
+            <DetailTimeline
+              events={events}
+              person={person}
+              isLoading={isLoading}
+              editMode
+              onAddEvent={() => setEventDialog({})}
+              onEditEvent={(ev) => setEventDialog({ event: ev })}
+              onMutated={handleAfterRemoval}
+            />
+            <DetailNotes notes={fullPerson?.notes} isLoading={isLoading} editState={editState} />
+          </>
         ) : (
           <>
             <DetailVitalInfoReadOnly fullPerson={fullPerson} isLoading={isLoading} />
@@ -237,6 +306,16 @@ function SheetContent({
           relationType={dialog.relation}
           onLinked={handleAfterMutation}
           successAction={{ label: tActions('switchToPerson'), onClick: (linkedId) => onSeeOnTree(linkedId) }}
+        />
+      )}
+      {eventDialog && (
+        <EventCreateDialog
+          open
+          onOpenChange={(open) => { if (!open) setEventDialog(null); }}
+          personId={person.id}
+          personName={fullName}
+          event={eventDialog.event}
+          onSaved={handleAfterEvent}
         />
       )}
     </>
@@ -322,6 +401,7 @@ export function MobileDetailSheet({
             onFocusNode={onFocusNode}
             onSeeOnTree={onSeeOnTree}
             onCentreFan={onCentreFan}
+            onExpand={() => setSnap(0.85)}
           />
         )}
       </DrawerContent>
