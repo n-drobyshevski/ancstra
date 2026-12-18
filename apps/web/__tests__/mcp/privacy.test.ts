@@ -205,6 +205,12 @@ const SCENARIOS: Record<string, Scenario> = {
     const id = await lookAlikeFactsheet(call, sourceId);
     const res = await call('get_factsheet', { factsheet_id: id });
     expect(res.data.duplicates.some((d: { personId: string }) => d.personId === LIVING)).toBe(true);
+    // The explanation of a living match names fields, never values or a name.
+    const living = res.data.duplicates.find((d: { personId: string }) => d.personId === LIVING);
+    expect(living.living).toBe(true);
+    expect(Object.keys(living).sort()).toEqual(['contradicts', 'living', 'matched', 'matchedFields', 'missing', 'personId', 'score']);
+    for (const field of [...living.matched, ...living.contradicts, ...living.missing]) expect(field).toMatch(/^[a-z_]+$/);
+    expect(JSON.stringify(living)).not.toMatch(/1960|Ivan/);
     return [];
   },
 

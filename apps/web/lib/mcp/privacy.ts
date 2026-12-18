@@ -34,14 +34,29 @@ export function maskPerson(p: PersonNameParts): MaskedPerson {
     : { id: p.id, name: maskedName(p) };
 }
 
-export type MaskedDuplicate =
-  | { personId: string; living: true; score: number; matchedFields: string[] }
-  | { personId: string; givenName: string; surname: string; score: number; matchedFields: string[] };
+interface MaskedExplanation {
+  /** Field names only: name, birth_date, death_date, birth_place, relatives, patronymic, sex. */
+  matched: string[];
+  contradicts: string[];
+  missing: string[];
+}
 
-/** A duplicate candidate for Claude: living matches keep the id and the score only. */
+export type MaskedDuplicate =
+  | ({ personId: string; living: true; score: number; matchedFields: string[] } & MaskedExplanation)
+  | ({ personId: string; givenName: string; surname: string; score: number; matchedFields: string[]; details?: string[] } & MaskedExplanation);
+
+/**
+ * A duplicate candidate for Claude. A living match keeps the id, the score and
+ * which fields agree, disagree or are missing; never a name or a value
+ * (`details` quotes values, so it is dropped).
+ */
 export function maskDuplicate(d: DuplicateMatch): MaskedDuplicate {
-  if (d.living) return { personId: d.personId, living: true, score: d.score, matchedFields: d.matchedFields };
-  return { personId: d.personId, givenName: d.givenName, surname: d.surname, score: d.score, matchedFields: d.matchedFields };
+  const explanation = { matched: d.matched, contradicts: d.contradicts, missing: d.missing };
+  if (d.living) return { personId: d.personId, living: true, score: d.score, matchedFields: d.matchedFields, ...explanation };
+  return {
+    personId: d.personId, givenName: d.givenName, surname: d.surname, score: d.score, matchedFields: d.matchedFields, ...explanation,
+    ...(d.details ? { details: d.details } : {}),
+  };
 }
 
 /** How a duplicate candidate reads inside a sentence. */

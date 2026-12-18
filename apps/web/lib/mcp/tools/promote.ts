@@ -5,6 +5,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { factsheets, persons } from '@ancstra/db';
 import { logActivity } from '@ancstra/auth';
 import {
+  STRONG_DUPLICATE_SCORE,
   checkDuplicates,
   getFactsheetCluster,
   isFactsheetPromotable,
@@ -17,8 +18,6 @@ import { runTool } from '../tool-kit';
 import { assertNotLiving, describeDuplicate } from '../privacy';
 import { assertThread, familyArg, logThreadEvent, threadArg } from './shared';
 
-/** At or above this score a "create" would most likely duplicate a tree person. */
-export const STRONG_DUPLICATE_SCORE = 0.95;
 
 /** Everything that must hold before a factsheet may become a person. */
 export async function promotionBlockers(
