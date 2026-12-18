@@ -8,7 +8,8 @@ import type { Edge, Node } from '@xyflow/react';
  *    least one rank below each parent. Ranks come from a longest-path pass
  *    from the top, then a pass that pulls every unit down to just above its
  *    nearest children, so a married-in spouse's parents sit right above them
- *    instead of at the top of the drawing. A unit that is nobody's child
+ *    instead of at the top of the drawing. A sibling with no children of
+ *    their own moves down to the row of their siblings. A unit that is nobody's child
  *    and nobody's parent (a spouse who married in, childless) shares the
  *    rank of their partner because they are in the same unit.
  * 2. Order. Units are ordered within each rank by alternating barycenter
@@ -299,11 +300,37 @@ export function layoutFamilies(
     for (const p of unitParents[u]) if (forward(p, u)) r = Math.max(r, rank[p] + 1);
     rank[u] = r;
   }
-  for (let k = topo.length - 1; k >= 0; k -= 1) {
-    const u = topo[k];
-    let nearest = Infinity;
-    for (const c of unitChildren[u]) if (forward(u, c)) nearest = Math.min(nearest, rank[c]);
-    if (nearest !== Infinity) rank[u] = Math.max(rank[u], nearest - 1);
+  const pullDown = () => {
+    for (let k = topo.length - 1; k >= 0; k -= 1) {
+      const u = topo[k];
+      let nearest = Infinity;
+      for (const c of unitChildren[u]) if (forward(u, c)) nearest = Math.min(nearest, rank[c]);
+      if (nearest !== Infinity) rank[u] = Math.max(rank[u], nearest - 1);
+    }
+  };
+  pullDown();
+  // Siblings belong on one row. A sibling with no children of their own
+  // would otherwise stay right under the parents while a sibling with
+  // descendants is pulled further down, and the parents' line to the lower
+  // one runs behind the cards in between. Move the childless one down to
+  // their lowest sibling, then let the parents follow.
+  for (let pass = 0; pass < 4; pass += 1) {
+    let moved = false;
+    for (let u = 0; u < U; u += 1) {
+      if (unitChildren[u].length > 0) continue;
+      let target = rank[u];
+      for (const m of unitMembers[u]) {
+        for (const f of parentFamiliesOf[m]) {
+          for (const c of families[f].children) target = Math.max(target, rank[unitOf[c]]);
+        }
+      }
+      if (target > rank[u]) {
+        rank[u] = target;
+        moved = true;
+      }
+    }
+    if (!moved) break;
+    pullDown();
   }
 
   // ---- Components ---------------------------------------------------------
@@ -503,6 +530,7 @@ export function layoutFamilies(
       }
       return c ? s / c : null;
     };
+    let turned = false;
     for (let r = 1; r <= maxRank; r += 1) {
       for (const u of layers[r]) {
         const members = unitMembers[u];
@@ -514,9 +542,25 @@ export function layoutFamilies(
         unitMembers[u] = [right, left];
         offsetInUnit[right] = 0;
         offsetInUnit[left] = width + partnerGap;
+        turned = true;
       }
     }
     refreshPositions();
+    // The children were ordered for the couple's old order: a partner's
+    // children from another relationship now sit on the wrong side. Sort
+    // the rows below once more and keep it unless it adds crossings.
+    if (turned) {
+      const before = totalCrossings();
+      const saved = layers.map((l) => l.slice());
+      for (let r = 1; r <= maxRank; r += 1) {
+        sortLayer(r, keyFromParents);
+        refreshPositions();
+      }
+      if (totalCrossings() > before) {
+        for (let r = 0; r <= maxRank; r += 1) layers[r] = saved[r];
+        refreshPositions();
+      }
+    }
 
     // Coordinates. Gap between neighbours: nodesep for siblings, wider
     // between different families so each family reads as a group.
