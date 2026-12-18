@@ -15,7 +15,7 @@ type Db = ReturnType<typeof setupMcpFamily>['familyDb'];
 const DATA_TABLES = [
   'persons', 'person_names', 'families', 'children', 'events', 'sources', 'source_citations', 'biographies', 'historical_context',
   'research_items', 'research_item_persons', 'research_facts', 'research_canvas_positions', 'match_candidates', 'relationship_justifications',
-  'factsheets', 'research_threads', 'research_thread_events', 'search_attempts', 'pending_contributions',
+  'factsheets', 'research_threads', 'research_thread_events', 'search_attempts', 'pending_contributions', 'tree_group_members', 'tree_groups',
 ];
 
 async function wipe(db: Db) {
@@ -56,6 +56,8 @@ async function seedTree(db: Db) {
 
   await db.run(sql`INSERT INTO research_items (id, title, discovery_method, created_by, created_at, updated_at) VALUES ('ri-1', 'Item one', 'manual', 'u-alice', ${NOW}, ${NOW}), ('ri-2', 'Item two', 'manual', 'u-alice', ${NOW}, ${NOW})`);
   await db.run(sql`INSERT INTO research_item_persons (research_item_id, person_id) VALUES ('ri-1', 'p-keep'), ('ri-1', 'p-dup'), ('ri-2', 'p-dup')`);
+  await db.run(sql`INSERT INTO tree_groups (id, name, created_by, created_at, updated_at) VALUES ('tg-1', 'Eastside', 'u-alice', ${NOW}, ${NOW}), ('tg-2', 'Millbrook', 'u-alice', ${NOW}, ${NOW})`);
+  await db.run(sql`INSERT INTO tree_group_members (group_id, person_id, mode) VALUES ('tg-1', 'p-keep', 'include'), ('tg-1', 'p-dup', 'include'), ('tg-2', 'p-dup', 'exclude')`);
   await db.run(sql`INSERT INTO research_facts (id, person_id, fact_type, fact_value, research_item_id, created_at, updated_at) VALUES ('rf-dup', 'p-dup', 'birth_date', '1851', 'ri-2', ${NOW}, ${NOW})`);
   await db.run(sql`INSERT INTO factsheets (id, title, status, promoted_person_id, created_by, created_at, updated_at) VALUES ('fs-dup', 'Jan', 'promoted', 'p-dup', 'u-alice', ${NOW}, ${NOW})`);
   await db.run(sql`INSERT INTO research_threads (id, title, seed_person_id, created_by, created_at, updated_at) VALUES ('th-1', 'Who was Jan', 'p-dup', 'u-alice', ${NOW}, ${NOW})`);
@@ -101,7 +103,7 @@ const commit = async (extra: Record<string, unknown> = {}) => {
 
 async function dump(db: Db) {
   const out: Record<string, unknown[]> = {};
-  for (const t of DATA_TABLES) out[t] = await db.all(sql.raw(`SELECT * FROM ${t} ORDER BY ${t === 'research_item_persons' ? 'research_item_id, person_id' : 'id'}`));
+  for (const t of DATA_TABLES) out[t] = await db.all(sql.raw(`SELECT * FROM ${t} ORDER BY ${t === 'research_item_persons' ? 'research_item_id, person_id' : t === 'tree_group_members' ? 'group_id, person_id' : 'id'}`));
   return out;
 }
 const ids = async (db: Db, query: string) => (await db.all<{ id: string }>(sql.raw(query))).map((r) => r.id).sort();
@@ -134,6 +136,7 @@ describe('merge_people preview', () => {
       'person_names.person_id': [2, 0],
       'source_citations.person_id': [1, 0],
       'research_item_persons.person_id': [1, 1],
+      'tree_group_members.person_id': [1, 1],
       'biographies.person_id': [1, 1],
       'historical_context.person_id': [0, 1],
       'research_canvas_positions.person_id': [1, 1],
@@ -211,7 +214,7 @@ describe('merge_people commit and undo_batch', () => {
     // Every reference points at p-keep; nothing at p-dup but the soft-deleted row itself.
     const refs = [
       'person_names.person_id', 'children.person_id', 'events.person_id', 'source_citations.person_id', 'biographies.person_id',
-      'historical_context.person_id', 'research_item_persons.person_id', 'research_facts.person_id', 'research_canvas_positions.person_id',
+      'historical_context.person_id', 'research_item_persons.person_id', 'tree_group_members.person_id', 'research_facts.person_id', 'research_canvas_positions.person_id',
       'match_candidates.person_id', 'factsheets.promoted_person_id', 'research_threads.seed_person_id', 'research_thread_events.person_id',
       'search_attempts.person_id', 'families.partner1_id', 'families.partner2_id',
     ];

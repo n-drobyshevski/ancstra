@@ -116,6 +116,45 @@ async function lookAlikeFactsheet(call: Call, sourceId: string, ready = false) {
 }
 
 const SCENARIOS: Record<string, Scenario> = {
+  list_tree_groups: async (call) => {
+    const g = await call('create_tree_group', { name: 'Testville', kind: 'place', place_query: 'Testville' });
+    await call('list_tree_groups', {});
+    await call('delete_tree_group', { group_id: g.data.id });
+    return [];
+  },
+
+  preview_place_group: async (call) => {
+    await call('preview_place_group', { place_query: 'Testville' });
+    return [];
+  },
+
+  create_tree_group: async (call) => {
+    const g = await call('create_tree_group', { name: 'Living line', kind: 'manual', person_ids: [LIVING, FATHER] });
+    await call('delete_tree_group', { group_id: g.data.id });
+    return [];
+  },
+
+  update_tree_group: async (call) => {
+    const g = await call('create_tree_group', { name: 'Testville', kind: 'place', place_query: 'Testville' });
+    await call('update_tree_group', { group_id: g.data.id, colour: 'rose' });
+    await call('delete_tree_group', { group_id: g.data.id });
+    return [];
+  },
+
+  set_tree_group_members: async (call) => {
+    const g = await call('create_tree_group', { name: 'Mixed', kind: 'manual' });
+    await call('set_tree_group_members', { group_id: g.data.id, add: [LIVING, LIVING_STALE, FATHER] });
+    await call('set_tree_group_members', { group_id: g.data.id, remove: [LIVING] });
+    await call('delete_tree_group', { group_id: g.data.id });
+    return [];
+  },
+
+  delete_tree_group: async (call) => {
+    const g = await call('create_tree_group', { name: 'Gone', kind: 'manual', person_ids: [LIVING] });
+    await call('delete_tree_group', { group_id: g.data.id });
+    return [];
+  },
+
   list_families: async (call) => {
     await call('list_families', {});
     return [];

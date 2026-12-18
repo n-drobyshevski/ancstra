@@ -33,7 +33,7 @@ import {
   type FamilyDatabase,
   type StoredItem,
 } from '@ancstra/db';
-import { MERGE_RULES } from '@/lib/persons/merge-people';
+import { MERGE_COMPOSITE_KEYS, MERGE_RULES } from '@/lib/persons/merge-people';
 import { loadUndoableBatch, type UndoActor, type UndoBlocked, type UndoSuccess } from './undo-batch';
 import { insertFromBefore, parseBefore, readRowsJson, RESTORE_ORDER, updateFromBefore } from './restore-rows';
 
@@ -45,12 +45,13 @@ const refColumns = (table: string) =>
 const byOrder = (a: StoredItem, b: StoredItem) =>
   (RESTORE_ORDER as readonly string[]).indexOf(a.tableName) - (RESTORE_ORDER as readonly string[]).indexOf(b.tableName);
 
-/** Where the live row of an item is (composite key for research_item_persons: `item|person`). */
+/** Where the live row of an item is (composite join tables: row id `other|person`). */
 function locate(item: StoredItem, keepId: string, mergeId: string) {
-  if (item.tableName === 'research_item_persons') {
-    const [itemId] = item.rowId.split('|');
+  const otherCol = MERGE_COMPOSITE_KEYS[item.tableName];
+  if (otherCol) {
+    const [otherId] = item.rowId.split('|');
     const person = item.action === 'deleted' ? mergeId : keepId;
-    return sql`research_item_id = ${itemId} AND person_id = ${person}`;
+    return sql`${sql.raw(otherCol)} = ${otherId} AND person_id = ${person}`;
   }
   return sql`id = ${item.rowId}`;
 }
@@ -123,7 +124,7 @@ export async function undoMerge(db: FamilyDatabase, batchId: string, actor: Undo
     // 3. Repointed rows get their old values.
     const changed = items.filter((i) => i.action === 'updated' && i !== keepItem).sort(byOrder);
     for (const item of changed) {
-      await updateFromBefore(tx, item.tableName, parseBefore(item.beforeJson), locate(item, keepId, mergeId), item.tableName === 'research_item_persons' ? [] : ['id']);
+      await updateFromBefore(tx, item.tableName, parseBefore(item.beforeJson), locate(item, keepId, mergeId), item.tableName in MERGE_COMPOSITE_KEYS ? [] : ['id']);
     }
     await tx.run(sql`UPDATE change_batches SET undone_at = ${new Date().toISOString()} WHERE id = ${batchId}`);
     return { undone: true, undoBatchId: undo.id, removed: { persons: 0, families: 0, childLinks: 0 }, restored: changed.length + removed.length + 2 };

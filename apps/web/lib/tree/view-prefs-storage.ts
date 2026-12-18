@@ -31,6 +31,7 @@ const KEY_SHOW_MINIMAP = 'ancstra-tree-show-minimap';
 const KEY_SHOW_DATA_QUALITY = 'ancstra-tree-show-data-quality';
 const KEY_SHOW_PROPOSALS = 'ancstra-tree-show-proposals';
 const KEY_SHOW_CITATIONS = 'ancstra-tree-show-citations';
+const KEY_SHOW_GROUP_FRAMES = 'ancstra-tree-show-group-frames';
 const KEY_COLORING = 'ancstra-tree-coloring';
 const KEY_COLORING_STYLE = 'ancstra-tree-coloring-style';
 const KEY_EDGES = 'ancstra-tree-edges';
@@ -77,6 +78,9 @@ export const writeShowProposals = (v: boolean) => writeBool(KEY_SHOW_PROPOSALS, 
 export const readShowCitations = () => readBool(KEY_SHOW_CITATIONS);
 export const writeShowCitations = (v: boolean) =>
   writeBool(KEY_SHOW_CITATIONS, v);
+
+export const readShowGroupFrames = () => readBool(KEY_SHOW_GROUP_FRAMES);
+export const writeShowGroupFrames = (v: boolean) => writeBool(KEY_SHOW_GROUP_FRAMES, v);
 
 export function readColoring(): Coloring | null {
   if (typeof window === 'undefined') return null;

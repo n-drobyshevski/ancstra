@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from
 import {
   ReactFlow,
   MiniMap,
+  MiniMapNode,
   Controls,
   ControlButton,
   Background,
@@ -29,6 +30,12 @@ import { PartnerEdge } from './partner-edge';
 import { ParentChildEdge } from './parent-child-edge';
 import { ProposedEdge } from './proposed-edge';
 import { TreeToolbar } from './tree-toolbar';
+import { computeGroupFrames } from './group-frames';
+import { GroupChipNode, GroupFrameNode, frameNodes } from './groups/group-frame-node';
+import { useTreeGroups } from './groups/use-tree-groups';
+import { useGroupsUi } from './groups/use-groups-ui';
+import { TreeGroupsEntry, TreeGroupsSheet } from './groups/tree-groups-entry';
+import { TreeGroupsDialogs } from './groups/tree-groups-dialogs';
 import { TreeJumpSearch } from './tree-jump-search';
 import { Home as HomeIcon } from 'lucide-react';
 import { TreeFiltersPanel } from './tree-filters-panel';
@@ -66,6 +73,7 @@ import {
   type NodeStyle,
   applyFilters,
   applyEdgeFilters,
+  groupFrameOptions,
 } from './tree-utils';
 import type { Point } from '@/lib/tree/tween-positions';
 import { useLatest, useNodeTween, usePendingPositions } from './use-node-tween';
@@ -97,7 +105,7 @@ import { computeGenerations } from '@/lib/tree/generations';
 import { TreeGenerationRail } from './tree-generation-rail';
 import { TreeTrail } from './tree-trail';
 
-const nodeTypes = { person: PersonNode, draftPerson: DraftPersonNode, draftFactsheet: DraftFactsheetNode };
+const nodeTypes = { person: PersonNode, draftPerson: DraftPersonNode, draftFactsheet: DraftFactsheetNode, groupFrame: GroupFrameNode, groupChip: GroupChipNode };
 const edgeTypes = { partner: PartnerEdge, parentChild: ParentChildEdge, proposed: ProposedEdge };
 /** Fit on phones: stop zooming out at a scale where card text is still legible. */
 const MOBILE_FIT = { padding: 0.1, minZoom: 0.75 } as const;
@@ -158,6 +166,8 @@ interface TreeCanvasProps {
     onExportPdf: () => void;
     /** The person search, styled for the phone bar. */
     search: React.ReactNode;
+    /** Open the tree-groups sheet. */
+    onOpenGroups: () => void;
   }) => React.ReactNode;
   /** Imperative focus callback — used by the context menu's "Switch to person" toast action. */
   onFocusPerson?: (personId: string) => void;
@@ -340,6 +350,10 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   const { filters } = useTreeTableFilters();
   const prefs = useTreeViewPrefs();
   const { showMinimap } = prefs;
+  // Tree groups: tinted frames behind people, computed from the layout below.
+  const groupsApi = useTreeGroups();
+  const groupsUi = useGroupsUi();
+  const tGroups = useTranslations('tree.groups');
   // Canvas reads showGaps directly from prefs (localStorage). Parent's showGaps
   // prop is accepted (legacy) but ignored on canvas. Table view manages its own
   // showGaps via the parent state. v1 limitation: canvas/table toggles do not
@@ -1329,6 +1343,56 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     ],
   );
 
+  // Group frames. Computed from the nodes as they are drawn, so they follow
+  // the layout tween and every filter/collapse change, and never touch the
+  // node state (positions, saved layouts). They go first in the array and
+  // sit at a negative zIndex: under cards and lines.
+  const frameStyleOptions = useMemo(() => groupFrameOptions(effectiveNodeStyle), [effectiveNodeStyle]);
+  const groupsById = useMemo(() => new Map(groupsApi.groups.map((g) => [g.id, g])), [groupsApi.groups]);
+  const visiblePersonIds = useMemo(
+    () => new Set(decoratedNodes.filter((n) => n.type === 'person' && !n.hidden).map((n) => n.id)),
+    [decoratedNodes],
+  );
+  const flowNodes = useMemo(() => {
+    if (!prefs.showGroupFrames) return decoratedNodes;
+    const shown = groupsApi.groups.filter((g) => g.visible && g.memberIds.length > 0);
+    if (shown.length === 0) return decoratedNodes;
+    const rects = decoratedNodes
+      .filter((n) => n.type === 'person' && !n.hidden)
+      .map((n) => ({
+        id: n.id,
+        x: n.position.x,
+        y: n.position.y,
+        width: n.width ?? n.measured?.width ?? n.initialWidth ?? 240,
+        height: n.height ?? n.measured?.height ?? n.initialHeight ?? 70,
+      }));
+    const frames = computeGroupFrames(
+      rects,
+      shown.map((g) => ({ id: g.id, memberIds: g.memberIds })),
+      frameStyleOptions,
+    );
+    if (frames.length === 0) return decoratedNodes;
+    return [...frameNodes(frames, groupsById, groupsUi.openGroup), ...decoratedNodes];
+  }, [decoratedNodes, groupsApi.groups, groupsById, prefs.showGroupFrames, frameStyleOptions, groupsUi.openGroup]);
+
+  const handleZoomToGroup = useCallback(
+    (g: { memberIds: string[] }) => {
+      const ids = g.memberIds.filter((id) => visiblePersonIds.has(id));
+      if (ids.length === 0) return;
+      void fitView({ nodes: ids.map((id) => ({ id })), duration: 500, padding: 0.3 });
+      if (isMobile) groupsUi.setPanelOpen(false);
+    },
+    [fitView, visiblePersonIds, isMobile, groupsUi],
+  );
+  const groupsEntryProps = {
+    api: groupsApi,
+    ui: groupsUi,
+    showFrames: prefs.showGroupFrames,
+    onShowFramesChange: prefs.setShowGroupFrames,
+    onZoomToGroup: handleZoomToGroup,
+    visiblePersonIds,
+  };
+
   // Compute filtered edges (dimmed based on node dimmed status), inject the
   // user's edge-path preference into parent-child edges, hide edges that
   // touch a topology-hidden endpoint, and append synthetic ghost edges for
@@ -1796,6 +1860,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         onExportPng: exportPng,
         onExportSvg: exportSvg,
         onExportPdf: exportPdf,
+        onOpenGroups: () => groupsUi.setPanelOpen(true),
         search: (
           <TreeJumpSearch
             variant="mobile"
@@ -1826,6 +1891,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         onHighlightSurnameChange={onHighlightSurnameChange ?? (() => {})}
         surnameHighlightStyle={highlightStyle}
         onSurnameHighlightStyleChange={onHighlightStyleChange ?? (() => {})}
+        groupsEntry={<TreeGroupsEntry {...groupsEntryProps} />}
         layouts={layouts}
         activeLayoutId={activeLayoutId}
         activeLayoutName={activeLayoutName}
@@ -1874,7 +1940,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         <ReactFlow
           aria-label="Family tree"
           proOptions={{ hideAttribution: true }}
-          nodes={decoratedNodes}
+          nodes={flowNodes}
           edges={filteredEdges}
           onNodesChange={handleNodesChange}
           onEdgesChange={isMobile ? undefined : onEdgesChange}
@@ -1919,6 +1985,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
           {!isMobile && showMinimap && (
             <MiniMap
+              nodeComponent={(p) => (p.id.startsWith('group-') ? null : <MiniMapNode {...p} />)}
               position="top-right"
               zoomable={!isMobile}
               pannable
@@ -1970,8 +2037,27 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           />
         )}
 
+        <TreeGroupsDialogs api={groupsApi} ui={groupsUi} persons={treeData.persons} />
+        {isMobile && <TreeGroupsSheet {...groupsEntryProps} />}
+
         <TreeContextMenu
           trigger={contextMenu}
+          groupMenu={groupsApi.canEdit ? {
+            groups: groupsApi.groups,
+            onAdd: async (group, personIds) => {
+              try {
+                await groupsApi.addMembers(group.id, personIds);
+                toast.success(tGroups('toasts.added', { name: group.name }));
+              } catch { /* toasted by the mutation */ }
+            },
+            onRemove: async (group, personIds) => {
+              try {
+                await groupsApi.removeMembers(group.id, personIds);
+                toast.success(tGroups('toasts.removed', { name: group.name }));
+              } catch { /* toasted by the mutation */ }
+            },
+            onNew: (personIds) => groupsUi.openNew(personIds),
+          } : undefined}
           persons={treeData.persons}
           onClose={() => setContextMenu(null)}
           onAddRelation={(kind, relation, target) => {
