@@ -9,7 +9,8 @@
     ".": "./src/index.ts",
     "./perf": "./src/perf/index.ts",
     "./date-display": "./src/date-display.ts",
-    "./name-normalize": "./src/name-normalize.ts"
+    "./name-normalize": "./src/name-normalize.ts",
+    "./date-input": "./src/date-input.ts"
   },
   "peerDependencies": {
     "@sentry/nextjs": ">=10"

@@ -1,7 +1,10 @@
+import { parseDateInput } from './date-input';
+
 /**
  * Parse a genealogical date string to a YYYYMMDD integer for sorting.
- * Handles: "15 Mar 1872", "1880", "Mar 1872", "1872-03-15"
- * Returns null if unparseable.
+ * Handles: "15 Mar 1872", "1880", "Mar 1872", "1872-03-15", and anything
+ * parseDateInput reads ("ABT 1850", "15.03.1872", "BET 1850 AND 1855" sorts
+ * by its first date). Returns null if unparseable.
  */
 export function parseDateToSort(dateStr: string): number | null {
   if (!dateStr || !dateStr.trim()) return null;
@@ -42,5 +45,5 @@ export function parseDateToSort(dateStr: string): number | null {
     }
   }
 
-  return null;
+  return parseDateInput(s)?.sort ?? null;
 }

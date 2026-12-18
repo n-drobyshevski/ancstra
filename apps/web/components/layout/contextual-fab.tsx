@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Plus } from 'lucide-react';
 import { RoleGate } from '@/components/auth/role-gate';
 import type { Permission } from '@ancstra/auth/types';
+import { hidesMobileNav } from '@/components/layout/mobile-nav';
 
 /**
  * Routes where the FAB should render. Order matters: more specific prefixes
@@ -27,6 +28,10 @@ function resolveAction(pathname: string): FabAction | null {
   // Strip locale prefix (e.g. `/ru/persons/...` → `/persons/...`). Keep this
   // in sync with `apps/web/i18n/routing.ts#locales`.
   const path = pathname.replace(/^\/(en|ru)(?=\/|$)/, '') || '/';
+
+  // Focused-task forms own the bottom of the screen with their action bar;
+  // an "Add person" button on the add-person page would sit on top of it.
+  if (hidesMobileNav(pathname)) return null;
 
   if (
     path === '/dashboard' ||
