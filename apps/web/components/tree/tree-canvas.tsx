@@ -1,5 +1,6 @@
 'use client';
 
+import { useResearchPreview } from '@/hooks/use-experimental-features';
 import { useLongPressMenu } from '@/lib/tree/use-long-press-menu';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
@@ -181,6 +182,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
   const tPartnerDelete = useTranslations('tree.partnerDelete');
   const tMobile = useTranslations('tree.mobile');
   const canvasBoxRef = useRef<HTMLDivElement>(null);
+  const researchOn = useResearchPreview();
   // Touch: press and hold a card or line for its menu (iOS sends no contextmenu).
   useLongPressMenu(canvasBoxRef, true);
   const connectionLock = useConnectionLock<'spouse' | 'parentChild'>({
@@ -246,9 +248,13 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           }
         : n,
     );
-    if (!defaultLayout) return laid;
+    // Saved layouts are arranged on desktop for wide cards. Phones draw
+    // compact cards, so they use their own tight auto-layout instead of
+    // inheriting desktop spacing (which left a card-width gap between cards).
+    if (!defaultLayout || isMobile) return laid;
     const { positions } = parseLayoutData(defaultLayout.layoutData);
     return applyPositionMap(laid, positions);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isMobile is fixed per mount
   }, [rawNodes, rawEdges, initStyle, defaultLayout, genealogicalOrdering]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
@@ -599,8 +605,8 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
       );
       // Two-pass spacing on mode switch:
       //   1. rescale — uniform scale around the global centroid by the
-      //      ratio of expected sibling strides (170/320 going wide→compact,
-      //      320/170 going compact→wide). Preserves the relative offset
+      //      ratio of expected sibling strides (144/320 going wide→compact,
+      //      320/144 going compact→wide). Preserves the relative offset
       //      between every pair of nodes, so a parent stays aligned with
       //      its child and a singleton grandparent stays above its
       //      descendant.
@@ -647,13 +653,16 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           // the user's node-style preference — style is a separate per-browser
           // preference, not a property of the layout snapshot.
           const style = isMobile ? 'compact' : nodeStyle;
-          const positioned = applyPositionMap(rawNodes, positions);
+          // Phones keep their compact auto-layout (see initialNodes).
+          const positioned = isMobile
+            ? applyDagreLayout(rawNodes, rawEdges, undefined, 'compact', { genealogicalOrdering })
+            : applyPositionMap(rawNodes, positions);
           setNodes(positioned.map(n => n.type === 'person' ? { ...n, data: { ...n.data, nodeStyle: style, showDates: prefs.showDates, showLivingIndicator: prefs.showLivingIndicator, showCitations: prefs.showCitations } } : n));
           setActiveLayoutId(layout.id);
           setActiveLayoutName(layout.name);
         });
     },
-    [rawNodes, setNodes, isMobile, nodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations],
+    [rawNodes, rawEdges, genealogicalOrdering, setNodes, isMobile, nodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations],
   );
 
   const handleSaveAsNew = useCallback(() => {
@@ -1889,11 +1898,11 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           onExportSelection={handleBulkExport}
           activeHighlightSurname={activeHighlightSurname}
           onHighlightSurnameChange={onHighlightSurnameChange}
-          onShowThreadsTouching={(personId) => {
+          onShowThreadsTouching={researchOn ? (personId) => {
             setPersonThreadsModalId(personId);
             setContextMenu(null);
-          }}
-          onStartResearchThread={async (personId, personName) => {
+          } : undefined}
+          onStartResearchThread={researchOn ? async (personId, personName) => {
             try {
               const created = await fetch('/api/research/threads', {
                 method: 'POST',
@@ -1916,7 +1925,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
             } catch (err) {
               console.error('Start research thread failed:', err);
             }
-          }}
+          } : undefined}
         />
 
         <PersonThreadsModal

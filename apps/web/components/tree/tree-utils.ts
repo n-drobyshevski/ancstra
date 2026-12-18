@@ -18,8 +18,15 @@ const NODE_HEIGHT = 70;
 const PARTNER_GAP = 40;
 
 const COMPACT_NODE_WIDTH = 120;
-const COMPACT_NODE_HEIGHT = 80;
-const COMPACT_PARTNER_GAP = 24;
+const COMPACT_NODE_HEIGHT = 64;
+const COMPACT_PARTNER_GAP = 16;
+// Horizontal gap between non-partner cards, and vertical gap between
+// generations. Compact is the phone layout, so it packs much tighter than
+// wide: about as much space between cards as a card is tall.
+const NODESEP = 80;
+const COMPACT_NODESEP = 24;
+const RANKSEP = 120;
+const COMPACT_RANKSEP = 56;
 
 export type NodeStyle = 'wide' | 'compact';
 
@@ -315,13 +322,13 @@ export function applyDagreLayout(
   const width = isCompact ? COMPACT_NODE_WIDTH : NODE_WIDTH;
   const height = nodeHeight ?? (isCompact ? COMPACT_NODE_HEIGHT : NODE_HEIGHT);
   const partnerGap = isCompact ? COMPACT_PARTNER_GAP : PARTNER_GAP;
-  const nodesep = isCompact ? 50 : 80;
+  const nodesep = isCompact ? COMPACT_NODESEP : NODESEP;
 
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
   g.setGraph({
     rankdir: 'TB',
-    ranksep: isCompact ? 100 : 120,
+    ranksep: isCompact ? COMPACT_RANKSEP : RANKSEP,
     nodesep,
     marginx: 40,
     marginy: 40,
@@ -697,7 +704,7 @@ export function relaxOverlapsByRank(
   const isCompact = nodeStyle === 'compact';
   const width = isCompact ? COMPACT_NODE_WIDTH : NODE_WIDTH;
   const partnerGap = isCompact ? COMPACT_PARTNER_GAP : PARTNER_GAP;
-  const minHorizontalGap = isCompact ? 50 : 80; // matches Dagre's `nodesep`
+  const minHorizontalGap = isCompact ? COMPACT_NODESEP : NODESEP; // matches Dagre's `nodesep`
 
   const Y_TOLERANCE = 5;
 
@@ -794,7 +801,7 @@ export function tightenRankSpacing(
   const isCompact = nodeStyle === 'compact';
   const width = isCompact ? COMPACT_NODE_WIDTH : NODE_WIDTH;
   const partnerGap = isCompact ? COMPACT_PARTNER_GAP : PARTNER_GAP;
-  const expectedSiblingGap = isCompact ? 50 : 80; // matches Dagre's `nodesep`
+  const expectedSiblingGap = isCompact ? COMPACT_NODESEP : NODESEP; // matches Dagre's `nodesep`
 
   const Y_TOLERANCE = 5;
 
@@ -910,7 +917,7 @@ export function rescaleSpacingByMode(
 
   const stride = (s: NodeStyle): number =>
     (s === 'compact' ? COMPACT_NODE_WIDTH : NODE_WIDTH) +
-    (s === 'compact' ? 50 : 80);
+    (s === 'compact' ? COMPACT_NODESEP : NODESEP);
   const factor = stride(toStyle) / stride(fromStyle);
 
   // Pivot: centroid of all person X positions. Robust to outliers via the

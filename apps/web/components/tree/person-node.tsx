@@ -249,21 +249,22 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
       {handles}
       {isCompact ? (
         <div
-          className={cn('h-[80px] w-[120px]', cardBase)}
+          className={cn('h-[64px] w-[120px]', cardBase)}
           style={tonedCardStyle}
           tabIndex={-1}
           {...prefetchHandlers}
         >
           {stripeEl}
           {citationBadge}
-          <div className="flex h-full flex-col items-center justify-center gap-0.5 py-2 pl-[9px] pr-1.5 text-center" title={fullName}>
+          <div className="flex h-full flex-col items-center justify-center gap-px py-1.5 pl-[9px] pr-1.5 text-center" title={fullName}>
             <div className="w-full truncate text-xs font-semibold leading-tight text-foreground">
               {homeMark}{data.givenName}
             </div>
             <div className="w-full truncate text-[11px] leading-tight text-foreground/80">{surnameEl}</div>
             {showDates && (
               <div className="mt-0.5 text-[10px] tabular-nums leading-tight text-muted-foreground" title={datesTitle}>
-                {lifespan}
+                {/* An open range already says "living"; the word doesn't fit. */}
+                {life.kind === 'living' ? <>{life.birth}{' –'}</> : lifespan}
               </div>
             )}
           </div>
