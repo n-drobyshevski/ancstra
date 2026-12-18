@@ -68,3 +68,21 @@ export function useLatest<T>(value: T): () => T {
   }, [value]);
   return useCallback(() => latest.current, []);
 }
+
+/**
+ * Positions to keep for people about to appear on the canvas, such as
+ * where a draft card was dropped before it was saved. `take()` hands them
+ * over once and forgets them.
+ */
+export function usePendingPositions() {
+  const pending = useRef(new Map<string, Point>());
+  const pin = useCallback((id: string, at: Point) => {
+    pending.current.set(id, at);
+  }, []);
+  const take = useCallback(() => {
+    const out = pending.current;
+    pending.current = new Map();
+    return out;
+  }, []);
+  return { pin, take };
+}
