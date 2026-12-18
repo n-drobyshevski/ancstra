@@ -1,4 +1,5 @@
 import type { Edge, Node } from '@xyflow/react';
+import { packClusters, type PackItem } from './cluster-pack';
 
 /**
  * Layered layout for family trees, built around couples instead of single
@@ -24,8 +25,13 @@ import type { Edge, Node } from '@xyflow/react';
  *    exactly by pool-adjacent-violators. Ranks are relaxed top-down and
  *    bottom-up until nothing moves.
  *
- * Connected components are laid out separately and placed side by side;
- * people with no relatives in the tree go in a block on the right.
+ * Connected components are laid out separately, then packed as rectangles
+ * (see cluster-pack.ts): the largest one stays at the origin, the rest are
+ * shelf-packed beside and below it toward a viewport-like aspect ratio
+ * instead of one long row. People with no relatives in the tree form one
+ * more block, packed like a small cluster. Unrelated clusters are not
+ * generation-aligned with the main tree; stable order is by each cluster's
+ * earliest person in the input.
  *
  * Inside a unit, a woman stands left of a man (the app's mother-left
  * convention); a person with several partners stands between them. The
@@ -44,6 +50,8 @@ export interface FamilyLayoutDims {
   ranksep: number;
   marginx?: number;
   marginy?: number;
+  /** Target width / height of the drawing when packing clusters. Default 1.6. */
+  aspectRatio?: number;
 }
 
 type Sex = 'M' | 'F' | 'U' | undefined;
@@ -361,7 +369,14 @@ export function layoutFamilies(
   };
 
   const finalRank = new Int32Array(U);
-  let cursorX = 0;
+  const unitTop = new Float64Array(U);
+  const clusterGap = familyGap;
+  const rowPitch = height + ranksep;
+  interface Cluster {
+    units: number[];
+    item: PackItem;
+  }
+  const clusters: Cluster[] = [];
 
   for (const units of components) {
     let minRank = Infinity;
@@ -714,20 +729,41 @@ export function layoutFamilies(
       minX = Math.min(minX, unitLeft[u]);
       maxX = Math.max(maxX, unitLeft[u] + unitWidth[u]);
     }
-    const shift = cursorX - minX;
-    for (const u of units) unitLeft[u] += shift;
-    cursorX = maxX + shift + familyGap * 2;
-  }
-
-  // People with no relatives in the tree: a block on the right, filled row
-  // by row, so they don't stretch the top rank across the canvas.
-  if (loners.length) {
-    const columns = Math.max(1, Math.ceil(Math.sqrt(loners.length)));
-    loners.forEach((u, i) => {
-      unitLeft[u] = cursorX + (i % columns) * (width + nodesep);
-      finalRank[u] = Math.floor(i / columns);
+    for (const u of units) unitLeft[u] -= minX;
+    clusters.push({
+      units,
+      item: { w: maxX - minX, h: maxRank * rowPitch + height },
     });
   }
+
+  // People with no relatives in the tree: one block, filled row by row, so
+  // they don't stretch the top rank across the canvas.
+  if (loners.length) {
+    const columns = Math.max(1, Math.ceil(Math.sqrt(loners.length)));
+    const rows = Math.ceil(loners.length / columns);
+    loners.forEach((u, i) => {
+      unitLeft[u] = (i % columns) * (width + nodesep);
+      finalRank[u] = Math.floor(i / columns);
+    });
+    clusters.push({
+      units: loners,
+      item: {
+        w: Math.min(columns, loners.length) * width + (Math.min(columns, loners.length) - 1) * nodesep,
+        h: (rows - 1) * rowPitch + height,
+      },
+    });
+  }
+
+  const packed = packClusters(
+    clusters.map((c) => c.item),
+    { gap: clusterGap, aspectRatio: dims.aspectRatio },
+  );
+  clusters.forEach((c, k) => {
+    for (const u of c.units) {
+      unitLeft[u] += packed[k].x;
+      unitTop[u] = packed[k].y;
+    }
+  });
 
   let minLeft = Infinity;
   for (let u = 0; u < U; u += 1) minLeft = Math.min(minLeft, unitLeft[u]);
@@ -737,8 +773,9 @@ export function layoutFamilies(
     return {
       ...node,
       position: {
-        x: unitLeft[u] + offsetInUnit[i] + dx,
-        y: marginy + finalRank[u] * (height + ranksep),
+        // Whole pixels: shifting clusters around must not add float drift.
+        x: Math.round(unitLeft[u] + offsetInUnit[i] + dx),
+        y: marginy + unitTop[u] + finalRank[u] * rowPitch,
       },
     };
   });
