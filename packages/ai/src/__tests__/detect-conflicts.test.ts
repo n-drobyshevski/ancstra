@@ -41,7 +41,7 @@ beforeEach(() => {
     );
     CREATE TABLE research_items (
       id TEXT PRIMARY KEY, title TEXT NOT NULL, url TEXT, snippet TEXT,
-      full_text TEXT, excerpt_hash TEXT, locator TEXT, notes TEXT, archived_html_path TEXT, screenshot_path TEXT,
+      full_text TEXT, excerpt_hash TEXT, locator TEXT, source_kind TEXT, derived_from_item_id TEXT, notes TEXT, archived_html_path TEXT, screenshot_path TEXT,
       archived_at TEXT, provider_id TEXT, provider_record_id TEXT,
       discovery_method TEXT NOT NULL, search_query TEXT,
       status TEXT NOT NULL DEFAULT 'draft', promoted_source_id TEXT,
@@ -63,7 +63,7 @@ beforeEach(() => {
       id TEXT PRIMARY KEY, person_id TEXT,
       fact_type TEXT NOT NULL, fact_value TEXT NOT NULL,
       fact_date_sort INTEGER, research_item_id TEXT,
-      source_citation_id TEXT, factsheet_id TEXT,
+      source_citation_id TEXT, quote TEXT, factsheet_id TEXT,
       accepted INTEGER,
       confidence TEXT NOT NULL DEFAULT 'medium',
       contested INTEGER NOT NULL DEFAULT 0,

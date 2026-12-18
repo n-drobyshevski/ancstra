@@ -1,7 +1,7 @@
 import { and, asc, eq, inArray } from 'drizzle-orm';
 import { factsheets, researchFacts, threadCandidates, researchThreads } from '@ancstra/db';
 import type { Database } from '@ancstra/db';
-import { CANDIDATE_STATUSES, CANDIDATE_ROLES, type CandidateRole, type CandidateStatus } from '@ancstra/db/vocab';
+import { CANDIDATE_STATUSES, type CandidateRole, type CandidateStatus } from '@ancstra/db/vocab';
 import { isMultiValuedType, compareFactValues } from '../facts/conflict-rules';
 import { analyzeSupport, loadEvidenceItems } from '../evidence';
 import { pickFact, resolveSex } from '../facts/name-from-facts';
@@ -241,4 +241,3 @@ export async function compareCandidates(
   });
 }
 
-export { CANDIDATE_ROLES };
