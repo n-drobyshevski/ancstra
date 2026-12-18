@@ -17,10 +17,10 @@
     "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@ai-sdk/anthropic": "^3.0.66",
+    "@ai-sdk/anthropic": "^4.0.125",
     "@types/node": "^22",
     "@types/react": "^19.3.4",
-    "ai": "^6.0.145",
+    "ai": "^7.1.14",
     "gray-matter": "^4.0.3",
     "tsx": "^4.23.16",
     "typescript": "^5"
