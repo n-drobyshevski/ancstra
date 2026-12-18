@@ -331,7 +331,7 @@ export function PersonLinkDialog({
             value={query}
             onValueChange={setQuery}
           />
-          <CommandList className="max-h-64 md:max-h-72">
+          <CommandList className="max-h-none md:max-h-72">
             {/* Loading state */}
             {searching && (
               <div className="flex items-center justify-center gap-2 py-6 text-muted-foreground">
@@ -423,15 +423,19 @@ export function PersonLinkDialog({
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent>
-          <DrawerHeader>
+        {/* Same as the new-relative sheet: taller, and the results scroll
+            inside it instead of running under the keyboard. */}
+        <DrawerContent className="data-[vaul-drawer-direction=bottom]:max-h-[92dvh]">
+          <DrawerHeader className="shrink-0 pb-2">
             <DrawerTitle className="flex items-center gap-2">
               <config.icon className="size-4" aria-hidden />
               {t('linkTitle', { relation: relationType })}
             </DrawerTitle>
             <DrawerDescription>{t('linkDescription')}</DrawerDescription>
           </DrawerHeader>
-          {content}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+            {content}
+          </div>
         </DrawerContent>
       </Drawer>
     );
