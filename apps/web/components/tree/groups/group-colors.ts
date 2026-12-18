@@ -1,4 +1,4 @@
-import { TREE_GROUP_COLORS, type TreeGroupColor } from '@ancstra/db';
+import { TREE_GROUP_COLORS, type TreeGroupColor } from '@ancstra/db/vocab';
 
 export const GROUP_COLORS: readonly TreeGroupColor[] = TREE_GROUP_COLORS;
 

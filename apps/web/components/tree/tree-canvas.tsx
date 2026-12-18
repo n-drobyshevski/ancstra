@@ -31,7 +31,7 @@ import { ParentChildEdge } from './parent-child-edge';
 import { ProposedEdge } from './proposed-edge';
 import { TreeToolbar } from './tree-toolbar';
 import { computeGroupFrames } from './group-frames';
-import { GroupFrameNode, frameNodes } from './groups/group-frame-node';
+import { GroupChipNode, GroupFrameNode, frameNodes } from './groups/group-frame-node';
 import { useTreeGroups } from './groups/use-tree-groups';
 import { useGroupsUi } from './groups/use-groups-ui';
 import { TreeGroupsEntry, TreeGroupsSheet } from './groups/tree-groups-entry';
@@ -105,7 +105,7 @@ import { computeGenerations } from '@/lib/tree/generations';
 import { TreeGenerationRail } from './tree-generation-rail';
 import { TreeTrail } from './tree-trail';
 
-const nodeTypes = { person: PersonNode, draftPerson: DraftPersonNode, draftFactsheet: DraftFactsheetNode, groupFrame: GroupFrameNode };
+const nodeTypes = { person: PersonNode, draftPerson: DraftPersonNode, draftFactsheet: DraftFactsheetNode, groupFrame: GroupFrameNode, groupChip: GroupChipNode };
 const edgeTypes = { partner: PartnerEdge, parentChild: ParentChildEdge, proposed: ProposedEdge };
 /** Fit on phones: stop zooming out at a scale where card text is still legible. */
 const MOBILE_FIT = { padding: 0.1, minZoom: 0.75 } as const;
@@ -1985,7 +1985,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
           {!isMobile && showMinimap && (
             <MiniMap
-              nodeComponent={(p) => (p.id.startsWith('group-frame:') ? null : <MiniMapNode {...p} />)}
+              nodeComponent={(p) => (p.id.startsWith('group-') ? null : <MiniMapNode {...p} />)}
               position="top-right"
               zoomable={!isMobile}
               pannable

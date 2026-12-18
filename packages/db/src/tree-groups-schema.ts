@@ -1,13 +1,6 @@
 import { sqliteTable, text, integer, index, primaryKey } from 'drizzle-orm/sqlite-core';
 import { persons } from './family-schema';
-
-export const TREE_GROUP_KINDS = ['manual', 'place'] as const;
-export type TreeGroupKind = (typeof TREE_GROUP_KINDS)[number];
-export const TREE_GROUP_MEMBER_MODES = ['include', 'exclude'] as const;
-export type TreeGroupMemberMode = (typeof TREE_GROUP_MEMBER_MODES)[number];
-/** Palette keys; the colours themselves are CSS variables (--group-<key>). */
-export const TREE_GROUP_COLORS = ['sky', 'moss', 'amber', 'rose', 'slate', 'teal', 'plum', 'sand'] as const;
-export type TreeGroupColor = (typeof TREE_GROUP_COLORS)[number];
+import { TREE_GROUP_KINDS, TREE_GROUP_MEMBER_MODES } from './vocab';
 
 // ==================== TREE GROUPS (background frames on the canvas) ====================
 // kind 'manual': members are the include rows. kind 'place': members are the people

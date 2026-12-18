@@ -453,7 +453,7 @@ body {
 
 /* Tree group frames: eight named hues behind people on the canvas. The frame
    is the hue at ~10% over the canvas with a 1.5px border of the hue; the label
-   chip is the hue at 18% over the card with normal foreground text, so text
+   chip is the hue at 20% (12% in dark) over the card with normal foreground text, so text
    contrast stays that of body text in both themes. */
 :root {
   --group-sky: oklch(0.60 0.13 235);
@@ -464,6 +464,7 @@ body {
   --group-teal: oklch(0.58 0.10 190);
   --group-plum: oklch(0.52 0.14 320);
   --group-sand: oklch(0.65 0.07 85);
+  --group-chip-mix: 20%;
 }
 .dark {
   --group-sky: oklch(0.72 0.12 235);
@@ -474,6 +475,7 @@ body {
   --group-teal: oklch(0.72 0.10 190);
   --group-plum: oklch(0.72 0.13 320);
   --group-sand: oklch(0.76 0.07 85);
+  --group-chip-mix: 12%;
 }
 
 /* XYFlow dark theme — map XY variables to Soft Dusk tokens */
