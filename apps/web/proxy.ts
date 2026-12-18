@@ -259,6 +259,12 @@ const authedProxy = auth(async (request) => {
 
   // ── 8. No-membership user → /create-family ─────────────────────────────
   if (Array.isArray(memberships) && memberships.length === 0) {
+    // tRPC procedures check access themselves: `family.create` must work for
+    // someone who has no family yet, and family-scoped ones refuse without one.
+    if (pathname.startsWith('/api/trpc/')) {
+      requestHeaders.set('x-user-id', session.user.id);
+      return NextResponse.next({ request: { headers: requestHeaders } });
+    }
     if (isApiPath(pathname)) {
       return NextResponse.json({ error: 'No family membership' }, { status: 403 });
     }
@@ -431,5 +437,9 @@ export async function proxy(...args: Parameters<typeof authedProxy>) {
 export const config = {
   matcher: [
     '/((?!api/auth|api/debug|api/mcp|api/oauth|\\.well-known|monitoring|_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]+$).*)',
+    // tRPC paths end in a procedure name (`/api/trpc/treeGroups.list`), which the
+    // dotted-file rule above mistakes for a file. Without the proxy a request
+    // carries no x-family-id and cannot be tied to the open family.
+    '/api/trpc/:path*',
   ],
 };
