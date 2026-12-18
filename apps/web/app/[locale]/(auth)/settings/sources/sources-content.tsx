@@ -7,6 +7,7 @@ import { ProviderCard } from '@/components/settings/provider-card';
 import { Button } from '@/components/ui/button';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { SettingsMobileHeader } from '@/components/settings/settings-mobile-header';
+import { CustomLinksSection } from '@/components/settings/custom-links-section';
 
 const CATEGORIES = [
   { id: 'databases', color: 'bg-emerald-500', providerIds: ['familysearch', 'nara', 'wikitree', 'openarchives'] },
@@ -101,6 +102,8 @@ export function SearchSourcesContent() {
           </div>
         );
       })}
+
+      <CustomLinksSection />
     </div>
   );
 }

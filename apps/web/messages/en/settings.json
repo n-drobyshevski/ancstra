@@ -474,6 +474,53 @@
       "findagrave": "Cemetery and burial records",
       "web_search": "General web search via SearXNG or Brave",
       "geneanet": "European genealogy database"
+    },
+    "customLinks": {
+      "heading": "Custom links",
+      "tagline": "Add your family's own go-to sites. They appear next to the built-in research links.",
+      "empty": "No custom links yet.",
+      "add": "Add link",
+      "editTitle": "Edit link",
+      "addTitle": "Add custom link",
+      "name": "Name",
+      "namePlaceholder": "e.g. Parish records of Minsk",
+      "urlTemplate": "URL template",
+      "placeholdersHelp": "Available placeholders. Parameters with an empty value are dropped from the URL.",
+      "region": "Region",
+      "category": "Category",
+      "notes": "Notes (optional)",
+      "preview": "Preview for Ivan Ivanov, 1890, Minsk",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit",
+      "delete": "Delete",
+      "deleteTitle": "Delete this link?",
+      "deleteDescription": "“{name}” will be removed for everyone in this family.",
+      "saved": "Link saved",
+      "deleted": "Link deleted",
+      "saveFailed": "Couldn't save the link",
+      "deleteFailed": "Couldn't delete the link",
+      "loadFailed": "Couldn't load custom links",
+      "readOnly": "You don't have permission to change custom links.",
+      "regions": {
+        "by-lt": "Belarus / Lithuania",
+        "ru-ua": "Russia / Ukraine",
+        "pl": "Poland",
+        "global": "Global / Western",
+        "web": "Web search"
+      },
+      "categoriesList": {
+        "nobility": "Nobility",
+        "vital": "Vital records",
+        "military": "Military",
+        "repression": "Repression victims",
+        "archives": "Archives",
+        "trees": "Family trees",
+        "cemeteries": "Cemeteries",
+        "jewish": "Jewish records",
+        "forum": "Forums",
+        "web": "Web search"
+      }
     }
   }
 }

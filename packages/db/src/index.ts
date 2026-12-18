@@ -474,6 +474,21 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
     ON search_attempts(research_item_id)
   `);
 
+  // Research links (custom per-family external links) — mirror of migration 0011.
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS research_links (
+      id TEXT PRIMARY KEY NOT NULL,
+      name TEXT NOT NULL,
+      url_template TEXT NOT NULL,
+      region TEXT NOT NULL DEFAULT 'web',
+      category TEXT NOT NULL DEFAULT 'web',
+      notes TEXT,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
   await db.run(sql`
     CREATE TABLE IF NOT EXISTS person_summary (
       person_id TEXT PRIMARY KEY REFERENCES persons(id) ON DELETE CASCADE,
