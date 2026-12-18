@@ -113,6 +113,20 @@
       "when": 1779784231829,
       "tag": "0015_brave_sabretooth",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "6",
+      "when": 1797593279005,
+      "tag": "0016_wandering_wrecker",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "6",
+      "when": 1797593284739,
+      "tag": "0017_sloppy_ser_duncan",
+      "breakpoints": true
     }
   ]
 }

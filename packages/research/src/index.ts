@@ -203,3 +203,6 @@ export type {
   CascadeInput,
   CascadeResult,
 } from './threads';
+
+// ==================== RESEARCH LINKS (client-safe; also at '@ancstra/research/links') ====================
+export * from './links';

@@ -34,6 +34,8 @@ import { PersonCreateDialog } from '@/components/person-create-dialog';
 import { AddRelativeMenu, type AddMenuGroup } from '@/components/add-relative-menu';
 import { cn } from '@/lib/utils';
 import { PersonPreviewPanel } from './person-preview-panel';
+import { ResearchLinksPanel } from '../research-links-panel';
+import { personLinkContext } from '@/lib/research/link-context';
 
 interface RecordTabProps {
   person: PersonDetail;
@@ -219,6 +221,12 @@ export function RecordTab({ person }: RecordTabProps) {
             onPersonClick={setPreviewPersonId}
             addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('sibling') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('sibling') }] }]}
           />
+        </CardContent>
+      </Card>
+
+      <Card className="gap-4 py-4 md:gap-6 md:py-6 lg:col-start-2">
+        <CardContent className="min-w-0 px-4 md:px-6">
+          <ResearchLinksPanel context={personLinkContext(person)} isLiving={person.isLiving} />
         </CardContent>
       </Card>
 

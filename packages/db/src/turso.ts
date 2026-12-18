@@ -319,6 +319,27 @@ CREATE TABLE IF NOT EXISTS scrape_jobs (
 CREATE INDEX IF NOT EXISTS idx_scrape_jobs_item ON scrape_jobs(item_id);
 CREATE INDEX IF NOT EXISTS idx_scrape_jobs_status ON scrape_jobs(status);
 
+-- ==================== RESEARCH LINKS (research-schema) ====================
+CREATE TABLE IF NOT EXISTS research_links (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  url_template TEXT NOT NULL,
+  region TEXT NOT NULL DEFAULT 'web',
+  category TEXT NOT NULL DEFAULT 'web',
+  notes TEXT,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- ==================== RESEARCH LINK PINS (research-schema) ====================
+CREATE TABLE IF NOT EXISTS research_link_pins (
+  user_id TEXT NOT NULL,
+  link_key TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, link_key)
+);
+
 -- ==================== AI USAGE TRACKING (ai-schema) ====================
 CREATE TABLE IF NOT EXISTS ai_usage (
   id TEXT PRIMARY KEY,

@@ -309,3 +309,28 @@ export const searchAttempts = sqliteTable('search_attempts', {
   index('idx_search_attempts_thread').on(table.threadId),
   index('idx_search_attempts_research_item').on(table.researchItemId),
 ]);
+
+// ==================== RESEARCH LINKS (per-family custom external links) ====================
+export const researchLinks = sqliteTable('research_links', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  name: text('name').notNull(),
+  urlTemplate: text('url_template').notNull(),
+  region: text('region', { enum: ['by-lt', 'ru-ua', 'pl', 'global', 'web'] }).notNull().default('web'),
+  category: text('category', {
+    enum: ['nobility', 'vital', 'military', 'repression', 'archives', 'trees', 'cemeteries', 'jewish', 'forum', 'web'],
+  }).notNull().default('web'),
+  notes: text('notes'),
+  createdBy: text('created_by').notNull(),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+  updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
+});
+
+// ==================== RESEARCH LINK PINS (per user, per family) ====================
+// `linkKey` is "builtin:<catalog id>" or "custom:<research_links.id>". No FK: built-in keys aren't rows.
+export const researchLinkPins = sqliteTable('research_link_pins', {
+  userId: text('user_id').notNull(),
+  linkKey: text('link_key').notNull(),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+}, (table) => [
+  primaryKey({ columns: [table.userId, table.linkKey] }),
+]);

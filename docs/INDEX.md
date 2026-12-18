@@ -77,4 +77,5 @@
 ## Reference
 
 - [Original research](research/first_research.md)
+- [Research links catalogue](research/sources.md) (external genealogy sites; mirrors `packages/research/src/links/catalog.ts`)
 - [Archived full spec](archive/2026-03-21-original-full-spec.md)
