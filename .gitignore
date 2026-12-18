@@ -38,3 +38,6 @@ coverage/
 
 # CI build logs (root-level captured stdout)
 /build*.log
+
+# Playwright e2e throwaway database
+tests/.e2e-data/
