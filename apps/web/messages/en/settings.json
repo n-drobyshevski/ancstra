@@ -129,7 +129,7 @@
       },
       "claudeConnector": {
         "title": "Claude connector (MCP)",
-        "hint": "Lets Claude Code read your tree and save research through a personal token."
+        "hint": "Lets Claude (the app or Claude Code) read your tree and save research."
       }
     },
     "saveFailed": "Failed to update experimental features.",
@@ -166,7 +166,12 @@
       "revokeBody": "Claude Code stops working with this token immediately. Research it already saved stays.",
       "revoked": "Token revoked.",
       "revokeFailed": "Could not revoke the token.",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "appHeading": "Claude app (web, desktop and phone)",
+      "appSteps": "In Claude, open Settings → Connectors → Add custom connector, paste this URL, and sign in to Ancstra when asked. No token needed; the connection appears in the list below.",
+      "appUrlLabel": "Connector URL",
+      "codeHeading": "Claude Code (personal token)",
+      "connectedAppBadge": "Connected app"
     },
     "preview": {
       "heading": "Preview",

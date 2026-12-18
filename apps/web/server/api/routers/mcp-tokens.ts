@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { TRPCError } from '@trpc/server';
-import { and, desc, eq, gt, isNull } from 'drizzle-orm';
+import { and, desc, eq, isNull } from 'drizzle-orm';
 import { centralSchema } from '@ancstra/db';
 import {
   MAX_ACTIVE_MCP_TOKENS,
@@ -11,6 +11,7 @@ import {
   type McpScope,
   type McpTokenExpiryDays,
 } from '@/lib/mcp/tokens';
+import { activeMcpTokenCondition } from '@/lib/mcp/oauth';
 import { createTRPCRouter, authenticatedProcedure } from '../trpc';
 
 const expirySchema = z
@@ -36,17 +37,29 @@ export const mcpTokensRouter = createTRPCRouter({
         expiresAt: centralSchema.mcpTokens.expiresAt,
         lastUsedAt: centralSchema.mcpTokens.lastUsedAt,
         createdAt: centralSchema.mcpTokens.createdAt,
+        oauthClientId: centralSchema.mcpTokens.oauthClientId,
+        refreshExpiresAt: centralSchema.mcpTokens.refreshExpiresAt,
       })
       .from(centralSchema.mcpTokens)
       .where(and(eq(centralSchema.mcpTokens.userId, ctx.userId), isNull(centralSchema.mcpTokens.revokedAt)))
       .orderBy(desc(centralSchema.mcpTokens.createdAt))
       .all();
     const now = Date.now();
-    return rows.map((r) => ({
-      ...r,
-      scopes: parseMcpScopes(r.scopes),
-      expired: Date.parse(r.expiresAt) <= now,
-    }));
+    return rows.map(({ oauthClientId, refreshExpiresAt, ...r }) => {
+      // An app connected through OAuth (ADR-020) holds a 1-hour access token
+      // that it refreshes; what the user cares about is the refresh lifetime.
+      // Its token prefix rotates, so don't show it.
+      const connectedApp = oauthClientId !== null;
+      const expiresAt = connectedApp && refreshExpiresAt ? refreshExpiresAt : r.expiresAt;
+      return {
+        ...r,
+        tokenPrefix: connectedApp ? null : r.tokenPrefix,
+        expiresAt,
+        connectedApp,
+        scopes: parseMcpScopes(r.scopes),
+        expired: Date.parse(expiresAt) <= now,
+      };
+    });
   }),
 
   /** Returns the plaintext token once; only its hash is stored. */
@@ -63,8 +76,7 @@ export const mcpTokensRouter = createTRPCRouter({
         .from(centralSchema.mcpTokens)
         .where(and(
           eq(centralSchema.mcpTokens.userId, ctx.userId),
-          isNull(centralSchema.mcpTokens.revokedAt),
-          gt(centralSchema.mcpTokens.expiresAt, now.toISOString()),
+          activeMcpTokenCondition(now.toISOString()),
         ))
         .all();
       if (active.length >= MAX_ACTIVE_MCP_TOKENS) {

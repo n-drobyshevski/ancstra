@@ -23,6 +23,7 @@
 - All relationships from external sources go through validation pipeline
 - RBAC roles: owner, admin, editor, viewer
 - MCP (`/api/mcp`, ADR-019): Claude writes only to the research layer; `promote_factsheet` needs a token created with the `promote` scope
+- MCP OAuth (ADR-020): the Claude app connects via `/oauth/authorize` + `/api/oauth/*`; grants are `mcp_tokens` rows with 1h access tokens and rotating refresh tokens
 
 ## Branch & Release Workflow
 

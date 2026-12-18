@@ -691,6 +691,44 @@ export async function ensureCentralSchema(db: CentralDatabase, dbKey?: string): 
   `);
   await db.run(sql`CREATE INDEX IF NOT EXISTS idx_mcp_tokens_user ON mcp_tokens(user_id)`);
 
+  // OAuth for claude.ai connectors (2026-12-18, ADR-020): grants live in
+  // mcp_tokens; clients and authorization codes get their own tables.
+  for (const col of [
+    'oauth_client_id TEXT',
+    'refresh_token_hash TEXT',
+    'refresh_expires_at TEXT',
+  ]) {
+    try {
+      await db.run(sql.raw(`ALTER TABLE mcp_tokens ADD COLUMN ${col}`));
+    } catch { /* column already exists */ }
+  }
+  await db.run(sql`
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_mcp_tokens_refresh
+      ON mcp_tokens(refresh_token_hash) WHERE refresh_token_hash IS NOT NULL
+  `);
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS oauth_clients (
+      id TEXT PRIMARY KEY,
+      client_name TEXT NOT NULL,
+      redirect_uris TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    )
+  `);
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS oauth_auth_codes (
+      code_hash TEXT PRIMARY KEY,
+      client_id TEXT NOT NULL REFERENCES oauth_clients(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      redirect_uri TEXT NOT NULL,
+      code_challenge TEXT NOT NULL,
+      scopes TEXT NOT NULL,
+      resource TEXT,
+      expires_at TEXT NOT NULL,
+      used_at TEXT,
+      created_at TEXT NOT NULL
+    )
+  `);
+
   if (dbKey) _ensuredCentralDbs.add(dbKey);
 }
 

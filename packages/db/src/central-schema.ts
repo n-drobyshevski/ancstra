@@ -208,6 +208,35 @@ export const mcpTokens = sqliteTable('mcp_tokens', {
   lastUsedAt: text('last_used_at'),
   revokedAt: text('revoked_at'),
   createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+  // OAuth grants (ADR-020) reuse this table: one row per connected app, so it
+  // is listed and revoked in Settings → Labs like a personal token. For those
+  // rows `token_hash` is a short-lived access token that rotates on refresh.
+  oauthClientId: text('oauth_client_id'),
+  refreshTokenHash: text('refresh_token_hash').unique(),
+  refreshExpiresAt: text('refresh_expires_at'),
 }, (table) => [
   index('idx_mcp_tokens_user').on(table.userId),
 ]);
+
+/** OAuth clients registered through dynamic client registration (RFC 7591). */
+export const oauthClients = sqliteTable('oauth_clients', {
+  id: text('id').primaryKey(),
+  clientName: text('client_name').notNull(),
+  // JSON array of exact redirect URIs.
+  redirectUris: text('redirect_uris').notNull(),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+});
+
+/** Single-use authorization codes (PKCE S256), valid for a few minutes. */
+export const oauthAuthCodes = sqliteTable('oauth_auth_codes', {
+  codeHash: text('code_hash').primaryKey(),
+  clientId: text('client_id').notNull().references(() => oauthClients.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  redirectUri: text('redirect_uri').notNull(),
+  codeChallenge: text('code_challenge').notNull(),
+  scopes: text('scopes').notNull(),
+  resource: text('resource'),
+  expiresAt: text('expires_at').notNull(),
+  usedAt: text('used_at'),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+});
