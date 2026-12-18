@@ -256,7 +256,9 @@
     "select": "Select",
     "done": "Done",
     "born": "b.",
-    "died": "d."
+    "died": "d.",
+    "noDates": "No dates",
+    "sources": "{count, plural, =0 {No sources} one {# source} other {# sources}}"
   },
   "editor": {
     "titleNew": "Add person",
