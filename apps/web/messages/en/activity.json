@@ -18,6 +18,7 @@
   "actions": {
     "person_added": "Person added",
     "person_edited": "Person edited",
+    "persons_merged": "Persons merged",
     "person_deleted": "Person deleted",
     "relationship_added": "Relationship added",
     "media_uploaded": "Media uploaded",
@@ -109,6 +110,7 @@
   "summaries": {
     "person_added": "Added a person",
     "person_edited": "Edited a person",
+    "persons_merged": "Merged two duplicate people into one",
     "person_deleted": "Deleted a person",
     "relationship_added": "Added a relationship",
     "media_uploaded": "Uploaded media",

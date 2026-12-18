@@ -7,6 +7,7 @@ import {
   ImagePlus,
   Link2,
   Mail,
+  Merge,
   MailX,
   Pencil,
   Settings,
@@ -43,6 +44,11 @@ export const ACTIVITY_ACTION_CONFIG: Record<string, ActivityActionConfig> = {
     icon: Pencil,
     color: 'text-status-info-text',
     badgeBgClass: 'bg-status-info-bg',
+  },
+  persons_merged: {
+    icon: Merge,
+    color: 'text-status-merged-text',
+    badgeBgClass: 'bg-status-merged-bg',
   },
   person_deleted: {
     icon: Trash2,
@@ -139,7 +145,7 @@ export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
   { key: 'all', actions: null },
   {
     key: 'people',
-    actions: ['person_added', 'person_edited', 'person_deleted', 'relationship_added'],
+    actions: ['person_added', 'person_edited', 'persons_merged', 'person_deleted', 'relationship_added'],
   },
   {
     key: 'media',

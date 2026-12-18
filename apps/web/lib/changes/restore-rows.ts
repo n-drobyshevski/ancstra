@@ -74,3 +74,17 @@ export async function insertFromBefore(tx: FamilyDatabase, table: string, before
     VALUES (${sql.join(cols.map((c) => sql`${before[c]}`), sql`, `)})
   `);
 }
+
+/**
+ * Whole rows as plain objects, read through `json_object`. `SELECT *` through
+ * the libsql driver loses a column called `length` (the row object has its own
+ * non-enumerable `length`), and `biographies.length` is one. Anything that
+ * stores a row in `before_json` or compares rows must read it this way.
+ */
+export async function readRowsJson(tx: FamilyDatabase, table: string, where: ReturnType<typeof sql>): Promise<Array<Record<string, SqlValue>>> {
+  const cols = await tx.all<{ name: string }>(sql`SELECT name FROM pragma_table_info(${table})`);
+  if (cols.length === 0) throw new Error(`No table ${table}`);
+  const obj = cols.map((c) => `'${c.name}', "${c.name}"`).join(', ');
+  const rows = await tx.all<{ j: string }>(sql`SELECT json_object(${sql.raw(obj)}) AS j FROM ${sql.raw(`"${table}"`)} WHERE ${where}`);
+  return rows.map((r) => JSON.parse(r.j) as Record<string, SqlValue>);
+}

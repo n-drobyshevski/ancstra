@@ -29,7 +29,7 @@ import {
   type StoredItem,
 } from '@ancstra/db';
 import { BATCH_REFERENCES, loadUndoableBatch, type UndoActor, type UndoBlocked, type UndoSuccess } from './undo-batch';
-import { parseBefore, updateFromBefore } from './restore-rows';
+import { parseBefore, readRowsJson, updateFromBefore } from './restore-rows';
 
 const row = (r: Record<string, unknown>) => JSON.stringify(r);
 
@@ -42,8 +42,7 @@ const RESTORE_COLUMNS: Record<string, { exclude: string[] }> = {
 const DELETE_ORDER = ['source_citations', 'sources', 'events'] as const;
 
 async function current(tx: FamilyDatabase, table: string, id: string): Promise<Record<string, unknown> | null> {
-  const rows = await tx.all<Record<string, unknown>>(sql`SELECT * FROM ${sql.raw(`"${table}"`)} WHERE id = ${id}`);
-  return rows[0] ?? null;
+  return (await readRowsJson(tx, table, sql`id = ${id}`))[0] ?? null;
 }
 
 async function blockersOf(tx: FamilyDatabase, batch: StoredBatch, items: readonly StoredItem[]): Promise<string[]> {

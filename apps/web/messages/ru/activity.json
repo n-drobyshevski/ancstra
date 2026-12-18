@@ -18,6 +18,7 @@
   "actions": {
     "person_added": "Человек добавлен",
     "person_edited": "Человек изменён",
+    "persons_merged": "Люди объединены",
     "person_deleted": "Человек удалён",
     "relationship_added": "Связь добавлена",
     "media_uploaded": "Медиа загружено",
@@ -109,6 +110,7 @@
   "summaries": {
     "person_added": "Добавлен человек",
     "person_edited": "Изменён человек",
+    "persons_merged": "Два дубликата объединены в одного человека",
     "person_deleted": "Удалён человек",
     "relationship_added": "Добавлена связь",
     "media_uploaded": "Загружено медиа",

@@ -2,14 +2,19 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { sql } from 'drizzle-orm';
-import { logActivity } from '@ancstra/auth';
-import { createdItems, recordItems, refreshSummary, startBatch, withFamilyTransaction, type BatchItem } from '@ancstra/db';
+import { logActivity, requirePermission } from '@ancstra/auth';
+import {
+  createdItems, rebuildClosureTable, recordItems, refreshRelatedSummaries, refreshSummary, startBatch, withFamilyTransaction,
+  type BatchItem, type FamilyDatabase,
+} from '@ancstra/db';
 import { McpToolError, openFamily } from '../auth';
 import { TREE_EDIT_SCOPE } from '../token-constants';
 import { runTool } from '../tool-kit';
 import { familyArg } from './shared';
 import { assemblePersonDetail } from '@/lib/queries';
 import { applyPersonUpdate } from '@/lib/persons/update-person';
+import { applyMerge, MERGE_FIELDS, MergeInputError, planMerge, previewHash, type MergeField } from '@/lib/persons/merge-people';
+import { idempotencyKeyArg, runIdempotent } from '../idempotency';
 
 const WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: false } as const;
 
@@ -151,6 +156,135 @@ export function registerPersonEditTools(server: McpServer) {
         },
       });
       return { id: input.person_id, version: done.version, changed: done.changed, batchId: done.batchId, ...(done.citationId ? { citationId: done.citationId } : {}) };
+    }),
+  );
+}
+
+const FIELD_LABEL = MERGE_FIELDS.join(', ');
+
+function describeValues(side: { values: Record<string, string | null> }) {
+  return side.values;
+}
+
+export function registerPersonMergeTool(server: McpServer) {
+  server.registerTool(
+    'merge_people',
+    {
+      title: 'Merge two duplicate people',
+      description:
+        `Merge a duplicate person (merge_id) into the person who stays (keep_id) in two steps. mode "preview" writes nothing: it shows both people's fields side by side, which fields differ (${FIELD_LABEL}), the rows that would move or be dropped as duplicates per table, blockers, and a hash. mode "commit" needs that hash from a preview of the same two people (any change to either person makes it stale) and a decision {field, keep: "keep"|"merge"} for every differing field; fields where only the merged person has a value are filled in without a decision. Refused: the same person, an ancestor and a descendant, partners of each other, a deleted person. Everything that refers to the merged person (names, events, citations, family links, research facts, factsheets, ...) moves to the kept person; the merged person is soft-deleted, nothing is deleted for good. One change batch is returned as batchId and undo_batch restores the exact earlier state. Living people: a preview shows field names only, never values, unless the user explicitly named them and you pass user_named_person: true (needed to commit too). Needs a token with the tree:edit scope and an owner or admin role (person:edit and person:delete). An optional idempotency_key replays the first commit.`,
+      inputSchema: z.object({
+        family: familyArg,
+        keep_id: z.string().min(1).describe('The person who stays.'),
+        merge_id: z.string().min(1).describe('The duplicate that is merged into keep_id and removed from the tree.'),
+        mode: z.enum(['preview', 'commit']),
+        hash: z.string().optional().describe('The hash from the preview of these two people. Required for commit.'),
+        decisions: z.array(z.object({ field: z.enum(MERGE_FIELDS), keep: z.enum(['keep', 'merge']) })).optional()
+          .describe('For every differing field: keep the kept person\'s value ("keep") or take the merged person\'s ("merge").'),
+        user_named_person: z.boolean().optional().describe('Only when either person is living: true when the user explicitly named them.'),
+        idempotency_key: z.string().min(1).max(200).optional().describe(idempotencyKeyArg.description),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
+    },
+    runTool('merge_people', async (input, { centralDb, caller }) => {
+      // Owner and admin hold both; there is no separate merge permission, so it needs the two it is made of.
+      const fam = await openFamily(centralDb, caller, input.family, 'person:delete', TREE_EDIT_SCOPE);
+      requirePermission(fam.role, 'person:edit');
+      const db = fam.db;
+
+      const analyse = async (tx: FamilyDatabase) => {
+        try {
+          return await planMerge(tx, input.keep_id, input.merge_id);
+        } catch (err) {
+          if (err instanceof MergeInputError) throw new McpToolError(err.message);
+          throw err;
+        }
+      };
+
+      if (input.mode === 'preview') {
+        const a = await analyse(db);
+        const living = a.preview.keepLiving || a.preview.mergeLiving;
+        const hidden = living && !input.user_named_person;
+        const side = (s: typeof a.keep, id: string, isLiving: boolean, version: number) =>
+          hidden || (isLiving && !input.user_named_person)
+            ? { id, version, ...(isLiving ? { living: true as const } : {}) }
+            : { id, version, values: describeValues(s) };
+        return {
+          family: fam.familyName,
+          keep: hidden && !a.preview.keepLiving ? { id: input.keep_id, version: a.preview.keepVersion } : side(a.keep, input.keep_id, a.preview.keepLiving, a.preview.keepVersion),
+          merge: hidden && !a.preview.mergeLiving ? { id: input.merge_id, version: a.preview.mergeVersion } : side(a.merge, input.merge_id, a.preview.mergeLiving, a.preview.mergeVersion),
+          differing: hidden ? a.preview.differing.map((d) => ({ field: d.field })) : a.preview.differing,
+          fills: a.preview.fills,
+          moves: a.preview.moves,
+          blockers: a.preview.blockers,
+          warnings: a.preview.warnings,
+          hash: previewHash(fam.familyId, a.preview),
+        };
+      }
+
+      if (!input.hash) throw new McpToolError('commit needs the hash from a preview of these two people. Run mode "preview" first.');
+      const decisionList = input.decisions ?? [];
+      const { result, replayed } = await runIdempotent({
+        db,
+        userId: caller.userId,
+        tool: 'merge_people',
+        key: input.idempotency_key,
+        request: { family: fam.familyId, keep: input.keep_id, merge: input.merge_id, hash: input.hash, decisions: [...decisionList].sort((x, y) => (x.field < y.field ? -1 : 1)) },
+        write: async (tx) => {
+          const a = await analyse(tx);
+          if (previewHash(fam.familyId, a.preview) !== input.hash) {
+            throw new McpToolError('The hash does not match: one of the two people or the rows around them changed since the preview, or the ids differ. Preview again, then commit with the new hash.');
+          }
+          if (a.preview.blockers.length > 0) throw new McpToolError(`These two people cannot be merged: ${a.preview.blockers.join(' ')}`);
+          if ((a.preview.keepLiving || a.preview.mergeLiving) && !input.user_named_person) throw new McpToolError(LIVING_EDIT_REFUSAL);
+
+          const differing = new Set<string>(a.preview.differing.map((d) => d.field));
+          const chosen = new Map<MergeField, 'keep' | 'merge'>();
+          for (const d of decisionList) {
+            if (!differing.has(d.field)) throw new McpToolError(`Decision for "${d.field}", which does not differ between the two people. Fields that differ: ${[...differing].join(', ') || 'none'}.`);
+            if (chosen.has(d.field)) throw new McpToolError(`Two decisions for "${d.field}".`);
+            chosen.set(d.field, d.keep);
+          }
+          const missing = [...differing].filter((f) => !chosen.has(f as MergeField));
+          if (missing.length > 0) throw new McpToolError(`Missing decisions for: ${missing.join(', ')}. Give {field, keep: "keep"|"merge"} for each.`);
+
+          const now = new Date().toISOString();
+          const batch = await startBatch(tx, {
+            kind: 'merge', createdBy: caller.userId, tokenId: caller.tokenId, createdAt: now,
+            summary: `merge_people: ${input.merge_id} into ${input.keep_id}`,
+          });
+          const applied = await applyMerge(tx, a, chosen, now);
+          await recordItems(tx, batch.id, applied.items);
+          return { batchId: batch.id, keepId: input.keep_id, mergedId: input.merge_id, moved: { repointed: applied.repointed, duplicatesDropped: applied.deduped } };
+        },
+      });
+      if (replayed) return result;
+
+      // Derived tables, outside the transaction.
+      let note: string | undefined;
+      try {
+        await rebuildClosureTable(db);
+        await db.run(sql`DELETE FROM person_summary WHERE person_id = ${input.merge_id}`);
+        await refreshRelatedSummaries(db, input.keep_id);
+      } catch (err) {
+        console.error('[mcp:merge_people] derived tables', err);
+        note = 'Merged, but the derived tables could not be rebuilt; run a tree rebuild in Ancstra.';
+      }
+      revalidatePersonCaches([input.keep_id, input.merge_id]);
+      revalidateTag('dashboard-stats', 'max');
+      await logActivity(centralDb, {
+        familyId: fam.familyId,
+        userId: caller.userId,
+        action: 'persons_merged',
+        entityType: 'person',
+        entityId: input.keep_id,
+        summary: 'Merged a duplicate person into another through the Claude connector',
+        metadata: {
+          via: 'mcp', tokenId: caller.tokenId, batchId: result.batchId, mergedPersonId: input.merge_id,
+          repointed: result.moved.repointed, duplicatesDropped: result.moved.duplicatesDropped,
+        },
+      });
+      return note ? { ...result, note } : result;
     }),
   );
 }

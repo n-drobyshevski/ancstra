@@ -166,7 +166,7 @@ export function registerTreeEditTools(server: McpServer) {
     {
       title: 'Undo a change batch',
       description:
-        'Take back one batch of changes the connector made (an import_gedcom commit or a promotion), by its batchId. People and families the batch created are removed from the tree (soft delete: the earlier state of every removed row is kept in an undo batch). Refused, with the reasons and nothing changed, when anything the batch created was edited since or when something outside the batch now refers to it (for example a person added as a child of an imported person). A batch can be undone once. Needs a token with the tree:edit scope and an owner or admin role.',
+        'Take back one batch of changes the connector made (an import_gedcom commit, a promotion, an update_person edit or a merge_people merge), by its batchId. People and families an import or promotion created are removed from the tree (soft delete: the earlier state of every removed row is kept in an undo batch). An update_person edit gets its old values back and a merge is reversed row by row (the merged person returns, every moved row points at it again, removed duplicates are re-inserted), each only while nothing changed since. Refused, with the reasons and nothing changed, when anything the batch created was edited since or when something outside the batch now refers to it (for example a person added as a child of an imported person). A batch can be undone once. Needs a token with the tree:edit scope and an owner or admin role.',
       inputSchema: z.object({
         family: familyArg,
         batch_id: z.string().min(1),
@@ -180,6 +180,7 @@ export function registerTreeEditTools(server: McpServer) {
       try {
         const batch = await loadUndoableBatch(fam.db, input.batch_id);
         if (batch.kind === 'gedcom_import') requirePermission(fam.role, 'gedcom:import');
+        if (batch.kind === 'person_update' || batch.kind === 'merge') requirePermission(fam.role, 'person:edit');
         outcome = await undoBatch(fam.db, input.batch_id, { userId: caller.userId, tokenId: caller.tokenId });
       } catch (err) {
         if (err instanceof UndoRefused) throw new McpToolError(err.message);
