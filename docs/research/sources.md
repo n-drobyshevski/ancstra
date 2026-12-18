@@ -4,6 +4,8 @@
 
 These are external sites a researcher opens by hand. In the app they appear in the Research hub and on a person's Record tab. Where a site accepts search parameters in the URL, the link opens prefilled with the person's name, years and place. Living persons always get the plain home page. Each family can add its own links in Settings → Sources (or with "Add link" in the panel).
 
+Optional per-entry `period` (`from`/`to` years) exists only where the entry's own notes state years; it is never guessed. `get_research_brief` uses it, with the person's places, to list sources not yet searched.
+
 Link status:
 - **prefilled**: the URL format was checked against the live site.
 - **prefilled, reported format**: the format comes from published URLs or libraries, because the live site blocks bots. It may stop working without notice.
@@ -26,6 +28,7 @@ Link status:
   - Link: home page
 - **Янка**: <https://jankaby.com/>
   - Covers: Indexes of metric books, revision lists and inventories (18th–20th c.), mostly Minsk region, shown on a map.
+  - Period: 1700–1999
   - Search in: be, ru
   - Link: prefilled
 - **Geneteka: Belarus**: <https://geneteka.genealodzy.pl/>
@@ -139,6 +142,7 @@ Link status:
   - Link: home page
 - **Poznan Project**: <https://poznan-project.psnc.pl/>
   - Covers: 19th-century marriage index for Greater Poland.
+  - Period: 1800–1899
   - Search in: pl, de, la
   - Link: home page
 

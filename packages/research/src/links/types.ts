@@ -22,6 +22,8 @@ export interface ResearchLink {
   category: ResearchLinkCategory;
   lang: string[];
   notes?: string;
+  /** Years the records cover, only where `notes` states them (e.g. "18th–20th c." is 1700–1999). Absent = unknown. */
+  period?: { from?: number; to?: number };
   /** 'verified': template checked against the live site. 'reported': from published URLs/libraries (site blocks bots). Only meaningful with searchTemplate. */
   templateStatus?: 'verified' | 'reported';
 }
