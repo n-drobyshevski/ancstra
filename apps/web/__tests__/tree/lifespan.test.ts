@@ -46,12 +46,17 @@ describe('yearLabel with the words input accepts', () => {
     expect(yearLabel('<1561')).toBe('<1561');
   });
 
-  it('lets the stored modifier win over the text', () => {
+  it('lets a stored qualifier win over the text', () => {
     expect(yearLabel('1561', 'before')).toBe('<1561');
-    expect(yearLabel('BEF 1561', 'exact')).toBe('1561');
     expect(yearLabel('BEF 1561', 'after')).toBe('>1561');
     expect(yearLabel('1561', 'between')).toBe('~1561');
     expect(yearLabel('before 1561', null)).toBe('<1561');
+  });
+
+  it('reads the text when the stored modifier is a stale exact', () => {
+    expect(yearLabel('BEF 1561', 'exact')).toBe('<1561');
+    expect(yearLabel('before 1561', 'exact')).toBe('<1561');
+    expect(yearLabel('1561', 'exact')).toBe('1561');
   });
 });
 

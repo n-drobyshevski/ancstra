@@ -20,7 +20,10 @@ export function yearLabel(raw: string | null | undefined, modifier?: string | nu
   const year = s.match(/\d{4}/)?.[0] ?? s.match(/\b\d{3}\b/)?.[0];
   if (!year) return null;
   const stored = modifierToQualifier(modifier);
-  const q = stored !== undefined ? stored : dateQualifierOf(s);
+  // A stored 'exact' can be stale: rows saved before the modifier was written
+  // on edit keep 'exact' while the text says "BEF 1561". Only a stored
+  // qualifier wins; otherwise the text decides.
+  const q = stored ? stored : dateQualifierOf(s);
   if (q === 'BEF') return `<${year}`;
   if (q === 'AFT') return `>${year}`;
   if (q) return `~${year}`;
