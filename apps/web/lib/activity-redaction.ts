@@ -1,4 +1,3 @@
-import 'server-only';
 import { and, eq, inArray } from 'drizzle-orm';
 import { redactActivityForViewer } from '@ancstra/auth';
 import type { Role } from '@ancstra/auth/types';
