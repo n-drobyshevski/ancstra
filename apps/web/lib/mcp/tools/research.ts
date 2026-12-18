@@ -1,8 +1,8 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
-import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { FACT_SEX_VALUES, FACT_TYPES, factsheets, persons, researchFacts, researchItems, researchLinkPins, researchLinks, researchThreads } from '@ancstra/db';
+import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { FACT_SEX_VALUES, FACT_TYPES, factsheets, persons, researchFacts, researchItems, researchLinkPins, researchLinks, researchThreadEvents, researchThreads } from '@ancstra/db';
 import { SEARCH_OUTCOMES, SEARCH_PROVIDER_KINDS } from '@ancstra/db/vocab';
 import { executeProposeRelationship } from '@ancstra/ai';
 import {
@@ -311,10 +311,17 @@ export function registerResearchTools(server: McpServer) {
       const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
       const sheet = await getFactsheet(fam.db, input.factsheet_id);
       if (!sheet) throw new McpToolError(`No factsheet ${input.factsheet_id}.`);
-      const [{ conflicts, compatible }, duplicates, promotable] = await Promise.all([
+      const [{ conflicts, compatible }, duplicates, promotable, history] = await Promise.all([
         analyzeFactsheet(fam.db, sheet.id),
         checkDuplicates(fam.db, sheet.id),
         isFactsheetPromotable(fam.db, sheet.id),
+        fam.db
+          .select()
+          .from(researchThreadEvents)
+          .where(and(eq(researchThreadEvents.factsheetId, sheet.id), inArray(researchThreadEvents.eventType, ['conflict_resolved', 'note_added', 'gedcom_disputed'])))
+          .orderBy(desc(researchThreadEvents.occurredAt), desc(researchThreadEvents.id))
+          .limit(20)
+          .all(),
       ]);
       return {
         id: sheet.id,
@@ -335,6 +342,11 @@ export function registerResearchTools(server: McpServer) {
         duplicates: duplicates.slice(0, 5).map(maskDuplicate),
         promotable: promotable.promotable,
         blockers: promotable.blockers,
+        // Decisions recorded about this factsheet (resolved conflicts, corrected facts, dismissal), newest first.
+        history: history.map((e) => ({
+          id: e.id, type: e.eventType, at: e.occurredAt, threadId: e.threadId, reason: e.reason,
+          payload: e.payloadJson ? JSON.parse(e.payloadJson) : null,
+        })),
       };
     }),
   );

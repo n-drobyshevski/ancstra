@@ -282,6 +282,58 @@ const SCENARIOS: Record<string, Scenario> = {
     return [];
   },
 
+  update_facts: async (call) => {
+    const { sourceId, threadId } = await baseline(call);
+    const facts = await call('add_facts', {
+      source_id: sourceId,
+      facts: [{ type: 'birth_place', value: 'Testville', confidence: 'low' }, { type: 'birth_place', value: 'Testburg', confidence: 'low' }],
+    }, { echoesInput: true });
+    const [a, b] = facts.data.factIds as string[];
+    await mcp.familyDb.run(sql`UPDATE research_facts SET person_id = ${LIVING} WHERE id = ${b}`);
+    const refused = await call('update_facts', { changes: [{ fact_id: b, confidence: 'high' }] });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain(REFUSAL);
+    const ok = await call('update_facts', { thread_id: threadId, changes: [{ fact_id: a, value: 'Testburg', reason: 'The register says Testburg.' }] }, { echoesInput: true });
+    expect(ok.isError).toBe(false);
+    // A fact about a living person: its value is withheld in what get_source shows.
+    const src = await call('get_source', { source_id: sourceId });
+    expect(src.data.facts.find((f: { id: string }) => f.id === b).value).toBeNull();
+    return [];
+  },
+
+  resolve_conflict: async (call) => {
+    const { sourceId } = await baseline(call);
+    const facts = await call('add_facts', {
+      source_id: sourceId,
+      facts: [{ type: 'birth_date', value: '1925', confidence: 'low' }, { type: 'birth_date', value: '1926', confidence: 'low' }],
+    }, { echoesInput: true });
+    const sheet = await call('build_factsheet', { title: 'Karl b. 1925', fact_ids: facts.data.factIds });
+    await call('resolve_conflict', {
+      factsheet_id: sheet.data.factsheetId, accept_fact_id: facts.data.factIds[0], reject_fact_ids: [facts.data.factIds[1]],
+      reason: 'The register entry gives 1925.',
+    });
+    await call('get_factsheet', { factsheet_id: sheet.data.factsheetId });
+    return [];
+  },
+
+  unlink_factsheets: async (call) => {
+    const { sourceId } = await baseline(call);
+    const a = await lookAlikeFactsheet(call, sourceId);
+    const b = await lookAlikeFactsheet(call, sourceId);
+    const link = await call('link_factsheets', { from_factsheet_id: a, to_factsheet_id: b, relationship: 'sibling', confidence: 'low' });
+    await call('unlink_factsheets', { link_id: link.data.linkId, reason: 'Not siblings after all.' });
+    await call('get_factsheet', { factsheet_id: a });
+    return [];
+  },
+
+  dismiss_factsheet: async (call) => {
+    const { sourceId } = await baseline(call);
+    const id = await lookAlikeFactsheet(call, sourceId);
+    await call('dismiss_factsheet', { factsheet_id: id, reason: 'A look-alike of someone else.' });
+    await call('get_factsheet', { factsheet_id: id });
+    return [];
+  },
+
   promote_factsheet: async (call) => {
     const { sourceId } = await baseline(call);
     // An exact match for a person flagged living (with a death date): a strong duplicate.
