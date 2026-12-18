@@ -4,7 +4,10 @@
     "noActivityHere": "Здесь нет активности",
     "tryClearingFilters": "Попробуйте очистить фильтры или вернитесь, когда ваше семейное древо изменится.",
     "loadFailed": "Не удалось загрузить активность",
-    "loadMoreFailed": "Не удалось загрузить ещё"
+    "loadMoreFailed": "Не удалось загрузить ещё",
+    "clearFilters": "Сбросить фильтры",
+    "loadMore": "Загрузить ещё",
+    "updating": "Обновление…"
   },
   "welcome": {
     "owner": "Всё, что происходит в вашем семейном древе, в одном месте.",
@@ -70,7 +73,9 @@
     "sheetTitle": "Фильтры",
     "chipQuoted": "«{value}»",
     "removeFilterAriaLabel": "Убрать фильтр {label}",
-    "memberFallback": "член"
+    "memberFallback": "член",
+    "clearAll": "Сбросить всё",
+    "done": "Показать результаты"
   },
   "metadata": {
     "showDetails": "Показать детали",

@@ -52,7 +52,7 @@ export function ActivityMetadataReveal({ metadata }: ActivityMetadataRevealProps
       <Button
         variant="ghost"
         size="sm"
-        className="h-6 px-2 text-xs text-muted-foreground hover:text-foreground"
+        className="-ml-2 h-8 px-2 text-xs text-muted-foreground hover:text-foreground sm:h-6"
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();

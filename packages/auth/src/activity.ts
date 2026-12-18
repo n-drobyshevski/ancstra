@@ -164,10 +164,9 @@ export async function getActivityFeed(
  * the `activity.summaries.redacted` translation key is missing. The
  * `metadata.redacted` sentinel is what new clients render against.
  */
-export function redactActivityForViewer(
-  entries: ActivityEntry[],
-  livingPersonIds: Set<string>
-): ActivityEntry[] {
+export function redactActivityForViewer<
+  T extends Pick<ActivityEntry, 'entityId' | 'summary' | 'metadata'>,
+>(entries: T[], livingPersonIds: Set<string>): T[] {
   return entries.map((entry) => {
     if (entry.entityId && livingPersonIds.has(entry.entityId)) {
       return {

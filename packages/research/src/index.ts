@@ -8,7 +8,8 @@ export type {
   SearchProvider,
 } from './providers/types';
 
-export { ProviderRegistry } from './providers/registry';
+export { ProviderRegistry, DEFAULT_PROVIDER_TIMEOUT_MS } from './providers/registry';
+export type { ProviderSearchOutcome } from './providers/registry';
 export { RateLimiter } from './providers/rate-limiter';
 
 export { MockProvider } from './providers/mock/provider';
