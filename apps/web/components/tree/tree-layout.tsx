@@ -366,8 +366,10 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
   const canAddRelatives = useHasPermission('family:create');
   // Who the fan is centred on: the person last recentred, else the one
   // selected, else the home person, else whoever has the most ancestors.
+  // Only computed while the fan is open: the fallback walks every ancestor
+  // line, which a phone would otherwise pay for on every tree load.
   const fanRoot = useMemo(() => {
-    if (viewData.kind !== 'canvas') return null;
+    if (viewData.kind !== 'canvas' || chart !== 'fan') return null;
     const ids = new Set(viewData.treeData.persons.map((p) => p.id));
     for (const id of [fanRootId, selectedPerson?.id, readHomePerson()]) {
       if (id && ids.has(id)) return id;
@@ -375,7 +377,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     return defaultFanRoot(viewData.treeData)?.id ?? null;
     // Selection only seeds the first root; later taps must not recentre.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewData, fanRootId]);
+  }, [viewData, fanRootId, chart]);
 
   const seeOnTree = useSeeOnTree();
 

@@ -1,5 +1,5 @@
 import dagre from '@dagrejs/dagre';
-import type { Node, Edge } from '@xyflow/react';
+import { Position, type Node, type Edge } from '@xyflow/react';
 import type {
   PersonListItem,
   TreeData,
@@ -938,3 +938,46 @@ export function applyEdgeFilters(edges: Edge[], nodes: Node[]): Edge[] {
 }
 
 export { NODE_WIDTH, NODE_HEIGHT, COMPACT_NODE_WIDTH, COMPACT_NODE_HEIGHT };
+
+/** Side of a person card's connection handle (`!h-2 !w-2` in person-node). */
+const HANDLE_SIZE = 8;
+
+function personHandles(width: number, height: number): NonNullable<Node['handles']> {
+  const half = HANDLE_SIZE / 2;
+  const box = { width: HANDLE_SIZE, height: HANDLE_SIZE };
+  return [
+    { id: null, type: 'target', position: Position.Top, x: width / 2 - half, y: -half, ...box },
+    { id: null, type: 'source', position: Position.Bottom, x: width / 2 - half, y: height - half, ...box },
+    { id: 'right', type: 'source', position: Position.Right, x: width - half, y: height / 2 - half, ...box },
+    { id: 'left', type: 'target', position: Position.Left, x: -half, y: height / 2 - half, ...box },
+  ];
+}
+
+function geometry(width: number, height: number) {
+  return {
+    initialWidth: width,
+    initialHeight: height,
+    measured: { width, height },
+    handles: personHandles(width, height),
+  } satisfies Pick<Node, 'initialWidth' | 'initialHeight' | 'measured' | 'handles'>;
+}
+
+const PERSON_GEOMETRY: Record<NodeStyle, ReturnType<typeof geometry>> = {
+  wide: geometry(NODE_WIDTH, NODE_HEIGHT),
+  compact: geometry(COMPACT_NODE_WIDTH, COMPACT_NODE_HEIGHT),
+};
+
+/**
+ * Size and handle positions of a person card, declared up front. Without
+ * them React Flow mounts every node once to measure it, even with
+ * `onlyRenderVisibleElements`, so a 2,000-person tree rendered 2,000 cards
+ * before culling to the dozen on screen. `measured` is included because
+ * React Flow only treats a node as ready (and only runs fitView) once it
+ * has a measured size, and off-screen nodes are never measured. The numbers
+ * match person-node's fixed card sizes (`h-[70px] w-[240px]`,
+ * `h-[64px] w-[120px]`); nodes that do render are still measured by React
+ * Flow.
+ */
+export function personNodeGeometry(style: NodeStyle) {
+  return PERSON_GEOMETRY[style];
+}

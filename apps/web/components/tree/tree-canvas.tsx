@@ -53,6 +53,7 @@ import { useTreeOverlay } from '@/lib/research/tree-overlay';
 import { PersonThreadsModal } from '@/components/research/threads/person-threads-modal';
 import {
   treeDataToFlow,
+  personNodeGeometry,
   applyDagreLayout,
   applyPositionMap,
   extractPositions,
@@ -1145,6 +1146,13 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   // shouldn't disappear when the user pins a topology anchor. This keeps
   // tones + style stable across auto-layout, drag, and other state
   // mutations (mirrors the pattern used by `filteredEdges` below).
+  const handleInit = useCallback(
+    (instance: { fitView: typeof fitView }) => {
+      void instance.fitView(isMobile ? MOBILE_FIT : undefined);
+    },
+    [isMobile],
+  );
+  const personGeometry = personNodeGeometry(effectiveNodeStyle);
   const decoratedNodes = useMemo(
     () => nodes.map((n) => {
       if (n.type !== 'person') return n;
@@ -1207,6 +1215,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       }
       return {
         ...n,
+        ...personGeometry,
         hidden: hiddenByTopology,
         data: {
           ...n.data,
@@ -1221,6 +1230,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     [
       homePersonId,
       nodes,
+      personGeometry,
       coloringMap,
       prefs.coloringStyle,
       topologyVisibleIds,
@@ -1797,10 +1807,13 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           edgesReconnectable={false}
           onDragOver={isMobile ? undefined : onDragOver}
           onDrop={isMobile ? undefined : onDrop}
-          fitView
+          // Fit once React Flow's pan/zoom is ready. The `fitView` prop
+          // doesn't work here: person nodes declare their size up front
+          // (see personNodeGeometry), so React Flow tries the fit as soon
+          // as it receives the nodes, before pan/zoom exists, and drops it.
           // Phones: never open so far out that names can't be read. A tree
           // wider than the screen is panned, as a map is.
-          fitViewOptions={isMobile ? MOBILE_FIT : undefined}
+          onInit={handleInit}
           onlyRenderVisibleElements
           minZoom={0.1}
           maxZoom={2}
