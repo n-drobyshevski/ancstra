@@ -139,9 +139,34 @@ describe('wrapWithSlowQueryLogger – pass-through', () => {
   it('passes non-intercepted methods through unchanged', () => {
     const client = makeClient();
     const wrapped = wrapWithSlowQueryLogger(client);
-    // `close` should be the same function reference (via Reflect.get).
-    expect(wrapped.close).toBe(client.close);
+    // `close` is forwarded to the real client, with the client as `this`.
+    wrapped.close();
+    expect(client.close).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(client.close).mock.contexts[0]).toBe(client);
     expect(wrapped.closed).toBe(false);
     expect(wrapped.protocol).toBe('file');
+  });
+});
+
+describe('pass-through on clients with private fields', () => {
+  // libsql's HttpClient keeps `#promiseLimitFunction` as a private class
+  // field; calling its methods with the Proxy as `this` threw
+  // "Cannot read private member … from an object whose class did not
+  // declare it" (person creation 500'd in production).
+  class PrivateFieldClient {
+    #limit = (fn: () => unknown) => fn();
+    #closed = false;
+    async transaction(mode?: string) {
+      return this.#limit(() => `tx:${mode}`);
+    }
+    get closed() {
+      return this.#closed;
+    }
+  }
+
+  it('calls methods and getters on the real client', async () => {
+    const wrapped = wrapWithSlowQueryLogger(new PrivateFieldClient() as unknown as Client);
+    await expect(wrapped.transaction('write')).resolves.toBe('tx:write');
+    expect(wrapped.closed).toBe(false);
   });
 });
