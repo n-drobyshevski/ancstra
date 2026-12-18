@@ -4,6 +4,8 @@ import path from 'path';
 export default defineConfig({
   test: {
     globals: true,
+    // Reuse workers across files; vitest.setup.ts resets modules per file.
+    isolate: false,
     setupFiles: ['./vitest.setup.ts'],
     coverage: {
       provider: 'v8',
