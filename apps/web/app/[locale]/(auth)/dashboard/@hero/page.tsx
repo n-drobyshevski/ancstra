@@ -1,13 +1,18 @@
 import { setRequestLocale } from 'next-intl/server';
 import { getAuthContext } from '@/lib/auth/context';
-import { getCachedTreeOverview } from '@/lib/cache/dashboard-overview';
-import { getCachedTreeData } from '@/lib/cache/tree';
-import { buildLifeChart, parseYear } from '@/lib/dashboard/lives';
+import { getCachedLifeChart, getCachedTreeOverview } from '@/lib/cache/dashboard-overview';
 import { getFamilyName } from '@/lib/cache/dashboard-heroes';
 import { isDashboardV2Enabled } from '@/lib/flags/dashboard-v2';
 import type { Locale } from '@/i18n/routing';
 import { WelcomeCard } from '@/components/onboarding/welcome-card';
 import { DashboardIntro, LifeChartSection } from '@/components/dashboard/tree-overview';
+
+/**
+ * The welcome card's "how to get started" actions (import, add a person) are
+ * for a tree that is just starting. An empty tree gets the same actions from
+ * EmptyDashboard in @primary; past this size the tree has clearly started.
+ */
+const WELCOME_MAX_PEOPLE = 10;
 
 /**
  * @hero slot — the family's name, a one-line factual summary of the tree
@@ -30,22 +35,20 @@ export default async function HeroSlot({
 
   const ctx = await getAuthContext();
   if (!ctx) return null;
-  const [overview, familyName, treeData] = await Promise.all([
+  const [overview, familyName, lives] = await Promise.all([
     getCachedTreeOverview(ctx.dbFilename),
     getFamilyName(ctx.familyId),
-    getCachedTreeData(ctx.dbFilename),
+    getCachedLifeChart(ctx.dbFilename, new Date().getUTCFullYear()),
   ]);
-  const chart = overview.total > 0
-    ? buildLifeChart(treeData, new Date().getUTCFullYear())
-    : null;
-  const births = treeData.persons.map((p) => parseYear(p.birthDate)?.year).filter((y): y is number => y != null);
-  const birthSpan = births.length > 0 ? { from: Math.min(...births), to: Math.max(...births) } : null;
+  const { chart, birthSpan } = lives;
 
   return (
     <div className="space-y-6">
-      {ctx.role !== 'viewer' && <WelcomeCard familyId={ctx.familyId} />}
+      {ctx.role !== 'viewer' && overview.total > 0 && overview.total < WELCOME_MAX_PEOPLE && (
+        <WelcomeCard familyId={ctx.familyId} />
+      )}
       {overview.total > 0 && <DashboardIntro familyName={familyName} overview={overview} birthSpan={birthSpan} />}
-      {chart && chart.generations.length > 0 && <LifeChartSection chart={chart} />}
+      {overview.total > 0 && chart.generations.length > 0 && <LifeChartSection chart={chart} />}
     </div>
   );
 }

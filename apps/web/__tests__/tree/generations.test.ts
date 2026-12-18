@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { TreeData, PersonListItem } from '@ancstra/shared';
-import { computeGenerations } from '../../lib/tree/generations';
+import { buildFamilyIndex, computeGenerations } from '../../lib/tree/generations';
 import { pushTrail } from '../../lib/tree/use-tree-navigation';
 
 const person = (id: string): PersonListItem => ({
@@ -34,6 +34,13 @@ describe('computeGenerations', () => {
     expect(g.get('gp1')).toBe(-2);
     expect(g.get('gp2')).toBe(-2);
     expect(g.get('kid')).toBe(1);
+  });
+
+  it('gives the same result with a prebuilt family index, reused across home people', () => {
+    const index = buildFamilyIndex(data);
+    for (const home of ['me', 'gp1', 'kid', 'stranger']) {
+      expect(computeGenerations(data, home, index)).toEqual(computeGenerations(data, home));
+    }
   });
 
   it('leaves unconnected people out', () => {
