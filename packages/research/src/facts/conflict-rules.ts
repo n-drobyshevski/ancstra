@@ -89,6 +89,16 @@ function dateInterval(parsed: ParsedDateInput): DateInterval | null {
   }
 }
 
+/**
+ * The earliest and latest day (YYYYMMDD) a date string can mean, or null when
+ * it cannot be read. `lo` is 0 for "bef …" and `hi` is 99991231 for "aft …".
+ * Used by the same code that decides whether two dates conflict.
+ */
+export function parseDateRange(value: string): { lo: number; hi: number } | null {
+  const parsed = parseDateInput(value);
+  return (parsed && dateInterval(parsed)) ?? null;
+}
+
 function compareDates(a: string, b: string): ValueRelation {
   const pa = parseDateInput(a);
   const pb = parseDateInput(b);
