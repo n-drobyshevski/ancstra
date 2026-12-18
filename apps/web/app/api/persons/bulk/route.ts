@@ -3,7 +3,7 @@ import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
 import { resolveScope, RESOLVE_SCOPE_HARD_CAP } from '@/lib/persons/resolve-scope';
-import { bulkDeletePersons } from '@/lib/persons/bulk-delete';
+import { deletePersons } from '@/lib/persons/bulk-delete';
 
 const PersonsFiltersSchema = z.object({
   q: z.string().default(''),
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ affected: 0 });
     }
 
-    const { affected } = await bulkDeletePersons(familyDb, ids);
+    const { affected } = await deletePersons(familyDb, ids);
 
     // Cache invalidation: broad tags cover all per-person entries
     revalidateTag('persons', { expire: 0 });
