@@ -4,6 +4,14 @@ import path from 'path';
 export default defineConfig({
   test: {
     globals: true,
+    server: {
+      deps: {
+        // @trpc/server's next-app-dir adapter imports `next/navigation`
+        // without an extension, which Node's ESM loader can't resolve.
+        // Inline it so Vite resolves the import, as Next's bundler does.
+        inline: [/@trpc\/server/],
+      },
+    },
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'html', 'lcov', 'json-summary'],

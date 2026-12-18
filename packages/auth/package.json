@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@ancstra/db": "workspace:*",
-    "drizzle-orm": "^0.45.1"
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.13",
@@ -51,6 +51,6 @@
     "better-sqlite3": "^12.8.0",
     "next-auth": "5.0.0-beta.32",
     "typescript": "^5",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.7"
   }
 }
