@@ -1,5 +1,11 @@
 {
   "row": {
     "clusterMember": "Cluster member"
+  },
+  "reverseDialog": {
+    "reason": "Reason (required)",
+    "placeholder": "Why are you reverting this?",
+    "cancel": "Cancel",
+    "working": "Working…"
   }
 }

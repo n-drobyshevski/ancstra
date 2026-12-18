@@ -24,5 +24,12 @@
     "meaning": "Insufficient or contradictory evidence to band. Not 'wrong' — just unbanded.",
     "typical": "No supporting source, or two equally-weighted sources contradicting each other.",
     "formula": "Computed when avg evidence score is below 0.20."
+  },
+  "bands": {
+    "high": "High",
+    "medium": "Medium",
+    "low": "Low",
+    "unknown": "Unknown",
+    "aria": "Confidence: {band}"
   }
 }

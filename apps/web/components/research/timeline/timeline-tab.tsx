@@ -3,15 +3,27 @@
 import { useState, useCallback } from 'react';
 import { Calendar, Clock, Plus } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLocale, useTranslations } from 'next-intl';
 import type { Event as PersonEvent } from '@ancstra/shared';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { Button } from '@/components/ui/button';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import {
   usePersonFacts,
   usePersonResearchItems,
   usePersonConflicts,
 } from '@/lib/research/evidence-client';
 import { ReverseActionDialog } from '@/components/inbox/reverse-action-dialog';
-import { TimelineEvent } from './timeline-event';
+import { TimelineEvent, useEventTypeLabel } from './timeline-event';
 import { EventForm } from '@/components/event-form';
 
 interface TimelineTabProps {
@@ -60,15 +72,6 @@ function parseDateSort(dateStr: string | null): number {
   return 0;
 }
 
-function formatDate(dateStr: string | null): string | null {
-  if (!dateStr) return null;
-  const ts = Date.parse(dateStr);
-  if (!isNaN(ts)) {
-    return new Date(ts).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
-  }
-  return dateStr;
-}
-
 const PROTECTED_TYPES = new Set(['birth', 'death']);
 
 export function TimelineTab({ personId, events = [] }: TimelineTabProps) {
@@ -79,6 +82,12 @@ export function TimelineTab({ personId, events = [] }: TimelineTabProps) {
   const [showAddEvent, setShowAddEvent] = useState(false);
   const [editingEvent, setEditingEvent] = useState<PersonEvent | null>(null);
   const [disputingEventId, setDisputingEventId] = useState<string | null>(null);
+  // Deleting asks first: on phones the delete button is always visible.
+  const [deletingEvent, setDeletingEvent] = useState<PersonEvent | null>(null);
+  const t = useTranslations('persons.detail.timeline');
+  const locale = useLocale();
+  const typeLabel = useEventTypeLabel();
+  const formatDate = (date: string | null) => (date ? formatGenealogicalDate(date, locale) : null);
 
   // Source name map for research items
   const sourceMap = new Map(items.map((it) => [it.id, it.title]));
@@ -108,7 +117,8 @@ export function TimelineTab({ personId, events = [] }: TimelineTabProps) {
   const eventEntries: TimelineEntry[] = events.map((e) => ({
     id: e.id,
     factType: e.eventType,
-    factValue: [e.dateOriginal, e.placeText, e.description].filter(Boolean).join(' — '),
+    // The date has its own line above, so the text is place and description.
+    factValue: [e.placeText, e.description].filter(Boolean).join(' — '),
     date: e.dateOriginal,
     dateSort: e.dateSort ?? parseDateSort(e.dateOriginal),
     confidence: 'high',
@@ -127,12 +137,12 @@ export function TimelineTab({ personId, events = [] }: TimelineTabProps) {
     try {
       const res = await fetch(`/api/events/${eventId}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Delete failed');
-      toast.success('Event deleted');
+      toast.success(t('deleted'));
       window.location.reload();
     } catch {
-      toast.error('Failed to delete event');
+      toast.error(t('deleteFailed'));
     }
-  }, []);
+  }, [t]);
 
   // Dispute event handler — uses ReverseActionDialog.
   const handleDisputeEvent = useCallback(async (reason: string) => {
@@ -147,23 +157,22 @@ export function TimelineTab({ personId, events = [] }: TimelineTabProps) {
     );
     if (!res.ok) {
       const body = await res.json().catch(() => ({} as { error?: string; message?: string }));
-      throw new Error(body.message || body.error || 'Dispute failed');
+      toast.error(body.message || body.error || t('disputeFailed'));
+      return;
     }
-    toast.success('Event disputed');
+    toast.success(t('disputedToast'));
     window.location.reload();
-  }, [personId, disputingEventId]);
+  }, [personId, disputingEventId, t]);
 
   // Empty state
   if (all.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-muted-foreground animate-fade-slide-in">
         <Calendar className="mb-3 size-10" />
-        <p className="text-sm font-medium">No events yet</p>
-        <p className="mt-1 text-xs">
-          Add facts from the Board tab or add events below.
-        </p>
-        <Button variant="outline" size="sm" className="mt-4" onClick={() => setShowAddEvent(true)}>
-          <Plus className="mr-1.5 size-3" /> Add Event
+        <p className="text-sm font-medium">{t('emptyTitle')}</p>
+        <p className="mt-1 text-xs">{t('emptyHint')}</p>
+        <Button variant="outline" size="sm" className="mt-4 h-11 md:h-8" onClick={() => setShowAddEvent(true)}>
+          <Plus className="mr-1.5 size-3" aria-hidden /> {t('addEvent')}
         </Button>
         {showAddEvent && (
           <div className="mt-4 w-full max-w-md">
@@ -197,8 +206,8 @@ export function TimelineTab({ personId, events = [] }: TimelineTabProps) {
               <div className="w-px flex-1 border-l border-dashed border-muted-foreground/30" />
             </div>
             <div className="flex items-center gap-1.5 rounded-full bg-muted/40 px-2.5 py-0.5 text-xs text-muted-foreground/60 italic">
-              <Clock className="size-3" />
-              ~{gapYears} year gap
+              <Clock className="size-3" aria-hidden />
+              {t('gap', { years: gapYears })}
             </div>
           </div>,
         );
@@ -239,7 +248,7 @@ export function TimelineTab({ personId, events = [] }: TimelineTabProps) {
           editable={isEditable}
           contested={isContested}
           onEdit={() => ev && setEditingEvent(ev)}
-          onDelete={() => ev && handleDeleteEvent(ev.id)}
+          onDelete={() => ev && setDeletingEvent(ev)}
           onDispute={ev && !isContested ? () => setDisputingEventId(ev.id) : undefined}
         />,
       );
@@ -250,8 +259,8 @@ export function TimelineTab({ personId, events = [] }: TimelineTabProps) {
     <div className="max-w-2xl space-y-6">
       {/* Add event button */}
       <div className="flex justify-end">
-        <Button variant="outline" size="sm" onClick={() => setShowAddEvent(true)}>
-          <Plus className="mr-1.5 size-3" /> Add Event
+        <Button variant="outline" size="sm" className="h-11 max-md:w-full md:h-8" onClick={() => setShowAddEvent(true)}>
+          <Plus className="mr-1.5 size-3" aria-hidden /> {t('addEvent')}
         </Button>
       </div>
 
@@ -272,17 +281,38 @@ export function TimelineTab({ personId, events = [] }: TimelineTabProps) {
       <ReverseActionDialog
         open={disputingEventId !== null}
         onOpenChange={(open) => { if (!open) setDisputingEventId(null); }}
-        title="Dispute event"
-        description="Flag this event as contested. It stays in the timeline but is marked as disputed for follow-up."
-        actionLabel="Dispute"
+        title={t('disputeTitle')}
+        description={t('disputeBody')}
+        actionLabel={t('disputeAction')}
+        reasonPlaceholder={t('disputePlaceholder')}
         onConfirm={handleDisputeEvent}
       />
+
+      <AlertDialog open={deletingEvent !== null} onOpenChange={(open) => { if (!open) setDeletingEvent(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t('deleteTitle', { type: deletingEvent ? typeLabel(deletingEvent.eventType).toLowerCase() : '' })}
+            </AlertDialogTitle>
+            <AlertDialogDescription>{t('deleteBody')}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => { if (deletingEvent) void handleDeleteEvent(deletingEvent.id); }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {t('deleteAction')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Undated section */}
       {undated.length > 0 && (
         <div className="space-y-1">
           <h3 className="mb-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Undated
+            {t('undated')}
           </h3>
           <div>
             {undated.map((entry, i) => {
@@ -317,7 +347,7 @@ export function TimelineTab({ personId, events = [] }: TimelineTabProps) {
                   editable={isEditable}
                   contested={isContested}
                   onEdit={() => ev && setEditingEvent(ev)}
-                  onDelete={() => ev && handleDeleteEvent(ev.id)}
+                  onDelete={() => ev && setDeletingEvent(ev)}
                   onDispute={ev && !isContested ? () => setDisputingEventId(ev.id) : undefined}
                 />
               );

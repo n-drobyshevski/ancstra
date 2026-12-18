@@ -51,12 +51,14 @@ function useBandTranslations(band: Confidence): BandTranslations {
 export function ConfidenceChip({ band, label, inert }: ConfidenceChipProps) {
   const rubric = useBandTranslations(band);
   const labels = useTranslations('rubric.labels');
-  const displayLabel = label ?? band;
+  const bands = useTranslations('rubric.bands');
+  const bandName = bands(band);
+  const displayLabel = label ?? bandName;
 
   const pill = (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium ${BAND_COLORS[band]}`}
-      aria-label={`Confidence: ${band}`}
+      aria-label={bands('aria', { band: bandName })}
     >
       {displayLabel}
     </span>
@@ -70,7 +72,7 @@ export function ConfidenceChip({ band, label, inert }: ConfidenceChipProps) {
       <HoverCardContent className="w-72 p-3" side="top">
         <div className="flex items-center gap-2 mb-2">
           <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${BAND_COLORS[band]}`}>
-            {band}
+            {bandName}
           </span>
           <span className="text-[11px] text-slate-500 font-mono">
             {CONFIDENCE_BAND_META[band].scoreLabel}
