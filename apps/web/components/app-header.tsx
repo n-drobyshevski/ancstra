@@ -8,10 +8,9 @@ import { ModeToggle } from '@/components/mode-toggle';
 import { Button } from '@/components/ui/button';
 import { Search } from 'lucide-react';
 import { useHeaderContent } from '@/lib/header-context';
-import { FamilySwitcher } from '@/components/layout/family-switcher';
+import { FamilySwitcher, FamilySwitcherSkeleton } from '@/components/layout/family-switcher';
 import { UserButton } from '@/components/auth/user-button';
 import { LocaleSwitcher } from '@/components/sidebar/locale-switcher';
-import { Skeleton } from '@/components/ui/skeleton';
 import { formatShortcut } from '@/lib/tree/format-shortcut';
 import { routing } from '@/i18n/routing';
 
@@ -78,7 +77,7 @@ export function AppHeader({ title }: { title?: string }) {
       {/* Where am I: family › page. The family is the switcher itself, so the
           thing you'd want to change sits exactly where you read it. */}
       <nav aria-label={t('breadcrumb')} className="flex min-w-0 flex-1 items-center gap-1">
-        <Suspense fallback={<Skeleton className="h-7 w-36" />}>
+        <Suspense fallback={<FamilySwitcherSkeleton />}>
           <FamilySwitcher />
         </Suspense>
         {trail && (

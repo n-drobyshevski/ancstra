@@ -52,7 +52,8 @@ export function UserButton() {
 
   if (!isHydrated || status === 'loading') {
     return (
-      <div className="rounded-full p-1" aria-hidden>
+      // Same padding as the loaded trigger, so the header doesn't shift when it arrives.
+      <div className="rounded-full p-1 max-sm:p-1.5" aria-hidden>
         <Avatar size="default">
           <AvatarFallback />
         </Avatar>
