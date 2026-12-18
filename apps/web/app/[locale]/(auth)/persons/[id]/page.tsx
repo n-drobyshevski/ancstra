@@ -41,7 +41,8 @@ async function PersonContent({ params }: PersonPageProps) {
 
 export default function PersonPage({ params }: PersonPageProps) {
   return (
-    <Suspense fallback={<WorkspaceShellSkeleton />}>
+    // The fallback sits in the same padding as the page, so it lines up.
+    <Suspense fallback={<PagePadding><WorkspaceShellSkeleton /></PagePadding>}>
       <PersonContent params={params} />
     </Suspense>
   );

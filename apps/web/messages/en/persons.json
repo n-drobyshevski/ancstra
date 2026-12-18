@@ -329,5 +329,152 @@
     "leaveBody": "What you entered will not be saved.",
     "leaveKeep": "Keep editing",
     "leaveDiscard": "Discard"
+  },
+  "detail": {
+    "back": "People",
+    "breadcrumb": "Breadcrumb",
+    "born": "b. {date}",
+    "died": "d. {date}",
+    "actions": "Actions",
+    "edit": "Edit",
+    "searchSources": "Search sources",
+    "askAi": "Ask AI",
+    "tabs": {
+      "ariaLabel": "Person views",
+      "more": "More",
+      "allViews": "All views",
+      "selectView": "Choose a view",
+      "groups": {
+        "core": "Person",
+        "research": "Research",
+        "output": "Output"
+      },
+      "record": {
+        "label": "Record",
+        "description": "Vitals and family"
+      },
+      "timeline": {
+        "label": "Timeline",
+        "description": "Events in order"
+      },
+      "conflicts": {
+        "label": "Conflicts",
+        "description": "Facts that disagree"
+      },
+      "research-log": {
+        "label": "Research log",
+        "description": "Searches and negative results"
+      },
+      "board": {
+        "label": "Board",
+        "description": "Sources and fact extraction"
+      },
+      "matrix": {
+        "label": "Matrix",
+        "description": "Facts against sources"
+      },
+      "factsheets": {
+        "label": "Factsheets",
+        "description": "Grouped facts"
+      },
+      "hints": {
+        "label": "Hints",
+        "description": "Possible matches"
+      },
+      "canvas": {
+        "label": "Canvas",
+        "description": "Evidence map"
+      },
+      "proof": {
+        "label": "Proof",
+        "description": "Proof statement"
+      },
+      "biography": {
+        "label": "Biography",
+        "description": "Written life story"
+      }
+    },
+    "record": {
+      "vitals": "Vitals",
+      "born": "Born",
+      "died": "Died",
+      "sex": "Sex",
+      "status": "Status",
+      "living": "Living",
+      "deceased": "Deceased",
+      "notes": "Notes",
+      "sexValues": {
+        "M": "Male",
+        "F": "Female",
+        "U": "Unknown"
+      },
+      "emptyTitle": "No birth, death or notes yet.",
+      "emptyHint": "Use Edit to add them.",
+      "saved": "Changes saved",
+      "saveFailed": "Couldn't save the changes",
+      "form": {
+        "name": "Name",
+        "givenName": "Given name",
+        "surname": "Surname",
+        "birth": "Birth",
+        "death": "Death",
+        "date": "Date",
+        "place": "Place",
+        "birthDatePlaceholder": "15 Mar 1880",
+        "birthPlacePlaceholder": "London, England",
+        "deathDatePlaceholder": "22 Nov 1945",
+        "deathPlacePlaceholder": "Manchester, England",
+        "isLiving": "This person is living",
+        "notesPlaceholder": "Life details, where facts came from…",
+        "save": "Save",
+        "saving": "Saving…",
+        "cancel": "Cancel",
+        "notes": "Notes"
+      },
+      "family": "Family",
+      "add": "Add",
+      "addTo": "Add to {section}",
+      "linkExisting": "Link someone in the tree",
+      "createNew": "Add a new person",
+      "linkFather": "Link a father",
+      "newFather": "Add a new father",
+      "linkMother": "Link a mother",
+      "newMother": "Add a new mother",
+      "sections": {
+        "spouses": "Spouses",
+        "parents": "Parents",
+        "children": "Children",
+        "siblings": "Siblings"
+      },
+      "empty": {
+        "spouses": "No spouses yet",
+        "parents": "No parents yet",
+        "children": "No children yet",
+        "siblings": "No siblings yet"
+      },
+      "relation": {
+        "husband": "Husband",
+        "wife": "Wife",
+        "spouse": "Spouse",
+        "father": "Father",
+        "mother": "Mother",
+        "parent": "Parent",
+        "son": "Son",
+        "daughter": "Daughter",
+        "child": "Child",
+        "brother": "Brother",
+        "sister": "Sister",
+        "sibling": "Sibling"
+      },
+      "deleteHint": "Remove this person with their events, citations and family links.",
+      "delete": "Delete",
+      "deleting": "Deleting…",
+      "deleteTitle": "Delete {name}?",
+      "deleteBody": "Their events, citations and family links are deleted too. This can't be undone.",
+      "deleted": "Person deleted",
+      "deleteFailed": "Couldn't delete this person",
+      "cancel": "Cancel"
+    },
+    "loading": "Loading person"
   }
 }

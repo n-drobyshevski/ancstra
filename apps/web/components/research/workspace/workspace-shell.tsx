@@ -1,17 +1,15 @@
 'use client';
 
 import { Suspense, useEffect, useCallback } from 'react';
-import { Pencil, Search, Sparkles, MoreVertical } from 'lucide-react';
+import Link from 'next/link';
+import { ChevronLeft, Pencil, Search, Sparkles } from 'lucide-react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
+import { useLocale, useTranslations } from 'next-intl';
 import type { PersonDetail } from '@ancstra/shared';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarBadge } from '@/components/ui/avatar';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { PersonName } from '@/components/persons/persons-columns';
 import { WorkspaceTabs, useVisibleWorkspaceTabs, type WorkspaceView } from './workspace-tabs';
 import { ResearchBreadcrumb } from '../breadcrumb';
 import { useBadgeCounts } from '@/lib/research/badge-counts-client';
@@ -40,12 +38,6 @@ function getInitials(givenName: string, surname: string): string {
   return `${first}${last}`.trim() || '?';
 }
 
-function formatDates(birthDate: string | null | undefined, deathDate: string | null | undefined): string {
-  if (!birthDate && !deathDate) return '';
-  const birth = birthDate ?? '?';
-  const death = deathDate ?? '';
-  return death ? `${birth} – ${death}` : `b. ${birth}`;
-}
 
 function ShellInner({ person, children }: WorkspaceShellProps) {
   const searchParams = useSearchParams();
@@ -58,7 +50,15 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
   const requestedView = (searchParams.get('view') as WorkspaceView) || 'record';
   const activeView: WorkspaceView = isVisible(requestedView) ? requestedView : 'record';
   const { conflictCount, hintCount, factsheetCount, searchAttemptCount } = useBadgeCounts(person.id);
-  const dates = formatDates(person.birthDate, person.deathDate);
+  const t = useTranslations('persons.detail');
+  const locale = useLocale();
+  const birth = person.birthDate ? formatGenealogicalDate(person.birthDate, locale) : '';
+  const death = person.deathDate ? formatGenealogicalDate(person.deathDate, locale) : '';
+  const dates =
+    birth && death ? `${birth} – ${death}`
+    : birth ? t('born', { date: birth })
+    : death ? t('died', { date: death })
+    : '';
   const birthPlace = person.birthPlace;
   const deathPlace = person.deathPlace;
   const personName = `${person.givenName} ${person.surname}`.trim();
@@ -100,14 +100,26 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
   }, [setView, visibleTabs]);
 
   return (
-    <div className="space-y-4 md:space-y-6">
-      {/* Gradient banner + header */}
-      <div className="relative -mx-4 -mt-4 px-4 pt-4 pb-5 md:-mx-6 md:px-6 bg-gradient-to-b from-primary/[0.04] to-transparent">
+    <div className="space-y-3 md:space-y-6">
+      {/* Header. The tint runs to the page edges, so its negative margins
+          match PagePadding at each breakpoint. */}
+      <div className="-mx-3 -mt-3 bg-gradient-to-b from-primary/[0.04] to-transparent px-3 pt-3 pb-1 sm:-mx-4 sm:-mt-4 sm:px-4 sm:pt-4 md:-mx-6 md:-mt-6 md:px-6 md:pt-6 md:pb-2">
         <div className="space-y-3">
-          <ResearchBreadcrumb personName={personName} />
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <Avatar size="lg" className="size-12">
+          {/* Phones: the app header already says People, so one step back
+              is enough. Desktop keeps the full trail. */}
+          <Link
+            href="/persons"
+            className="-ml-1.5 inline-flex h-9 items-center gap-0.5 pr-2 text-sm text-muted-foreground active:text-foreground md:hidden"
+          >
+            <ChevronLeft className="size-4" aria-hidden />
+            {t('back')}
+          </Link>
+          <div className="hidden md:block">
+            <ResearchBreadcrumb personName={personName} />
+          </div>
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <Avatar size="lg" className="size-12 shrink-0">
                 <AvatarFallback className="text-base">
                   {getInitials(person.givenName, person.surname)}
                 </AvatarFallback>
@@ -117,19 +129,19 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
                   </AvatarBadge>
                 )}
               </Avatar>
-              <div>
+              <div className="min-w-0">
                 <h1
-                  className="text-xl md:text-2xl font-semibold leading-tight tracking-tight"
+                  className="text-xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere] md:text-2xl"
                   style={{ viewTransitionName: `person-${person.id}` }}
                 >
-                  {personName}
+                  <PersonName givenName={person.givenName} surname={person.surname} />
                 </h1>
                 {dates && (
-                  <p className="text-sm text-muted-foreground leading-snug">{dates}</p>
+                  <p className="text-sm leading-snug text-muted-foreground tabular-nums">{dates}</p>
                 )}
                 {(birthPlace || deathPlace) && (
-                  <p className="text-xs text-muted-foreground leading-snug mt-0.5">
-                    {birthPlace && deathPlace
+                  <p className="mt-0.5 text-xs leading-snug text-muted-foreground">
+                    {birthPlace && deathPlace && birthPlace !== deathPlace
                       ? `${birthPlace} – ${deathPlace}`
                       : birthPlace ?? deathPlace}
                   </p>
@@ -137,62 +149,28 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
               </div>
             </div>
 
-            {/* Desktop: inline action buttons — ghost, outline, primary (left to right) */}
-            <div className="hidden md:flex items-center gap-2">
+            {/* Desktop only. Phones edit from the Record tab's Vitals. */}
+            <div className="hidden shrink-0 items-center gap-2 md:flex">
               {activeView !== 'record' && (
                 <RoleGate permission="person:edit">
                   <Button variant="ghost" size="sm" onClick={() => setView('record')}>
                     <Pencil className="mr-1.5" />
-                    Edit
+                    {t('edit')}
                   </Button>
                 </RoleGate>
               )}
               <RoleGate permission="ai:research">
                 <Button variant="outline" size="sm">
                   <Search className="mr-1.5" />
-                  Search Sources
+                  {t('searchSources')}
                 </Button>
               </RoleGate>
               <RoleGate permission="ai:research">
                 <Button variant="default" size="sm">
                   <Sparkles className="mr-1.5" />
-                  Ask AI
+                  {t('askAi')}
                 </Button>
               </RoleGate>
-            </div>
-
-            {/* Mobile: overflow menu */}
-            <div className="md:hidden">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon" className="size-8">
-                    <MoreVertical className="size-4" />
-                    <span className="sr-only">Actions</span>
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  {activeView !== 'record' && (
-                    <RoleGate permission="person:edit">
-                      <DropdownMenuItem onClick={() => setView('record')}>
-                        <Pencil className="mr-2 size-4" />
-                        Edit
-                      </DropdownMenuItem>
-                    </RoleGate>
-                  )}
-                  <RoleGate permission="ai:research">
-                    <DropdownMenuItem>
-                      <Search className="mr-2 size-4" />
-                      Search Sources
-                    </DropdownMenuItem>
-                  </RoleGate>
-                  <RoleGate permission="ai:research">
-                    <DropdownMenuItem>
-                      <Sparkles className="mr-2 size-4" />
-                      Ask AI
-                    </DropdownMenuItem>
-                  </RoleGate>
-                </DropdownMenuContent>
-              </DropdownMenu>
             </div>
           </div>
         </div>
