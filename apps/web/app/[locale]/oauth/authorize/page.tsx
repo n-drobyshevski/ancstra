@@ -92,6 +92,7 @@ async function AuthorizeContent({ params, searchParams }: AuthorizePageProps) {
   const enabled = await isExperimentalFeatureEnabled(db, userId, 'claudeConnector');
   const returnHost = new URL(request.redirectUri).host;
   const asksPromote = request.scopes.includes('promote');
+  const asksTreeEdit = request.scopes.includes('tree:edit');
 
   if (!enabled) {
     return (
@@ -150,6 +151,18 @@ async function AuthorizeContent({ params, searchParams }: AuthorizePageProps) {
                   {t('promoteLabel')}
                 </Label>
                 <p className="text-xs text-muted-foreground">{t('promoteHint')}</p>
+              </div>
+            </div>
+          ) : null}
+
+          {asksTreeEdit ? (
+            <div className="flex items-start gap-3 rounded-lg border p-3">
+              <Checkbox id="allowTreeEdit" name="allowTreeEdit" className="mt-0.5" aria-describedby="allowTreeEdit-hint" />
+              <div className="space-y-1">
+                <Label htmlFor="allowTreeEdit" className="font-medium leading-snug">
+                  {t('treeEditLabel')}
+                </Label>
+                <p id="allowTreeEdit-hint" className="text-xs text-muted-foreground">{t('treeEditHint')}</p>
               </div>
             </div>
           ) : null}

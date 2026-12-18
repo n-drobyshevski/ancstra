@@ -61,6 +61,19 @@ describe('mcpTokens', () => {
     expect(created.scopes).toEqual(['research', 'promote']);
   });
 
+  it('adds tree:edit only when asked, via scopes or alone', async () => {
+    const alice = createCaller(makeCtx(db, 'u-alice'));
+    const plain = await alice.mcpTokens.create({ name: 'Plain', expiresInDays: 90 });
+    expect(plain.scopes).toEqual(['research']);
+    const editor = await alice.mcpTokens.create({ name: 'Editor', expiresInDays: 90, scopes: ['tree:edit'] });
+    expect(editor.scopes).toEqual(['research', 'tree:edit']);
+    const both = await alice.mcpTokens.create({ name: 'Both', expiresInDays: 90, allowPromote: true, scopes: ['tree:edit'] });
+    expect(both.scopes).toEqual(['research', 'promote', 'tree:edit']);
+    await expect(
+      alice.mcpTokens.create({ name: 'Bad', expiresInDays: 90, scopes: ['research' as never] }),
+    ).rejects.toThrow();
+  });
+
   it('rejects expiry values outside the allowed set', async () => {
     const alice = createCaller(makeCtx(db, 'u-alice'));
     await expect(alice.mcpTokens.create({ name: 'x', expiresInDays: 10000 })).rejects.toThrow();

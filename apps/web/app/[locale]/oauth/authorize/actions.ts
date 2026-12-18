@@ -10,13 +10,15 @@ import {
   redirectWithParams,
   validateAuthorizeRequest,
 } from '@/lib/mcp/oauth';
-import type { McpScope } from '@/lib/mcp/tokens';
+import { OPTIONAL_MCP_SCOPES, withResearchScope } from '@/lib/mcp/tokens';
+
+const CONSENT_FIELDS = { promote: 'allowPromote', 'tree:edit': 'allowTreeEdit' } as const;
 
 /**
  * The form posts the original authorization query back as `query`. It is
  * validated again here from scratch: nothing in the form is trusted beyond
  * what `validateAuthorizeRequest` accepts, plus the user's own choice to
- * leave out `promote`.
+ * leave out an optional scope.
  */
 async function resolve(formData: FormData) {
   const query = String(formData.get('query') ?? '');
@@ -47,11 +49,13 @@ export async function approveAuthorization(formData: FormData) {
     throw new Error('The Claude connector is turned off for this account.');
   }
 
-  // `promote` only if the client asked for it AND the user ticked the box.
-  const scopes: McpScope[] =
-    request.scopes.includes('promote') && formData.get('allowPromote') === 'on'
-      ? ['research', 'promote']
-      : ['research'];
+  // An optional scope (`promote`, `tree:edit`) only if the client asked for
+  // it AND the user ticked its box. The checkbox names are in CONSENT_FIELDS.
+  const scopes = withResearchScope(
+    OPTIONAL_MCP_SCOPES.filter(
+      (s) => request.scopes.includes(s) && formData.get(CONSENT_FIELDS[s]) === 'on',
+    ),
+  );
 
   const code = await createAuthorizationCode(db, {
     clientId: request.client.id,

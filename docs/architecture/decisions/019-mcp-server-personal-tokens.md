@@ -49,7 +49,7 @@ write access to the research layer:
 |---|---|---|
 | `list_families`, `search_people`, `get_person`, `find_research_gaps` | `tree:view` | `research` |
 | `search_record_archives`, `list_research`, `get_research_links`, `get_factsheet`, `start_thread`, `save_source`, `add_facts`, `build_factsheet`, `link_factsheets`, `propose_relationship` | `ai:research` | `research` |
-| `promote_factsheet` | `ai:research` + `person:create` | `promote` |
+| `promote_factsheet` | `person:create` | `promote` |
 
 These rules are enforced in code:
 

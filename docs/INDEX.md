@@ -74,6 +74,7 @@
 - [ADR-015: RBAC client-side enforcement foundation](architecture/decisions/015-rbac-client-foundation.md) (sub-spec D1)
 - [ADR-019: MCP server with personal access tokens](architecture/decisions/019-mcp-server-personal-tokens.md)
 - [ADR-020: OAuth for the Claude app connector](architecture/decisions/020-mcp-oauth-connector.md)
+- [ADR-021: `tree:edit` scope for the Claude connector](architecture/decisions/021-mcp-tree-edit-scope.md)
 
 ## Reference
 

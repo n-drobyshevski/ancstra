@@ -7,6 +7,7 @@ import {
   generateMcpToken,
   hashMcpToken,
   parseMcpScopes,
+  withResearchScope,
   type McpScope,
 } from './tokens';
 
@@ -124,7 +125,7 @@ export function verifyPkce(verifier: string, challenge: string): boolean {
 
 /**
  * Parse a requested scope string. `research` is always granted; `promote`
- * only when asked for. Unknown scopes are an error rather than dropped, so a
+ * and `tree:edit` only when asked for. Unknown scopes are an error rather than dropped, so a
  * misconfigured client finds out.
  */
 export function parseRequestedScopes(raw: string | null | undefined): McpScope[] {
@@ -134,7 +135,7 @@ export function parseRequestedScopes(raw: string | null | undefined): McpScope[]
       throw new OAuthFlowError('invalid_scope', `Unknown scope "${p}".`);
     }
   }
-  return parts.includes('promote') ? ['research', 'promote'] : ['research'];
+  return withResearchScope(parts);
 }
 
 /**
