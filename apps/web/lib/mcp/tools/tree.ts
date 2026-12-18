@@ -1,14 +1,17 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { executeAnalyzeTreeGaps, executeSearchLocalTree, executeSearchWeb } from '@ancstra/ai';
+import { executeAnalyzeTreeGaps, executeSearchLocalTree } from '@ancstra/ai';
 import {
   ChroniclingAmericaProvider,
+  DomainSearchProvider,
   NARAProvider,
-  ProviderRegistry,
   WikiTreeProvider,
+  createWebSearchAdapter,
   getThreadsForPerson,
+  searchArchives,
 } from '@ancstra/research';
 import type { FamilyDatabase } from '@ancstra/db';
+import type { SearchProvider } from '@ancstra/research';
 import type { PersonDetail, PersonListItem } from '@ancstra/shared';
 import { assemblePersonDetail } from '@/lib/queries';
 import { fetchActiveMemberships } from '@/lib/auth/active-memberships';
@@ -169,23 +172,40 @@ export function registerTreeTools(server: McpServer) {
     {
       title: 'Search record archives',
       description:
-        'Query genealogy archives your own web search does not index well: US National Archives catalog (nara), Chronicling America historic newspapers 1756-1963 (chronicling_america) and WikiTree (wikitree). Results are leads; save the ones you rely on with save_source.',
+        'Query genealogy archives your own web search does not index well. Automated sources: US National Archives catalog (nara), Chronicling America historic newspapers 1756-1963 (chronicling_america), WikiTree (wikitree) and, when the server has a web-search backend, forums and memory-book sites (domain_search; depends on which engines that backend runs, so an empty answer is weak evidence). ' +
+        'Every source answers with its own status: found, empty (asked, nothing there), unavailable (could not ask; not the same as empty) or manual. Manual sources cannot be queried by the app (captcha, login, bot check, robots.txt or no API): pass region (by-lt, ru-ua, pl, global) plus given_name/surname to get a ready-made prefilled search URL for each one and open it yourself. ' +
+        'surname_variants are spellings YOU supply (at most 3, e.g. other-language or pre-1918 forms); none are generated. Results are leads; save the ones you rely on with save_source.',
       inputSchema: z.object({
         family: familyArg,
         query: z.string().min(2).max(200),
-        providers: z.array(z.enum(['nara', 'chronicling_america', 'wikitree'])).optional(),
+        given_name: z.string().max(80).optional(),
+        surname: z.string().max(80).optional(),
+        birth_year: z.number().int().min(1000).max(2100).optional(),
+        place: z.string().max(120).optional(),
+        region: z.enum(['by-lt', 'ru-ua', 'pl', 'global']).optional(),
+        surname_variants: z.array(z.string().min(1).max(80)).max(10).optional(),
+        providers: z.array(z.enum(['nara', 'chronicling_america', 'wikitree', 'domain_search'])).optional(),
         max_results: z.number().int().min(1).max(25).default(10),
       }),
       annotations: { ...READ_ONLY, openWorldHint: true },
     },
     runTool('search_record_archives', async (input, { centralDb, caller }) => {
       await openFamily(centralDb, caller, input.family, 'ai:research');
-      const registry = new ProviderRegistry();
-      registry.register(new NARAProvider());
-      registry.register(new ChroniclingAmericaProvider());
-      registry.register(new WikiTreeProvider());
-      return executeSearchWeb(registry, {
+      const providers: SearchProvider[] = [
+        new NARAProvider(),
+        new ChroniclingAmericaProvider(),
+        new WikiTreeProvider(),
+      ];
+      const adapter = createWebSearchAdapter();
+      if (adapter) providers.push(new DomainSearchProvider(adapter));
+      return searchArchives(providers, {
         query: input.query,
+        givenName: input.given_name,
+        surname: input.surname,
+        birthYear: input.birth_year,
+        place: input.place,
+        region: input.region,
+        surnameVariants: input.surname_variants,
         providers: input.providers,
         maxResults: input.max_results,
       });

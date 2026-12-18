@@ -6,6 +6,7 @@ import type {
   ProviderType,
 } from '../types';
 import { RateLimiter } from '../rate-limiter';
+import { ProviderUnavailableError, RESEARCH_USER_AGENT } from '../errors';
 
 const CA_API_BASE =
   'https://www.loc.gov/collections/chronicling-america/';
@@ -32,6 +33,14 @@ export class ChroniclingAmericaProvider implements SearchProvider {
 
   async search(query: SearchRequest): Promise<SearchResult[]> {
     try {
+      return await this.searchStrict(query);
+    } catch {
+      return [];
+    }
+  }
+
+  async searchStrict(query: SearchRequest): Promise<SearchResult[]> {
+    try {
       const searchText = this.buildSearchText(query);
       if (!searchText) return [];
 
@@ -49,15 +58,18 @@ export class ChroniclingAmericaProvider implements SearchProvider {
       }
 
       await this.limiter.acquire();
-      const res = await fetch(`${CA_API_BASE}?${params.toString()}`);
-      if (!res.ok) return [];
+      const res = await fetch(`${CA_API_BASE}?${params.toString()}`, {
+        headers: { 'User-Agent': RESEARCH_USER_AGENT },
+      });
+      if (!res.ok) throw new ProviderUnavailableError(`Chronicling America answered HTTP ${res.status}`);
 
       const data = (await res.json()) as LocApiResponse;
       const items = data.results ?? [];
 
       return items.map((item) => this.mapResult(item));
-    } catch {
-      return [];
+    } catch (err) {
+      if (err instanceof ProviderUnavailableError) throw err;
+      throw new ProviderUnavailableError('Chronicling America request failed');
     }
   }
 

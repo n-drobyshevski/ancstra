@@ -233,6 +233,69 @@ Link status:
   - Search in: en
   - Link: prefilled
 
+## Automated access survey (checked 2026-12-18)
+
+Question for each catalogue site: may the app query it automatically from the server? Method: one `robots.txt` request and one request to the home page per host, plus the terms page where a link was found, sent with `User-Agent: AncstraResearchBot/0.1 (+https://github.com/n-drobyshevski/ancstra)`, at least 2 s apart. No search result pages were fetched. `robots.txt` is read as RFC 9309 says: 4xx = no restrictions, 5xx = assume everything disallowed, a challenge page or a 403 is not a `robots.txt`. The machine-readable copy is `packages/research/src/archive-search/access.ts` (a test keeps it in step with the catalogue).
+
+Verdicts:
+- **automate**: documented API, and robots.txt and terms allow it. Only these get a provider in `search_record_archives`.
+- **manual**: the app only builds a prefilled link. Reasons: no public API, a crawl delay too long for an interactive tool, or a site that offers search only through a form.
+- **blocked**: robots.txt disallows the search path, or a captcha, login or bot challenge stands in the way. Link only; the challenge is never bypassed.
+
+"Not checked" means the host could not be reached from the build sandbox (connection failed, HTTP 403 or "access limited for your network"). The verdict there is a conservative default, not a finding. The bot challenges below were seen from a datacenter address; a person's browser usually passes them, which is why these sites stay as manual links.
+
+| Site (catalogue id) | API | robots.txt (search paths) | Terms on automated access | Captcha / login / challenge | Verdict |
+|---|---|---|---|---|---|
+| Zhnivo nobility (`zhnivo-nobility`) | none found | allows all except `/wp-admin/` and a different REST namespace | no terms found | search page loads a captcha key endpoint (`.../v1/captcha`, `.../v1/key`) | manual |
+| Zhnivo databases (`zhnivo-db`) | none found | same host, same rules | no terms found | captcha (stated in catalogue notes; consistent with the above) | manual |
+| Янка (`janka`) | none found | 404, no restrictions | no terms found | none seen on home page | manual (no API; result pages not scraped) |
+| НИАБ (`niab`) | none | 404, no restrictions | no terms found | none | manual (no online name index) |
+| Archives of Belarus (`archives-gov-by`) | none | not retrieved (connection failed) | no terms found | none on home page | manual |
+| Radzima.org (`radzima`) | none found | disallows many paths (`/*/users/`, `/*/postcard/`, `/mapa`, ...), not the gazetteer | no terms found | none | manual (places, not names) |
+| epaveldas.lt (`epaveldas`) | none documented on the site | `/robots.txt` returns the app shell (HTML), so no rules | no terms found | none on home page | manual |
+| LVIA / EAIS (`lvia-eais`) | none found | `/robots.txt` answers with a Cloudflare challenge ("Just a moment...", `cf-mitigated: challenge`) | not read (behind challenge) | Cloudflare challenge | blocked |
+| Geneteka (`geneteka`, `geneteka-by`, `geneteka-lt`, `geneteka-ua`) | none found | `Crawl-delay: 120`; `Disallow: /cgi-bin/` | no terms found | none on home page | manual (120 s delay rules out interactive use) |
+| Metryki / Skanoteka (`metryki-genealodzy`) | none found | `Crawl-delay: 60`; `Disallow: /cgi-bin/` | no terms found | none | manual |
+| ОБД Мемориал (`obd-memorial`) | none found | `Allow: /` | legal notice (`/html/legal-info.htm`): content is provided "только для личного использования без извлечения коммерческой выгоды" (for personal use without commercial gain) | login link; search not tried | manual |
+| Память народа (`pamyat-naroda`) | none found | 404, no restrictions | not read | "Проверка безопасности" page, HTTP 401 | blocked |
+| Подвиг народа (`podvig-naroda`) | not checked (unreachable from the build sandbox) | not checked | not checked | not checked | manual |
+| Память героев ВВ 1914-18 (`gwar`) | not checked (unreachable from the build sandbox) | not checked | not checked | not checked | manual |
+| Мемориал: жертвы террора (`memo-victims`) | not checked (unreachable from the build sandbox) | not checked | not checked | not checked | manual |
+| Открытый список (`openlist`) | none found | not checked (answered "access limited for your network", HTTP 403) | not checked | network block | manual |
+| Форум ВГД (`vgd-forum`) | none found | `Disallow: /poisk/`, `/?m=find&a`, `/index.php?m=find&a`, `/?m=contents` | user agreement (`docs.vgd.ru/agreement`) read: no clause on automated access found | none on forum pages | blocked (direct search disallowed; use the web-search link or `domain_search`) |
+| Yandex Archive (`yandex-archive`) | none found | `User-agent: *` has `Disallow: /archive` | not read | SmartCaptcha not tested | blocked |
+| Ukrderzharkhiv (`archives-gov-ua`) | none found | `/robots.txt` answers "Access Denied" (CDN rule) | not read | Access Denied for automated clients | blocked |
+| Interarchive portal (`ua-searcharchives`) | none found | 200, only comments (no rules) | no terms found | none on home page | manual |
+| ЦДІАК archium (`ua-cdiak`) | none found | 404, no restrictions | no terms found | none on home page | manual |
+| Szukaj w Archiwach (`szukajwarchiwach`) | no documented API found | `Disallow:` empty (everything allowed) | no terms found | none on home page | manual |
+| Poznan Project (`poznan-project`) | none found | 404, no restrictions | no terms found | none | manual |
+| Lubgens (`lubgens`) | none found | not checked (HTTP 403 from the build sandbox) | not checked | not checked | manual |
+| FamilySearch (`familysearch`) | official API, needs a registered developer key and OAuth: <https://developers.familysearch.org/> | disallows `/*/search/catalog/results`, `/search/all-collections/results/`, `/tree/person`, ... | not read (behind challenge) | Incapsula challenge on the search page | blocked (the app holds no developer key) |
+| Find a Grave (`findagrave`) | none found | `User-agent: *` has `Disallow: /memorial/search`; AI crawlers (ClaudeBot, GPTBot, ...) are disallowed entirely | not read (behind challenge) | Cloudflare challenge | blocked |
+| BillionGraves (`billiongraves`) | none found | `User-agent: *` allows all; AI crawlers disallowed | not read (behind challenge) | Cloudflare challenge ("Just a moment...") | blocked |
+| Geni (`geni`) | a developer API with OAuth exists (not verified here; needs an app key) | `/robots.txt` answers with an Incapsula page | not read | Incapsula challenge | blocked |
+| MyHeritage (`myheritage`) | none found | `/robots.txt` answers with an Incapsula page | not read | Incapsula challenge | blocked |
+| WikiTree (`wikitree`) | read-only API: <https://www.wikitree.com/wiki/Help:API_Documentation>. Host `api.wikitree.com` | `www`: `Crawl-delay: 4`, search paths allowed. `api.wikitree.com/robots.txt` is `Allow: /$` then `Disallow: /`; that host exists only for the documented API, so it is treated as an API gateway, not a crawl target | Terms of Service (`/about/terms.html`): "You agree not to use or launch any automated system, including without limitation, "robots," "spiders," or "offline readers," that accesses the Website in a manner that sends more request messages to our servers in a given period of time than a human can reasonably produce". Also "No Personal Information Harvesting" (includes WikiTree IDs) | none for the API | **automate** (existing provider; one request per 4 s, honest User-Agent; living profiles are dropped) |
+| Ancestry (`ancestry`) | none public | `/robots.txt` answers "Access denied" (Cloudflare) | not read | Cloudflare challenge | blocked |
+| JewishGen (`jewishgen`) | none found | `Crawl-delay: 2`; `/ViewMate/` and two `/family/` paths disallowed; search paths allowed | no terms found | none on the search page; some databases need a free account (not tested) | manual |
+| Yad Vashem names (`yad-vashem`) | none found | `Disallow: /photosarchive/*` only | not read | none on home page; search is an in-page app | manual |
+| Arolsen Archives (`arolsen`) | none documented on the pages checked | `Allow: /` | legal notice read: no clause on automated access; a separate "Terms of use" page was not read | none on home page | manual |
+| Google, Yandex, Bing (`google`, `yandex`, `bing`) | paid or limited search APIs only | `Disallow: /search` for generic agents | not read | bot checks on automated queries | blocked |
+| DuckDuckGo (`duckduckgo`) | none official | `Disallow: /` for generic agents | not read | bot checks | blocked |
+
+Providers that are not in the link catalogue but are already in `search_record_archives`:
+
+| Site | API | robots.txt | Verdict |
+|---|---|---|---|
+| NARA catalog | official API with a key (`NARA_API_KEY`), documented by the National Archives | `catalog.archives.gov/robots.txt` is `Disallow: /` for crawlers; the API is the intended channel for programs | automate (existing; needs the key, else `unavailable`) |
+| Chronicling America (loc.gov) | official JSON API (`fo=json`) | `www.loc.gov/robots.txt` disallows only `/cgi-bin/`, `/web_arch/` and a few staff paths | automate (existing) |
+
+Result: the only catalogue source with an `automate` verdict is WikiTree, and it already had a provider. No new automated source was added. Everything else is a manual link, so `search_record_archives` returns a prefilled URL per source for the requested region.
+
+### Domain-restricted web search
+
+Forums and memory-book sites (VGD forum, Lubgens, Open List) close their own search to programs, but search engines index their pages. `domain_search` asks the configured web-search backend (`SEARXNG_URL`, or `BRAVE_API_KEY`) for `(site:forum.vgd.ru OR site:lubgens.eu OR site:ru.openlist.wiki) "Given Surname"`, then drops every result whose host is not on the list. SearXNG has no `site:` operator of its own: it forwards the query to the engines enabled on that instance, and only some of them honour it. An engine that ignores `site:` yields an empty answer, not a wrong one, so treat "empty" from `domain_search` as weak evidence. It adds no paid API and no secret, and it never contacts the target sites.
+
 ## Search tips
 
 - Try Belarusian, Russian, Polish and Lithuanian spellings of a name, plus pre-1918 orthography.
