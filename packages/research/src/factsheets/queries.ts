@@ -1,6 +1,7 @@
 import { eq, and, sql, asc, desc, isNull } from 'drizzle-orm';
 import { factsheets, researchFacts, factsheetLinks } from '@ancstra/db';
 import type { Database } from '@ancstra/db';
+import { likeContains } from '../like';
 import { loadFactsheetFacts, unresolvedConflictsOf } from './validation';
 
 export interface CreateFactsheetInput {
@@ -20,6 +21,12 @@ export interface FactsheetFilters {
   status?: string;
   createdBy?: string;
   personId?: string;
+  /** Only factsheets created in, or attached by an event of, this thread. */
+  threadId?: string;
+  /** Text search over the title and the values of the factsheet's facts. */
+  q?: string;
+  limit?: number;
+  offset?: number;
 }
 
 export async function createFactsheet(db: Database, input: CreateFactsheetInput) {
@@ -62,30 +69,39 @@ export async function getFactsheet(db: Database, id: string) {
 }
 
 export async function listFactsheets(db: Database, filters: FactsheetFilters = {}) {
-  let query = db.select().from(factsheets);
-
-  if (filters.status) {
-    query = query.where(eq(factsheets.status, filters.status as any)) as any;
-  }
-  if (filters.createdBy) {
-    query = query.where(eq(factsheets.createdBy, filters.createdBy)) as any;
-  }
-
-  const rows = await (query as any).orderBy(desc(factsheets.updatedAt)).all();
-
-  // If filtering by personId, find factsheets that have facts for that person
+  const conds = [];
+  if (filters.status) conds.push(eq(factsheets.status, filters.status as any));
+  if (filters.createdBy) conds.push(eq(factsheets.createdBy, filters.createdBy));
+  // Factsheets that have facts for this person.
   if (filters.personId) {
-    const factsheetIds = await db.all<{ factsheetId: string }>(sql`
-      SELECT DISTINCT factsheet_id as factsheetId
-      FROM research_facts
-      WHERE person_id = ${filters.personId}
-        AND factsheet_id IS NOT NULL
-    `);
-    const idSet = new Set(factsheetIds.map(r => r.factsheetId));
-    return rows.filter((r: any) => idSet.has(r.id));
+    conds.push(
+      sql`${factsheets.id} IN (SELECT factsheet_id FROM research_facts WHERE person_id = ${filters.personId} AND factsheet_id IS NOT NULL)`,
+    );
+  }
+  // Created in the thread, or touched by one of its events.
+  if (filters.threadId) {
+    conds.push(
+      sql`(${factsheets.createdThreadId} = ${filters.threadId}
+        OR ${factsheets.id} IN (SELECT factsheet_id FROM research_thread_events WHERE thread_id = ${filters.threadId} AND factsheet_id IS NOT NULL))`,
+    );
+  }
+  // Text search over title and the values of the factsheet's facts.
+  if (filters.q?.trim()) {
+    const p = likeContains(filters.q);
+    conds.push(
+      sql`(${factsheets.title} LIKE ${p} ESCAPE '\\'
+        OR ${factsheets.id} IN (SELECT factsheet_id FROM research_facts WHERE factsheet_id IS NOT NULL AND fact_value LIKE ${p} ESCAPE '\\'))`,
+    );
   }
 
-  return rows;
+  let query = db
+    .select()
+    .from(factsheets)
+    .where(conds.length ? and(...conds) : undefined)
+    .orderBy(desc(factsheets.updatedAt), desc(factsheets.id))
+    .$dynamic();
+  if (filters.limit !== undefined) query = query.limit(filters.limit).offset(filters.offset ?? 0);
+  return query.all();
 }
 
 export interface FactsheetWithCounts {

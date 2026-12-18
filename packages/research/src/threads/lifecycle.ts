@@ -20,8 +20,8 @@ async function transition(
   await addEvent(db, { threadId, eventType, actorId, reason });
 }
 
-export const pauseThread = (db: Database, threadId: string, actorId: string) =>
-  transition(db, threadId, actorId, 'paused', 'thread_paused');
+export const pauseThread = (db: Database, threadId: string, actorId: string, reason?: string) =>
+  transition(db, threadId, actorId, 'paused', 'thread_paused', reason);
 
 export const resolveThread = (db: Database, threadId: string, actorId: string, reason?: string) =>
   transition(db, threadId, actorId, 'resolved', 'thread_resolved', reason);
@@ -29,11 +29,11 @@ export const resolveThread = (db: Database, threadId: string, actorId: string, r
 export const abandonThread = (db: Database, threadId: string, actorId: string, reason?: string) =>
   transition(db, threadId, actorId, 'abandoned', 'thread_abandoned', reason);
 
-export async function resumeThread(db: Database, threadId: string, actorId: string) {
+export async function resumeThread(db: Database, threadId: string, actorId: string, reason?: string) {
   const now = new Date().toISOString();
   await db.update(researchThreads)
     .set({ status: 'active', updatedAt: now, closedAt: null })
     .where(eq(researchThreads.id, threadId))
     .run();
-  await addEvent(db, { threadId, eventType: 'note_added', actorId, reason: 'Resumed from paused' });
+  await addEvent(db, { threadId, eventType: 'note_added', actorId, reason: reason ?? 'Resumed from paused' });
 }

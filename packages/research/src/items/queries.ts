@@ -2,6 +2,7 @@ import { eq, desc, and, sql } from 'drizzle-orm';
 import { researchItems, researchItemPersons } from '@ancstra/db';
 import type { Database, ResearchItemStatus } from '@ancstra/db';
 import { excerptHash } from './excerpt-hash';
+import { likeContains } from '../like';
 
 export interface CreateResearchItemInput {
   title: string;
@@ -22,6 +23,12 @@ export interface ResearchItemFilters {
   personId?: string;
   createdBy?: string;
   status?: ResearchItemStatus;
+  /** Only items that belong to this research thread (attached by an event, logged by a search, or its seed). */
+  threadId?: string;
+  /** Text search over title, excerpt and the values of facts read from the item. */
+  q?: string;
+  limit?: number;
+  offset?: number;
 }
 
 export async function createResearchItem(db: Database, input: CreateResearchItemInput) {
@@ -103,14 +110,35 @@ export async function listResearchItems(db: Database, filters?: ResearchItemFilt
     );
   }
 
+  if (filters?.threadId) {
+    const t = filters.threadId;
+    conditions.push(
+      sql`(${researchItems.id} IN (SELECT research_item_id FROM research_thread_events WHERE thread_id = ${t} AND research_item_id IS NOT NULL)
+        OR ${researchItems.id} IN (SELECT research_item_id FROM search_attempts WHERE thread_id = ${t} AND research_item_id IS NOT NULL)
+        OR ${researchItems.id} IN (SELECT seed_research_item_id FROM research_threads WHERE id = ${t} AND seed_research_item_id IS NOT NULL))`,
+    );
+  }
+
+  if (filters?.q?.trim()) {
+    const p = likeContains(filters.q);
+    conditions.push(
+      sql`(${researchItems.title} LIKE ${p} ESCAPE '\\'
+        OR ${researchItems.snippet} LIKE ${p} ESCAPE '\\'
+        OR ${researchItems.fullText} LIKE ${p} ESCAPE '\\'
+        OR ${researchItems.id} IN (SELECT research_item_id FROM research_facts WHERE fact_value LIKE ${p} ESCAPE '\\'))`,
+    );
+  }
+
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
 
-  const items = await db
+  let query = db
     .select()
     .from(researchItems)
     .where(whereClause)
-    .orderBy(desc(researchItems.createdAt))
-    .all();
+    .orderBy(desc(researchItems.createdAt), desc(researchItems.id))
+    .$dynamic();
+  if (filters?.limit !== undefined) query = query.limit(filters.limit).offset(filters.offset ?? 0);
+  const items = await query.all();
 
   // Batch-fetch personIds for all items
   const itemIds = items.map((i) => i.id);

@@ -1,12 +1,20 @@
+import type { ReverseEventType } from '../audit/log-reverse-event';
+
 export type ThreadStatus = 'active' | 'paused' | 'resolved' | 'abandoned';
 
+/**
+ * Mirrors the `event_type` enum of `research_thread_events` in the Drizzle
+ * schema (the column has no CHECK constraint, so adding a value needs no
+ * migration).
+ */
 export type ThreadEventType =
   | 'thread_started' | 'item_attached' | 'fact_extracted'
   | 'factsheet_created' | 'factsheet_linked' | 'mention_followed'
   | 'mention_extracted'
   | 'conflict_resolved' | 'duplicate_resolved' | 'factsheet_promoted'
   | 'relationship_proposed'
-  | 'note_added' | 'thread_paused' | 'thread_resolved' | 'thread_abandoned';
+  | 'note_added' | 'thread_paused' | 'thread_resolved' | 'thread_abandoned'
+  | ReverseEventType;
 
 export interface CreateThreadInput {
   title: string;

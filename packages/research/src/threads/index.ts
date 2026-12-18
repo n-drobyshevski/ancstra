@@ -12,7 +12,7 @@ export type {
 
 // Implementations added in Tasks 4-9
 export { createThread } from './create';
-export { addEvent, getThreadTimeline, getThreadTimelinePage } from './events';
+export { addEvent, recordEvent, getThreadTimeline, getThreadTimelinePage } from './events';
 export { listThreads, getThread, getPersonsTouchedByThread, getThreadsForPerson } from './queries';
 export type { ThreadTouchSummary } from './queries';
 export { pauseThread, resolveThread, abandonThread, resumeThread } from './lifecycle';
