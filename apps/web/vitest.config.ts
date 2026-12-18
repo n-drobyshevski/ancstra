@@ -12,6 +12,10 @@ export default defineConfig({
         inline: [/@trpc\/server/],
       },
     },
+    // Workers are reused across files; vitest.setup.ts resets the module
+    // registry and the DOM per file so tests stay independent.
+    isolate: false,
+    setupFiles: ['./vitest.setup.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'html', 'lcov', 'json-summary'],
