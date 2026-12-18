@@ -1,5 +1,6 @@
 'use client';
 
+import { useResearchPreview } from '@/hooks/use-experimental-features';
 import { useState, useEffect } from 'react';
 import { useTranslations } from 'next-intl';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,6 +18,7 @@ interface WelcomeCardProps {
 export function WelcomeCard({ familyId }: WelcomeCardProps) {
   const [dismissed, setDismissed] = useState(true);
   const t = useTranslations('dashboard.welcomeCard');
+  const researchOn = useResearchPreview();
   const dismissKey = `${DISMISSED_KEY_PREFIX}:${familyId}`;
 
   useEffect(() => {
@@ -55,11 +57,13 @@ export function WelcomeCard({ familyId }: WelcomeCardProps) {
               <Link href="/persons/new">{t('addPerson')}</Link>
             </Button>
           </RoleGate>
-          <RoleGate permission="ai:research">
-            <Button asChild size="sm" variant="outline">
-              <Link href="/research">{t('aiResearch')}</Link>
-            </Button>
-          </RoleGate>
+          {researchOn && (
+            <RoleGate permission="ai:research">
+              <Button asChild size="sm" variant="outline">
+                <Link href="/research">{t('aiResearch')}</Link>
+              </Button>
+            </RoleGate>
+          )}
         </div>
       </CardContent>
     </Card>

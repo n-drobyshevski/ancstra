@@ -1,9 +1,10 @@
+import { PreviewFeaturesForm } from '@/components/settings/preview-features-form';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
 import { eq } from 'drizzle-orm';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { centralSchema } from '@ancstra/db';
-import { EXPERIMENTAL_FEATURE_KEYS, type ExperimentalFeatureKey } from '@ancstra/auth/experimental';
+import { EXPERIMENTAL_FEATURE_KEYS, parsePreviewFlags, type ExperimentalFeatureKey } from '@ancstra/auth/experimental';
 import { getCentralDb } from '@/lib/db-singleton';
 import { requireAuthContext } from '@/lib/auth/context';
 import type { Locale } from '@/i18n/routing';
@@ -66,6 +67,9 @@ async function LabsContent({ params }: LabsPageProps) {
   return (
     <div className="space-y-6">
       <SettingsMobileHeader title={tNav('labs')} />
+      {/* Preview areas first: they are the user's own switch, not subject to
+          the platform policy the heading below describes. */}
+      <PreviewFeaturesForm initialResearch={parsePreviewFlags(prefsRow?.experimentalFeatures).research} />
       <div>
         <h2 className="text-lg font-semibold">{t('heading')}</h2>
         <p className="text-sm text-muted-foreground">{t('tagline')}</p>
