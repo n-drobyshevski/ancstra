@@ -259,6 +259,12 @@ const authedProxy = auth(async (request) => {
 
   // ── 8. No-membership user → /create-family ─────────────────────────────
   if (Array.isArray(memberships) && memberships.length === 0) {
+    // tRPC procedures check access themselves: `family.create` must work for
+    // someone who has no family yet, and family-scoped ones refuse without one.
+    if (pathname.startsWith('/api/trpc/')) {
+      requestHeaders.set('x-user-id', session.user.id);
+      return NextResponse.next({ request: { headers: requestHeaders } });
+    }
     if (isApiPath(pathname)) {
       return NextResponse.json({ error: 'No family membership' }, { status: 403 });
     }
