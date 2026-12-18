@@ -9,6 +9,7 @@ import type { FamilyMembership } from '@/types/next-auth';
 import bcrypt from 'bcryptjs';
 import { AncstraAdapter } from '@ancstra/auth';
 import { getCentralDbSync } from './lib/db-singleton';
+import { GOOGLE_LOGIN_ENABLED, APPLE_LOGIN_ENABLED } from './lib/auth/oauth-flags';
 
 // Build providers list dynamically — skip OAuth providers if env vars missing
 const providers: Provider[] = [
@@ -47,14 +48,14 @@ const providers: Provider[] = [
   }),
 ];
 
-if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+if (GOOGLE_LOGIN_ENABLED && process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
   providers.push(Google({
     clientId: process.env.GOOGLE_CLIENT_ID,
     clientSecret: process.env.GOOGLE_CLIENT_SECRET,
   }));
 }
 
-if (process.env.APPLE_CLIENT_ID && process.env.APPLE_CLIENT_SECRET) {
+if (APPLE_LOGIN_ENABLED && process.env.APPLE_CLIENT_ID && process.env.APPLE_CLIENT_SECRET) {
   providers.push(Apple({
     clientId: process.env.APPLE_CLIENT_ID,
     clientSecret: process.env.APPLE_CLIENT_SECRET,
