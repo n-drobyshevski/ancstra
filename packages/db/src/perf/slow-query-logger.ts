@@ -92,8 +92,13 @@ export function wrapWithSlowQueryLogger(client: Client): Client {
       }
 
       // All other properties (transaction, migrate, close, closed, protocol, …)
-      // pass through unchanged.
-      return Reflect.get(target, prop, receiver);
+      // pass through, read and called on the real client. The libsql client
+      // keeps state in private class fields (`#promiseLimitFunction`), which
+      // throw "Cannot read private member" when `this` is the Proxy, so
+      // getters run against `target` and methods are bound to it.
+      void receiver;
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
     },
   });
 }
