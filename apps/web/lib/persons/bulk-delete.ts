@@ -4,6 +4,7 @@ import {
   repairAfterUnlink,
   type Database,
   type FamilyDatabase,
+  type UnlinkedRelatives,
 } from '@ancstra/db';
 
 export interface BulkDeleteResult {
@@ -57,13 +58,24 @@ export async function deletePersons(
 ): Promise<BulkDeleteResult> {
   if (ids.length === 0) return { affected: 0 };
 
-  const { affected, unlinked } = await db.transaction(async (tx) => {
-    const txDb = tx as unknown as FamilyDatabase;
-    const result = await bulkDeletePersons(txDb as unknown as Database, ids);
-    return { affected: result.affected, unlinked: await unlinkDeletedPersons(txDb) };
-  });
+  const { affected, unlinked } = await db.transaction(async (tx) =>
+    softDeletePersonsIn(tx as unknown as FamilyDatabase, ids),
+  );
 
   // Derived tables: rebuilt outside the transaction to keep it short.
   await repairAfterUnlink(db, unlinked);
   return { affected };
+}
+
+/**
+ * The transactional half of `deletePersons`: soft-delete the persons and
+ * remove the family links that pointed at them. `tx` must be a transaction
+ * handle; the caller runs `repairAfterUnlink(db, unlinked)` after it commits.
+ */
+export async function softDeletePersonsIn(
+  tx: FamilyDatabase,
+  ids: readonly string[],
+): Promise<{ affected: number; unlinked: UnlinkedRelatives }> {
+  const result = await bulkDeletePersons(tx as unknown as Database, ids);
+  return { affected: result.affected, unlinked: await unlinkDeletedPersons(tx) };
 }

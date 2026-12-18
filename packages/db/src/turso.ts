@@ -360,6 +360,27 @@ CREATE TABLE IF NOT EXISTS mcp_idempotency (
   PRIMARY KEY (user_id, tool, key)
 );
 
+-- ==================== CHANGE BATCHES ====================
+CREATE TABLE IF NOT EXISTS change_batches (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  token_id TEXT,
+  created_at TEXT NOT NULL,
+  undone_at TEXT,
+  summary TEXT NOT NULL DEFAULT '',
+  undoes_batch_id TEXT
+);
+CREATE TABLE IF NOT EXISTS change_batch_items (
+  batch_id TEXT NOT NULL REFERENCES change_batches(id) ON DELETE CASCADE,
+  table_name TEXT NOT NULL,
+  row_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  before_json TEXT,
+  PRIMARY KEY (batch_id, table_name, row_id)
+);
+CREATE INDEX IF NOT EXISTS idx_change_items_row ON change_batch_items(table_name, row_id);
+
 -- ==================== THREAD CANDIDATES (research-schema) ====================
 CREATE TABLE IF NOT EXISTS thread_candidates (
   id TEXT PRIMARY KEY,

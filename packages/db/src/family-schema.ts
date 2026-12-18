@@ -284,3 +284,4 @@ export const personSummary = sqliteTable('person_summary', {
 export * from './research-schema';
 export * from './ai-schema';
 export * from './matching-schema';
+export * from './change-batches-schema';

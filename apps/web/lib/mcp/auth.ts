@@ -105,6 +105,28 @@ export interface McpFamilyContext {
 }
 
 /**
+ * What every connector call needs before it touches a family: the user has
+ * the claudeConnector experimental flag on, and the token carries the scope
+ * the tool requires. `openFamily` runs this; tools that act before a family
+ * exists (create_family) run it directly.
+ */
+export async function requireConnectorAccess(
+  centralDb: CentralDatabase,
+  caller: McpCaller,
+  requiredScope?: McpScope,
+): Promise<void> {
+  await requireExperimentalFeature(centralDb, caller.userId, 'claudeConnector');
+
+  if (requiredScope && !caller.scopes.includes(requiredScope)) {
+    throw new McpToolError(
+      requiredScope === 'tree:edit'
+        ? "This token cannot change the tree: it lacks the 'tree:edit' scope. The user can reconnect the Claude app and tick tree editing, or create a new token with tree editing under Settings → Labs."
+        : `This token lacks the '${requiredScope}' scope. The user can create a token with it under Settings → Labs.`,
+    );
+  }
+}
+
+/**
  * Open one of the caller's families and check what the call needs.
  *
  * `family` is a family id or its exact name (case-insensitive). It may be
@@ -119,15 +141,7 @@ export async function openFamily(
   permission: Permission,
   requiredScope?: McpScope,
 ): Promise<McpFamilyContext> {
-  await requireExperimentalFeature(centralDb, caller.userId, 'claudeConnector');
-
-  if (requiredScope && !caller.scopes.includes(requiredScope)) {
-    throw new McpToolError(
-      requiredScope === 'tree:edit'
-        ? "This token cannot change the tree: it lacks the 'tree:edit' scope. The user can reconnect the Claude app and tick tree editing, or create a new token with tree editing under Settings → Labs."
-        : `This token lacks the '${requiredScope}' scope. The user can create a token with it under Settings → Labs.`,
-    );
-  }
+  await requireConnectorAccess(centralDb, caller, requiredScope);
 
   const memberships = await fetchActiveMemberships(centralDb, caller.userId);
   if (memberships.length === 0) {

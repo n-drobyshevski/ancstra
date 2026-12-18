@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { and, eq, isNull } from 'drizzle-orm';
-import { factsheets, persons } from '@ancstra/db';
+import { factsheets, persons, withFamilyTransaction } from '@ancstra/db';
 import { logActivity } from '@ancstra/auth';
 import {
   STRONG_DUPLICATE_SCORE,
@@ -16,6 +16,7 @@ import type { FamilyDatabase } from '@ancstra/db';
 import { McpToolError, openFamily } from '../auth';
 import { runTool } from '../tool-kit';
 import { assertNotLiving, describeDuplicate } from '../privacy';
+import { recordPromotionBatch, snapshotBeforePromotion } from '@/lib/changes/record-promotion';
 import { assertThread, familyArg, logThreadEvent, threadArg } from './shared';
 
 
@@ -53,7 +54,7 @@ export function registerPromoteTools(server: McpServer) {
     {
       title: 'Promote a factsheet into the tree',
       description:
-        'Turn a ready factsheet into a person in the tree, with events and sources from its facts. Only call this when the user has asked you to add the person to the tree in this conversation. Needs a token with the promote scope. mode "create" adds a new person and is refused when a strong duplicate exists; "merge" adds the facts to merge_into_person_id; "cluster" promotes the factsheet and every factsheet linked to it as one family.',
+        'Turn a ready factsheet into a person in the tree, with events and sources from its facts. Only call this when the user has asked you to add the person to the tree in this conversation. Needs a token with the promote scope. mode "create" adds a new person and is refused when a strong duplicate exists; "merge" adds the facts to merge_into_person_id; "cluster" promotes the factsheet and every factsheet linked to it as one family. create and cluster return a batchId that undo_batch (tree:edit scope) can take back.',
       inputSchema: z.object({
         family: familyArg,
         factsheet_id: z.string().min(1),
@@ -88,25 +89,35 @@ export function registerPromoteTools(server: McpServer) {
       if (blockers.length > 0) throw new McpToolError(`Not promoted. ${blockers.join(' ')}`);
 
       const threadId = input.thread_id ?? null;
-      const personIds: string[] = [];
-      let summary: string;
-      if (input.mode === 'cluster') {
-        const result = await promoteFactsheetCluster(fam.db, input.factsheet_id, caller.userId, threadId);
-        personIds.push(...result.results.map((r) => r.personId));
-        summary = `Claude connector promoted a family of ${result.personsCreated} from research`;
-      } else {
-        const result = await promoteSingleFactsheet(fam.db, {
-          factsheetId: input.factsheet_id,
-          mode: input.mode,
-          mergeTargetPersonId: input.merge_into_person_id,
-          userId: caller.userId,
-          threadId,
-        });
-        personIds.push(result.personId);
-        summary = input.mode === 'create'
-          ? 'Claude connector added a person from research'
-          : 'Claude connector merged research into a person';
-      }
+      // One transaction: the promotion and, for new people, the change batch that lets undo_batch take it back.
+      // The promotion functions open their own transaction on the handle they get; inside this one that is a savepoint.
+      const { personIds, summary, batchId } = await withFamilyTransaction(fam.db, async (tx) => {
+        const before = input.mode === 'merge' ? null : await snapshotBeforePromotion(tx, sheetIds);
+        const ids: string[] = [];
+        let text: string;
+        if (input.mode === 'cluster') {
+          const result = await promoteFactsheetCluster(tx, input.factsheet_id, caller.userId, threadId);
+          ids.push(...result.results.map((r) => r.personId));
+          text = `Claude connector promoted a family of ${result.personsCreated} from research`;
+        } else {
+          const result = await promoteSingleFactsheet(tx, {
+            factsheetId: input.factsheet_id,
+            mode: input.mode,
+            mergeTargetPersonId: input.merge_into_person_id,
+            userId: caller.userId,
+            threadId,
+          });
+          ids.push(result.personId);
+          text = input.mode === 'create'
+            ? 'Claude connector added a person from research'
+            : 'Claude connector merged research into a person';
+        }
+        // A merge adds facts to an existing person and creates no one; it is not batched.
+        const id = before
+          ? await recordPromotionBatch(tx, { userId: caller.userId, tokenId: caller.tokenId, personIds: ids, before, summary: text })
+          : null;
+        return { personIds: ids, summary: text, batchId: id };
+      });
 
       await logThreadEvent(fam.db, input.thread_id, {
         eventType: 'note_added',
@@ -122,7 +133,7 @@ export function registerPromoteTools(server: McpServer) {
         entityType: 'person',
         entityId: personIds[0],
         summary,
-        metadata: { via: 'mcp', tokenId: caller.tokenId, factsheetId: input.factsheet_id, reason: input.reason, personIds },
+        metadata: { via: 'mcp', tokenId: caller.tokenId, factsheetId: input.factsheet_id, reason: input.reason, personIds, batchId },
       });
 
       for (const tag of ['persons', 'tree-data', 'dashboard-stats', 'factsheets', 'factsheets-list', 'factsheet-count', 'inbox-count', 'activity']) {
@@ -130,7 +141,7 @@ export function registerPromoteTools(server: McpServer) {
       }
       for (const id of sheetIds) revalidateTag(`factsheet-${id}`, 'max');
 
-      return { mode: input.mode, personIds };
+      return { mode: input.mode, personIds, batchId };
     }),
   );
 }

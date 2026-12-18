@@ -29,7 +29,7 @@ export type ActivityAction =
   | 'person_added' | 'person_edited' | 'person_deleted' | 'persons_bulk_deleted'
   | 'relationship_added'
   | 'media_uploaded'
-  | 'gedcom_imported'
+  | 'gedcom_imported' | 'batch_undone'
   | 'invite_sent' | 'invite_accepted' | 'invite_revoked'
   | 'role_changed' | 'member_added' | 'member_removed'
   | 'contribution_submitted' | 'contribution_approved' | 'contribution_rejected'

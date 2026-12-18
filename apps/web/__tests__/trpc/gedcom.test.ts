@@ -76,6 +76,7 @@ function makeTransactionStub() {
   return vi.fn(async (fn: (tx: unknown) => Promise<void>) => {
     // Provide a stub tx with .insert().values().run()
     const tx = {
+      run: vi.fn(async () => undefined),
       insert: vi.fn(() => ({
         values: vi.fn(() => ({
           run: vi.fn(async () => undefined),
