@@ -7,8 +7,6 @@ import type { CentralDatabase } from '@ancstra/db';
 import { verifyMcpToken } from '@/lib/mcp/auth';
 import { MAX_ACTIVE_MCP_TOKENS, generateMcpToken } from '@/lib/mcp/tokens';
 
-vi.mock('server-only', () => ({}));
-
 const {
   OAuthFlowError,
   createAuthorizationCode,

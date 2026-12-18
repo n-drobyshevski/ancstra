@@ -1,4 +1,3 @@
-import 'server-only';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { and, eq, gt, isNull, lt, or, sql } from 'drizzle-orm';
 import { centralSchema, type CentralDatabase } from '@ancstra/db';
