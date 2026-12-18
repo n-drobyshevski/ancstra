@@ -36,6 +36,7 @@ import { cn } from '@/lib/utils';
 import { PersonPreviewPanel } from './person-preview-panel';
 import { ResearchLinksPanel } from '../research-links-panel';
 import { personLinkContext } from '@/lib/research/link-context';
+import { SexControl, type Sex } from '@/components/persons/sex-control';
 
 interface RecordTabProps {
   person: PersonDetail;
@@ -74,6 +75,7 @@ export function RecordTab({ person }: RecordTabProps) {
   const [deathDate, setDeathDate] = useState(person.deathDate ?? '');
   const [deathPlace, setDeathPlace] = useState(person.deathPlace ?? '');
   const [isLiving, setIsLiving] = useState(person.isLiving);
+  const [sex, setSex] = useState<Sex>(person.sex as Sex);
   const [notes, setNotes] = useState(person.notes ?? '');
   const [deleting, setDeleting] = useState(false);
   const [linkDialog, setLinkDialog] = useState<{
@@ -103,6 +105,7 @@ export function RecordTab({ person }: RecordTabProps) {
         body: JSON.stringify({
           givenName,
           surname,
+          sex,
           birthDate: birthDate || undefined,
           birthPlace: birthPlace || undefined,
           deathDate: deathDate || undefined,
@@ -120,7 +123,7 @@ export function RecordTab({ person }: RecordTabProps) {
     } finally {
       setSaving(false);
     }
-  }, [person.id, givenName, surname, birthDate, birthPlace, deathDate, deathPlace, isLiving, notes, router, t]);
+  }, [person.id, givenName, surname, sex, birthDate, birthPlace, deathDate, deathPlace, isLiving, notes, router, t]);
 
   const handleDelete = useCallback(async () => {
     setDeleting(true);
@@ -161,6 +164,7 @@ export function RecordTab({ person }: RecordTabProps) {
             <VitalsForm
               givenName={givenName}
               surname={surname}
+              sex={sex}
               birthDate={birthDate}
               birthPlace={birthPlace}
               deathDate={deathDate}
@@ -170,6 +174,7 @@ export function RecordTab({ person }: RecordTabProps) {
               saving={saving}
               onGivenNameChange={setGivenName}
               onSurnameChange={setSurname}
+              onSexChange={setSex}
               onBirthDateChange={setBirthDate}
               onBirthPlaceChange={setBirthPlace}
               onDeathDateChange={setDeathDate}
@@ -360,14 +365,15 @@ function VitalRow({ label, children }: { label: string; children: React.ReactNod
 /* ── Vitals Form ── */
 
 function VitalsForm({
-  givenName, surname, birthDate, birthPlace, deathDate, deathPlace, isLiving, notes, saving,
-  onGivenNameChange, onSurnameChange, onBirthDateChange, onBirthPlaceChange,
+  givenName, surname, sex, birthDate, birthPlace, deathDate, deathPlace, isLiving, notes, saving,
+  onGivenNameChange, onSurnameChange, onSexChange, onBirthDateChange, onBirthPlaceChange,
   onDeathDateChange, onDeathPlaceChange, onIsLivingChange, onNotesChange,
   onSave, onCancel,
 }: {
-  givenName: string; surname: string; birthDate: string; birthPlace: string;
+  givenName: string; surname: string; sex: Sex; birthDate: string; birthPlace: string;
   deathDate: string; deathPlace: string; isLiving: boolean; notes: string; saving: boolean;
   onGivenNameChange: (v: string) => void; onSurnameChange: (v: string) => void;
+  onSexChange: (v: Sex) => void;
   onBirthDateChange: (v: string) => void; onBirthPlaceChange: (v: string) => void;
   onDeathDateChange: (v: string) => void; onDeathPlaceChange: (v: string) => void;
   onIsLivingChange: (v: boolean) => void; onNotesChange: (v: string) => void;
@@ -389,6 +395,7 @@ function VitalsForm({
             <Input id="surname" value={surname} onChange={(e) => onSurnameChange(e.target.value)} />
           </div>
         </div>
+        <SexControl value={sex} onChange={onSexChange} />
       </fieldset>
 
       {/* Birth */}

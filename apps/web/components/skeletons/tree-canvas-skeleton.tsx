@@ -10,16 +10,15 @@ export function TreeToolbarSkeleton() {
   return (
     <>
       {/* Phones: mirrors MobileViewBar (h-12) — the round search field, the
-          Tree/Fan/List switch and the ⋮ menu, at their real sizes. */}
+          current-view button and the ⋮ menu, at their real sizes. */}
       <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-border bg-background px-2 md:hidden">
         <div className="flex h-9 min-w-0 flex-1 items-center gap-2 rounded-full border bg-muted/50 px-3.5">
           <Skeleton className="size-4 shrink-0 rounded-full" />
           <Skeleton className="h-3 w-20" />
         </div>
-        <div className="flex shrink-0 rounded-lg bg-muted p-0.5">
-          <span className="h-9 w-12 rounded-md bg-background shadow-sm" />
-          <span className="h-9 w-10" />
-          <span className="h-9 w-10" />
+        <div className="flex h-10 w-[5.5rem] shrink-0 items-center gap-1.5 rounded-lg bg-muted px-2.5">
+          <Skeleton className="size-4 shrink-0 rounded-sm" />
+          <Skeleton className="h-3 flex-1" />
         </div>
         <span className="flex size-10 shrink-0 items-center justify-center" aria-hidden>
           <Skeleton className="h-4 w-1 rounded-full" />
