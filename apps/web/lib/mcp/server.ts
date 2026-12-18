@@ -2,6 +2,8 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { registerTreeTools } from './tools/tree';
 import { registerResearchTools } from './tools/research';
 import { registerPromoteTools } from './tools/promote';
+import { registerResearchReadTools } from './tools/research-read';
+import { registerResearchCorrectTools } from './tools/research-correct';
 import { registerFamilyGroupTool } from './tools/family-group';
 
 /**
@@ -23,6 +25,8 @@ When you finish, report what you saved with the ids, what conflicts remain, and 
 export function registerAncstraMcp(server: McpServer) {
   registerTreeTools(server);
   registerResearchTools(server);
+  registerResearchReadTools(server);
+  registerResearchCorrectTools(server);
   registerFamilyGroupTool(server);
   registerPromoteTools(server);
 }

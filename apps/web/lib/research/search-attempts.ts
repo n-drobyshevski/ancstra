@@ -42,7 +42,8 @@ export interface SearchAttemptCursor {
 }
 
 export interface ListSearchAttemptsArgs {
-  personId: string;
+  /** Omit to list across people (e.g. all attempts of one thread). */
+  personId?: string;
   limit: number;
   outcome?: string;
   providerKind?: string;
@@ -51,14 +52,15 @@ export interface ListSearchAttemptsArgs {
 }
 
 /**
- * A person's search attempts, newest first (searched_at DESC, id DESC).
+ * Search attempts of a person (or of a thread when `personId` is omitted), newest first (searched_at DESC, id DESC).
  * Fetches limit+1 rows to detect another page; `items` holds at most `limit`.
  */
 export async function listSearchAttempts(
   db: FamilyDatabase,
   q: ListSearchAttemptsArgs,
 ): Promise<{ items: SearchAttemptRow[]; hasMore: boolean }> {
-  const conditions = [eq(searchAttempts.personId, q.personId)];
+  const conditions = [];
+  if (q.personId) conditions.push(eq(searchAttempts.personId, q.personId));
   if (q.outcome) conditions.push(eq(searchAttempts.outcome, q.outcome));
   if (q.providerKind) conditions.push(eq(searchAttempts.providerKind, q.providerKind));
   if (q.threadId) conditions.push(eq(searchAttempts.threadId, q.threadId));

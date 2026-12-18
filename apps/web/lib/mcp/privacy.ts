@@ -7,8 +7,8 @@
  * name by hand; they go through these functions, and
  * `__tests__/mcp/privacy.test.ts` calls every tool against a living person.
  */
-import { and, eq, inArray } from 'drizzle-orm';
-import { persons, type FamilyDatabase } from '@ancstra/db';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { personNames, persons, type FamilyDatabase } from '@ancstra/db';
 import type { DuplicateMatch } from '@ancstra/research';
 import { LIVING_LABEL, maskedName, nameOrId } from '@ancstra/shared';
 import { McpToolError } from './auth';
@@ -64,4 +64,35 @@ export async function livingPersonIds(db: FamilyDatabase, ids: string[]): Promis
 /** Refuse research on living people. The message carries no name. */
 export async function assertNotLiving(db: FamilyDatabase, ids: string[]): Promise<void> {
   if ((await livingPersonIds(db, ids)).size > 0) throw new McpToolError(LIVING_REFUSAL);
+}
+
+/**
+ * Masked people for a list of ids, in the order given (unknown or deleted ids
+ * are left out). A living person is `{ id, name: "Living person", living: true }`
+ * and their name is never read.
+ */
+export async function maskPersonsById(db: FamilyDatabase, ids: string[]): Promise<MaskedPerson[]> {
+  const unique = [...new Set(ids)];
+  if (unique.length === 0) return [];
+  const rows = await db
+    .select({ id: persons.id, isLiving: persons.isLiving })
+    .from(persons)
+    .where(and(inArray(persons.id, unique), isNull(persons.deletedAt)))
+    .all();
+  const dead = rows.filter((r) => !r.isLiving).map((r) => r.id);
+  const names = dead.length
+    ? await db
+        .select({ personId: personNames.personId, givenName: personNames.givenName, surname: personNames.surname })
+        .from(personNames)
+        .where(and(inArray(personNames.personId, dead), eq(personNames.isPrimary, true)))
+        .all()
+    : [];
+  const nameOf = new Map(names.map((n) => [n.personId, n]));
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  return unique.flatMap((id) => {
+    const row = byId.get(id);
+    if (!row) return [];
+    const n = nameOf.get(id);
+    return [maskPerson({ id, isLiving: row.isLiving, givenName: n?.givenName, surname: n?.surname })];
+  });
 }
