@@ -36,8 +36,8 @@ export async function DELETE(
     // so the dashboard count reflects only meaningful family records.
     await softDeleteFamilyIfEmpty(familyDb, familyId);
 
-    revalidateTag('tree-data', 'max');
-    revalidateTag('persons', 'max');
+    revalidateTag('tree-data', { expire: 0 });
+    revalidateTag('persons', { expire: 0 });
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleAuthError(error);

@@ -88,8 +88,8 @@ export async function POST(request: Request) {
     if (created || merged.movedChildIds.length > 0) {
       if (data.partner1Id) await refreshSummary(familyDb, data.partner1Id);
       if (data.partner2Id) await refreshSummary(familyDb, data.partner2Id);
-      revalidateTag('tree-data', 'max');
-      revalidateTag('persons', 'max');
+      revalidateTag('tree-data', { expire: 0 });
+      revalidateTag('persons', { expire: 0 });
       await logAndInvalidate(centralDb, ctx, {
         action: 'relationship_added',
         entityType: 'family',

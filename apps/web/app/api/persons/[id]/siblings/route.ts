@@ -69,8 +69,8 @@ export async function POST(
     await refreshRelatedSummaries(familyDb, siblingId);
     await refreshRelatedSummaries(familyDb, personId);
 
-    revalidateTag('tree-data', 'max');
-    revalidateTag('persons', 'max');
+    revalidateTag('tree-data', { expire: 0 });
+    revalidateTag('persons', { expire: 0 });
     await logAndInvalidate(centralDb, ctx, {
       action: 'relationship_added',
       entityType: 'family',
