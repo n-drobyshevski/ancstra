@@ -1,6 +1,7 @@
 import { eq, and, sql, asc, desc, isNull } from 'drizzle-orm';
 import { factsheets, researchFacts, factsheetLinks } from '@ancstra/db';
 import type { Database } from '@ancstra/db';
+import { loadFactsheetFacts, unresolvedConflictsOf } from './validation';
 
 export interface CreateFactsheetInput {
   title: string;
@@ -147,16 +148,11 @@ export async function listFactsheetsWithCounts(
   `);
   const anchoredSet = new Set<string>(anchoredRows.map((r) => r.factsheetId));
 
-  // Batch-fetch conflict counts — facts with accepted = null grouped by factsheet
-  const conflictRows = await db.all<{ factsheetId: string; cnt: number }>(sql`
-    SELECT factsheet_id AS factsheetId, COUNT(*) AS cnt
-    FROM research_facts
-    WHERE factsheet_id IN (${sql.raw(idList)})
-      AND accepted IS NULL
-    GROUP BY factsheet_id
-  `);
+  // Real conflicts that still need a decision, by the shared conflict rules
+  // (not every fact that has not been reviewed yet).
+  const factsByFactsheet = await loadFactsheetFacts(db, ids);
   const conflictMap = new Map<string, number>(
-    conflictRows.map((r) => [r.factsheetId, r.cnt])
+    ids.map((id: string) => [id, unresolvedConflictsOf(factsByFactsheet.get(id) ?? []).length]),
   );
 
   return rows.map((r: any) => ({

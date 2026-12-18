@@ -10,8 +10,9 @@ import {
   checkDuplicates,
   createFactsheet,
   createFactsheetLink,
-  createResearchItem,
+  saveResearchExcerpt,
   createThread,
+  analyzeFactsheet,
   detectFactsheetConflicts,
   getFactsheet,
   isFactsheetPromotable,
@@ -30,6 +31,7 @@ import { parseYear, personLinkContext } from '@/lib/research/link-context';
 import type { FamilyDatabase } from '@ancstra/db';
 import { McpToolError, openFamily } from '../auth';
 import { runTool } from '../tool-kit';
+import { assertNotLiving, maskDuplicate } from '../privacy';
 import { ADDITIVE, READ_ONLY, assertThread, familyArg, logThreadEvent, threadArg } from './shared';
 
 const FACT_TYPES = [
@@ -55,6 +57,7 @@ async function assertPersons(db: FamilyDatabase, ids: string[]) {
     .all();
   const missing = unique.filter((id) => !found.some((r) => r.id === id));
   if (missing.length > 0) throw new McpToolError(`Unknown person id(s): ${missing.join(', ')}.`);
+  await assertNotLiving(db, unique);
 }
 
 async function assertFactsheets(db: FamilyDatabase, ids: string[]) {
@@ -224,6 +227,7 @@ export function registerResearchTools(server: McpServer) {
     },
     runTool('list_research', async (input, { centralDb, caller }) => {
       const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
+      if (input.person_id) await assertNotLiving(fam.db, [input.person_id]);
       const [items, sheets, threads] = await Promise.all([
         listResearchItems(fam.db, input.person_id ? { personId: input.person_id } : undefined),
         listFactsheetsWithCounts(fam.db, input.person_id ? { personId: input.person_id } : {}),
@@ -246,7 +250,7 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Get a factsheet',
       description:
-        'A factsheet (working hypothesis about one person) with its facts, links to other factsheets, unresolved conflicts, likely duplicates already in the tree, and whether it can be promoted.',
+        'A factsheet (working hypothesis about one person) with its facts, links to other factsheets, conflicts (values that really disagree), compatible values (same thing at different precision, e.g. "1903" and "abt 1903"; they do not block promotion), likely duplicates already in the tree, and whether it can be promoted.',
       inputSchema: z.object({ family: familyArg, factsheet_id: z.string().min(1) }),
       annotations: READ_ONLY,
     },
@@ -254,8 +258,8 @@ export function registerResearchTools(server: McpServer) {
       const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
       const sheet = await getFactsheet(fam.db, input.factsheet_id);
       if (!sheet) throw new McpToolError(`No factsheet ${input.factsheet_id}.`);
-      const [conflicts, duplicates, promotable] = await Promise.all([
-        detectFactsheetConflicts(fam.db, sheet.id),
+      const [{ conflicts, compatible }, duplicates, promotable] = await Promise.all([
+        analyzeFactsheet(fam.db, sheet.id),
         checkDuplicates(fam.db, sheet.id),
         isFactsheetPromotable(fam.db, sheet.id),
       ]);
@@ -273,7 +277,9 @@ export function registerResearchTools(server: McpServer) {
           id: l.id, from: l.fromFactsheetId, to: l.toFactsheetId, relationship: l.relationshipType, confidence: l.confidence,
         })),
         conflicts: conflicts.map((c) => ({ type: c.factType, values: c.facts.map((f) => ({ factId: f.id, value: f.factValue })) })),
-        duplicates: duplicates.slice(0, 5),
+        // Values that differ only in precision or looseness ("1903", "abt 1903"). They do not block promotion.
+        compatible: compatible.map((c) => ({ type: c.factType, values: c.facts.map((f) => ({ factId: f.id, value: f.factValue })) })),
+        duplicates: duplicates.slice(0, 5).map(maskDuplicate),
         promotable: promotable.promotable,
         blockers: promotable.blockers,
       };
@@ -319,7 +325,7 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Save a source',
       description:
-        'Save one page or record you relied on, with a verbatim excerpt of the passage that supports your claims. Every fact must point to a saved source. If the URL is already saved, its existing id is returned and nothing is duplicated.',
+        'Save one passage you relied on, with a verbatim excerpt of the text that supports your claims. Every fact must point to a saved source. One page may hold several records (forum posts, register entries): call this once per passage, each with its own excerpt and a locator. Returns status "created" (new URL), "added_excerpt" (this URL was saved before, but this excerpt is new, so it gets its own source id) or "exists" (the same excerpt of this URL is already saved: its id is returned and title, notes and locator are not changed).',
       inputSchema: z.object({
         family: familyArg,
         title: z.string().min(3).max(300).describe('What the record is, e.g. "1900 US Census, Cook County, IL, ED 1023, sheet 5A".'),
@@ -329,6 +335,7 @@ export function registerResearchTools(server: McpServer) {
           .min(20)
           .max(20000)
           .describe('Exact text copied from the source (transcription for images). No paraphrase, no summary.'),
+        locator: z.string().max(200).optional().describe('Where on the page the excerpt is, e.g. "post #12" or "page 34, entry 5". Tells records on one page apart.'),
         notes: z.string().max(4000).optional().describe('Your reading of the source: who is who, doubts, what is missing.'),
         person_ids: z.array(z.string()).max(20).optional().describe('Tree people this source is about.'),
         search_query: z.string().max(300).optional().describe('The search that found it.'),
@@ -341,23 +348,18 @@ export function registerResearchTools(server: McpServer) {
       await assertThread(fam.db, input.thread_id);
       await assertPersons(fam.db, input.person_ids ?? []);
 
-      const existing = await fam.db
-        .select({ id: researchItems.id })
-        .from(researchItems)
-        .where(eq(researchItems.url, input.url))
-        .get();
-      const itemId = existing
-        ? existing.id
-        : (await createResearchItem(fam.db, {
-            title: input.title.trim(),
-            url: input.url,
-            snippet: input.excerpt.slice(0, 300),
-            fullText: input.excerpt,
-            notes: input.notes,
-            discoveryMethod: 'ai_suggestion',
-            searchQuery: input.search_query,
-            createdBy: caller.userId,
-          })).id;
+      const saved = await saveResearchExcerpt(fam.db, {
+        title: input.title.trim(),
+        url: input.url,
+        snippet: input.excerpt.slice(0, 300),
+        fullText: input.excerpt,
+        locator: input.locator?.trim() || undefined,
+        notes: input.notes,
+        discoveryMethod: 'ai_suggestion',
+        searchQuery: input.search_query,
+        createdBy: caller.userId,
+      });
+      const itemId = saved.id;
 
       for (const personId of new Set(input.person_ids ?? [])) {
         try {
@@ -366,15 +368,15 @@ export function registerResearchTools(server: McpServer) {
           /* already tagged */
         }
       }
-      if (!existing) {
+      if (saved.status !== 'exists') {
         await logThreadEvent(fam.db, input.thread_id, {
           eventType: 'item_attached',
           actorId: caller.userId,
           researchItemId: itemId,
-          payload: { via: 'mcp', url: input.url },
+          payload: { via: 'mcp', url: input.url, locator: input.locator ?? null },
         });
       }
-      return { sourceId: itemId, alreadySaved: Boolean(existing) };
+      return { sourceId: itemId, status: saved.status, alreadySaved: saved.status === 'exists' };
     }),
   );
 
@@ -520,7 +522,7 @@ export function registerResearchTools(server: McpServer) {
         factsheetId,
         status: input.ready ? 'ready' : undefined,
         conflicts: conflicts.map((c) => ({ type: c.factType, values: c.facts.map((f) => f.factValue) })),
-        duplicates: duplicates.slice(0, 5),
+        duplicates: duplicates.slice(0, 5).map(maskDuplicate),
       };
     }),
   );

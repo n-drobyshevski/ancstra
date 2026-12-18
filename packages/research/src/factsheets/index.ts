@@ -23,10 +23,11 @@ export { listAllFactsheetLinks } from './links-queries';
 
 export {
   detectFactsheetConflicts,
+  analyzeFactsheet,
   resolveFactsheetConflict,
   isFactsheetPromotable,
 } from './validation';
-export type { FactsheetConflict, PromotabilityResult } from './validation';
+export type { FactsheetConflict, FactsheetAnalysis, CompatibleFactPair, PromotabilityResult } from './validation';
 
 export { checkDuplicates } from './duplicate-check';
 export type { DuplicateMatch } from './duplicate-check';

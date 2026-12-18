@@ -127,6 +127,13 @@
       "when": 1797593284739,
       "tag": "0017_sloppy_ser_duncan",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "6",
+      "when": 1797601545354,
+      "tag": "0018_sharp_steel_serpent",
+      "breakpoints": true
     }
   ]
 }

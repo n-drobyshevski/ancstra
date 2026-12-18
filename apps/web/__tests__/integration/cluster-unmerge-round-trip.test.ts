@@ -144,7 +144,7 @@ const DDL = `
     title TEXT NOT NULL,
     url TEXT,
     snippet TEXT,
-    full_text TEXT,
+    full_text TEXT, excerpt_hash TEXT, locator TEXT,
     notes TEXT,
     archived_html_path TEXT,
     screenshot_path TEXT,

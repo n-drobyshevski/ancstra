@@ -272,3 +272,58 @@ describe('isotonicFit', () => {
     expect(isotonicFit([1, 5, 2, 2], [1, 1, 1, 1])).toEqual([1, 3, 3, 3]);
   });
 });
+
+describe('family layout: siblings and half-siblings', () => {
+  // Two grandfathers; one has a childless daughter and a daughter whose
+  // child marries into the other line. A father has children with his wife
+  // and three more with no mother recorded.
+  const data = (): TreeData => ({
+    persons: [
+      person('petrD', 'M'), person('petrK', 'M'), person('afan', 'M'), person('lid', 'F'),
+      person('alek', 'M'), person('nad', 'F'), person('alex', 'M'), person('ira', 'F'),
+      person('vlad', 'M'), person('mar', 'F'),
+      person('a1', 'F'), person('a2', 'M'), person('a3', 'F'),
+      person('s1', 'F'), person('s2', 'F'), person('s3', 'M'),
+    ],
+    families: [
+      family('f1', 'petrD', null), family('f2', 'petrK', null), family('f3', 'afan', null),
+      family('f5', 'alex', 'ira'), family('f7', 'vlad', 'mar'), family('f7b', 'vlad', null),
+      family('f8', 'alek', null),
+    ],
+    childLinks: [
+      link('f1', 'afan'), link('f2', 'ira'), link('f2', 'lid'), link('f3', 'alek'), link('f3', 'nad'),
+      link('f5', 'mar'), link('f8', 'vlad'),
+      link('f7', 'a1'), link('f7', 'a2'), link('f7', 'a3'),
+      link('f7b', 's1'), link('f7b', 's2'), link('f7b', 's3'),
+    ],
+  });
+
+  it('puts a childless sister on the row of her sister, with their father right above', () => {
+    const { at } = layout(data());
+    expect(at('lid').y).toBe(at('ira').y);
+    expect(at('petrK').y).toBe(at('afan').y);
+    expect(at('petrK').y).toBeLessThan(at('lid').y);
+  });
+
+  it('puts a married-in spouse on the outside of the sibling group', () => {
+    const { at } = layout(data());
+    const [lo, hi] = [at('lid').x, at('ira').x].sort((p, q) => p - q);
+    expect(at('alex').x < lo || at('alex').x > hi).toBe(true);
+    expect(Math.abs(at('alex').x - at('ira').x)).toBe(PAIR_DX);
+  });
+
+  it("keeps each sibling group together and a father's other children on his side", () => {
+    const { at, nodes } = layout(data());
+    const xs = (ids: string[]) => ids.map((id) => at(id).x);
+    // Nadezhda and Aleksei stay side by side: nobody between them.
+    const [lo, hi] = [at('nad').x, at('alek').x].sort((p, q) => p - q);
+    const between = nodes.filter((n) => n.position.y === at('nad').y && n.position.x > lo && n.position.x < hi);
+    expect(between).toHaveLength(0);
+    const fatherLeft = at('vlad').x < at('mar').x;
+    const solo = xs(['s1', 's2', 's3']);
+    const shared = xs(['a1', 'a2', 'a3']);
+    if (fatherLeft) expect(Math.max(...solo)).toBeLessThan(Math.min(...shared));
+    else expect(Math.min(...solo)).toBeGreaterThan(Math.max(...shared));
+    expect(overlaps(nodes)).toBe(0);
+  });
+});

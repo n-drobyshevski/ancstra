@@ -1,6 +1,7 @@
 import { sql, eq } from 'drizzle-orm';
 import { researchFacts } from '@ancstra/db';
 import type { Database } from '@ancstra/db';
+import { analyzeFacts, type RuleFact } from './conflict-rules';
 
 export interface ConflictPair {
   factType: string;
@@ -12,34 +13,48 @@ export interface ConflictPair {
   factBId: string;
 }
 
-/** Fact types that naturally have multiple values and should not trigger conflicts. */
-export const MULTI_VALUED_TYPES = ['residence', 'occupation', 'child_name', 'sibling_name', 'other'] as const;
+export { MULTI_VALUED_TYPES } from './conflict-rules';
+
+interface PersonFactRow extends RuleFact {
+  confidence: string;
+}
 
 /**
- * Detect conflicting facts for a person.
- * Finds pairs of facts with the same fact_type but different values,
- * excluding multi-valued types where multiple values are expected.
+ * Detect conflicting facts for a person, by the shared rules in
+ * conflict-rules.ts (precision-tolerant dates, place prefixes, two parents,
+ * several marriages). Returns the conflicting pairs; `analyzePersonFacts`
+ * also returns the compatible ones.
  */
 export async function detectConflicts(db: Database, personId: string): Promise<ConflictPair[]> {
-  const rows = await db.all<ConflictPair>(sql`
-    SELECT f1.fact_type AS factType,
-           f1.fact_value AS valueA,
-           f2.fact_value AS valueB,
-           f1.confidence AS confidenceA,
-           f2.confidence AS confidenceB,
-           f1.id AS factAId,
-           f2.id AS factBId
-    FROM research_facts f1
-    JOIN research_facts f2
-      ON f1.person_id = f2.person_id
-     AND f1.fact_type = f2.fact_type
-     AND f1.id < f2.id
-     AND f1.fact_value != f2.fact_value
-    WHERE f1.person_id = ${personId}
-      AND f1.fact_type NOT IN ('residence', 'occupation', 'child_name', 'sibling_name', 'other')
-  `);
+  return (await analyzePersonFacts(db, personId)).conflicts;
+}
 
-  return rows;
+export async function analyzePersonFacts(
+  db: Database,
+  personId: string,
+): Promise<{ conflicts: ConflictPair[]; compatible: ConflictPair[] }> {
+  const rows = await db.all<PersonFactRow & { accepted: number | null }>(sql`
+    SELECT id, fact_type AS factType, fact_value AS factValue, confidence,
+           research_item_id AS researchItemId, accepted
+    FROM research_facts
+    WHERE person_id = ${personId}
+    ORDER BY id
+  `);
+  const facts = rows.map((r) => ({ ...r, accepted: r.accepted === null ? null : r.accepted === 1 }));
+  const { conflicts, compatible } = analyzeFacts(facts);
+  const toPair = (factType: string, [a, b]: [PersonFactRow, PersonFactRow]): ConflictPair => ({
+    factType,
+    valueA: a.factValue,
+    valueB: b.factValue,
+    confidenceA: a.confidence,
+    confidenceB: b.confidence,
+    factAId: a.id,
+    factBId: b.id,
+  });
+  return {
+    conflicts: conflicts.flatMap((c) => c.conflictingPairs.map((p) => toPair(c.factType, p))),
+    compatible: compatible.map((c) => toPair(c.factType, c.facts)),
+  };
 }
 
 /**

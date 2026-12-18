@@ -1,7 +1,5 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
-import { and, eq, inArray } from 'drizzle-orm';
-import { persons } from '@ancstra/db';
 import { executeAnalyzeTreeGaps, executeSearchLocalTree } from '@ancstra/ai';
 import {
   ChroniclingAmericaProvider,
@@ -19,8 +17,7 @@ import { fetchActiveMemberships } from '@/lib/auth/active-memberships';
 import { McpToolError, openFamily } from '../auth';
 import { runTool } from '../tool-kit';
 import { familyArg, READ_ONLY } from './shared';
-
-const LIVING = 'Living person';
+import { livingPersonIds, maskPerson } from '../privacy';
 
 /** FTS5 treats quotes, colons, stars etc. as syntax; keep letters, digits, spaces. */
 export function ftsSafe(value: string | undefined): string | undefined {
@@ -30,10 +27,9 @@ export function ftsSafe(value: string | undefined): string | undefined {
 }
 
 function relative(p: PersonListItem) {
-  if (p.isLiving) return { id: p.id, name: LIVING, living: true };
+  if (p.isLiving) return maskPerson(p);
   return {
-    id: p.id,
-    name: `${p.givenName} ${p.surname}`.trim(),
+    ...maskPerson(p),
     birth: p.birthDate ?? null,
     death: p.deathDate ?? null,
   };
@@ -48,7 +44,7 @@ export function personForClaude(p: PersonDetail) {
     siblings: p.siblings.map(relative),
   };
   if (p.isLiving) {
-    return { id: p.id, name: LIVING, living: true, ...relatives };
+    return { ...maskPerson(p), ...relatives };
   }
   return {
     id: p.id,
@@ -115,7 +111,7 @@ export function registerTreeTools(server: McpServer) {
       const people = await executeSearchLocalTree(fam.db, params);
       return {
         family: fam.familyName,
-        people: people.map((p) => (p.name === 'Living Person' ? { id: p.id, name: LIVING, living: true } : p)),
+        people: people.map(({ isLiving, ...p }) => (isLiving ? maskPerson({ id: p.id, isLiving }) : p)),
       };
     }),
   );
@@ -157,13 +153,7 @@ export function registerTreeTools(server: McpServer) {
     runTool('find_research_gaps', async (input, { centralDb, caller }) => {
       const fam = await openFamily(centralDb, caller, input.family, 'tree:view');
       const gaps = await executeAnalyzeTreeGaps(fam.db, input.person_id, input.max_generations);
-      const ids = [...new Set(gaps.map((g) => g.personId))];
-      const living = ids.length === 0 ? [] : await fam.db
-        .select({ id: persons.id })
-        .from(persons)
-        .where(and(inArray(persons.id, ids), eq(persons.isLiving, true)))
-        .all();
-      const livingIds = new Set(living.map((r) => r.id));
+      const livingIds = await livingPersonIds(fam.db, gaps.map((g) => g.personId));
       return {
         gaps: gaps
           .filter((g) => !livingIds.has(g.personId))

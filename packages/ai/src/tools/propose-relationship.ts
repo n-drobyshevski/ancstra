@@ -4,11 +4,23 @@ import { sql } from 'drizzle-orm';
 import { factsheets, researchFacts, bandConfidence, relationshipToFactType } from '@ancstra/db';
 import type { Database } from '@ancstra/db';
 import { addEvent } from '@ancstra/research';
+import { nameOrId } from '@ancstra/shared';
 
 interface FactsheetResult {
   factsheetId: string;
   status: 'draft';
   message: string;
+}
+
+async function loadPerson(db: Database, id: string) {
+  const rows = await db.all<{ id: string; given_name: string | null; surname: string | null; is_living: number }>(sql`
+    SELECT p.id, pn.given_name, pn.surname, p.is_living
+    FROM persons p
+    LEFT JOIN person_names pn ON pn.person_id = p.id AND pn.is_primary = 1
+    WHERE p.id = ${id} AND p.deleted_at IS NULL
+  `);
+  const row = rows[0];
+  return row ? { id: row.id, givenName: row.given_name, surname: row.surname, isLiving: Boolean(row.is_living) } : null;
 }
 
 /**
@@ -36,27 +48,14 @@ export async function executeProposeRelationship(
   const { person1Id, person2Id, relationshipType, evidence, confidence, sourceRecordId } = params;
   const actorId = params.actorId ?? 'ai';
 
-  const p1 = await db.all<{ id: string; given_name: string | null; surname: string | null }>(sql`
-    SELECT p.id, pn.given_name, pn.surname
-    FROM persons p
-    LEFT JOIN person_names pn ON pn.person_id = p.id AND pn.is_primary = 1
-    WHERE p.id = ${person1Id} AND p.deleted_at IS NULL
-  `);
-  if (p1.length === 0) {
-    return { factsheetId: '', status: 'draft', message: `Person ${person1Id} not found` };
-  }
-  const p2 = await db.all<{ id: string; given_name: string | null; surname: string | null }>(sql`
-    SELECT p.id, pn.given_name, pn.surname
-    FROM persons p
-    LEFT JOIN person_names pn ON pn.person_id = p.id AND pn.is_primary = 1
-    WHERE p.id = ${person2Id} AND p.deleted_at IS NULL
-  `);
-  if (p2.length === 0) {
-    return { factsheetId: '', status: 'draft', message: `Person ${person2Id} not found` };
-  }
+  const [p1, p2] = await Promise.all([loadPerson(db, person1Id), loadPerson(db, person2Id)]);
+  if (!p1) return { factsheetId: '', status: 'draft', message: `Person ${person1Id} not found` };
+  if (!p2) return { factsheetId: '', status: 'draft', message: `Person ${person2Id} not found` };
 
-  const name1 = [p1[0].given_name, p1[0].surname].filter(Boolean).join(' ') || person1Id;
-  const name2 = [p2[0].given_name, p2[0].surname].filter(Boolean).join(' ') || person2Id;
+  // Titles and thread reasons are stored and read back through list_research,
+  // get_factsheet and the thread timeline, so a living person appears as an id.
+  const name1 = nameOrId(p1);
+  const name2 = nameOrId(p2);
   const factType = relationshipToFactType(relationshipType);
   // Bundle A: factValue is person2Id (stable ID-keyed key for duplicate
   // detection across renames). Human-readable rendering happens at the

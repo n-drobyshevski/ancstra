@@ -157,3 +157,27 @@ describe('proposeRelationship (Bundle A — factsheet path)', () => {
     expect(r.factsheetId).toBe('');
   });
 });
+
+describe('proposeRelationship privacy', () => {
+  it('writes the id, not the name, of a living person into the title', async () => {
+    db.$client.prepare(`UPDATE persons SET is_living = 1 WHERE id = 'p-1'`).run();
+    db.$client.prepare(`UPDATE persons SET is_living = 0 WHERE id = 'p-2'`).run();
+    const r = await executeProposeRelationship(db as any, {
+      person1Id: 'p-1', person2Id: 'p-2',
+      relationshipType: 'parent_child', evidence: 'Same household in 1850', confidence: 0.8,
+    });
+    const title = (getFactsheets().find((f) => f.id === r.factsheetId) as { title: string }).title;
+    expect(title).toBe('p-1 <-> Jane Doe: parent_child');
+    expect(title).not.toContain('John');
+  });
+
+  it('names both people when neither is living', async () => {
+    db.$client.prepare(`UPDATE persons SET is_living = 0`).run();
+    const r = await executeProposeRelationship(db as any, {
+      person1Id: 'p-1', person2Id: 'p-2',
+      relationshipType: 'partner', evidence: 'Marriage record 1850', confidence: 0.9,
+    });
+    const title = (getFactsheets().find((f) => f.id === r.factsheetId) as { title: string }).title;
+    expect(title).toBe('John Doe <-> Jane Doe: partner');
+  });
+});

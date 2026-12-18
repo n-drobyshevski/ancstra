@@ -14,6 +14,7 @@ import {
 import type { FamilyDatabase } from '@ancstra/db';
 import { McpToolError, openFamily } from '../auth';
 import { runTool } from '../tool-kit';
+import { assertNotLiving, describeDuplicate } from '../privacy';
 import { assertThread, familyArg, logThreadEvent, threadArg } from './shared';
 
 /** At or above this score a "create" would most likely duplicate a tree person. */
@@ -40,7 +41,7 @@ export async function promotionBlockers(
     const strong = (await checkDuplicates(db, factsheetId)).filter((d) => d.score >= STRONG_DUPLICATE_SCORE);
     for (const d of strong) {
       blockers.push(
-        `"${sheet.title}" looks like ${d.givenName} ${d.surname} (${d.personId}) already in the tree, score ${d.score.toFixed(2)}; use mode "merge" with that person or leave it to the user.`,
+        `"${sheet.title}" looks like ${describeDuplicate(d)} already in the tree, score ${d.score.toFixed(2)}; use mode "merge" with that person or leave it to the user.`,
       );
     }
   }
@@ -76,6 +77,7 @@ export function registerPromoteTools(server: McpServer) {
           .where(and(eq(persons.id, input.merge_into_person_id), isNull(persons.deletedAt)))
           .get();
         if (!target) throw new McpToolError(`No person ${input.merge_into_person_id} in the tree.`);
+        await assertNotLiving(fam.db, [target.id]);
       }
 
       const sheetIds = input.mode === 'cluster'
