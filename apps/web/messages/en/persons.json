@@ -567,7 +567,13 @@
     "discardTitle": "Discard this person?",
     "discardBody": "What you've typed will be lost.",
     "keepEditing": "Keep editing",
-    "discard": "Discard"
+    "discard": "Discard",
+    "tooManyParents": "This person already has two parents.",
+    "addedTooManyParents": "The person was added but not linked: this person already has two parents.",
+    "loneChildren": "{count, plural, one {One child} other {# children}} of {parent} {count, plural, one {has} other {have}} no second parent. Is {partner} their parent too?",
+    "loneChildrenAction": "Yes, link",
+    "loneChildrenDone": "{partner} is now a parent of {count, plural, one {# child} other {# children}}",
+    "loneChildrenFailed": "Couldn't link the children. Link them from the family section."
   },
   "preview": {
     "title": "Person preview",

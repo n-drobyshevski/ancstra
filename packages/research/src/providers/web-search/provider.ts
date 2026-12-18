@@ -85,10 +85,13 @@ export function createWebSearchProvider(): WebSearchProvider | null {
 
 /** The adapter behind `createWebSearchProvider`, for wrappers such as DomainSearchProvider. */
 export function createWebSearchAdapter(): WebSearchAdapter | null {
-  const searxngUrl = process.env['SEARXNG_URL'];
+  // Trim: values copied from a dashboard or `vercel env pull` can carry a
+  // trailing newline, which turns every request URL invalid and, since
+  // search() swallows errors, shows up only as "no results".
+  const searxngUrl = process.env['SEARXNG_URL']?.trim().replace(/\/+$/, '');
   if (searxngUrl) return new SearXNGAdapter(searxngUrl);
 
-  const braveApiKey = process.env['BRAVE_API_KEY'];
+  const braveApiKey = process.env['BRAVE_API_KEY']?.trim();
   if (braveApiKey) return new BraveSearchAdapter(braveApiKey);
 
   return null;

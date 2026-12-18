@@ -14,6 +14,7 @@ import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guar
 import {
   findOrCreateFamilyByPartners,
   mergeSharedChildrenIntoCouple,
+  childrenWithOnlyParent,
   softDeleteFamilyIfEmpty,
 } from '@/lib/queries';
 
@@ -98,7 +99,16 @@ export async function POST(request: Request) {
         metadata: { relationshipType: data.relationshipType },
       });
     }
-    return NextResponse.json(familyRow, { status: created ? 201 : 200 });
+    // Children either partner has with no other parent: the client offers to
+    // make the other partner their parent too.
+    const loneChildren = data.partner1Id && data.partner2Id
+      ? [
+          { parentId: data.partner1Id, partnerId: data.partner2Id, childIds: await childrenWithOnlyParent(familyDb, data.partner1Id) },
+          { parentId: data.partner2Id, partnerId: data.partner1Id, childIds: await childrenWithOnlyParent(familyDb, data.partner2Id) },
+        ].filter((g) => g.childIds.length > 0)
+      : [];
+
+    return NextResponse.json({ ...familyRow, loneChildren }, { status: created ? 201 : 200 });
   } catch (error) {
     return handleAuthError(error);
   }

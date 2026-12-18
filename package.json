@@ -11,6 +11,7 @@
     "typecheck": "turbo typecheck",
     "lint": "turbo lint",
     "test": "turbo test",
+    "test:e2e": "pnpm --filter @ancstra/tests test:e2e",
     "test:coverage": "turbo test:coverage",
     "db:init:local": "pnpm --filter @ancstra/db db:init:local",
     "postinstall": "node scripts/fix-tailwind-oxide.mjs"

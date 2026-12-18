@@ -567,7 +567,13 @@
     "discardTitle": "Не сохранять человека?",
     "discardBody": "Введённое будет потеряно.",
     "keepEditing": "Продолжить",
-    "discard": "Не сохранять"
+    "discard": "Не сохранять",
+    "tooManyParents": "У этого человека уже указаны оба родителя.",
+    "addedTooManyParents": "Человек добавлен, но не связан: у этого человека уже указаны оба родителя.",
+    "loneChildren": "{parent}: {count, plural, one {# ребёнок} few {# ребёнка} many {# детей} other {# ребёнка}} без второго родителя. {partner} — тоже их родитель?",
+    "loneChildrenAction": "Да, связать",
+    "loneChildrenDone": "{partner} теперь родитель: {count, plural, one {# ребёнок} few {# ребёнка} many {# детей} other {# ребёнка}}",
+    "loneChildrenFailed": "Не удалось связать детей. Свяжите их в разделе «Семья»."
   },
   "preview": {
     "title": "Просмотр человека",

@@ -146,6 +146,20 @@ describe('createWebSearchProvider', () => {
     expect(provider!.id).toBe('web_search');
   });
 
+  it('trims a trailing newline from SEARXNG_URL before building request URLs', async () => {
+    process.env['SEARXNG_URL'] = 'https://searxng.example.test/\n';
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ results: [] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      await createWebSearchProvider()!.search({ query: 'Lincoln' } as never);
+      const calledUrl = String((fetchMock.mock.calls[0] as unknown[])[0]);
+      expect(calledUrl.startsWith('https://searxng.example.test/search?')).toBe(true);
+      expect(calledUrl).not.toMatch(/\s/);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('returns Brave-based provider when BRAVE_API_KEY is set', () => {
     delete process.env['SEARXNG_URL'];
     process.env['BRAVE_API_KEY'] = 'test-key-123';

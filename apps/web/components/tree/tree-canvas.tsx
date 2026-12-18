@@ -73,6 +73,7 @@ import { withSavedPositions } from '@/lib/tree/place-new-nodes';
 import { useTreeTableFilters } from './use-tree-table-filters';
 import { trpc } from '@/lib/trpc/client';
 import { useRouter } from 'next/navigation';
+import { offerLoneChildren, type LoneChildren } from '@/lib/persons/link-relatives';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { useQualityData } from '@/lib/tree/use-quality-data';
@@ -191,6 +192,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   const reactFlow = useReactFlow();
   const { fitView, screenToFlowPosition, getNodes } = reactFlow;
   const router = useRouter();
+  const tRelatives = useTranslations('persons.relatives');
   const tPartnerDelete = useTranslations('tree.partnerDelete');
   const tMobile = useTranslations('tree.mobile');
   const canvasBoxRef = useRef<HTMLDivElement>(null);
@@ -918,6 +920,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       : { id: pendingId, type: 'parentChild', source, target, data: { validationStatus: 'confirmed', familyId: '', pending: true } };
     setEdges(eds => [...eds, pendingEdge]);
 
+    let lone: LoneChildren[] = [];
     try {
       if (isSpouse) {
         const res = await fetch('/api/families', {
@@ -930,7 +933,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           toast.error(classifyApiError(res), { id: toastId });
           return;
         }
-        const family = await res.json();
+        const family = await res.json() as { id: string; loneChildren?: LoneChildren[] };
+        lone = family.loneChildren ?? [];
         // Replace pending edge with confirmed edge
         setEdges(eds => eds.filter(e => e.id !== pendingId).concat({
           id: `partner-${family.id}`,
@@ -966,13 +970,24 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         }));
       }
       toast.success(isSpouse ? 'Spouse linked' : 'Parent-child linked', { id: toastId });
+      offerLoneChildren(
+        lone,
+        (id) => (id === source ? sourceName : targetName),
+        {
+          question: (v) => tRelatives('loneChildren', v),
+          action: tRelatives('loneChildrenAction'),
+          done: (v) => tRelatives('loneChildrenDone', v),
+          failed: tRelatives('loneChildrenFailed'),
+        },
+        () => router.refresh(),
+      );
       router.refresh();
     } catch {
       setEdges(eds => eds.filter(e => e.id !== pendingId));
       toast.error('Network error — check your connection', { id: toastId });
     }
     finally { connectionLock.unlock(source, target, type); }
-  }, [setEdges, connectionLock, router]);
+  }, [setEdges, connectionLock, router, tRelatives]);
 
   // Relationship deletes wait 5 s for Undo. While waiting, the edge is
   // hidden through `deletionState` rather than removed from `edges`, so a

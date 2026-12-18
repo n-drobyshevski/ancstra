@@ -14,10 +14,17 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
+import { useRouter } from 'next/navigation';
 import type { PersonListItem } from '@ancstra/shared';
 import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
+import {
+  linkParentChild,
+  linkPartners,
+  offerLoneChildren,
+  type LoneChildren,
+} from '@/lib/persons/link-relatives';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -51,6 +58,7 @@ interface PersonLinkDialogProps {
   onOpenChange: (open: boolean) => void;
   personId: string;
   personName: string;
+  /** Kept for callers; the server decides parent slots now. */
   personSex: 'M' | 'F' | 'U';
   relationType: RelationType;
   onLinked?: (linkedPersonId: string) => void;
@@ -79,13 +87,13 @@ export function PersonLinkDialog({
   onOpenChange,
   personId,
   personName,
-  personSex,
   relationType,
   onLinked,
   successAction,
 }: PersonLinkDialogProps) {
   const isMobile = useIsMobile();
   const t = useTranslations('persons.relatives');
+  const router = useRouter();
   const tRelation = useTranslations('persons.detail.record.relation');
   const tSex = useTranslations('persons.detail.record.sexValues');
   const tDetail = useTranslations('persons.detail');
@@ -150,60 +158,20 @@ export function PersonLinkDialog({
     if (!selected) return;
     setLinking(true);
     try {
+      let loneChildren: LoneChildren[] = [];
       if (relationType === 'spouse') {
-        const res = await fetch('/api/families', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            partner1Id: personId,
-            partner2Id: selected.id,
-          }),
-        });
+        const res = await linkPartners(personId, selected.id);
         if (!res.ok) {
           toast.error(t('linkFailed'));
           return;
         }
-      } else if (relationType === 'father' || relationType === 'mother') {
-        const partnerKey =
-          relationType === 'father' ? 'partner1Id' : 'partner2Id';
-        const famRes = await fetch('/api/families', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ [partnerKey]: selected.id }),
-        });
-        if (!famRes.ok) {
-          toast.error(t('linkFailed'));
-          return;
-        }
-        const family = await famRes.json();
-        const childRes = await fetch(`/api/families/${family.id}/children`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ personId }),
-        });
-        if (!childRes.ok) {
-          toast.error(t('linkFailed'));
-          return;
-        }
-      } else if (relationType === 'child') {
-        const partnerKey = personSex === 'F' ? 'partner2Id' : 'partner1Id';
-        const famRes = await fetch('/api/families', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ [partnerKey]: personId }),
-        });
-        if (!famRes.ok) {
-          toast.error(t('linkFailed'));
-          return;
-        }
-        const family = await famRes.json();
-        const childRes = await fetch(`/api/families/${family.id}/children`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ personId: selected.id }),
-        });
-        if (!childRes.ok) {
-          toast.error(t('linkFailed'));
+        loneChildren = res.loneChildren;
+      } else if (relationType === 'father' || relationType === 'mother' || relationType === 'child') {
+        const res = relationType === 'child'
+          ? await linkParentChild(personId, selected.id)
+          : await linkParentChild(selected.id, personId);
+        if (!res.ok) {
+          toast.error(res.tooManyParents ? t('tooManyParents') : t('linkFailed'));
           return;
         }
       } else if (relationType === 'sibling') {
@@ -220,11 +188,26 @@ export function PersonLinkDialog({
       }
 
       const linkedId = selected.id;
+      const linkedName = `${selected.givenName} ${selected.surname}`.trim();
       toast.success(
-        t('linked', { name: `${selected.givenName} ${selected.surname}`.trim(), relation: relationType }),
+        t('linked', { name: linkedName, relation: relationType }),
         successAction
           ? { action: { label: successAction.label, onClick: () => successAction.onClick(linkedId) } }
           : undefined,
+      );
+      offerLoneChildren(
+        loneChildren,
+        (id) => (id === personId ? personName : linkedName),
+        {
+          question: (v) => t('loneChildren', v),
+          action: t('loneChildrenAction'),
+          done: (v) => t('loneChildrenDone', v),
+          failed: t('loneChildrenFailed'),
+        },
+        (childIds) => {
+          for (const id of [personId, linkedId, ...childIds]) personDetailCache.invalidate(id);
+          router.refresh();
+        },
       );
       onOpenChange(false);
       onLinked?.(linkedId);
@@ -233,7 +216,7 @@ export function PersonLinkDialog({
     } finally {
       setLinking(false);
     }
-  }, [selected, relationType, personId, personSex, onOpenChange, onLinked, successAction, t]);
+  }, [selected, relationType, personId, personName, onOpenChange, onLinked, successAction, router, t]);
 
   const newPersonHref = `/persons/new?relation=${relationType}&of=${personId}`;
 

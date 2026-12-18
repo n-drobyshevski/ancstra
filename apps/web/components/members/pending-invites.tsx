@@ -73,7 +73,7 @@ export function PendingInvites({ familyId }: PendingInvitesProps) {
 
   async function handleCopyLink(invitation: Invitation) {
     const baseUrl = window.location.origin;
-    const link = `${baseUrl}/invite/${invitation.token}`;
+    const link = `${baseUrl}/join?token=${invitation.token}`;
     try {
       await navigator.clipboard.writeText(link);
       setCopiedId(invitation.id);

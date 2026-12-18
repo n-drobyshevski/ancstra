@@ -600,6 +600,27 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
     }
   }
 
+  // One-time repair (2026-12): adding a father and a mother one at a time
+  // gave each a family of their own with the child in both, so the tree drew
+  // two single parents instead of a couple. New links fill the free slot.
+  const [splitRow] = await db.all<{ value: string }>(
+    sql`SELECT value FROM _ancstra_meta WHERE key = 'split_parent_families_version'`,
+  );
+  if ((splitRow?.value ?? '0') < '1') {
+    try {
+      const { joinSplitParents, repairAfterJoin } = await import('./split-parents');
+      const joined = await joinSplitParents(db);
+      await repairAfterJoin(db, joined);
+      await db.run(sql`
+        INSERT OR REPLACE INTO _ancstra_meta(key, value)
+        VALUES ('split_parent_families_version', '1')
+      `);
+      log.info({ children: joined.childIds.length }, 'children with split parent families joined');
+    } catch (err) {
+      log.warn({ err }, 'could not join split parent families — will retry');
+    }
+  }
+
   // Dashboard performance indexes (added 2026-04). Existing DBs predate these
   // — created here idempotently so cold-cache loads don't full-scan persons/families/events.
   await db.run(sql`CREATE INDEX IF NOT EXISTS idx_persons_deleted_created ON persons(deleted_at, created_at)`);
