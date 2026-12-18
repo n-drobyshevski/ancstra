@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { TreeTableFilters } from '../tree/search-params';
+import { RELATIVE_FACT_TYPES_SQL } from '../research/relative-fact-types-sql';
 
 // WHERE predicates for the tree-table query — mirrors buildPersonsWhere with
 // the small differences in URL surface (living: 'living'|'deceased' vs the
@@ -88,7 +89,7 @@ export function buildTreeTableWhere(
       WHERE fs.status = 'draft'
         AND fs.entity_type = 'family_unit'
         AND rf.extraction_method = 'ai_extracted'
-        AND rf.fact_type IN ('parent_name', 'spouse_name', 'sibling_name')
+        AND rf.fact_type IN (${RELATIVE_FACT_TYPES_SQL})
         AND (rf.person_id = ps.person_id OR rf.fact_value = ps.person_id)
     )`);
   }

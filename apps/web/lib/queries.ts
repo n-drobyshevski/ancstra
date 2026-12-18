@@ -20,6 +20,7 @@ import type {
   ChildLink,
 } from '@ancstra/shared';
 import { normalizeName, sqlNameFoldExpr } from '@ancstra/shared/name-normalize';
+import { RELATIVE_FACT_TYPES_SQL } from './research/relative-fact-types-sql';
 // ---------------------------------------------------------------------------
 // Exported: Full-text search for persons (FTS5 with LIKE fallback)
 // ---------------------------------------------------------------------------
@@ -1003,7 +1004,7 @@ export async function getProposedRelationshipsForTree(
     WHERE fs.status = 'draft'
       AND fs.entity_type = 'family_unit'
       AND rf.extraction_method = 'ai_extracted'
-      AND rf.fact_type IN ('parent_name', 'spouse_name', 'sibling_name')
+      AND rf.fact_type IN (${RELATIVE_FACT_TYPES_SQL})
       AND p1.deleted_at IS NULL
       AND p2.deleted_at IS NULL
   `);

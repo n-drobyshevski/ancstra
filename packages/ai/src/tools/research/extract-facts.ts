@@ -1,15 +1,7 @@
 import { tool } from 'ai';
 import { z } from 'zod/v3';
-
-/** The 17 valid fact types from the research_facts schema. */
-const VALID_FACT_TYPES = [
-  'name', 'birth_date', 'birth_place', 'death_date', 'death_place',
-  'marriage_date', 'marriage_place', 'residence', 'occupation',
-  'immigration', 'military_service', 'religion', 'ethnicity',
-  'parent_name', 'spouse_name', 'child_name', 'other',
-] as const;
-
-type FactType = typeof VALID_FACT_TYPES[number];
+import { FACT_TYPES } from '@ancstra/db/vocab';
+import type { FactType } from '@ancstra/db/vocab';
 
 interface ExtractedFact {
   factType: FactType;
@@ -30,7 +22,7 @@ interface RawAIFact {
  * Validate whether a string is a valid fact type.
  */
 export function validateFactType(type: string): boolean {
-  return (VALID_FACT_TYPES as readonly string[]).includes(type);
+  return (FACT_TYPES as readonly string[]).includes(type);
 }
 
 /**

@@ -5,12 +5,11 @@ import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
 // import { generateObject } from 'ai';
 // import { anthropic } from '@ai-sdk/anthropic';
 import { z } from 'zod/v3';
+import { FACT_TYPES } from '@ancstra/db/vocab';
 
 export const factSchema = z.object({
   facts: z.array(z.object({
-    factType: z.enum(['name', 'birth_date', 'birth_place', 'death_date', 'death_place',
-      'marriage_date', 'marriage_place', 'residence', 'occupation', 'immigration',
-      'military_service', 'religion', 'ethnicity', 'parent_name', 'spouse_name', 'child_name', 'other']),
+    factType: z.enum(FACT_TYPES),
     factValue: z.string(),
     confidence: z.enum(['high', 'medium', 'low']),
   })),

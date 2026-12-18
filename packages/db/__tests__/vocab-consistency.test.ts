@@ -9,6 +9,9 @@ import {
   SEARCH_PROVIDER_KINDS,
   SEARCH_OUTCOMES,
   SEARCH_OUTCOMES_REQUIRING_NOTES,
+  FACT_TYPES,
+  FACT_SEX_VALUES,
+  RELATIVE_FACT_TYPES,
 } from '../src/vocab';
 
 const REPO_ROOT = path.resolve(__dirname, '../../..');
@@ -187,5 +190,35 @@ describe('vocab consistency (Bundle A guard)', () => {
       throw new Error(`Found ${offenders.length} legacy vocab literal(s):\n${summary}`);
     }
     expect(offenders).toHaveLength(0);
+  });
+});
+
+describe('FACT_TYPES', () => {
+  it('has no duplicates and includes the name, sex and relative types', () => {
+    expect(new Set(FACT_TYPES).size).toBe(FACT_TYPES.length);
+    for (const t of ['name', 'given_name', 'surname', 'sex', 'sibling_name']) {
+      expect(FACT_TYPES).toContain(t);
+    }
+    for (const t of RELATIVE_FACT_TYPES) expect(FACT_TYPES).toContain(t);
+    expect([...FACT_SEX_VALUES]).toEqual(['M', 'F', 'U']);
+  });
+
+  // A hand-written list of fact types drifts (several once lacked sibling_name).
+  // Any list holding these three adjacent entries must derive from FACT_TYPES instead.
+  it('no source file re-declares the fact type list', { timeout: 30_000 }, () => {
+    const offenders: string[] = [];
+    for (const dir of SCAN_DIRS) {
+      try {
+        for (const file of walk(path.join(REPO_ROOT, dir))) {
+          const text = readFileSync(file, 'utf8');
+          if (/'military_service',\s*'religion',\s*'ethnicity'/.test(text)) {
+            offenders.push(path.relative(REPO_ROOT, file));
+          }
+        }
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 });
