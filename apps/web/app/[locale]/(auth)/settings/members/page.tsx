@@ -2,7 +2,9 @@ import { Suspense } from 'react';
 import { requireAuthContext } from '@/lib/auth/context';
 import { hasPermission } from '@ancstra/auth';
 import { redirect } from 'next/navigation';
-import { createCentralDb, centralSchema } from '@ancstra/db';
+import { centralSchema } from '@ancstra/db';
+import { getCentralDb } from '@/lib/db-singleton';
+import { listFamilyMembers, listPendingInvitations } from '@/lib/settings/server-data';
 import { eq } from 'drizzle-orm';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import type { Locale } from '@/i18n/routing';
@@ -24,12 +26,17 @@ async function MembersContent({ params }: MembersPageProps) {
   }
   const t = await getTranslations('settings.members.page');
 
-  const centralDb = createCentralDb();
-  const family = await centralDb
-    .select({ name: centralSchema.familyRegistry.name })
-    .from(centralSchema.familyRegistry)
-    .where(eq(centralSchema.familyRegistry.id, ctx.familyId))
-    .get();
+  const centralDb = await getCentralDb();
+  // One round of reads; the lists used to load after hydration.
+  const [family, members, invitations] = await Promise.all([
+    centralDb
+      .select({ name: centralSchema.familyRegistry.name })
+      .from(centralSchema.familyRegistry)
+      .where(eq(centralSchema.familyRegistry.id, ctx.familyId))
+      .get(),
+    listFamilyMembers(centralDb, ctx.familyId),
+    listPendingInvitations(centralDb, ctx.familyId),
+  ]);
   const familyName = family?.name ?? t('fallbackFamilyName');
 
   return (
@@ -45,11 +52,12 @@ async function MembersContent({ params }: MembersPageProps) {
       </div>
       <MemberList
         familyId={ctx.familyId}
+        initialMembers={members}
         familyName={familyName}
         currentUserId={ctx.userId}
         currentRole={ctx.role}
       />
-      <PendingInvites familyId={ctx.familyId} />
+      <PendingInvites familyId={ctx.familyId} initialInvitations={invitations} />
     </div>
   );
 }

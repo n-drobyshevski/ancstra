@@ -1,11 +1,14 @@
 'use client';
 
-import { useState } from 'react';
-import { StorageUsage } from '@/components/settings/storage-usage';
+import { Suspense, useState } from 'react';
+import { StorageUsage, StorageUsageSkeleton } from '@/components/settings/storage-usage';
 import { DataSettings } from '@/components/settings/data-settings';
 import { SettingsMobileHeader } from '@/components/settings/settings-mobile-header';
+import type { StorageUsageData } from '@/lib/settings/server-data';
 
-export function DataContent() {
+/** `storage` is null for roles the storage API refuses (it needs
+ *  settings:manage), so they get no card and no failing request. */
+export function DataContent({ storage }: { storage: Promise<StorageUsageData> | null }) {
   const [refreshKey, setRefreshKey] = useState(0);
 
   return (
@@ -17,7 +20,11 @@ export function DataContent() {
           Manage your database, backups, and cached data.
         </p>
       </div>
-      <StorageUsage refreshKey={refreshKey} />
+      {storage && (
+        <Suspense fallback={<StorageUsageSkeleton />}>
+          <StorageUsage initial={storage} refreshKey={refreshKey} />
+        </Suspense>
+      )}
       <DataSettings onDataChanged={() => setRefreshKey((k) => k + 1)} />
     </div>
   );

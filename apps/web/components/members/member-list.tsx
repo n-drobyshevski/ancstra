@@ -79,6 +79,9 @@ interface Member {
 
 interface MemberListProps {
   familyId: string;
+  /** Rendered on the server so the list arrives with the page; the client
+   *  only fetches again after a change. */
+  initialMembers?: Member[];
   familyName: string;
   currentUserId: string;
   currentRole: Role;
@@ -97,12 +100,13 @@ function formatLastSeen(value: string | null): string {
 
 export function MemberList({
   familyId,
+  initialMembers,
   familyName,
   currentUserId,
   currentRole,
 }: MemberListProps) {
-  const [members, setMembers] = useState<Member[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [members, setMembers] = useState<Member[]>(initialMembers ?? []);
+  const [isLoading, setIsLoading] = useState(!initialMembers);
   const [error, setError] = useState<string | null>(null);
   const [updatingRole, setUpdatingRole] = useState<string | null>(null);
   const [removingMember, setRemovingMember] = useState<string | null>(null);
@@ -134,9 +138,10 @@ export function MemberList({
     }
   }, [familyId]);
 
+  const hasInitialMembers = initialMembers !== undefined;
   useEffect(() => {
-    fetchMembers();
-  }, [fetchMembers]);
+    if (!hasInitialMembers) fetchMembers();
+  }, [fetchMembers, hasInitialMembers]);
 
   const canEditRole = (member: Member) => {
     if (member.userId === currentUserId) return false;

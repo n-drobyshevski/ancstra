@@ -5,8 +5,7 @@ import { ThemePrefRow } from '@/components/mode-toggle';
 import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@/components/ui/drawer';
 import { useResearchPreview } from '@/hooks/use-experimental-features';
 import type { CSSProperties } from 'react';
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { Link, usePathname } from '@/i18n/navigation';
 import {
   Home,
   Users,

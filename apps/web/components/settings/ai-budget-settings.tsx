@@ -28,10 +28,12 @@ interface BudgetData {
   stats: UsageStats;
 }
 
-export function AiBudgetSettings() {
+/** `initial` is rendered on the server; the client fetches again only after
+ *  saving a new limit. */
+export function AiBudgetSettings({ initial }: { initial?: BudgetData }) {
   const t = useTranslations('settings.ai.budget');
-  const [data, setData] = useState<BudgetData | null>(null);
-  const [budgetInput, setBudgetInput] = useState('');
+  const [data, setData] = useState<BudgetData | null>(initial ?? null);
+  const [budgetInput, setBudgetInput] = useState(initial ? String(initial.limit) : '');
   const [saving, setSaving] = useState(false);
 
   const fetchBudget = useCallback(async () => {
@@ -46,9 +48,10 @@ export function AiBudgetSettings() {
     }
   }, [t]);
 
+  const hasInitial = initial !== undefined;
   useEffect(() => {
-    fetchBudget();
-  }, [fetchBudget]);
+    if (!hasInitial) fetchBudget();
+  }, [fetchBudget, hasInitial]);
 
   async function handleSave() {
     const value = parseFloat(budgetInput);

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
-import Link from 'next/link';
+import { SettingsIndexSkeleton } from '@/components/skeletons/settings-page-skeleton';
+import { Link } from '@/i18n/navigation';
 import { ArrowRight } from 'lucide-react';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { requireAuthContext } from '@/lib/auth/context';
@@ -96,7 +97,7 @@ async function SettingsDashboardSection({ params }: SettingsPageProps) {
 
 export default function SettingsPage({ params }: SettingsPageProps) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<SettingsIndexSkeleton />}>
       <SettingsDashboardSection params={params} />
     </Suspense>
   );

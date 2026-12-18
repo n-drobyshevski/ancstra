@@ -1,7 +1,7 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { Link, usePathname } from '@/i18n/navigation';
+import { use, useContext } from 'react';
 import { useTranslations } from 'next-intl';
 import { useEffectiveMembership } from '@/lib/auth/use-has-permission';
 import { useIsHydrated } from '@/hooks/use-is-hydrated';
@@ -11,25 +11,33 @@ import {
   type NavItem,
   type NavSection,
 } from './settings-nav-sections';
+import { SettingsRoleContext } from './settings-role';
 
 export type { NavItem, NavSection };
 
 /**
  * Visible nav sections for the active membership, lens-aware.
  *
- * Gated by `useIsHydrated` because `useEffectiveMembership` ultimately reads
- * `useSession()`, which differs between SSR and the first client render until
- * the SessionProvider hydrates. Permissioned items pop in post-hydration.
+ * Inside the settings layout the role comes from the server (see
+ * `SettingsRoleProvider`), so the full menu renders in the streamed HTML.
+ * `pending` renders the Suspense fallback: only the items every role sees.
+ *
+ * Elsewhere it falls back to `useEffectiveMembership`, gated by
+ * `useIsHydrated` because `useSession()` differs between SSR and the first
+ * client render until the SessionProvider hydrates.
  */
-export function useVisibleSettingsSections(): NavSection[] {
+export function useVisibleSettingsSections({ pending = false }: { pending?: boolean } = {}): NavSection[] {
+  const rolePromise = useContext(SettingsRoleContext);
   const isHydrated = useIsHydrated();
   const membership = useEffectiveMembership();
+  if (pending) return getVisibleSettingsSections(null, false);
+  if (rolePromise) return getVisibleSettingsSections(use(rolePromise), true);
   return getVisibleSettingsSections(membership?.role ?? null, isHydrated);
 }
 
-export function SettingsNav() {
+export function SettingsNav({ pending = false }: { pending?: boolean }) {
   const pathname = usePathname();
-  const sections = useVisibleSettingsSections();
+  const sections = useVisibleSettingsSections({ pending });
   const tSection = useTranslations('settings.nav.sectionTitles');
   const tItems = useTranslations('settings.nav.items');
 
