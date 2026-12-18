@@ -10,9 +10,9 @@
     "translate": "tsx --env-file=../../.env.local scripts/translate.ts"
   },
   "dependencies": {
-    "next": "^15.3.0",
-    "nextra": "^4.2.16",
-    "nextra-theme-docs": "^4.2.16",
+    "next": "16.5.3",
+    "nextra": "^4.6.1",
+    "nextra-theme-docs": "^4.6.1",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
