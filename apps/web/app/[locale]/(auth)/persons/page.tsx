@@ -13,6 +13,8 @@ import { PersonsTableClient } from '@/components/persons/persons-table-client';
 import { PersonsSidebarSkeleton } from '@/components/skeletons/persons-sidebar-skeleton';
 import { PersonsTableSkeleton } from '@/components/skeletons/persons-table-skeleton';
 import { RoleGate } from '@/components/auth/role-gate';
+import { getFormFactorHint } from '@/lib/device/form-factor-server';
+import { FormFactorProvider } from '@/lib/device/form-factor';
 
 // Lightweight async shell — awaits locale + setRequestLocale before any
 // `getTranslations` so the call resolves against the request locale rather
@@ -58,8 +60,15 @@ export default async function PersonsPage({
 async function PersonsSidebarServer() {
   const authContext = await getAuthContext();
   if (!authContext) return null;
-  const yearBounds = await getCachedTreeYearBounds(authContext.dbFilename);
-  return <PersonsSidebarClient yearBounds={yearBounds} />;
+  const [yearBounds, hint] = await Promise.all([
+    getCachedTreeYearBounds(authContext.dbFilename),
+    getFormFactorHint(),
+  ]);
+  return (
+    <FormFactorProvider hint={hint}>
+      <PersonsSidebarClient yearBounds={yearBounds} />
+    </FormFactorProvider>
+  );
 }
 
 async function PersonsTableServer({
@@ -73,15 +82,19 @@ async function PersonsTableServer({
   // yearBounds is cached — second call is essentially free, but the table
   // subtree needs its own copy because the mobile filter drawer (rendered
   // inside the toolbar) shows the same sidebar facets.
-  const [data, yearBounds] = await Promise.all([
+  const [data, yearBounds, hint] = await Promise.all([
     getCachedPersonsList(authContext.dbFilename, filters),
     getCachedTreeYearBounds(authContext.dbFilename),
+    getFormFactorHint(),
   ]);
+  // Phones render only the card list, desktops only the table.
   return (
-    <PersonsTableClient
-      initialPersons={data.items}
-      initialTotal={data.total}
-      yearBounds={yearBounds}
-    />
+    <FormFactorProvider hint={hint}>
+      <PersonsTableClient
+        initialPersons={data.items}
+        initialTotal={data.total}
+        yearBounds={yearBounds}
+      />
+    </FormFactorProvider>
   );
 }

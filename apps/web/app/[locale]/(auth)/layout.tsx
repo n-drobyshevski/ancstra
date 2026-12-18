@@ -15,6 +15,8 @@ import { ContextualFab } from '@/components/layout/contextual-fab';
 import { MobileNav, MobileNavPlaceholder } from '@/components/layout/mobile-nav';
 import { getServerNavState } from '@/lib/nav/get-server-nav-state';
 import { ServerNavStateProvider } from '@/lib/nav/server-nav-state';
+import { getFormFactorHint } from '@/lib/device/form-factor-server';
+import { FormFactorProvider } from '@/lib/device/form-factor';
 import { InstallPrompt } from '@/components/pwa/install-prompt';
 
 // Auth/membership enforcement lives in proxy.ts — by the time this layout
@@ -23,12 +25,19 @@ import { InstallPrompt } from '@/components/pwa/install-prompt';
 async function AppSidebarServer() {
   const authContext = await getAuthContext();
   if (!authContext) return null;
-  const [factsheetCount, inboxCount, navState] = await Promise.all([
+  const [factsheetCount, inboxCount, navState, hint] = await Promise.all([
     getCachedFactsheetCount(authContext.dbFilename),
     getCachedInboxCount(authContext.dbFilename),
     getServerNavState(),
+    getFormFactorHint(),
   ]);
-  const sidebar = <AppSidebar factsheetCount={factsheetCount} inboxCount={inboxCount} />;
+  // Phones navigate from the bottom bar; with the hint the sidebar renders
+  // nothing there instead of hydrating hidden desktop markup.
+  const sidebar = (
+    <FormFactorProvider hint={hint}>
+      <AppSidebar factsheetCount={factsheetCount} inboxCount={inboxCount} />
+    </FormFactorProvider>
+  );
   return navState ? <ServerNavStateProvider value={navState}>{sidebar}</ServerNavStateProvider> : sidebar;
 }
 

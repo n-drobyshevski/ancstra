@@ -138,7 +138,7 @@ async function TreePageContent({
   // getCachedPhoneTreeLayout). Not awaited: the promise streams in after the
   // tree data, and the phone canvas keeps its skeleton until it lands. A
   // layout for a different tree version, or a failure, resolves to null and
-  // the phone runs dagre itself.
+  // the phone computes the layout itself.
   const { device } = userAgent({ headers: await headers() });
   let phoneLayout: Promise<PhoneTreeLayout | null> | null = null;
   if (device.type === 'mobile' && treeData.persons.length >= PHONE_LAYOUT_MIN_PERSONS) {

@@ -1,6 +1,6 @@
 'use client';
 
-import Link from 'next/link';
+import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { useMemo } from 'react';
 import { ArrowDown, ArrowUp } from 'lucide-react';
 import { formatDistanceToNow, parseISO } from 'date-fns';
@@ -170,13 +170,13 @@ export function usePersonsColumns(): ColumnDef<PersonListItem>[] {
               role="img"
               className={`h-5 w-1 shrink-0 rounded-full ${SEX_EDGE[row.original.sex] ?? SEX_EDGE.U}`}
             />
-            <Link
+            <IntentPrefetchLink
               href={`/persons/${row.original.id}`}
               className="truncate underline-offset-4 hover:underline"
               style={{ viewTransitionName: `person-${row.original.id}` }}
             >
               <PersonName givenName={row.original.givenName} surname={row.original.surname} />
-            </Link>
+            </IntentPrefetchLink>
             {row.original.validation === 'proposed' && (
               <Badge
                 variant="outline"
