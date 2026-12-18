@@ -94,6 +94,8 @@ export interface SuggestedLink {
   relationshipType: RelationshipType;
   /** What the suggested factsheet would be to this one. */
   role: SuggestedRole;
+  /** Whose fact gave the hint: this factsheet's, or the suggested one's. */
+  factOn: 'this' | 'other';
   /** 0 to 1: how well the name agrees. A single word scores lower than a full name; a title-only match 0.5. */
   score: number;
   why: string;
@@ -186,7 +188,7 @@ export async function suggestFactsheetLinks(db: Database, factsheetId: string): 
       offer({
         factId: f.id, factType: f.factType, factValue: f.factValue,
         suggestedFactsheetId: sheet.id, suggestedFactsheetTitle: sheet.title,
-        relationshipType: rel.type, role: rel.role, score: score(f.factValue, target),
+        relationshipType: rel.type, role: rel.role, factOn: 'this', score: score(f.factValue, target),
         why: `${f.factType} "${f.factValue}" on this factsheet agrees with the ${target.fromFacts ? 'name' : 'title'} "${target.text}".`,
       });
     }
@@ -196,7 +198,7 @@ export async function suggestFactsheetLinks(db: Database, factsheetId: string): 
       offer({
         factId: f.id, factType: f.factType, factValue: f.factValue,
         suggestedFactsheetId: sheet.id, suggestedFactsheetTitle: sheet.title,
-        relationshipType: rel.type, role: INVERSE_ROLE[rel.role], score: score(f.factValue, myName),
+        relationshipType: rel.type, role: INVERSE_ROLE[rel.role], factOn: 'other', score: score(f.factValue, myName),
         why: `${f.factType} "${f.factValue}" on "${sheet.title}" agrees with the ${myName.fromFacts ? 'name' : 'title'} of this factsheet.`,
       });
     }

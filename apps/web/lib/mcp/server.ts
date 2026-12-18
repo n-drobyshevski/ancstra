@@ -7,6 +7,8 @@ import { registerResearchReadTools } from './tools/research-read';
 import { registerResearchCorrectTools } from './tools/research-correct';
 import { registerFamilyGroupTool } from './tools/family-group';
 import { registerCandidateTools } from './tools/candidates';
+import { registerReviewTools } from './tools/review';
+import { registerReportTool } from './tools/report';
 
 /**
  * Sent to the client on initialize. Short on purpose: the rules that matter
@@ -19,7 +21,8 @@ How to work:
 2. Save every page or record you rely on with save_source, with an exact excerpt. A fact without a saved source cannot be recorded.
 3. add_facts: one claim per fact, in the source's own wording for dates and places. Mark inferences and weak matches "low". Do not fill gaps with guesses.
 4. For someone not yet in the tree, group the facts with build_factsheet and link relatives with link_factsheets. When one document lists several related people (a household, a family list, a metric record with parents), save_family_group saves the source, people, facts and links in one call. For two people already in the tree, use propose_relationship.
-5. Do not call promote_factsheet unless the user asked in this conversation to add the person to the tree. Otherwise mark the factsheet ready and stop; the user reviews it in Ancstra.
+5. Before marking a factsheet ready, run review_factsheet: build_factsheet with ready=true refuses while blocking issues remain (check_only=true shows them without writing). suggest_links and get_family_group help connect and review relatives; export_report writes up a thread.
+6. Do not call promote_factsheet unless the user asked in this conversation to add the person to the tree. Otherwise mark the factsheet ready and stop; the user reviews it in Ancstra.
 
 Living people are shown only as an id. Do not research them.
 When you finish, report what you saved with the ids, what conflicts remain, and what you could not verify.`;
@@ -32,5 +35,7 @@ export function registerAncstraMcp(server: McpServer) {
   registerResearchCorrectTools(server);
   registerFamilyGroupTool(server);
   registerCandidateTools(server);
+  registerReviewTools(server);
+  registerReportTool(server);
   registerPromoteTools(server);
 }

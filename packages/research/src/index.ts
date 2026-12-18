@@ -86,6 +86,8 @@ export type { ConflictPair } from './facts/conflicts';
 export { disputeFact, disputeBlocker, disputeMessage, FactDisputeError } from './facts/dispute';
 export type { FactDisputeCode } from './facts/dispute';
 export { compareFactValues, analyzeFacts } from './facts/conflict-rules';
+export { resolveName } from './facts/name-from-facts';
+export type { ResolvedName } from './facts/name-from-facts';
 export * from './evidence';
 export type { ValueRelation, RuleFact, FactAnalysis, FactFinding } from './facts/conflict-rules';
 

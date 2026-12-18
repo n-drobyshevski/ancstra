@@ -45,6 +45,7 @@ describe('suggestFactsheetLinks', () => {
     expect(out[0]).toMatchObject({ relationshipType: 'parent_child', role: 'parent', suggestedFactsheetTitle: 'Record 77' });
     expect(out[0].score).toBeGreaterThan(0.5);
     expect(out[0].why).toContain('parent_name');
+    expect(out[0].factOn).toBe('this');
   });
 
   it('reads a name fact written "Given /Surname/", and spouse and sibling facts', async () => {
