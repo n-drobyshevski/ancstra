@@ -169,7 +169,7 @@ export function ResearchLinksPanel({ context, isLiving = false, wide }: Research
   };
 
   const renderRow = (i: DisplayLink) => (
-    <li key={i.key} className="flex min-h-10 items-stretch rounded-lg border border-border bg-card">
+    <li key={i.key} className="flex min-h-10 min-w-0 items-stretch rounded-lg border border-border bg-card">
       <a
         href={i.href}
         target="_blank"
@@ -186,21 +186,29 @@ export function ResearchLinksPanel({ context, isLiving = false, wide }: Research
               <Badge variant="outline" className="shrink-0 text-muted-foreground">Prefilled</Badge>
             )}
           </span>
-          <span className="block truncate text-xs text-muted-foreground">
-            {[i.host, i.categoryLabel + (i.custom ? ' · custom' : '')].filter(Boolean).join(' · ')}
+          <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+            {i.host && (
+              <>
+                <span className="truncate">{i.host}</span>
+                <ExternalLink className="size-3 shrink-0" aria-hidden />
+              </>
+            )}
+            <span className="shrink-0">
+              {(i.host ? '· ' : '') + i.categoryLabel + (i.custom ? ' · custom' : '')}
+            </span>
           </span>
           {i.notes && (
             <span className="line-clamp-1 text-xs text-muted-foreground">{i.notes}</span>
           )}
         </span>
-        <ExternalLink className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
         <span className="sr-only">(opens in a new tab)</span>
       </a>
+      <div className="flex shrink-0 items-center justify-end self-center pr-1">
       <Button
         type="button"
         variant="ghost"
         size="icon"
-        className="size-10 shrink-0 self-center"
+        className="size-10 shrink-0"
         aria-pressed={pins.includes(i.key)}
         aria-label={`Pin ${i.name}`}
         onClick={() => setPin(i.key, !pins.includes(i.key))}
@@ -213,7 +221,7 @@ export function ResearchLinksPanel({ context, isLiving = false, wide }: Research
       {canEdit && i.source && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon" className="mr-1 size-10 shrink-0 self-center" aria-label={`Actions for ${i.name}`} onFocus={rememberFocus}>
+            <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" aria-label={`Actions for ${i.name}`} onFocus={rememberFocus}>
               <MoreVertical className="size-4" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
@@ -227,10 +235,11 @@ export function ResearchLinksPanel({ context, isLiving = false, wide }: Research
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      </div>
     </li>
   );
 
-  const listClass = cn('grid gap-1.5', twoCol && 'lg:grid-cols-2');
+  const listClass = cn('grid grid-cols-1 gap-1.5', twoCol && 'lg:grid-cols-2');
 
   return (
     <section aria-label="Research links" className="min-w-0 space-y-3">
