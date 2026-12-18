@@ -5,6 +5,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { centralSchema } from '@ancstra/db';
 import { getCentralDb } from '@/lib/db-singleton';
 import { requirePagePermission } from '@/lib/auth/page-guard';
+import { SettingsBlockSkeleton } from '@/components/skeletons/settings-page-skeleton';
 import type { Locale } from '@/i18n/routing';
 import { SettingsMobileHeader } from '@/components/settings/settings-mobile-header';
 import { EditorDefaultsForm } from '@/components/settings/editor-defaults-form';
@@ -24,14 +25,10 @@ export async function generateMetadata({
   return { title: t('metadataTitle') };
 }
 
-async function EditorDefaultsContent({ params }: EditorDefaultsPageProps) {
-  const { locale } = await params;
-  setRequestLocale(locale);
+async function EditorDefaultsContent() {
   // Editor+ tier — anyone who can create persons benefits from setting these.
   const ctx = await requirePagePermission('person:create');
   const db = await getCentralDb();
-  const t = await getTranslations('settings.editorDefaults.page');
-  const tNav = await getTranslations('settings.nav.items');
 
   const row = await db
     .select({
@@ -49,6 +46,16 @@ async function EditorDefaultsContent({ params }: EditorDefaultsPageProps) {
     defaultCitationStyle: row?.defaultCitationStyle ?? 'evidence-explained',
   };
 
+  return <EditorDefaultsForm initial={initial} />;
+}
+
+// The heading renders in the static shell; only the form waits on the family row.
+export default async function EditorDefaultsPage({ params }: EditorDefaultsPageProps) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const t = await getTranslations('settings.editorDefaults.page');
+  const tNav = await getTranslations('settings.nav.items');
+
   return (
     <div className="space-y-6">
       <SettingsMobileHeader title={tNav('editorDefaults')} />
@@ -58,15 +65,9 @@ async function EditorDefaultsContent({ params }: EditorDefaultsPageProps) {
           {t('tagline')}
         </p>
       </div>
-      <EditorDefaultsForm initial={initial} />
+      <Suspense fallback={<SettingsBlockSkeleton className="h-[636px] md:h-[572px]" />}>
+        <EditorDefaultsContent />
+      </Suspense>
     </div>
-  );
-}
-
-export default function EditorDefaultsPage({ params }: EditorDefaultsPageProps) {
-  return (
-    <Suspense fallback={null}>
-      <EditorDefaultsContent params={params} />
-    </Suspense>
   );
 }

@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { requireAuthContext } from '@/lib/auth/context';
 import { requirePermission, ForbiddenError } from '@ancstra/auth';
-import { createCentralDb, centralSchema } from '@ancstra/db';
-import { eq, and } from 'drizzle-orm';
+import { getCentralDb } from '@/lib/db-singleton';
+import { listFamilyMembers } from '@/lib/settings/server-data';
 
 /**
  * GET /api/families/[id]/members
@@ -25,30 +25,7 @@ export async function GET(
       );
     }
 
-    const centralDb = createCentralDb();
-
-    const members = await centralDb
-      .select({
-        id: centralSchema.familyMembers.id,
-        userId: centralSchema.familyMembers.userId,
-        role: centralSchema.familyMembers.role,
-        joinedAt: centralSchema.familyMembers.joinedAt,
-        lastSeenAt: centralSchema.familyMembers.lastSeenAt,
-        name: centralSchema.users.name,
-        email: centralSchema.users.email,
-      })
-      .from(centralSchema.familyMembers)
-      .innerJoin(
-        centralSchema.users,
-        eq(centralSchema.familyMembers.userId, centralSchema.users.id)
-      )
-      .where(
-        and(
-          eq(centralSchema.familyMembers.familyId, familyId),
-          eq(centralSchema.familyMembers.isActive, 1)
-        )
-      )
-      .all();
+    const members = await listFamilyMembers(await getCentralDb(), familyId);
 
     return NextResponse.json(members);
   } catch (error) {

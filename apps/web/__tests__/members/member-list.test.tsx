@@ -46,6 +46,14 @@ function openDropdown(trigger: HTMLElement) {
 }
 
 describe('<MemberList>', () => {
+  it('shows server-rendered members without fetching on mount', () => {
+    renderWithIntl(
+      <MemberList familyId="fam-1" familyName="Test" currentUserId="u-owner" currentRole="owner" initialMembers={mockMembers as never} />,
+    );
+    expect(screen.getAllByText('Alice').length).toBeGreaterThan(0);
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
   it('renders Last seen column header', async () => {
     renderWithIntl(<MemberList familyId="fam-1" familyName="Test" currentUserId="u-owner" currentRole="owner" />);
     await waitFor(() => expect(screen.getAllByText('Alice').length).toBeGreaterThan(0));

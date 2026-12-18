@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { use, useEffect, useState, useCallback } from 'react';
 import { Database, Archive, Image } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -27,47 +27,55 @@ const categories = [
   { key: 'screenshots' as const, icon: Image, color: 'bg-emerald-500' },
 ];
 
-export function StorageUsage({ refreshKey }: { refreshKey?: number }) {
+/** Same size as the loaded card, so nothing shifts when it arrives. */
+export function StorageUsageSkeleton() {
   const t = useTranslations('settings.data.storage');
-  const [data, setData] = useState<StorageData | null>(null);
-  const [loading, setLoading] = useState(true);
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('title')}</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <Skeleton className="h-3 w-full rounded-full" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-12" />
+          ))}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+/**
+ * `initial` is a promise the server page started, read inside the caller's
+ * Suspense boundary; the walk over the archive folders then never holds up
+ * the rest of the page. A new `refreshKey` (after a cleanup) refetches.
+ */
+export function StorageUsage({ initial, refreshKey = 0 }: { initial: Promise<StorageData>; refreshKey?: number }) {
+  const t = useTranslations('settings.data.storage');
+  const first = use(initial);
+  const [fresh, setFresh] = useState<StorageData | null>(null);
+  const [loading, setLoading] = useState(false);
 
   const fetchStorage = useCallback(async () => {
     setLoading(true);
     try {
       const res = await fetch('/api/settings/storage');
-      if (res.ok) {
-        setData(await res.json());
-      }
+      if (res.ok) setFresh(await res.json());
     } catch {
-      // ignore
+      // keep the last numbers
     } finally {
       setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchStorage();
+    if (refreshKey > 0) fetchStorage();
   }, [fetchStorage, refreshKey]);
 
-  if (loading) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('title')}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Skeleton className="h-3 w-full rounded-full" />
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {[1, 2, 3].map((i) => (
-              <Skeleton key={i} className="h-12" />
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-    );
-  }
-
+  const data = fresh ?? first;
+  if (loading && !fresh) return <StorageUsageSkeleton />;
   if (!data) return null;
 
   const maxDisplay = Math.max(data.total, 1);
