@@ -391,13 +391,19 @@ export function PersonCreateDialog({
     return (
       <>
         <Drawer open={open} onOpenChange={handleOpenChange}>
-          <DrawerContent>
-            <DrawerHeader>
+          {/* Taller than the default 80% cap, with the form in its own scroll
+              area and the buttons pinned below it: with the keyboard up the
+              fields would otherwise run off the bottom with no way to reach
+              them. */}
+          <DrawerContent className="data-[vaul-drawer-direction=bottom]:max-h-[92dvh]">
+            <DrawerHeader className="shrink-0 pb-2">
               <DrawerTitle>{t('newTitle', { relation: relationType })}</DrawerTitle>
               <DrawerDescription>{t('newDescription')}</DrawerDescription>
             </DrawerHeader>
-            {form}
-            <DrawerFooter>{footer}</DrawerFooter>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{form}</div>
+            <DrawerFooter className="shrink-0 border-t pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              {footer}
+            </DrawerFooter>
           </DrawerContent>
         </Drawer>
         {discardConfirmDialog}
