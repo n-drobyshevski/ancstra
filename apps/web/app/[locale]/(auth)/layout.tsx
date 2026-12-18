@@ -12,7 +12,9 @@ import { LensProvider } from '@/lib/lens/provider';
 import { AccessDeniedToast } from '@/components/auth/access-denied-toast';
 import { LensActiveBanner } from '@/components/lens/lens-active-banner';
 import { ContextualFab } from '@/components/layout/contextual-fab';
-import { MobileNav } from '@/components/layout/mobile-nav';
+import { MobileNav, MobileNavPlaceholder } from '@/components/layout/mobile-nav';
+import { getServerNavState } from '@/lib/nav/get-server-nav-state';
+import { ServerNavStateProvider } from '@/lib/nav/server-nav-state';
 import { InstallPrompt } from '@/components/pwa/install-prompt';
 
 // Auth/membership enforcement lives in proxy.ts — by the time this layout
@@ -21,11 +23,28 @@ import { InstallPrompt } from '@/components/pwa/install-prompt';
 async function AppSidebarServer() {
   const authContext = await getAuthContext();
   if (!authContext) return null;
-  const [factsheetCount, inboxCount] = await Promise.all([
+  const [factsheetCount, inboxCount, navState] = await Promise.all([
     getCachedFactsheetCount(authContext.dbFilename),
     getCachedInboxCount(authContext.dbFilename),
+    getServerNavState(),
   ]);
-  return <AppSidebar factsheetCount={factsheetCount} inboxCount={inboxCount} />;
+  const sidebar = <AppSidebar factsheetCount={factsheetCount} inboxCount={inboxCount} />;
+  return navState ? <ServerNavStateProvider value={navState}>{sidebar}</ServerNavStateProvider> : sidebar;
+}
+
+/**
+ * The mobile nav with the server-resolved role, so permissioned tabs (Tree,
+ * Research) are in the server HTML instead of appearing after the client
+ * session loads and pushing the other tabs aside.
+ */
+async function MobileNavServer() {
+  const navState = await getServerNavState();
+  if (!navState) return <MobileNav />;
+  return (
+    <ServerNavStateProvider value={navState}>
+      <MobileNav />
+    </ServerNavStateProvider>
+  );
 }
 
 export default function AuthLayout({
@@ -69,7 +88,9 @@ export default function AuthLayout({
                   default) or the full tab bar (NEXT_PUBLIC_SIDEBAR_VARIANT=
                   tabbar-full). Sits above the home indicator via pb-safe;
                   hidden on md+. */}
-              <MobileNav />
+              <Suspense fallback={<MobileNavPlaceholder />}>
+                <MobileNavServer />
+              </Suspense>
               {/* Mobile-only floating action button. Picks its primary action
                   from the current pathname; renders nothing on routes without
                   a registered action. md:hidden via the component itself.
