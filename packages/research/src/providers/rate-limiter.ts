@@ -3,6 +3,10 @@
  *
  * Allows up to `requestsPerMinute` calls per minute, refilling tokens
  * proportionally based on elapsed time.
+ *
+ * `burst` caps how many calls may go out back to back (default: a full
+ * minute's worth). Use `burst = 1` to get an even minimum spacing between
+ * requests to a third-party host.
  */
 export class RateLimiter {
   private tokens: number;
@@ -10,9 +14,9 @@ export class RateLimiter {
   private readonly refillRate: number; // tokens per millisecond
   private lastRefill: number;
 
-  constructor(requestsPerMinute: number) {
-    this.maxTokens = requestsPerMinute;
-    this.tokens = requestsPerMinute;
+  constructor(requestsPerMinute: number, burst: number = requestsPerMinute) {
+    this.maxTokens = burst;
+    this.tokens = burst;
     this.refillRate = requestsPerMinute / 60_000;
     this.lastRefill = Date.now();
   }
