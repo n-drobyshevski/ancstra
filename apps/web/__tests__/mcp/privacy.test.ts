@@ -158,6 +158,16 @@ const SCENARIOS: Record<string, Scenario> = {
     return [];
   },
 
+  log_search: async (call) => {
+    const res = await call('log_search', { person_id: LIVING, source: 'archive', query: 'Ivan', outcome: 'found' });
+    expect(res.isError).toBe(true);
+    expect(res.text).toBe(REFUSAL);
+    const ok = await call('log_search', { person_id: FATHER, source: 'archive', query: 'Karl Exampleson', outcome: 'found' });
+    expect(ok.isError).toBe(false);
+    await call('list_research', { person_id: FATHER });
+    return [];
+  },
+
   add_facts: async (call) => {
     const { sourceId } = await baseline(call);
     const res = await call('add_facts', {

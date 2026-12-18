@@ -1,12 +1,13 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
-import { and, desc, eq, lt, or } from 'drizzle-orm';
-import { searchAttempts, persons } from '@ancstra/db';
+import { eq } from 'drizzle-orm';
+import { persons } from '@ancstra/db';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
 import {
   CreateSearchAttemptSchema,
   ListSearchAttemptsQuerySchema,
 } from '@/lib/validators/search-attempts';
+import { insertSearchAttempt, listSearchAttempts, type SearchAttemptCursor } from '@/lib/research/search-attempts';
 
 /**
  * Bundle E 2026-05-26 — POST a new search attempt for a person.
@@ -56,23 +57,9 @@ export async function POST(
     }
 
     const data = parsed.data;
-    const id = crypto.randomUUID();
-    const now = new Date();
-    await familyDb.insert(searchAttempts).values({
-      id,
-      personId,
-      threadId: data.threadId ?? null,
-      researchItemId: data.researchItemId ?? null,
-      providerKind: data.providerKind,
-      providerLabel: data.providerLabel ?? null,
-      query: data.query ?? null,
-      searchedAt: data.searchedAt,
-      outcome: data.outcome,
-      notes: data.notes ?? null,
-      createdBy: ctx.userId,
-      createdAt: now,
-      updatedAt: now,
-    }).run();
+    const row = await insertSearchAttempt(familyDb, { personId, userId: ctx.userId, data });
+    const id = row.id;
+    const now = row.createdAt;
 
     revalidateTag(`search-attempts:person:${personId}`, 'max');
 
@@ -104,10 +91,7 @@ export async function POST(
 // Cursor helpers
 // ---------------------------------------------------------------------------
 
-interface CursorPayload {
-  searchedAt: number;
-  id: string;
-}
+type CursorPayload = SearchAttemptCursor;
 
 function encodeCursor(p: CursorPayload): string {
   return Buffer.from(JSON.stringify(p), 'utf8').toString('base64url');
@@ -174,37 +158,14 @@ export async function GET(
       }
     }
 
-    // Build WHERE clauses.
-    const conditions = [eq(searchAttempts.personId, personId)];
-    if (q.outcome) conditions.push(eq(searchAttempts.outcome, q.outcome));
-    if (q.providerKind) conditions.push(eq(searchAttempts.providerKind, q.providerKind));
-    if (q.threadId) conditions.push(eq(searchAttempts.threadId, q.threadId));
-    if (cursorPayload) {
-      // Keyset pagination: (searched_at, id) < (cursor.searched_at, cursor.id)
-      // in DESC sort order (i.e., older than the last item on the previous page).
-      const c = cursorPayload;
-      conditions.push(
-        or(
-          lt(searchAttempts.searchedAt, new Date(c.searchedAt)),
-          and(
-            eq(searchAttempts.searchedAt, new Date(c.searchedAt)),
-            lt(searchAttempts.id, c.id),
-          ),
-        )!,
-      );
-    }
-
-    // Fetch limit+1 so we can detect whether another page exists.
-    const rows = await familyDb
-      .select()
-      .from(searchAttempts)
-      .where(and(...conditions))
-      .orderBy(desc(searchAttempts.searchedAt), desc(searchAttempts.id))
-      .limit(q.limit + 1)
-      .all();
-
-    const hasMore = rows.length > q.limit;
-    const items = hasMore ? rows.slice(0, q.limit) : rows;
+    const { items, hasMore } = await listSearchAttempts(familyDb, {
+      personId,
+      limit: q.limit,
+      outcome: q.outcome,
+      providerKind: q.providerKind,
+      threadId: q.threadId,
+      cursor: cursorPayload,
+    });
 
     let nextCursor: string | null = null;
     if (hasMore) {
