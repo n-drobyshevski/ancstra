@@ -41,7 +41,7 @@ import {
 } from './shared';
 import { searchLogView } from './views';
 
-async function assertPersons(db: FamilyDatabase, ids: string[]) {
+export async function assertPersons(db: FamilyDatabase, ids: string[]) {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return;
   const found = await db

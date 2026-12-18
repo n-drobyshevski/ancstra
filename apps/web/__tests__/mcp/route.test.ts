@@ -28,7 +28,7 @@ describe('/api/mcp', () => {
     expect(status).toBe(200);
     const names = (body.result.tools as Array<{ name: string }>).map((t) => t.name).sort();
     expect(names).toEqual([
-      'add_facts', 'build_factsheet', 'dismiss_factsheet', 'find_research_gaps', 'get_factsheet', 'get_person', 'get_research_links',
+      'add_facts', 'build_factsheet', 'dismiss_factsheet', 'find_research_gaps', 'get_factsheet', 'get_person', 'get_research_brief', 'get_research_links',
       'get_source', 'get_thread', 'link_factsheets', 'list_families', 'list_research', 'log_search', 'promote_factsheet',
       'propose_relationship', 'resolve_conflict', 'save_family_group', 'save_source', 'search_people', 'search_record_archives',
       'start_thread', 'unlink_factsheets', 'update_facts', 'update_source_notes', 'update_thread',

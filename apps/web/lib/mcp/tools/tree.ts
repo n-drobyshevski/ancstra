@@ -8,6 +8,7 @@ import {
   WikiTreeProvider,
   getThreadsForPerson,
 } from '@ancstra/research';
+import type { FamilyDatabase } from '@ancstra/db';
 import type { PersonDetail, PersonListItem } from '@ancstra/shared';
 import { assemblePersonDetail } from '@/lib/queries';
 import { fetchActiveMemberships } from '@/lib/auth/active-memberships';
@@ -57,6 +58,15 @@ export function personForClaude(p: PersonDetail) {
     })),
     ...relatives,
   };
+}
+
+/** Research gaps of a person's ancestors (or of the tree), with living people left out. */
+export async function gapsForClaude(db: FamilyDatabase, personId: string | undefined, maxGenerations: number) {
+  const gaps = await executeAnalyzeTreeGaps(db, personId, maxGenerations);
+  const livingIds = await livingPersonIds(db, gaps.map((g) => g.personId));
+  return gaps
+    .filter((g) => !livingIds.has(g.personId))
+    .map(({ personId: id, personName, gapType, priority }) => ({ personId: id, personName, gapType, priority }));
 }
 
 export function registerTreeTools(server: McpServer) {
@@ -149,13 +159,7 @@ export function registerTreeTools(server: McpServer) {
     },
     runTool('find_research_gaps', async (input, { centralDb, caller }) => {
       const fam = await openFamily(centralDb, caller, input.family, 'tree:view');
-      const gaps = await executeAnalyzeTreeGaps(fam.db, input.person_id, input.max_generations);
-      const livingIds = await livingPersonIds(fam.db, gaps.map((g) => g.personId));
-      return {
-        gaps: gaps
-          .filter((g) => !livingIds.has(g.personId))
-          .map(({ personId, personName, gapType, priority }) => ({ personId, personName, gapType, priority })),
-      };
+      return { gaps: await gapsForClaude(fam.db, input.person_id, input.max_generations) };
     }),
   );
 
