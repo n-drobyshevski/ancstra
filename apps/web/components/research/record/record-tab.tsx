@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -27,17 +27,11 @@ import {
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
-import {
   PersonLinkDialog,
   type RelationType,
 } from '@/components/person-link-dialog';
 import { PersonCreateDialog } from '@/components/person-create-dialog';
+import { AddRelativeMenu, type AddMenuGroup } from '@/components/add-relative-menu';
 import { cn } from '@/lib/utils';
 import { PersonPreviewPanel } from './person-preview-panel';
 
@@ -199,29 +193,16 @@ export function RecordTab({ person }: RecordTabProps) {
             icon={Heart}
             people={person.spouses}
             onPersonClick={setPreviewPersonId}
-            addItems={[
-              { label: t('linkExisting'), icon: Link2, onSelect: () => openLinkDialog('spouse') },
-              { label: t('createNew'), icon: UserPlus, onSelect: () => openCreateDialog('spouse') },
-            ]}
+            addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('spouse') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('spouse') }] }]}
           />
           <FamilySection
             section="parents"
             icon={Users}
             people={person.parents}
             onPersonClick={setPreviewPersonId}
-            addItems={[
-              ...(!hasFather
-                ? [
-                    { label: t('linkFather'), icon: Link2, onSelect: () => openLinkDialog('father') },
-                    { label: t('newFather'), icon: UserPlus, onSelect: () => openCreateDialog('father') },
-                  ]
-                : []),
-              ...(!hasMother
-                ? [
-                    { label: t('linkMother'), icon: Link2, onSelect: () => openLinkDialog('mother'), separated: !hasFather },
-                    { label: t('newMother'), icon: UserPlus, onSelect: () => openCreateDialog('mother') },
-                  ]
-                : []),
+            addGroups={[
+              ...(!hasFather ? [{ label: t('relation.father'), items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('father') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('father') }] }] : []),
+              ...(!hasMother ? [{ label: t('relation.mother'), items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('mother') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('mother') }] }] : []),
             ]}
           />
           <FamilySection
@@ -229,20 +210,14 @@ export function RecordTab({ person }: RecordTabProps) {
             icon={Users}
             people={person.children}
             onPersonClick={setPreviewPersonId}
-            addItems={[
-              { label: t('linkExisting'), icon: Link2, onSelect: () => openLinkDialog('child') },
-              { label: t('createNew'), icon: UserPlus, onSelect: () => openCreateDialog('child') },
-            ]}
+            addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('child') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('child') }] }]}
           />
           <FamilySection
             section="siblings"
             icon={Users}
             people={person.siblings}
             onPersonClick={setPreviewPersonId}
-            addItems={[
-              { label: t('linkExisting'), icon: Link2, onSelect: () => openLinkDialog('sibling') },
-              { label: t('createNew'), icon: UserPlus, onSelect: () => openCreateDialog('sibling') },
-            ]}
+            addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('sibling') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('sibling') }] }]}
           />
         </CardContent>
       </Card>
@@ -465,13 +440,6 @@ function VitalsForm({
 
 /* ── Family Section ── */
 
-interface AddItem {
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-  onSelect: () => void;
-  /** Draw a line above this item (between the father and mother pairs). */
-  separated?: boolean;
-}
 
 /**
  * One kind of relative. A single Add menu replaces the pair of small
@@ -481,13 +449,13 @@ function FamilySection({
   section,
   icon: Icon,
   people,
-  addItems,
+  addGroups,
   onPersonClick,
 }: {
   section: Section;
   icon: React.ComponentType<{ className?: string }>;
   people: PersonListItem[];
-  addItems: AddItem[];
+  addGroups: AddMenuGroup[];
   onPersonClick?: (personId: string) => void;
 }) {
   const t = useTranslations('persons.detail.record');
@@ -500,31 +468,22 @@ function FamilySection({
         {people.length > 0 && (
           <span className="text-xs tabular-nums text-muted-foreground">{people.length}</span>
         )}
-        {addItems.length > 0 && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+        {addGroups.length > 0 && (
+          <AddRelativeMenu
+            title={t('addSheet.title', { section })}
+            groups={addGroups}
+            trigger={
               <Button
                 variant="ghost"
                 size="sm"
-                className="-mr-2 ml-auto h-9 text-muted-foreground"
+                className="-mr-2 ml-auto h-11 text-muted-foreground md:h-9"
                 aria-label={t('addTo', { section: title })}
               >
                 <Plus className="size-4" aria-hidden />
                 {t('add')}
               </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {addItems.map((item) => (
-                <Fragment key={item.label}>
-                  {item.separated && <DropdownMenuSeparator />}
-                  <DropdownMenuItem onSelect={item.onSelect} className="min-h-10">
-                    <item.icon className="mr-2 size-4" />
-                    {item.label}
-                  </DropdownMenuItem>
-                </Fragment>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+            }
+          />
         )}
       </div>
 
