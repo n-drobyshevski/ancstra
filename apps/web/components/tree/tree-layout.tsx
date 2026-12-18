@@ -14,18 +14,29 @@ import { TreeTableBodySkeleton } from '@/components/skeletons/tree-table-skeleto
 import type { PhoneTreeLayout } from '@/lib/tree/phone-layout';
 import {
   Suspense,
+  ViewTransition,
+  addTransitionType,
   use,
   useState,
   useCallback,
   useEffect,
   useMemo,
+  useOptimistic,
   useRef,
   useTransition,
   useSyncExternalStore,
+  type ComponentProps,
   type ReactNode,
 } from 'react';
+import {
+  LazyTreeCanvas,
+  LazyTreeTable,
+  TREE_VIEW_TRANSITION,
+  TreePendingTabContext,
+  preloadTreeView,
+  type TreeTab,
+} from './tree-view-switch';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
-import dynamic from 'next/dynamic';
 import { useQueryStates } from 'nuqs';
 import type { PersonListItem, TreeData } from '@ancstra/shared';
 // Note: buildRelationships is no longer needed — table view receives
@@ -81,15 +92,27 @@ function readStoredDensity(): TreeDensity | null {
 // went blank between the server skeleton and the first canvas paint. The
 // canvas renders its toolbar itself, so its skeleton includes the toolbar;
 // the table's toolbar is already on screen, so only the body is drawn.
-const TreeCanvas = dynamic(
-  () => import('./tree-canvas').then((m) => ({ default: m.TreeCanvas })),
-  { ssr: false, loading: () => <TreeCanvasSkeleton /> },
-);
+// Once a chunk is loaded neither suspends (see tree-view-switch.tsx).
+function TreeCanvas(props: ComponentProps<typeof LazyTreeCanvas>) {
+  return (
+    <Suspense fallback={<TreeCanvasSkeleton />}>
+      <LazyTreeCanvas {...props} />
+    </Suspense>
+  );
+}
 
-const TreeTable = dynamic(
-  () => import('./tree-table').then((m) => ({ default: m.TreeTable })),
-  { ssr: false, loading: () => <TreeTableBodySkeleton inset={false} /> },
-);
+function TreeTable(props: ComponentProps<typeof LazyTreeTable>) {
+  return (
+    <Suspense fallback={<TreeTableBodySkeleton inset={false} />}>
+      <LazyTreeTable {...props} />
+    </Suspense>
+  );
+}
+
+// The pane crossfades only on view switches (transitions tagged
+// TREE_VIEW_TRANSITION). Classes are styled in globals.css.
+const PANE_ENTER = { [TREE_VIEW_TRANSITION]: 'tree-pane-in', default: 'none' };
+const PANE_EXIT = { [TREE_VIEW_TRANSITION]: 'tree-pane-out', default: 'none' };
 
 type PhoneLayoutSource = {
   treeData: TreeData;
@@ -342,27 +365,78 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     }
   }, [viewData, topologyMode, topologyReferenceId, setFilters]);
 
-  const setView = useCallback(
-    (v: 'canvas' | 'table') => {
-      const params = new URLSearchParams(searchParams.toString());
-      params.set('view', v);
-      router.push(`${pathname}?${params.toString()}`);
-    },
-    [searchParams, router, pathname],
-  );
+  // The canvas view can draw the tree or a circular ancestor fan. The server
+  // sends the same data for both, so the chart is client state mirrored into
+  // the URL; it follows the URL again on back/forward.
+  const urlChart: 'tree' | 'fan' = searchParams.get('chart') === 'fan' ? 'fan' : 'tree';
+  const [chart, setChartState] = useState(urlChart);
+  const [prevUrlChart, setPrevUrlChart] = useState(urlChart);
+  if (urlChart !== prevUrlChart) {
+    setPrevUrlChart(urlChart);
+    setChartState(urlChart);
+  }
 
-  // The canvas view can draw the tree or a circular ancestor fan.
-  const chart: 'tree' | 'fan' = searchParams.get('chart') === 'fan' ? 'fan' : 'tree';
-  const setChart = useCallback(
-    (c: 'tree' | 'fan') => {
+  // Switching views. Tree ↔ Fan swaps on the client; List ↔ either chart
+  // needs the other view's data, so it navigates. Both run as one transition
+  // tagged TREE_VIEW_TRANSITION, which the panes below crossfade on.
+  // `shownTab` moves to the picked tab at once and falls back to the real
+  // one when the transition ends, so the toggles never lag the click.
+  const currentTab: TreeTab = viewData.kind === 'table' ? 'list' : chart;
+  const [shownTab, setShownTab] = useOptimistic(currentTab);
+  const [isViewPending, startViewSwitch] = useTransition();
+  // Radix tabs report one click twice (mousedown, then focus) before the
+  // first switch re-renders; without this guard each click added two
+  // history entries and Back seemed to do nothing.
+  const requestedTab = useRef<TreeTab | null>(null);
+  useEffect(() => {
+    if (!isViewPending) requestedTab.current = null;
+  }, [isViewPending, currentTab]);
+  const switchTab = useCallback(
+    (tab: TreeTab) => {
+      if (tab === (requestedTab.current ?? shownTab)) return;
+      requestedTab.current = tab;
       const params = new URLSearchParams(searchParams.toString());
-      params.set('view', 'canvas');
-      if (c === 'fan') params.set('chart', 'fan');
-      else params.delete('chart');
-      router.push(`${pathname}?${params.toString()}`);
+      if (tab === 'list') {
+        params.set('view', 'table');
+      } else {
+        params.set('view', 'canvas');
+        if (tab === 'fan') params.set('chart', 'fan');
+        else params.delete('chart');
+      }
+      const url = `${pathname}?${params.toString()}`;
+      startViewSwitch(() => {
+        setShownTab(tab);
+        if (tab !== 'list') setChartState(tab);
+        if (tab !== 'list' && viewData.kind === 'canvas') {
+          addTransitionType(TREE_VIEW_TRANSITION);
+          // Next keeps useSearchParams in step with pushState, without a
+          // server request.
+          window.history.pushState(null, '', url);
+        } else {
+          router.push(url, { scroll: false, transitionTypes: [TREE_VIEW_TRANSITION] });
+        }
+      });
     },
-    [searchParams, router, pathname],
+    [shownTab, setShownTab, searchParams, pathname, viewData.kind, router],
   );
+  const setView = useCallback(
+    (v: 'canvas' | 'table') => switchTab(v === 'table' ? 'list' : chart),
+    [switchTab, chart],
+  );
+  const setChart = useCallback((c: 'tree' | 'fan') => switchTab(c), [switchTab]);
+  const pendingTab = shownTab !== currentTab ? shownTab : null;
+
+  // Fetch the other view's code while the browser is idle, so the first
+  // switch to it doesn't wait on a chunk and flash its skeleton.
+  useEffect(() => {
+    const other: TreeTab = viewData.kind === 'table' ? 'tree' : 'list';
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(() => preloadTreeView(other), { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(() => preloadTreeView(other), 1500);
+    return () => window.clearTimeout(id);
+  }, [viewData.kind]);
   const [fanRootId, setFanRootId] = useState<string | null>(null);
   const [fanSearchOpen, setFanSearchOpen] = useState(false);
   const canAddRelatives = useHasPermission('family:create');
@@ -638,11 +712,20 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     // header and dock), never from its content. Without it the List view's
     // rows stretched the page, the table's scroll box grew to fit them all,
     // and the virtualizer saw every row as visible and kept loading pages.
-    <div className="h-full min-w-0 overflow-hidden contain-size">
+    <TreePendingTabContext value={pendingTab}>
+    <div
+      // Set while the next view loads. The page dims only if that takes
+      // longer than 200ms, so a quick switch doesn't flicker; it brightens
+      // without a transition so the incoming view isn't captured dimmed.
+      className="h-full min-w-0 overflow-hidden contain-size data-[pending]:cursor-progress data-[pending]:opacity-70 data-[pending]:transition-opacity data-[pending]:delay-200 data-[pending]:duration-200"
+      data-pending={isViewPending ? '' : undefined}
+      aria-busy={isViewPending || undefined}
+    >
       {/* Desktop layout */}
       <div className="hidden h-full min-w-0 md:flex" onClick={dismissSidebar}>
         {showPalette && <PersonPalette onClose={() => setPaletteOpen(false)} />}
 
+        <ViewTransition key={currentTab} enter={PANE_ENTER} exit={PANE_EXIT} default="none">
         {viewData.kind === 'canvas' && chart === 'fan' ? (
           isDesktop ? (
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
@@ -764,6 +847,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             </div>
           </div>
         )}
+        </ViewTransition>
 
         {selectedPerson && (
           <TreeDetailPanel
@@ -778,6 +862,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
 
       {/* Mobile layout */}
       <div className="flex h-full flex-col md:hidden">
+        <ViewTransition key={currentTab} enter={PANE_ENTER} exit={PANE_EXIT} default="none">
         {viewData.kind === 'canvas' ? (
           chart === 'fan' && isDesktop === null ? <TreeFanSkeleton /> : isDesktop === false && chart === 'fan' ? (
             <div className="flex min-h-0 flex-1 flex-col">
@@ -954,6 +1039,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             </div>
           </div>
         )}
+        </ViewTransition>
         <MobileDetailSheet
           person={sidebarMobile ? selectedPerson : null}
           treeData={detailPanelTreeData}
@@ -967,5 +1053,6 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
       </div>
 
     </div>
+    </TreePendingTabContext>
   );
 }
