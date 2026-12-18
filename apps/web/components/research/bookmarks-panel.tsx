@@ -19,7 +19,7 @@ export function BookmarksPanel({ mode, refreshKey: _refreshKey }: BookmarksPanel
   const displayItems = mode === 'landing' ? items.slice(0, 5) : items;
 
   return (
-    <div className={cn(mode === 'sidebar' && 'sticky top-4')}>
+    <div className={cn(mode === 'sidebar' && 'sticky top-[calc(var(--app-chrome-h)+1rem)]')}>
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           Bookmarks{' '}

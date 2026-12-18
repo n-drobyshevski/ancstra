@@ -12,7 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarBadge } from '@/components/ui/avatar';
 import { PersonName } from '@/components/persons/persons-columns';
 import { WorkspaceTabs, useVisibleWorkspaceTabs, type WorkspaceView } from './workspace-tabs';
-import { ResearchBreadcrumb } from '../breadcrumb';
+import { useSetHeaderLeaf } from '@/lib/header-context';
 import { useBadgeCounts } from '@/lib/research/badge-counts-client';
 import { setLastWorkspace } from '@/lib/research/activity';
 import { RecordTab } from '../record/record-tab';
@@ -70,6 +70,7 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
   const birthPlace = person.birthPlace;
   const deathPlace = person.deathPlace;
   const personName = `${person.givenName} ${person.surname}`.trim();
+  useSetHeaderLeaf(personName);
 
   const setView = useCallback((view: WorkspaceView) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -114,7 +115,8 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
       <div className="-mx-3 -mt-3 bg-gradient-to-b from-primary/[0.04] to-transparent px-3 pt-3 pb-1 sm:-mx-4 sm:-mt-4 sm:px-4 sm:pt-4 md:-mx-6 md:-mt-6 md:px-6 md:pt-6 md:pb-2">
         <div className="space-y-3">
           {/* Phones: the app header already says People, so one step back
-              is enough. Desktop keeps the full trail. */}
+              is enough. Desktop shows Family / People / name in the app
+              header instead (useSetHeaderLeaf above). */}
           <Link
             href="/persons"
             className="-ml-1.5 inline-flex h-9 items-center gap-0.5 pr-2 text-sm text-muted-foreground active:text-foreground md:hidden"
@@ -122,9 +124,6 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
             <ChevronLeft className="size-4" aria-hidden />
             {t('back')}
           </Link>
-          <div className="hidden md:block">
-            <ResearchBreadcrumb personName={personName} />
-          </div>
           <div className="flex items-start justify-between gap-4">
             <div className="flex min-w-0 items-center gap-3">
               <Avatar size="lg" className="size-12 shrink-0">

@@ -2,8 +2,8 @@ import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 
 /**
- * The person page while it loads, box for box: back link (breadcrumb on
- * desktop), avatar with name and dates, the tab row, then the Record tab's
+ * The person page while it loads, box for box: back link (phones only),
+ * avatar with name and dates, the tab row, then the Record tab's
  * Vitals and Family cards and the delete row. Built from the same Card parts
  * with the same paddings as the real page, so nothing jumps when it arrives.
  */
@@ -12,8 +12,9 @@ export function WorkspaceShellSkeleton() {
     <div className="space-y-3 md:space-y-6" aria-busy>
       {/* Header */}
       <div className="space-y-3 pb-1 md:pb-2">
-        <div className="flex h-9 items-center md:h-4">
-          <Skeleton className="h-4 w-16 md:w-56" />
+        {/* Phones: the back link. Desktop puts the trail in the app header. */}
+        <div className="flex h-9 items-center md:hidden">
+          <Skeleton className="h-4 w-16" />
         </div>
         <div className="flex items-center gap-3">
           <Skeleton className="size-12 shrink-0 rounded-full" />

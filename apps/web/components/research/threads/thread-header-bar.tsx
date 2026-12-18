@@ -28,7 +28,7 @@ export function ThreadHeaderBar() {
   };
 
   return (
-    <div className="sticky top-0 z-30 border-b bg-amber-50 px-4 py-1.5 dark:bg-amber-950/30">
+    <div className="sticky top-(--app-chrome-h) z-30 border-b bg-amber-50 px-4 py-1.5 dark:bg-amber-950/30">
       <div className="flex items-center justify-between gap-3 text-sm">
         <div className="flex items-center gap-1 min-w-0">
           <Notebook className="size-4 shrink-0" />

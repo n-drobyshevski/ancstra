@@ -5,7 +5,6 @@ import { Languages } from 'lucide-react';
 import { useLocale, useTranslations } from 'next-intl';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTransition } from 'react';
-import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,7 +16,7 @@ import {
 import { SidebarMenuButton, SidebarMenuItem } from '@/components/ui/sidebar';
 import { routing, type Locale } from '@/i18n/routing';
 
-const LOCALE_LABELS: Record<Locale, string> = {
+export const LOCALE_LABELS: Record<Locale, string> = {
   en: 'English',
   ru: 'Русский',
 };
@@ -33,20 +32,6 @@ function writeLocaleCookie(locale: Locale): void {
   document.cookie = `NEXT_LOCALE=${locale}; path=/; max-age=${LOCALE_COOKIE_MAX_AGE}; samesite=lax`;
 }
 
-type Variant = 'sidebar' | 'header';
-
-interface LocaleSwitcherProps {
-  /**
-   * 'sidebar' (default): SidebarMenuItem dropdown on md+ and a 2-column inline
-   * segmented control on mobile — for the sidebar footer and the mobile
-   * tab-bar's More sheet, both of which expect SidebarMenu children.
-   *
-   * 'header': single ghost Button trigger styled to match ModeToggle for the
-   * app header. Renders identically across viewports.
-   */
-  variant?: Variant;
-}
-
 /**
  * Locale switcher. Strategy: client-side route swap — strip the current
  * locale prefix from the pathname and push the new prefix. Preserves the
@@ -58,12 +43,11 @@ interface LocaleSwitcherProps {
  * cookie causes a 307 redirect /foo → /ru/foo, trapping the user in the old
  * locale.
  */
-export function LocaleSwitcher({ variant = 'sidebar' }: LocaleSwitcherProps = {}) {
+export function useSwitchLocale(): { currentLocale: Locale; switchTo: (next: Locale) => void } {
   const currentLocale = useLocale() as Locale;
   const pathname = usePathname();
   const router = useRouter();
   const [, startTransition] = useTransition();
-  const t = useTranslations('common.localeSwitcher');
 
   function switchTo(next: Locale) {
     if (next === currentLocale) return;
@@ -82,6 +66,18 @@ export function LocaleSwitcher({ variant = 'sidebar' }: LocaleSwitcherProps = {}
     });
   }
 
+  return { currentLocale, switchTo };
+}
+
+/**
+ * Language control for the sidebar footer (desktop dropdown) and the phone
+ * More sheet (a settings row). The account menu in the header has its own
+ * radio list built on `useSwitchLocale`.
+ */
+export function LocaleSwitcher() {
+  const { currentLocale, switchTo } = useSwitchLocale();
+  const t = useTranslations('common.localeSwitcher');
+
   const items = routing.locales.map((loc) => (
     <DropdownMenuItem
       key={loc}
@@ -99,34 +95,6 @@ export function LocaleSwitcher({ variant = 'sidebar' }: LocaleSwitcherProps = {}
       )}
     </DropdownMenuItem>
   ));
-
-  if (variant === 'header') {
-    return (
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="gap-1.5 px-2"
-            aria-label={`${t('label')}: ${LOCALE_LABELS[currentLocale]}`}
-            aria-haspopup="menu"
-          >
-            <Languages className="size-4" />
-            <span className="text-xs font-medium">
-              {currentLocale.toUpperCase()}
-            </span>
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" sideOffset={8} className="min-w-44">
-          <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
-            {LOCALE_LABELS[currentLocale]}
-          </DropdownMenuLabel>
-          <DropdownMenuSeparator />
-          {items}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
-  }
 
   return (
     <>
