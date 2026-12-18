@@ -326,6 +326,68 @@ const SCENARIOS: Record<string, Scenario> = {
     return [];
   },
 
+  review_factsheet: async (call) => {
+    const { sourceId } = await baseline(call);
+    const sheet = await lookAlikeFactsheet(call, sourceId);
+    await call('review_factsheet', { factsheet_id: sheet });
+    // A factsheet tied to the living person: an id only.
+    const facts = await call('add_facts', { source_id: sourceId, facts: [{ type: 'birth_date', value: '1960', confidence: 'low' }] }, { echoesInput: true });
+    await mcp.familyDb.run(sql`UPDATE research_facts SET person_id = ${LIVING} WHERE id = ${facts.data.factIds[0]}`);
+    const tied = await call('build_factsheet', { title: `Ivan ${SURNAME}`, fact_ids: facts.data.factIds }, { echoesInput: true });
+    const review = await call('review_factsheet', { factsheet_id: tied.data.factsheetId });
+    expect(review.data.blocking.map((i: { code: string }) => i.code)).toEqual(['linked_to_living_person']);
+    const ready = await call('build_factsheet', { factsheet_id: tied.data.factsheetId, ready: true });
+    expect(ready.isError).toBe(true);
+    await call('build_factsheet', { factsheet_id: sheet, check_only: true });
+    return [];
+  },
+
+  suggest_links: async (call) => {
+    const { sourceId } = await baseline(call);
+    const facts = await call('add_facts', {
+      source_id: sourceId,
+      facts: [{ type: 'given_name', value: 'Ivan', confidence: 'low' }, { type: 'surname', value: SURNAME, confidence: 'low' }],
+    }, { echoesInput: true });
+    await mcp.familyDb.run(sql`UPDATE research_facts SET person_id = ${LIVING} WHERE id IN (${facts.data.factIds[0]}, ${facts.data.factIds[1]})`);
+    const living = await call('build_factsheet', { title: 'Ivan (b. 1960)', fact_ids: facts.data.factIds }, { echoesInput: true });
+    const rel = await call('add_facts', { source_id: sourceId, facts: [{ type: 'parent_name', value: `Ivan ${SURNAME}`, confidence: 'low' }] }, { echoesInput: true });
+    const child = await call('build_factsheet', { title: 'A child', fact_ids: rel.data.factIds }, { echoesInput: true });
+    const res = await call('suggest_links', { factsheet_id: child.data.factsheetId });
+    expect(res.data.suggestions.find((x: { factsheetId: string }) => x.factsheetId === living.data.factsheetId)).toMatchObject({ title: 'Living person', living: true });
+    const refused = await call('suggest_links', { factsheet_id: living.data.factsheetId });
+    expect(refused.isError).toBe(true);
+    return [];
+  },
+
+  get_family_group: async (call) => {
+    const { sourceId } = await baseline(call);
+    const a = await lookAlikeFactsheet(call, sourceId);
+    const facts = await call('add_facts', { source_id: sourceId, facts: [{ type: 'birth_date', value: '1960', confidence: 'low' }] }, { echoesInput: true });
+    await mcp.familyDb.run(sql`UPDATE research_facts SET person_id = ${LIVING} WHERE id = ${facts.data.factIds[0]}`);
+    const b = await call('build_factsheet', { title: `Ivan ${SURNAME}`, fact_ids: facts.data.factIds }, { echoesInput: true });
+    await call('link_factsheets', { from_factsheet_id: a, to_factsheet_id: b.data.factsheetId, relationship: 'parent_child', confidence: 'low' });
+    const res = await call('get_family_group', { factsheet_id: a });
+    expect(res.data.promotable).toBe(false);
+    return [];
+  },
+
+  export_report: async (call) => {
+    const { threadId, sourceId } = await baseline(call);
+    const sheet = await lookAlikeFactsheet(call, sourceId);
+    await call('set_candidates', { thread_id: threadId, role: 'parent', candidates: [{ factsheet_id: sheet, status: 'rejected', reason: 'Too young.' }] });
+    await call('export_report', { thread_id: threadId });
+    // A thread seeded with the living person, and a factsheet tied to them.
+    const seeded = crypto.randomUUID();
+    await mcp.familyDb.run(sql`INSERT INTO research_threads (id, title, status, seed_person_id, created_by, created_at, updated_at) VALUES (${seeded}, 'Question about a relative', 'active', ${LIVING}, 'u-alice', ${NOW}, ${NOW})`);
+    const facts = await call('add_facts', { source_id: sourceId, facts: [{ type: 'birth_date', value: '1960', confidence: 'low' }] }, { echoesInput: true });
+    await mcp.familyDb.run(sql`UPDATE research_facts SET person_id = ${LIVING} WHERE id = ${facts.data.factIds[0]}`);
+    const tied = await call('build_factsheet', { title: `Ivan ${SURNAME}`, fact_ids: facts.data.factIds, thread_id: seeded }, { echoesInput: true });
+    await call('set_candidates', { thread_id: seeded, role: 'parent', candidates: [{ factsheet_id: tied.data.factsheetId, status: 'rejected', reason: 'Same name only.' }] });
+    const res = await call('export_report', { thread_id: seeded });
+    expect(res.data.markdown).toContain(`Living person (${LIVING})`);
+    return [];
+  },
+
   get_thread: async (call) => {
     const id = crypto.randomUUID();
     await mcp.familyDb.run(sql`INSERT INTO research_threads (id, title, status, seed_person_id, created_by, created_at, updated_at) VALUES (${id}, 'Question about a relative', 'active', ${LIVING}, 'u-alice', ${NOW}, ${NOW})`);
