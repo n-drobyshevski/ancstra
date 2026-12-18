@@ -113,13 +113,6 @@
       "when": 1779784231829,
       "tag": "0015_brave_sabretooth",
       "breakpoints": true
-    },
-    {
-      "idx": 12,
-      "version": "6",
-      "when": 1797592231512,
-      "tag": "0012_big_morlocks",
-      "breakpoints": true
     }
   ]
 }

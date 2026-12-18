@@ -474,7 +474,7 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
     ON search_attempts(research_item_id)
   `);
 
-  // Research links (custom per-family external links) — mirror of migration 0011.
+  // Research links (custom per-family external links) — mirror of the research_links migration.
   await db.run(sql`
     CREATE TABLE IF NOT EXISTS research_links (
       id TEXT PRIMARY KEY NOT NULL,
@@ -489,7 +489,7 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
     )
   `);
 
-  // Research link pins — mirror of migration 0012.
+  // Research link pins — mirror of the research_link_pins migration.
   await db.run(sql`
     CREATE TABLE IF NOT EXISTS research_link_pins (
       user_id TEXT NOT NULL,

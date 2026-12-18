@@ -3,7 +3,7 @@ import { sql } from 'drizzle-orm';
 import { persons, sources, sourceCitations } from './family-schema';
 import { RELATIONSHIP_TYPES, CONFIDENCE_BANDS, PROVENANCE_VALUES, RESEARCH_ITEM_STATUSES } from './vocab';
 
-// ==================== SEARCH PROVIDERS =============
+// ==================== SEARCH PROVIDERS ====================
 export const searchProviders = sqliteTable('search_providers', {
   id: text('id').primaryKey(), // user-assigned like 'nara'
   name: text('name').notNull(),
@@ -309,7 +309,7 @@ export const searchAttempts = sqliteTable('search_attempts', {
   index('idx_search_attempts_thread').on(table.threadId),
   index('idx_search_attempts_research_item').on(table.researchItemId),
 ]);
-=======
+
 // ==================== RESEARCH LINKS (per-family custom external links) ====================
 export const researchLinks = sqliteTable('research_links', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
