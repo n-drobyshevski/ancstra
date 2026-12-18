@@ -1,7 +1,10 @@
 import { cacheLife, cacheTag } from 'next/cache';
 import { sql } from 'drizzle-orm';
 import { getFamilyDb } from '../db';
+import { getCachedTreeData } from './tree';
+import { buildLifeChart, parseYear, type LifeChart } from '@/lib/dashboard/lives';
 import {
+  isDayPreciseDate,
   toAnniversaries,
   upcomingMonthDays,
   type Anniversary,
@@ -209,4 +212,59 @@ export async function getCachedUpcomingAnniversaries(
     dateSort: r.date_sort,
   }));
   return toAnniversaries(candidates, window, limit);
+}
+
+/**
+ * The "Lives, by generation" chart and the span of birth years, derived from
+ * the full tree once per tree change rather than on every dashboard visit.
+ * Keyed by the current year so the living's bars roll over on 1 January.
+ */
+export async function getCachedLifeChart(
+  dbFilename: string,
+  nowYear: number,
+): Promise<{ chart: LifeChart; birthSpan: { from: number; to: number } | null }> {
+  'use cache';
+  cacheLife('dashboard');
+  cacheTag('dashboard-overview', 'persons', 'tree-data');
+
+  const data = await getCachedTreeData(dbFilename);
+  let from = Infinity;
+  let to = -Infinity;
+  for (const p of data.persons) {
+    const y = parseYear(p.birthDate)?.year;
+    if (y == null) continue;
+    if (y < from) from = y;
+    if (y > to) to = y;
+  }
+  return {
+    chart: buildLifeChart(data, nowYear),
+    birthSpan: Number.isFinite(from) ? { from, to } : null,
+  };
+}
+
+/**
+ * How many birth dates carry a year, and how many of those lack a day and
+ * month — the ones that can never show up on the anniversary calendar.
+ */
+export async function getCachedBirthDatePrecision(
+  dbFilename: string,
+): Promise<{ totalBirths: number; yearOnlyBirths: number }> {
+  'use cache';
+  cacheLife('dashboard');
+  cacheTag('dashboard-overview', 'persons', 'tree-data');
+
+  const db = await getFamilyDb(dbFilename);
+  const rows = await db.all<{ birth_date: string }>(sql`
+    SELECT ps.birth_date FROM person_summary ps
+    JOIN persons p ON p.id = ps.person_id AND p.deleted_at IS NULL
+    WHERE ps.birth_date IS NOT NULL AND ps.birth_date != ''
+  `);
+  let totalBirths = 0;
+  let yearOnlyBirths = 0;
+  for (const r of rows) {
+    if (!parseYear(r.birth_date)) continue;
+    totalBirths++;
+    if (!isDayPreciseDate(r.birth_date)) yearOnlyBirths++;
+  }
+  return { totalBirths, yearOnlyBirths };
 }

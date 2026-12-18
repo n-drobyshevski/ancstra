@@ -1,5 +1,5 @@
 import type { TreeData } from '@ancstra/shared';
-import { computeGenerations } from '@/lib/tree/generations';
+import { buildFamilyIndex, computeGenerations } from '@/lib/tree/generations';
 
 /**
  * Data for the dashboard's "Lives, by generation" chart: one bar per person
@@ -57,9 +57,10 @@ export function parseYear(raw: string | null | undefined): { year: number; appro
  */
 export function generationIndex(data: TreeData): Map<string, number> {
   const out = new Map<string, number>();
+  const index = buildFamilyIndex(data);
   for (const p of data.persons) {
     if (out.has(p.id)) continue;
-    const component = computeGenerations(data, p.id);
+    const component = computeGenerations(data, p.id, index);
     let min = Infinity;
     for (const g of component.values()) min = Math.min(min, g);
     for (const [id, g] of component) out.set(id, g - min);

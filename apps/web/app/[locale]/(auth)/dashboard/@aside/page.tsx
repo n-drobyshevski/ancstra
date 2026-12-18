@@ -1,12 +1,10 @@
 import { setRequestLocale } from 'next-intl/server';
 import { getAuthContext } from '@/lib/auth/context';
 import {
+  getCachedBirthDatePrecision,
   getCachedTreeOverview,
   getCachedUpcomingAnniversaries,
 } from '@/lib/cache/dashboard-overview';
-import { getCachedTreeData } from '@/lib/cache/tree';
-import { isDayPreciseDate } from '@/lib/dashboard/overview';
-import { parseYear } from '@/lib/dashboard/lives';
 import { isDashboardV2Enabled } from '@/lib/flags/dashboard-v2';
 import type { Locale } from '@/i18n/routing';
 import { ComingUpSection } from '@/components/dashboard/tree-overview';
@@ -34,18 +32,10 @@ export default async function AsideSlot({
 
   // Calendar day in UTC; the cache key rolls over with it.
   const todayIso = new Date().toISOString().slice(0, 10);
-  const [anniversaries, treeData] = await Promise.all([
+  const [anniversaries, { totalBirths, yearOnlyBirths }] = await Promise.all([
     getCachedUpcomingAnniversaries(ctx.dbFilename, todayIso, ANNIVERSARY_WINDOW_DAYS),
-    getCachedTreeData(ctx.dbFilename),
+    getCachedBirthDatePrecision(ctx.dbFilename),
   ]);
-
-  let totalBirths = 0;
-  let yearOnlyBirths = 0;
-  for (const p of treeData.persons) {
-    if (!parseYear(p.birthDate)) continue;
-    totalBirths++;
-    if (!isDayPreciseDate(p.birthDate)) yearOnlyBirths++;
-  }
 
   return (
     <ComingUpSection

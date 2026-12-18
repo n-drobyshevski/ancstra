@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import { headers } from 'next/headers';
 import { connection } from 'next/server';
 import { auth } from '@/auth';
@@ -38,7 +39,20 @@ export interface AuthContext {
  * Pass `request` from route handlers to avoid async headers() — prevents
  * HANGING_PROMISE_REJECTION warnings during Next.js prerendering.
  */
-export async function getAuthContext(request?: Request): Promise<AuthContext | null> {
+export function getAuthContext(request?: Request): Promise<AuthContext | null> {
+  return request ? resolveAuthContext(request) : resolveRequestAuthContext();
+}
+
+/**
+ * One resolution per server render. A page like the dashboard calls
+ * getAuthContext from its layout, every parallel-route slot and RoleGate-style
+ * helpers; each call decrypts the session JWT and probes the central DB for
+ * a stale membership version. React's `cache` shares the first result across
+ * the render. Outside a render (route handlers) it calls through.
+ */
+const resolveRequestAuthContext = cache(() => resolveAuthContext());
+
+async function resolveAuthContext(request?: Request): Promise<AuthContext | null> {
   await connection();
   const headerStore = request?.headers ?? await headers();
   const userId = headerStore.get('x-user-id');
