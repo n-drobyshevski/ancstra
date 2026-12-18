@@ -268,3 +268,50 @@ export function computeGroupFrames(
     level: d.level,
   }));
 }
+
+export interface ChipSize {
+  width: number;
+  height: number;
+}
+
+export interface ChipPlacement {
+  key: string;
+  x: number;
+  y: number;
+}
+
+/**
+ * Where each frame's label chip goes. Chips start at the frame's top-left
+ * (straddling the top edge) and are laid out in frame order; a chip that would
+ * overlap one already placed moves right along its frame's top edge, and if it
+ * would run past the frame's right edge it goes back to the left and up one
+ * chip height. So every group's chip stays visible, even when pieces of
+ * different groups share a corner.
+ */
+export function placeChips(
+  frames: readonly GroupFrame[],
+  sizeOf: (frame: GroupFrame) => ChipSize,
+  { inset = 12, gap = 4 }: { inset?: number; gap?: number } = {},
+): ChipPlacement[] {
+  const placed: Array<{ x: number; y: number; width: number; height: number }> = [];
+  return frames.map((f) => {
+    const { width, height } = sizeOf(f);
+    const left = f.x + inset;
+    const right = f.x + f.width - inset;
+    let x = left;
+    let y = f.y - height / 2;
+    for (let guard = 0; guard < 100; guard++) {
+      const hit = placed.find(
+        (p) => x < p.x + p.width + gap && p.x < x + width + gap && y < p.y + p.height + gap && p.y < y + height + gap,
+      );
+      if (!hit) break;
+      x = hit.x + hit.width + gap;
+      if (x + width > right) {
+        x = left;
+        y -= height + gap;
+      }
+    }
+    placed.push({ x, y, width, height });
+    return { key: f.key, x, y };
+  });
+}

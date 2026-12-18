@@ -6,7 +6,7 @@ import { MapPin } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { groupHue } from './group-colors';
-import type { GroupFrame } from '../group-frames';
+import { placeChips, type GroupFrame } from '../group-frames';
 import type { TreeGroup } from './use-tree-groups';
 
 export interface GroupFrameData extends Record<string, unknown> {
@@ -97,6 +97,15 @@ export function frameNodes(
 ): Array<GroupFrameNodeType | GroupChipNodeType> {
   const boxes: GroupFrameNodeType[] = [];
   const chips: GroupChipNodeType[] = [];
+  const known = frames.filter((f) => groupsById.has(f.groupId));
+  const sizes = new Map(
+    known.map((f) => {
+      const g = groupsById.get(f.groupId)!;
+      const text = f.label === 'full' ? `${g.name} · ${f.groupMemberCount}` : g.name;
+      return [f.key, { width: chipWidth(text, g.kind, f.width), height: CHIP_HEIGHT }] as const;
+    }),
+  );
+  const spots = new Map(placeChips(known, (f) => sizes.get(f.key)!).map((c) => [c.key, c] as const));
   frames.forEach((f, i) => {
     const g = groupsById.get(f.groupId);
     if (!g) return;
@@ -114,13 +123,12 @@ export function frameNodes(
       ...fixed,
       data: { groupId: g.id, color: g.color, kind: g.kind },
     });
-    const full = f.label === 'full';
-    const text = full ? `${g.name} · ${f.groupMemberCount}` : g.name;
-    const width = chipWidth(text, g.kind, f.width);
+    const width = sizes.get(f.key)!.width;
+    const spot = spots.get(f.key)!;
     chips.push({
       id: `group-chip:${f.key}`,
       type: 'groupChip',
-      position: { x: f.x + 12, y: f.y - CHIP_HEIGHT / 2 },
+      position: { x: spot.x, y: spot.y },
       width,
       height: CHIP_HEIGHT,
       initialWidth: width,

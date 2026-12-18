@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeGroupFrames, type FrameNode, type FrameOptions } from '@/components/tree/group-frames';
+import { computeGroupFrames, placeChips, type FrameNode, type FrameOptions } from '@/components/tree/group-frames';
 
 const W = 240;
 const H = 70;
@@ -99,5 +99,38 @@ describe('computeGroupFrames', () => {
     const b = frames([...nodes].reverse(), [{ id: 'g', memberIds: ['a', 'b'] }]);
     expect(nodes).toEqual(copy);
     expect(a).toEqual(b);
+  });
+});
+
+describe('placeChips', () => {
+  const size = () => ({ width: 100, height: 20 });
+  const overlap = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+    a.x < b.x + 100 && b.x < a.x + 100 && a.y < b.y + 20 && b.y < a.y + 20;
+
+  it('two nested pieces with the same top-left get side-by-side chips', () => {
+    const nodes = [at('a', 0, 1), at('b', 1, 1), at('c', 2, 1)];
+    const out = frames(nodes, [{ id: 'big', memberIds: ['a', 'b', 'c'] }, { id: 'small', memberIds: ['a'] }]);
+    expect(out).toHaveLength(2);
+    const [first, second] = placeChips(out, size);
+    expect(first.x).toBe(out[0].x + 12);
+    expect(second.x).toBeGreaterThan(first.x + 100);
+    expect(overlap(first, second)).toBe(false);
+  });
+
+  it('two groups on exactly the same member never overlap', () => {
+    const out = frames([at('a', 0, 0)], [{ id: 'g1', memberIds: ['a'] }, { id: 'g2', memberIds: ['a'] }]);
+    expect(out).toHaveLength(2);
+    const [c1, c2] = placeChips(out, size);
+    expect(overlap(c1, c2)).toBe(false);
+  });
+
+  it('wraps up one chip height when the next spot runs past the frame edge', () => {
+    const out = frames([at('a', 0, 0)], [{ id: 'g1', memberIds: ['a'] }, { id: 'g2', memberIds: ['a'] }, { id: 'g3', memberIds: ['a'] }]);
+    const chips = placeChips(out, () => ({ width: 120, height: 20 }));
+    for (let i = 0; i < chips.length; i++) for (let j = i + 1; j < chips.length; j++) {
+      const a = chips[i], b = chips[j];
+      expect(a.x < b.x + 120 && b.x < a.x + 120 && a.y < b.y + 20 && b.y < a.y + 20).toBe(false);
+    }
+    expect(Math.min(...chips.map((c) => c.y))).toBeLessThan(out[0].y - 10);
   });
 });
