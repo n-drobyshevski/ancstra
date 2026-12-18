@@ -130,7 +130,8 @@
       "rename": "Rename",
       "delete": "Delete"
     },
-    "autoLayout": "Auto Layout"
+    "autoLayout": "Auto Layout",
+    "autoLayoutFan": "Fan Layout"
   },
   "tableToolbar": {
     "dataQuality": "Data Quality",
@@ -595,6 +596,7 @@
   "autoLayout": {
     "done": "Tree rearranged",
     "undo": "Undo",
-    "saveFailed": "Couldn’t save the new layout. It will be lost on reload."
+    "saveFailed": "Couldn’t save the new layout. It will be lost on reload.",
+    "doneFan": "Tree arranged as a fan"
   }
 }

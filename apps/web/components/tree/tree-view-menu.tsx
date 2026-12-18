@@ -71,6 +71,8 @@ export interface TreeViewMenuProps {
 
   // Auto Layout
   onAutoLayout: () => void;
+  /** Same arrangement as Auto Layout, bent into half-rings around a hub. */
+  onFanLayout: () => void;
 }
 
 export function TreeViewMenu(props: TreeViewMenuProps) {
@@ -109,6 +111,7 @@ export function TreeViewMenu(props: TreeViewMenuProps) {
     onRenameLayout,
     onDeleteLayout,
     onAutoLayout,
+    onFanLayout,
   } = props;
   const t = useTranslations('tree.viewMenu');
   const tGroups = useTranslations('tree.viewMenu.groups');
@@ -124,7 +127,8 @@ export function TreeViewMenu(props: TreeViewMenuProps) {
   return (
     <MenubarMenu>
       <MenubarTrigger className="text-xs">{t('trigger')}</MenubarTrigger>
-      <MenubarContent align="start">
+      {/* Taller than a laptop screen: scroll instead of running off it. */}
+      <MenubarContent align="start" collisionPadding={8} className="max-h-(--radix-menubar-content-available-height) overflow-y-auto">
         <MenubarLabel>{tGroups('nodeStyle')}</MenubarLabel>
         <MenubarRadioGroup
           value={nodeStyle}
@@ -279,6 +283,7 @@ export function TreeViewMenu(props: TreeViewMenuProps) {
           {t('autoLayout')}
           <MenubarShortcut>{formatShortcut('Mod Shift L')}</MenubarShortcut>
         </MenubarItem>
+        <MenubarItem onSelect={onFanLayout}>{t('autoLayoutFan')}</MenubarItem>
       </MenubarContent>
     </MenubarMenu>
   );

@@ -9,6 +9,8 @@ import {
 } from '@xyflow/react';
 import type { EdgeStyle } from '@/lib/tree/view-prefs-storage';
 import { useBusOffset } from '@/lib/tree/use-bus-lanes';
+import { useFanHub } from '@/lib/tree/fan-context';
+import { getFanEdgePath } from '@/lib/tree/fan-layout';
 
 type ParentChildEdgeType = Edge<{
   validationStatus: string;
@@ -117,10 +119,20 @@ function ParentChildEdgeComponent({
   const child = useInternalNode(target);
   const busOffset = useBusOffset(data?.familyId, child?.internals.positionAbsolute.y);
 
+  const fan = useFanHub();
+
   let edgePath: string | null = null;
   const a = nodeBox(primary);
   const b = nodeBox(coParent);
-  if (a && b) {
+  const c = nodeBox(child);
+  if (fan && a && c) {
+    // Fan: from the middle of the couple (or the one parent) out along the
+    // rings to the child. Partners on one ring are not level, so only
+    // their distance decides whether they count as side by side.
+    const together = b && Math.hypot(a.cx - b.cx, a.cy - b.cy) <= (a.w + b.w) / 2 + 120;
+    const from = together ? { x: (a.cx + b.cx) / 2, y: (a.cy + b.cy) / 2 } : { x: a.cx, y: a.cy };
+    edgePath = getFanEdgePath(fan, from, { x: c.cx, y: c.cy }, data?.pathStyle === 'straight');
+  } else if (a && b) {
     // Only use the junction when the two parents are actually neighbours on
     // the same row. After free dragging (or with a spouse in between) the
     // midpoint could land on another card, so fall back to the plain edge.
