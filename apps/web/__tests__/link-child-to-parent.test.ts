@@ -6,6 +6,7 @@ import * as schema from '@ancstra/db/schema';
 import {
   linkChildToParent,
   mergeSharedChildrenIntoCouple,
+  childrenWithOnlyParent,
   TooManyParentsError,
 } from '../lib/queries';
 
@@ -270,5 +271,40 @@ describe('mergeSharedChildrenIntoCouple', () => {
     const fam = crypto.randomUUID();
     db.insert(families).values({ id: fam, partner1Id: mom, createdAt: now, updatedAt: now }).run();
     expect(await mergeSharedChildrenIntoCouple(db as any, fam)).toEqual({ movedChildIds: [], sourceFamilyIds: [] });
+  });
+});
+
+describe('childrenWithOnlyParent', () => {
+  const fam = (p1: string | null, p2: string | null, kids: string[]) => {
+    const now = new Date().toISOString();
+    const id = crypto.randomUUID();
+    db.insert(families).values({ id, partner1Id: p1, partner2Id: p2, createdAt: now, updatedAt: now }).run();
+    for (const k of kids) {
+      db.insert(children).values({ id: crypto.randomUUID(), familyId: id, personId: k, createdAt: now }).run();
+    }
+    return id;
+  };
+
+  it('lists children whose only parent family is this one-parent family', async () => {
+    const vlad = makePerson();
+    const marina = makePerson();
+    const [a, b, c] = [makePerson(), makePerson(), makePerson()];
+    const other = makePerson();
+    fam(vlad, null, [a, b]);
+    fam(vlad, marina, [c]); // already has both parents
+    fam(null, other, [b]); // b has another parent elsewhere
+
+    expect(await childrenWithOnlyParent(db as any, vlad)).toEqual([a]);
+    expect(await childrenWithOnlyParent(db as any, marina)).toEqual([]);
+  });
+
+  it('ignores deleted families and deleted children', async () => {
+    const p = makePerson();
+    const [a, b] = [makePerson(), makePerson()];
+    const f = fam(p, null, [a]);
+    fam(p, null, [b]);
+    db.update(families).set({ deletedAt: new Date().toISOString() }).where(eq(families.id, f)).run();
+    db.update(persons).set({ deletedAt: new Date().toISOString() }).where(eq(persons.id, b)).run();
+    expect(await childrenWithOnlyParent(db as any, p)).toEqual([]);
   });
 });

@@ -1,15 +1,9 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
-import {
-  persons,
-  addChildToFamily,
-  removeChildFromFamily,
-  refreshRelatedSummaries,
-  refreshSummary,
-} from '@ancstra/db';
+import { persons } from '@ancstra/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
-import { linkChildToParent, softDeleteFamilyIfEmpty, TooManyParentsError } from '@/lib/queries';
+import { applyChildLink, linkChildToParent, TooManyParentsError } from '@/lib/queries';
 import { z } from 'zod/v3';
 
 const schema = z.object({
@@ -67,22 +61,8 @@ export async function POST(request: Request) {
       }
       throw e;
     }
-    const { familyId, childLinked, movedFromFamilyId, slotFilledChildIds } = result;
-
-    if (childLinked) {
-      if (movedFromFamilyId) {
-        // The old children row is gone and the new one exists; the re-walk
-        // rebuilds the child's ancestor paths through the new family.
-        await removeChildFromFamily(familyDb, movedFromFamilyId, childId);
-        await softDeleteFamilyIfEmpty(familyDb, movedFromFamilyId);
-      }
-      const linked = slotFilledChildIds ?? [childId];
-      for (const id of linked) {
-        await addChildToFamily(familyDb, familyId, id);
-        await refreshRelatedSummaries(familyDb, id);
-      }
-      await refreshSummary(familyDb, parentId);
-    }
+    const { familyId, movedFromFamilyId } = result;
+    await applyChildLink(familyDb, result, parentId, childId);
 
     revalidateTag('tree-data', { expire: 0 });
     revalidateTag('persons', { expire: 0 });
