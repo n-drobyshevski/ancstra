@@ -12,7 +12,9 @@ import { ACTIVE_FAMILY_HINT_COOKIE } from './lib/auth/active-family-hint-cookie'
 
 const handleI18n = createIntlMiddleware(routing);
 
-const PUBLIC_PATHNAMES = ['/login', '/signup', '/join', '/create-family'];
+// `/oauth/authorize` sends signed-out users to /login itself, with a
+// callbackUrl back to the exact authorization request (ADR-020).
+const PUBLIC_PATHNAMES = ['/login', '/signup', '/join', '/create-family', '/oauth'];
 const LOCALE_PREFIX_RE = new RegExp(
   `^/(?:${routing.locales.join('|')})(?=/|$)`,
 );
@@ -414,11 +416,12 @@ export async function proxy(...args: Parameters<typeof authedProxy>) {
 
 // Matcher: include all UI routes (so intl middleware fires) but skip api/auth,
 // api/debug (no session), api/mcp (bearer-token auth inside the route, no
-// session cookie), monitoring tunnel, Next internals, and dotted files.
+// session cookie), api/oauth + .well-known (OAuth endpoints called by other
+// servers, ADR-020), monitoring tunnel, Next internals, and dotted files.
 // Auth API routes still get the next-auth handler at the route level, just
 // not this proxy.
 export const config = {
   matcher: [
-    '/((?!api/auth|api/debug|api/mcp|monitoring|_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]+$).*)',
+    '/((?!api/auth|api/debug|api/mcp|api/oauth|\\.well-known|monitoring|_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]+$).*)',
   ],
 };

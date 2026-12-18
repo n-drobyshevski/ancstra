@@ -121,6 +121,15 @@ export function ClaudeConnectorTokens() {
         <CardDescription>{t('description')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
+        <section className="space-y-3 rounded-md border bg-muted/30 p-4" aria-labelledby="connector-app-heading">
+          <div className="space-y-1">
+            <h3 id="connector-app-heading" className="text-sm font-medium">{t('appHeading')}</h3>
+            <p className="text-sm text-muted-foreground">{t('appSteps')}</p>
+          </div>
+          <CopyField label={t('appUrlLabel')} value={endpoint} />
+        </section>
+
+        <h3 className="text-sm font-medium">{t('codeHeading')}</h3>
         {created ? (
           <div className="space-y-4 rounded-md border p-4" role="status">
             <div>
@@ -206,7 +215,11 @@ export function ClaudeConnectorTokens() {
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-medium">{tok.name}</span>
-                      <code className="font-mono text-xs text-muted-foreground">{tok.tokenPrefix}…</code>
+                      {tok.connectedApp ? (
+                        <Badge variant="secondary">{t('connectedAppBadge')}</Badge>
+                      ) : (
+                        <code className="font-mono text-xs text-muted-foreground">{tok.tokenPrefix}…</code>
+                      )}
                       {tok.scopes.includes('promote') && <Badge variant="outline">{t('promoteBadge')}</Badge>}
                       {tok.expired && <Badge variant="secondary">{t('expiredBadge')}</Badge>}
                     </div>
