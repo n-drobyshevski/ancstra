@@ -79,8 +79,8 @@ export async function POST(
     // For web_search, check configured engine
     if (provider.providerType === 'web_search') {
       const config = provider.config ? JSON.parse(provider.config) : {};
-      const searxngUrl = config.baseUrl || process.env.SEARXNG_URL;
-      const braveKey = config.apiKey || process.env.BRAVE_API_KEY;
+      const searxngUrl = (config.baseUrl || process.env.SEARXNG_URL)?.trim();
+      const braveKey = (config.apiKey || process.env.BRAVE_API_KEY)?.trim();
 
       if (!searxngUrl && !braveKey) {
         return NextResponse.json({

@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Authentication', () => {
-  test('login page loads with form and OAuth buttons', async ({ page }) => {
+  test('login page loads with the form and no OAuth buttons', async ({ page }) => {
     await page.goto('/login');
     await expect(page.getByLabel('Email')).toBeVisible();
     await expect(page.getByLabel('Password', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: /sign in/i })).toBeVisible();
+    await expect(page.getByRole('button', { name: /continue with google/i })).toHaveCount(0);
   });
 
   test('unauthenticated user redirects to login', async ({ page }) => {
