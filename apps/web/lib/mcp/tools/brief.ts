@@ -201,7 +201,7 @@ async function conflictsOf(db: FamilyDatabase, factsheetIds: string[]) {
  * entry's id, by the entry's host, id or name in a log entry's label or
  * query, or by the host of a saved page.
  */
-function notSearchedFor(
+export function notSearchedFor(
   places: Array<string | null | undefined>,
   years: { from: number; to: number } | undefined,
   log: Array<{ kind: string; text: string }>,

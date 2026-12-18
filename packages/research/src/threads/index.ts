@@ -17,7 +17,7 @@ export { listThreads, getThread, getPersonsTouchedByThread, getThreadsForPerson 
 export type { ThreadTouchSummary } from './queries';
 export { listCandidates, planCandidateChanges, applyCandidateChanges, compareCandidates, datesFromFacts, threadExists } from './candidates';
 export type { CandidateItem, CandidateRow, PlannedCandidateChange, CandidateComparison, TargetData, FactLike } from './candidates';
-export { checkParentChild, checkSpouses } from './candidate-checks';
+export { checkParentChild, checkSpouses, checkLifespan } from './candidate-checks';
 export type { DateCheck, PersonDates } from './candidate-checks';
 export { pauseThread, resolveThread, abandonThread, resumeThread } from './lifecycle';
 export { updateThread } from './update';

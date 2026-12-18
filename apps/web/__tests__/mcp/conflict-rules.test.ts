@@ -4,7 +4,8 @@ import { setupMcpFamily, seedToken as seedTokenFor, callTool } from './harness';
 
 const mcp = setupMcpFamily({ familyName: 'Testovas', tmpPrefix: 'ancstra-mcp-conflicts-' });
 
-async function sheetWith(token: string, facts: Array<{ type: string; value: string }>) {
+/** `ready` is only for factsheets without unresolved conflicts: build_factsheet refuses ready otherwise. */
+async function sheetWith(token: string, facts: Array<{ type: string; value: string }>, ready = true) {
   const source = await callTool(token, 'save_source', {
     title: 'Parish register, Testville',
     url: `https://example.org/records/${Math.random().toString(36).slice(2)}`,
@@ -14,7 +15,7 @@ async function sheetWith(token: string, facts: Array<{ type: string; value: stri
     source_id: source.data.sourceId,
     facts: facts.map((f) => ({ ...f, confidence: 'medium' })),
   });
-  const sheet = await callTool(token, 'build_factsheet', { title: 'Jan Testov', fact_ids: added.data.factIds, ready: true });
+  const sheet = await callTool(token, 'build_factsheet', { title: 'Jan Testov', fact_ids: added.data.factIds, ready });
   return sheet.data.factsheetId as string;
 }
 
@@ -46,7 +47,7 @@ describe('conflict rules through MCP', () => {
       { type: 'parent_name', value: 'Nikolai Testov' },
       { type: 'birth_date', value: '1903' },
       { type: 'birth_date', value: '1911' },
-    ]);
+    ], false);
     const { data } = await callTool(token, 'get_factsheet', { factsheet_id: id });
     expect(data.conflicts.map((c: { type: string }) => c.type).sort()).toEqual(['birth_date', 'parent_name']);
     expect(data.promotable).toBe(false);

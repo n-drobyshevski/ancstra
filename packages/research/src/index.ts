@@ -90,6 +90,8 @@ export type { ConflictPair } from './facts/conflicts';
 export { disputeFact, disputeBlocker, disputeMessage, FactDisputeError } from './facts/dispute';
 export type { FactDisputeCode } from './facts/dispute';
 export { compareFactValues, analyzeFacts } from './facts/conflict-rules';
+export { resolveName } from './facts/name-from-facts';
+export type { ResolvedName } from './facts/name-from-facts';
 export * from './evidence';
 export type { ValueRelation, RuleFact, FactAnalysis, FactFinding } from './facts/conflict-rules';
 
@@ -113,6 +115,9 @@ export {
   analyzeFactsheet,
   resolveFactsheetConflict,
   isFactsheetPromotable,
+  reviewFactsheet,
+  livingPersonsOfFactsheets,
+  describeBlocking,
   checkDuplicates,
   scoreFactsheetAgainstPerson,
   LIKELY_DUPLICATE_SCORE,
@@ -145,6 +150,9 @@ export {
   _forceRepromoteClusterMemberInTransaction,
 } from './factsheets';
 export type {
+  Issue,
+  IssueSeverity,
+  FactsheetReview,
   CreateFactsheetInput,
   UpdateFactsheetInput,
   FactsheetFilters,
@@ -213,6 +221,7 @@ export {
   threadExists,
   checkParentChild,
   checkSpouses,
+  checkLifespan,
   pauseThread,
   resolveThread,
   abandonThread,

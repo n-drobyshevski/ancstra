@@ -15,6 +15,8 @@ import {
   createThread,
   analyzeFactsheet,
   detectFactsheetConflicts,
+  describeBlocking,
+  reviewFactsheet,
   getFactsheet,
   getThread,
   isFactsheetPromotable,
@@ -43,6 +45,7 @@ import {
   decodeCursor, encodeCursor, isSexValue, logThreadEvent, revalidateResearch, threadArg,
 } from './shared';
 import { searchLogView } from './views';
+import { reviewView } from './review';
 import { derivedFromArg, loadSources, nothingSaved, quoteArg, quoteProblems, sourceKindArg } from './evidence';
 
 export async function assertPersons(db: FamilyDatabase, ids: string[]) {
@@ -584,7 +587,7 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Create or extend a factsheet',
       description:
-        'Group facts into a factsheet: one hypothesis about one person not yet (or not certainly) in the tree. Omit factsheet_id to create one (title required). Set ready=true when the evidence is complete; the user reviews ready factsheets and decides whether to promote them. Returns conflicts and likely duplicates in the tree.',
+        'Group facts into a factsheet: one hypothesis about one person not yet (or not certainly) in the tree. Omit factsheet_id to create one (title required). Set ready=true when the evidence is complete; the user reviews ready factsheets and decides whether to promote them. ready=true is refused while review_factsheet finds blocking issues (an unsourced fact, a quote not in its source, an unresolved conflict, impossible dates, a parent known only from a patronymic, a tie to a living person): the facts and title are still saved, the factsheet stays a draft and the issues are listed. check_only=true returns that review without writing anything. Already-ready factsheets keep their status. Returns conflicts and likely duplicates in the tree.',
       inputSchema: z.object({
         family: familyArg,
         factsheet_id: z.string().optional(),
@@ -592,6 +595,7 @@ export function registerResearchTools(server: McpServer) {
         fact_ids: z.array(z.string()).max(100).default([]),
         notes: z.string().max(4000).optional().describe('Reasoning: why these facts are the same person, what is still uncertain.'),
         ready: z.boolean().default(false),
+        check_only: z.boolean().default(false).describe('Only review the factsheet as it is (needs factsheet_id): returns the review_factsheet result and writes nothing, so title, notes, fact_ids and ready are not applied.'),
         thread_id: threadArg,
       }),
       annotations: ADDITIVE,
@@ -600,8 +604,19 @@ export function registerResearchTools(server: McpServer) {
       const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
       await assertThread(fam.db, input.thread_id);
 
+      if (input.check_only) {
+        if (!input.factsheet_id) throw new McpToolError('check_only reviews an existing factsheet: pass factsheet_id.');
+        if (input.fact_ids.length > 0) throw new McpToolError('check_only writes nothing, so fact_ids are not applied: add them first, or leave them out.');
+        const existing = await fam.db.select({ id: factsheets.id, status: factsheets.status }).from(factsheets).where(eq(factsheets.id, input.factsheet_id)).get();
+        if (!existing) throw new McpToolError(`No factsheet ${input.factsheet_id}.`);
+        return { factsheetId: existing.id, checkOnly: true, status: existing.status, ...reviewView(await reviewFactsheet(fam.db, existing.id)) };
+      }
+
       let factsheetId = input.factsheet_id;
       const isNew = !factsheetId;
+      const alreadyReady = factsheetId
+        ? (await fam.db.select({ status: factsheets.status }).from(factsheets).where(eq(factsheets.id, factsheetId)).get())?.status === 'ready'
+        : false;
       if (factsheetId) {
         await assertFactsheets(fam.db, [factsheetId]);
       } else {
@@ -632,8 +647,6 @@ export function registerResearchTools(server: McpServer) {
       if (!isNew && (input.title || input.notes !== undefined)) {
         await updateFactsheet(fam.db, factsheetId, { title: input.title?.trim(), notes: input.notes });
       }
-      if (input.ready) await updateFactsheet(fam.db, factsheetId, { status: 'ready' });
-
       if (isNew) {
         await logThreadEvent(fam.db, input.thread_id, {
           eventType: 'factsheet_created',
@@ -641,6 +654,18 @@ export function registerResearchTools(server: McpServer) {
           factsheetId,
           payload: { via: 'mcp' },
         });
+      }
+      if (input.ready && !alreadyReady) {
+        // The check applies when a factsheet is being set to ready, not to ones that already are.
+        const { blocking } = await reviewFactsheet(fam.db, factsheetId);
+        if (blocking.length > 0) {
+          revalidateResearch();
+          revalidateTag(`factsheet-${factsheetId}`, 'max');
+          throw new McpToolError(
+            `Factsheet ${factsheetId} was saved as a draft but not marked ready: ${blocking.length} blocking issue${blocking.length === 1 ? '' : 's'}.\n${describeBlocking(blocking)}\nFix them (update_facts, resolve_conflict, …) and call build_factsheet with ready=true again; build_factsheet with check_only=true shows the review without writing.`,
+          );
+        }
+        await updateFactsheet(fam.db, factsheetId, { status: 'ready' });
       }
       revalidateResearch();
       revalidateTag(`factsheet-${factsheetId}`, 'max');
@@ -651,7 +676,7 @@ export function registerResearchTools(server: McpServer) {
       ]);
       return {
         factsheetId,
-        status: input.ready ? 'ready' : undefined,
+        status: input.ready || alreadyReady ? 'ready' : undefined,
         conflicts: conflicts.map((c) => ({ type: c.factType, values: c.facts.map((f) => f.factValue) })),
         duplicates: duplicates.slice(0, 5).map(maskDuplicate),
       };
