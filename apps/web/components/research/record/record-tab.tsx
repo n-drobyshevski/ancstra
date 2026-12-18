@@ -2,7 +2,7 @@
 
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { Pencil, Heart, Users, Link2, Trash2, Plus, UserPlus, ChevronRight } from 'lucide-react';
@@ -530,7 +530,7 @@ function PersonRow({
 
   return (
     <li>
-      <Link
+      <IntentPrefetchLink
         href={`/persons/${person.id}`}
         onClick={(e) => {
           // Let modifier-clicks through for "open in new tab"
@@ -552,7 +552,7 @@ function PersonRow({
           </span>
         </span>
         <ChevronRight className="size-4 shrink-0 self-center text-muted-foreground/50" aria-hidden />
-      </Link>
+      </IntentPrefetchLink>
     </li>
   );
 }

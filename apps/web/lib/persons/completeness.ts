@@ -1,5 +1,7 @@
 import type { PersonListItem } from '@ancstra/shared';
-import { COMPLETENESS_WEIGHTS, type CompletenessKey } from '@ancstra/shared';
+// The subpath, not the barrel: the barrel also exports the pino logger,
+// which this file would otherwise pull into the browser bundle.
+import { COMPLETENESS_WEIGHTS, type CompletenessKey } from '@ancstra/shared/completeness';
 
 // Re-export so existing imports from this module continue to work.
 export { COMPLETENESS_WEIGHTS, type CompletenessKey };

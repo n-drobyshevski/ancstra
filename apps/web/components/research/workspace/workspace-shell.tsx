@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useEffect, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { ChevronLeft, Pencil, Search, Sparkles } from 'lucide-react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
@@ -15,17 +16,24 @@ import { ResearchBreadcrumb } from '../breadcrumb';
 import { useBadgeCounts } from '@/lib/research/badge-counts-client';
 import { setLastWorkspace } from '@/lib/research/activity';
 import { RecordTab } from '../record/record-tab';
-import { BoardTab } from '../board/board-tab';
-import { ConflictsTab } from '../conflicts/conflicts-tab';
-import { TimelineTab } from '../timeline/timeline-tab';
-import { HintsPanel } from '../hints/hints-panel';
-import { MatrixTab } from '../matrix/matrix-tab';
-import { CanvasTab } from '../canvas/canvas-tab';
-import { ProofTab } from '../proof/proof-tab';
-import { FactsheetsTab } from '../factsheets/factsheets-tab';
-import { ResearchBiographyTab } from '../biography/biography-tab';
-import { ResearchLogSection } from './research-log/research-log-section';
 import { RoleGate } from '@/components/auth/role-gate';
+import { TabContentSkeleton } from './tab-content-skeleton';
+import { workspaceTabLoaders } from './tab-loaders';
+
+// Only the Record tab is open when the page loads, so the other tabs' code
+// (timeline, canvas with React Flow, factsheets, matrix…) is fetched the
+// first time someone opens them instead of on every person page.
+const loading = () => <TabContentSkeleton />;
+const BoardTab = dynamic(workspaceTabLoaders.board, { loading });
+const ConflictsTab = dynamic(workspaceTabLoaders.conflicts, { loading });
+const TimelineTab = dynamic(workspaceTabLoaders.timeline, { loading });
+const HintsPanel = dynamic(workspaceTabLoaders.hints, { loading });
+const MatrixTab = dynamic(workspaceTabLoaders.matrix, { loading });
+const CanvasTab = dynamic(workspaceTabLoaders.canvas, { loading });
+const ProofTab = dynamic(workspaceTabLoaders.proof, { loading });
+const FactsheetsTab = dynamic(workspaceTabLoaders.factsheets, { loading });
+const ResearchBiographyTab = dynamic(workspaceTabLoaders.biography, { loading });
+const ResearchLogSection = dynamic(workspaceTabLoaders['research-log'], { loading });
 
 interface WorkspaceShellProps {
   person: PersonDetail;

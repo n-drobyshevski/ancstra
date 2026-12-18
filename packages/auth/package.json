@@ -33,6 +33,10 @@
     "./experimental": {
       "types": "./src/experimental.ts",
       "default": "./src/experimental.ts"
+    },
+    "./experimental-keys": {
+      "types": "./src/experimental-keys.ts",
+      "default": "./src/experimental-keys.ts"
     }
   },
   "scripts": {

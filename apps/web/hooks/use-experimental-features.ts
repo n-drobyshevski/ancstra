@@ -6,7 +6,7 @@ import {
   type ExperimentalFeatureKey,
   type PreviewFeatureKey,
   type ResolvedExperimentalState,
-} from '@ancstra/auth/experimental';
+} from '@ancstra/auth/experimental-keys';
 import { trpc } from '@/lib/trpc/client';
 import { useServerNavState } from '@/lib/nav/server-nav-state';
 
