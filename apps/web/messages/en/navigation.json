@@ -36,7 +36,8 @@
   },
   "mobileDock": {
     "ariaLabel": "Primary navigation",
-    "more": "More"
+    "more": "More",
+    "moreDescription": "Research, data, settings and help"
   },
   "fab": {
     "actions": {

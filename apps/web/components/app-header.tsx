@@ -11,11 +11,9 @@ import { useHeaderContent } from '@/lib/header-context';
 import { FamilySwitcher } from '@/components/layout/family-switcher';
 import { UserButton } from '@/components/auth/user-button';
 import { LocaleSwitcher } from '@/components/sidebar/locale-switcher';
-import { SIDEBAR_VARIANT } from '@/components/layout/mobile-nav';
 import { Skeleton } from '@/components/ui/skeleton';
 import { formatShortcut } from '@/lib/tree/format-shortcut';
 import { routing } from '@/i18n/routing';
-import { cn } from '@/lib/utils';
 
 type SectionKey =
   | 'dashboard' | 'people' | 'tree' | 'research' | 'inbox' | 'factsheets' | 'threads'
@@ -72,16 +70,10 @@ export function AppHeader({ title }: { title?: string }) {
     : null);
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
-      <SidebarTrigger
-        className={cn(
-          '-ml-2 md:-ml-1',
-          // tabbar-full variant replaces the hamburger drawer with a 5-tab
-          // bottom bar on mobile — hide the trigger so users don't open an
-          // empty drawer behind the tab bar.
-          SIDEBAR_VARIANT === 'tabbar-full' && 'max-md:hidden',
-        )}
-      />
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4 max-sm:gap-1 max-sm:px-2">
+      {/* Phones have no hamburger: "More" in the bottom bar opens the rest
+          of the navigation, so a second way in at the top only duplicated it. */}
+      <SidebarTrigger className="-ml-1 max-md:hidden" />
 
       {/* Where am I: family › page. The family is the switcher itself, so the
           thing you'd want to change sits exactly where you read it. */}
@@ -92,7 +84,9 @@ export function AppHeader({ title }: { title?: string }) {
         {trail && (
           <>
             <span aria-hidden className="select-none px-0.5 text-muted-foreground/50 max-sm:hidden">/</span>
-            <div className="min-w-0 flex-1 max-sm:hidden">{trail}</div>
+            {/* On phones the family shrinks to its mark and the page name
+                becomes the header's title. */}
+            <div className="min-w-0 flex-1 max-sm:text-base max-sm:font-semibold max-sm:[&>span]:text-foreground max-sm:[&>span]:text-base">{trail}</div>
           </>
         )}
       </nav>
@@ -102,7 +96,7 @@ export function AppHeader({ title }: { title?: string }) {
         size="sm"
         // Below sm: search collapses to a square icon-only button so the
         // header items don't collide on phones.
-        className="h-8 gap-2 text-muted-foreground max-sm:size-9 max-sm:gap-0 max-sm:p-0 sm:w-44 sm:justify-start"
+        className="h-8 gap-2 text-muted-foreground max-sm:size-11 max-sm:gap-0 max-sm:rounded-full max-sm:border-0 max-sm:p-0 max-sm:shadow-none sm:w-44 sm:justify-start"
         aria-label={t('search')}
         aria-keyshortcuts="Meta+K Control+K"
         onClick={() =>
@@ -111,7 +105,7 @@ export function AppHeader({ title }: { title?: string }) {
           )
         }
       >
-        <Search className="size-3.5" />
+        <Search className="size-3.5 max-sm:size-5" />
         <span className="hidden text-xs sm:inline">{t('search')}</span>
         {shortcut && (
           <kbd className="pointer-events-none ml-auto hidden rounded border bg-muted px-1 font-sans text-[10px] text-muted-foreground sm:inline">

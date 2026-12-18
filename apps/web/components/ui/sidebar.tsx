@@ -301,6 +301,7 @@ function Sidebar({
   side = "left",
   variant = "sidebar",
   collapsible = "offcanvas",
+  mobile = "sheet",
   className,
   children,
   dir,
@@ -309,6 +310,9 @@ function Sidebar({
   side?: "left" | "right"
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
+  /** "none": render nothing on phones, the caller provides its own mobile
+   *  navigation (Ancstra: the bottom bar's "More" sheet). */
+  mobile?: "sheet" | "none"
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
   // Destructured at render top so React Compiler doesn't see member access
@@ -341,6 +345,8 @@ function Sidebar({
       </div>
     )
   }
+
+  if (isMobile && hydrated && mobile === "none") return null
 
   if (isMobile && hydrated) {
     return (
