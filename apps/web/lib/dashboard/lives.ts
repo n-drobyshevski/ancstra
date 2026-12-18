@@ -1,4 +1,5 @@
 import type { TreeData } from '@ancstra/shared';
+import { dateQualifierOf } from '@ancstra/shared/date-fields';
 import { buildFamilyIndex, computeGenerations } from '@/lib/tree/generations';
 
 /**
@@ -45,7 +46,7 @@ export function parseYear(raw: string | null | undefined): { year: number; appro
   if (!m) return null;
   return {
     year: Number(m[0]),
-    approximate: /^(ABT|EST|CAL|BEF|AFT|BET|ABOUT|C\.?)\b/i.test(String(raw).trim()),
+    approximate: dateQualifierOf(String(raw)) !== null,
   };
 }
 

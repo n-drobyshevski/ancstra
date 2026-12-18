@@ -1,3 +1,5 @@
+import { dateQualifierOf, modifierToQualifier } from '@ancstra/shared/date-fields';
+
 /**
  * Year-only labels for tree cards. Full dates stay in the detail panel and
  * the card's title attribute; the card itself shows a scannable lifespan
@@ -6,14 +8,19 @@
  * Qualifiers use language-neutral marks so no translation is needed:
  * `~1880` (about / estimated / calculated / between), `<1880` (before),
  * `>1880` (after).
+ *
+ * The qualifier comes from the stored modifier when the caller has it, else
+ * from the date text read with the same parser as the date input (so
+ * "before", "до", "c." work as well as "BEF").
  */
-export function yearLabel(raw: string | null | undefined): string | null {
+export function yearLabel(raw: string | null | undefined, modifier?: string | null): string | null {
   if (raw == null) return null;
   const s = String(raw).trim();
   if (!s) return null;
   const year = s.match(/\d{4}/)?.[0] ?? s.match(/\b\d{3}\b/)?.[0];
   if (!year) return null;
-  const q = s.match(/^(ABT|EST|CAL|BEF|AFT|BET)\b\.?/i)?.[1]?.toUpperCase();
+  const stored = modifierToQualifier(modifier);
+  const q = stored !== undefined ? stored : dateQualifierOf(s);
   if (q === 'BEF') return `<${year}`;
   if (q === 'AFT') return `>${year}`;
   if (q) return `~${year}`;

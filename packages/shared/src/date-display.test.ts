@@ -104,3 +104,11 @@ describe('numeric dates', () => {
     expect(f('ABT 29.02.1948', 'en')).toBe('about 29 Feb 1948');
   });
 });
+
+describe('typed qualifier words', () => {
+  it('reads words the input accepts', () => {
+    expect(f('before 1561', 'en')).toBe('before 1561');
+    expect(f('до 1561', 'en')).toBe('before 1561');
+    expect(f('около 1880', 'ru')).toBe('ок. 1880');
+  });
+});
