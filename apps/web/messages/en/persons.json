@@ -475,6 +475,53 @@
       "deleteFailed": "Couldn't delete this person",
       "cancel": "Cancel"
     },
-    "loading": "Loading person"
+    "loading": "Loading person",
+    "timeline": {
+      "addEvent": "Add event",
+      "emptyTitle": "No events yet",
+      "emptyHint": "Add an event, or extract facts from sources on the Board tab.",
+      "gap": "{years, plural, one {about # year} other {about # years}} with no records",
+      "undated": "Undated",
+      "eventBadge": "Event",
+      "disputed": "Disputed",
+      "edit": "Edit {type}",
+      "delete": "Delete {type}",
+      "dispute": "Dispute {type}",
+      "deleteTitle": "Delete this {type} event?",
+      "deleteBody": "It's removed from this person's timeline. This can't be undone.",
+      "deleteAction": "Delete",
+      "cancel": "Cancel",
+      "deleted": "Event deleted",
+      "deleteFailed": "Couldn't delete the event",
+      "disputeTitle": "Dispute this event",
+      "disputeBody": "The event stays on the timeline, marked as disputed so you can come back to it.",
+      "disputeAction": "Dispute",
+      "disputePlaceholder": "What doesn't add up?",
+      "disputedToast": "Event marked as disputed",
+      "disputeFailed": "Couldn't dispute the event"
+    },
+    "eventForm": {
+      "type": "Event",
+      "modifier": "Date is",
+      "date": "Date",
+      "place": "Place",
+      "description": "Description",
+      "datePlaceholder": "15 Mar 1845",
+      "placePlaceholder": "Gomel, Belarus",
+      "modifiers": {
+        "exact": "Exact",
+        "about": "About",
+        "estimated": "Estimated",
+        "before": "Before",
+        "after": "After",
+        "between": "Between"
+      },
+      "add": "Add event",
+      "update": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "saveFailed": "Couldn't save the event",
+      "networkError": "No connection. Try again."
+    }
   }
 }

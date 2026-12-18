@@ -16,6 +16,7 @@ const enMessages: any = {
     medium:  { meaning: 'One credible source supports this.',     typical: 'Single secondary.',   formula: 'Computed when avg evidence score 0.55-0.85.' },
     low:     { meaning: 'Weak or single uncited source.',         typical: 'Uncited inference.',  formula: 'Computed when avg evidence score 0.20-0.55.' },
     unknown: { meaning: 'Insufficient evidence to band.',         typical: 'No supporting source.', formula: 'Computed when avg evidence score < 0.20.' },
+    bands:   { high: 'High', medium: 'Medium', low: 'Low', unknown: 'Unknown', aria: 'Confidence: {band}' },
   },
 };
 
@@ -26,15 +27,20 @@ function renderWithIntl(ui: React.ReactElement, locale: Locale = 'en') {
 }
 
 describe('ConfidenceChip', () => {
-  it.each(['high', 'medium', 'low', 'unknown'] as const)('renders chip with band name for %s', (band) => {
+  it.each([
+    ['high', 'High'],
+    ['medium', 'Medium'],
+    ['low', 'Low'],
+    ['unknown', 'Unknown'],
+  ] as const)('renders chip with the translated band name for %s', (band, name) => {
     renderWithIntl(<ConfidenceChip band={band} />);
     // getByText throws if not found — implicit assertion
-    expect(screen.getByText(band)).toBeDefined();
+    expect(screen.getByText(name)).toBeDefined();
   });
 
   it('renders inert variant without hover-card wrapper', () => {
     renderWithIntl(<ConfidenceChip band="high" inert />);
-    expect(screen.getByText('high')).toBeDefined();
+    expect(screen.getByText('High')).toBeDefined();
     // No HoverCard trigger → no button element
     expect(screen.queryByRole('button')).toBeNull();
   });
