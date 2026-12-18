@@ -7,6 +7,8 @@ import { normalizeName } from '@ancstra/shared/name-normalize';
 interface LocalTreeResult {
   id: string;
   name: string;
+  /** True for a living person: name and every detail are already withheld. */
+  isLiving: boolean;
   sex: string;
   birthDate: string | null;
   birthPlace: string | null;
@@ -108,6 +110,7 @@ export async function executeSearchLocalTree(
 
   return rows.map(row => ({
     id: row.id,
+    isLiving: Boolean(row.is_living),
     name: row.is_living
       ? 'Living Person'
       : `${row.given_name} ${row.surname}`,

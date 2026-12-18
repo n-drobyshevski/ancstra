@@ -30,6 +30,7 @@ import { parseYear, personLinkContext } from '@/lib/research/link-context';
 import type { FamilyDatabase } from '@ancstra/db';
 import { McpToolError, openFamily } from '../auth';
 import { runTool } from '../tool-kit';
+import { assertNotLiving, maskDuplicate } from '../privacy';
 import { ADDITIVE, READ_ONLY, assertThread, familyArg, logThreadEvent, threadArg } from './shared';
 
 const FACT_TYPES = [
@@ -55,6 +56,7 @@ async function assertPersons(db: FamilyDatabase, ids: string[]) {
     .all();
   const missing = unique.filter((id) => !found.some((r) => r.id === id));
   if (missing.length > 0) throw new McpToolError(`Unknown person id(s): ${missing.join(', ')}.`);
+  await assertNotLiving(db, unique);
 }
 
 async function assertFactsheets(db: FamilyDatabase, ids: string[]) {
@@ -224,6 +226,7 @@ export function registerResearchTools(server: McpServer) {
     },
     runTool('list_research', async (input, { centralDb, caller }) => {
       const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
+      if (input.person_id) await assertNotLiving(fam.db, [input.person_id]);
       const [items, sheets, threads] = await Promise.all([
         listResearchItems(fam.db, input.person_id ? { personId: input.person_id } : undefined),
         listFactsheetsWithCounts(fam.db, input.person_id ? { personId: input.person_id } : {}),
@@ -273,7 +276,7 @@ export function registerResearchTools(server: McpServer) {
           id: l.id, from: l.fromFactsheetId, to: l.toFactsheetId, relationship: l.relationshipType, confidence: l.confidence,
         })),
         conflicts: conflicts.map((c) => ({ type: c.factType, values: c.facts.map((f) => ({ factId: f.id, value: f.factValue })) })),
-        duplicates: duplicates.slice(0, 5),
+        duplicates: duplicates.slice(0, 5).map(maskDuplicate),
         promotable: promotable.promotable,
         blockers: promotable.blockers,
       };
@@ -520,7 +523,7 @@ export function registerResearchTools(server: McpServer) {
         factsheetId,
         status: input.ready ? 'ready' : undefined,
         conflicts: conflicts.map((c) => ({ type: c.factType, values: c.facts.map((f) => f.factValue) })),
-        duplicates: duplicates.slice(0, 5),
+        duplicates: duplicates.slice(0, 5).map(maskDuplicate),
       };
     }),
   );

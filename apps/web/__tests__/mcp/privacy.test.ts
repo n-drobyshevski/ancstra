@@ -1,0 +1,261 @@
+/**
+ * No MCP response may carry the name of a living person from the tree.
+ *
+ * `SCENARIOS` has one entry per tool. The "covers every tool" test fails when
+ * `tools/list` returns a tool with no entry, so a new tool must add a
+ * scenario that points at the living person before it can ship.
+ *
+ * The distinctive surname below belongs to living people only. Inputs in the
+ * scenarios never contain it (except one factsheet that needs an exact name
+ * to reach the strong-duplicate path, whose facts are never echoed), so any
+ * appearance in a response is a leak from the tree.
+ */
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { sql } from 'drizzle-orm';
+import { refreshSummary } from '@ancstra/db';
+import { useMcpFamily, insertPerson, seedToken, rpc, callTool, NOW } from './harness';
+
+const SURNAME = 'Zzlivingtestova';
+const LIVING = 'p-living';
+const LIVING_STALE = 'p-living-stale'; // flagged living but has a death date: reaches a strong duplicate score
+const FATHER = 'p-father';
+const SPOUSE = 'p-spouse';
+const REFUSAL = 'This person may be living. Ancstra does not research living people through the connector.';
+
+const mcp = useMcpFamily({
+  familyName: 'Testovas',
+  tmpPrefix: 'ancstra-mcp-privacy-',
+  seed: async (db) => {
+    await insertPerson(db, { id: LIVING, given: 'Ivan', surname: SURNAME, living: true, birth: '1960', birthPlace: 'Testville' });
+    await insertPerson(db, { id: LIVING_STALE, given: 'Petr', surname: SURNAME, living: true, birth: '1955', birthPlace: 'Testville', death: '2001' });
+    await insertPerson(db, { id: FATHER, given: 'Karl', surname: 'Exampleson', birth: '1925', death: '1990' });
+    await insertPerson(db, { id: SPOUSE, given: 'Maria', surname: 'Exampleson', sex: 'F', birth: '1962', death: '2010' });
+    await db.run(sql`INSERT INTO families (id, partner1_id, relationship_type, created_at, updated_at) VALUES ('fam-1', ${FATHER}, 'married', ${NOW}, ${NOW})`);
+    await db.run(sql`INSERT INTO children (id, family_id, person_id, created_at) VALUES ('ch-1', 'fam-1', ${LIVING}, ${NOW})`);
+    await db.run(sql`INSERT INTO families (id, partner1_id, partner2_id, relationship_type, created_at, updated_at) VALUES ('fam-2', ${LIVING}, ${SPOUSE}, 'married', ${NOW}, ${NOW})`);
+    for (const id of [LIVING, LIVING_STALE, FATHER, SPOUSE]) await refreshSummary(db, id);
+  },
+});
+
+afterEach(() => vi.unstubAllGlobals());
+
+type Call = (name: string, args: Record<string, unknown>) => Promise<{ isError: boolean; text: string; data: any }>;
+/** A scenario returns every response text it produced. */
+type Scenario = (call: Call) => Promise<string[]>;
+
+/** Calls a tool, records its text, returns the parsed result. */
+function recorder(token: string) {
+  const texts: string[] = [];
+  const call: Call = async (name, args) => {
+    const res = await callTool(token, name, args);
+    texts.push(res.text);
+    return res;
+  };
+  return { call, texts };
+}
+
+/** A deceased-person source and a thread, for scenarios that need ids to attach facts to. */
+async function baseline(call: Call) {
+  const thread = await call('start_thread', { title: 'Where was Karl Exampleson born?', person_id: FATHER });
+  const source = await call('save_source', {
+    title: 'Parish register, Testville, 1925',
+    url: `https://example.org/records/${Math.random().toString(36).slice(2)}`,
+    excerpt: 'Karl, son of Jozef Exampleson, baptised in Testville in 1925',
+    person_ids: [FATHER],
+    thread_id: thread.data.threadId,
+  });
+  return { threadId: thread.data.threadId as string, sourceId: source.data.sourceId as string };
+}
+
+/** A draft factsheet that partly matches the living person (given name and birth year), so it lists them as a duplicate. */
+async function lookAlikeFactsheet(call: Call, sourceId: string, ready = false) {
+  const facts = await call('add_facts', {
+    source_id: sourceId,
+    facts: [
+      { type: 'name', value: 'Ivan', confidence: 'low' },
+      { type: 'birth_date', value: '1960', confidence: 'low' },
+    ],
+  });
+  const sheet = await call('build_factsheet', { title: 'Ivan b. 1960 (look-alike)', fact_ids: facts.data.factIds, ready });
+  return sheet.data.factsheetId as string;
+}
+
+const SCENARIOS: Record<string, Scenario> = {
+  list_families: async (call) => {
+    await call('list_families', {});
+    return [];
+  },
+
+  search_people: async (call) => {
+    await call('search_people', { surname: SURNAME });
+    await call('search_people', { given_name: 'Ivan' });
+    await call('search_people', { query: 'Ivan' });
+    await call('search_people', { birth_year: 1960 }); // direct-query path, no FTS
+    await call('search_people', { birth_place: 'Testville' });
+    return [];
+  },
+
+  get_person: async (call) => {
+    await call('get_person', { person_id: LIVING });
+    await call('get_person', { person_id: LIVING_STALE });
+    await call('get_person', { person_id: FATHER }); // child is living
+    await call('get_person', { person_id: SPOUSE }); // spouse is living
+    return [];
+  },
+
+  find_research_gaps: async (call) => {
+    await call('find_research_gaps', {});
+    await call('find_research_gaps', { person_id: LIVING });
+    await call('find_research_gaps', { person_id: SPOUSE });
+    return [];
+  },
+
+  search_record_archives: async (call) => {
+    vi.stubGlobal('fetch', async () => { throw new Error('offline in tests'); });
+    await call('search_record_archives', { query: 'Exampleson Testville 1925' });
+    return [];
+  },
+
+  get_research_links: async (call) => {
+    await call('get_research_links', { person_id: LIVING });
+    await call('get_research_links', { person_id: FATHER });
+    await call('get_research_links', {});
+    return [];
+  },
+
+  start_thread: async (call) => {
+    const res = await call('start_thread', { title: 'Parents of the person', person_id: LIVING });
+    expect(res.isError).toBe(true);
+    expect(res.text).toBe(REFUSAL);
+    await call('start_thread', { title: 'Parents of Karl Exampleson', person_id: FATHER });
+    return [];
+  },
+
+  save_source: async (call) => {
+    const res = await call('save_source', {
+      title: 'Parish register, Testville, 1960',
+      url: 'https://example.org/records/living-1',
+      excerpt: 'A child was baptised in Testville in 1960, parents unknown',
+      person_ids: [LIVING],
+    });
+    expect(res.isError).toBe(true);
+    expect(res.text).toBe(REFUSAL);
+    const ok = await call('save_source', {
+      title: 'Parish register, Testville, 1925',
+      url: 'https://example.org/records/living-2',
+      excerpt: 'Karl, son of Jozef Exampleson, baptised in Testville in 1925',
+      person_ids: [FATHER],
+    });
+    expect(ok.isError).toBe(false);
+    return [];
+  },
+
+  add_facts: async (call) => {
+    const { sourceId } = await baseline(call);
+    const res = await call('add_facts', {
+      source_id: sourceId,
+      facts: [{ type: 'name', value: 'Ivan', confidence: 'low', person_id: LIVING }],
+    });
+    expect(res.isError).toBe(true);
+    expect(res.text).toBe(REFUSAL);
+    return [];
+  },
+
+  build_factsheet: async (call) => {
+    const { sourceId } = await baseline(call);
+    await lookAlikeFactsheet(call, sourceId, true);
+    return [];
+  },
+
+  get_factsheet: async (call) => {
+    const { sourceId } = await baseline(call);
+    const id = await lookAlikeFactsheet(call, sourceId);
+    const res = await call('get_factsheet', { factsheet_id: id });
+    expect(res.data.duplicates.some((d: { personId: string }) => d.personId === LIVING)).toBe(true);
+    return [];
+  },
+
+  link_factsheets: async (call) => {
+    const { sourceId } = await baseline(call);
+    const a = await lookAlikeFactsheet(call, sourceId);
+    const b = await lookAlikeFactsheet(call, sourceId);
+    await call('link_factsheets', { from_factsheet_id: a, to_factsheet_id: b, relationship: 'sibling', confidence: 'low' });
+    return [];
+  },
+
+  propose_relationship: async (call) => {
+    const { threadId } = await baseline(call);
+    const res = await call('propose_relationship', {
+      person1_id: FATHER,
+      person2_id: LIVING,
+      relationship: 'parent_child',
+      evidence: 'A register entry lists the father and a child born in 1960.',
+      confidence: 0.6,
+      thread_id: threadId,
+    });
+    const detail = await call('get_factsheet', { factsheet_id: res.data.factsheetId });
+    expect(detail.data.title).toContain(LIVING); // the id stands in for the name
+    // The thread timeline is read back by the app and by get_thread, so it is checked in the database.
+    const events = await mcp.familyDb.all<{ reason: string | null }>(sql`SELECT reason FROM research_thread_events WHERE thread_id = ${threadId}`);
+    expect(events.some((e) => e.reason?.includes(LIVING))).toBe(true);
+    expect(events.every((e) => !e.reason?.includes(SURNAME))).toBe(true);
+    await call('list_research', {});
+    await call('list_research', { person_id: FATHER });
+    return [];
+  },
+
+  list_research: async (call) => {
+    const { sourceId } = await baseline(call);
+    await lookAlikeFactsheet(call, sourceId);
+    await call('list_research', {});
+    await call('list_research', { person_id: FATHER });
+    const res = await call('list_research', { person_id: LIVING });
+    expect(res.isError).toBe(true);
+    expect(res.text).toBe(REFUSAL);
+    return [];
+  },
+
+  promote_factsheet: async (call) => {
+    const { sourceId } = await baseline(call);
+    // An exact match for a person flagged living (with a death date): a strong duplicate.
+    const facts = await call('add_facts', {
+      source_id: sourceId,
+      facts: [
+        { type: 'name', value: `Petr ${SURNAME}`, confidence: 'low' },
+        { type: 'birth_date', value: '1955', confidence: 'low' },
+        { type: 'death_date', value: '2001', confidence: 'low' },
+        { type: 'birth_place', value: 'Testville', confidence: 'low' },
+      ],
+    });
+    const sheet = await call('build_factsheet', { title: 'Petr b. 1955, Testville', fact_ids: facts.data.factIds, ready: true });
+    const refused = await call('promote_factsheet', {
+      factsheet_id: sheet.data.factsheetId, mode: 'create', reason: 'The user asked to add this person to the tree.',
+    });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain(LIVING_STALE);
+    // Merging research into a living person is refused too.
+    const merge = await call('promote_factsheet', {
+      factsheet_id: sheet.data.factsheetId, mode: 'merge', merge_into_person_id: LIVING,
+      reason: 'The user asked to merge this into the tree.',
+    });
+    expect(merge.isError).toBe(true);
+    return [];
+  },
+};
+
+describe('living people never appear in MCP responses', () => {
+  it('has a scenario for every tool tools/list returns, and none for tools that do not exist', async () => {
+    const token = await seedToken(mcp, ['research', 'promote']);
+    const { body } = await rpc(token, 'tools/list');
+    const names = (body.result.tools as Array<{ name: string }>).map((t) => t.name).sort();
+    expect(Object.keys(SCENARIOS).sort()).toEqual(names);
+  });
+
+  it.each(Object.keys(SCENARIOS))('%s', async (tool) => {
+    const token = await seedToken(mcp, ['research', 'promote']);
+    const { call, texts } = recorder(token);
+    await SCENARIOS[tool](call);
+    expect(texts.length).toBeGreaterThan(0);
+    for (const text of texts) expect(text.toLowerCase()).not.toContain(SURNAME.toLowerCase());
+  });
+});

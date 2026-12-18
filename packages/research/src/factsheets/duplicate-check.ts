@@ -5,6 +5,8 @@ export interface DuplicateMatch {
   personId: string;
   givenName: string;
   surname: string;
+  /** The matched person may be living. Callers that talk to Claude must not show their name. */
+  living: boolean;
   score: number;
   matchedFields: string[];
 }
@@ -53,12 +55,13 @@ export async function checkDuplicates(
     personId: string;
     givenName: string;
     surname: string;
+    isLiving: number;
     birthDate: string | null;
     deathDate: string | null;
     birthPlace: string | null;
   }>(sql`
     SELECT person_id as personId, given_name as givenName, surname,
-           birth_date as birthDate, death_date as deathDate, birth_place as birthPlace
+           is_living as isLiving, birth_date as birthDate, death_date as deathDate, birth_place as birthPlace
     FROM person_summary
   `);
 
@@ -112,6 +115,7 @@ export async function checkDuplicates(
         personId: candidate.personId,
         givenName: candidate.givenName,
         surname: candidate.surname,
+        living: Boolean(candidate.isLiving),
         score: Math.min(score, 1),
         matchedFields,
       });
