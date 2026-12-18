@@ -88,6 +88,12 @@ export interface SearchProvider {
   readonly type: ProviderType;
 
   search(query: SearchRequest): Promise<SearchResult[]>;
+  /**
+   * Like `search`, but throws `ProviderUnavailableError` instead of returning
+   * [] when the source could not answer, so callers can tell "nothing found"
+   * from "could not ask".
+   */
+  searchStrict?(query: SearchRequest): Promise<SearchResult[]>;
   getRecord?(recordId: string): Promise<RecordDetail>;
   healthCheck(): Promise<HealthStatus>;
 }
