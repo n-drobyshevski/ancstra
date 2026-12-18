@@ -15,7 +15,7 @@ beforeEach(() => {
     );
     CREATE TABLE person_summary (
       person_id TEXT PRIMARY KEY, given_name TEXT NOT NULL DEFAULT '', surname TEXT NOT NULL DEFAULT '',
-      is_living INTEGER NOT NULL DEFAULT 0, birth_date TEXT, death_date TEXT, birth_place TEXT
+      sex TEXT NOT NULL DEFAULT 'U', is_living INTEGER NOT NULL DEFAULT 0, birth_date TEXT, death_date TEXT, birth_place TEXT
     );
   `);
 });

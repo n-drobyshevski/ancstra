@@ -541,6 +541,9 @@ importers:
       '@ancstra/db':
         specifier: workspace:^
         version: link:../db
+      '@ancstra/matching':
+        specifier: workspace:^
+        version: link:../matching
       '@ancstra/shared':
         specifier: workspace:^
         version: link:../shared
