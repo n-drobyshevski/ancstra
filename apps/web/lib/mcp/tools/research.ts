@@ -34,23 +34,10 @@ import { runTool } from '../tool-kit';
 import { CreateSearchAttemptSchema } from '@/lib/validators/search-attempts';
 import { insertSearchAttempt, listSearchAttempts } from '@/lib/research/search-attempts';
 import { assertNotLiving, maskDuplicate } from '../privacy';
-import { ADDITIVE, READ_ONLY, assertThread, familyArg, logThreadEvent, threadArg } from './shared';
-
-const NAME_FORMAT_HELP =
-  'Names: prefer a given_name fact (the given name with patronymic, e.g. "Pyotr Sergeevich") plus a surname fact (e.g. "Ivanov"); they are used as-is when the person is created. A single name fact may be written "Given /Surname/" (surname between slashes); without slashes the first word is taken as the given name. sex is M, F or U. Record names exactly as written in the source: do not reorder, transliterate or guess word order.';
-
-const FACT_TYPE_HELP =
-  'What the value is. For names use given_name (with patronymic) + surname rather than name; name may be "Given /Surname/". sex takes M, F or U.';
-
-function isSexValue(value: string): boolean {
-  return (FACT_SEX_VALUES as readonly string[]).includes(value.trim().toUpperCase());
-}
-
-const DATE_FACT_TYPES = new Set<string>(['birth_date', 'death_date', 'marriage_date']);
-
-const CONFIDENCE = z
-  .enum(['high', 'medium', 'low'])
-  .describe('high: the source states it directly and is near the event. medium: stated, but late or secondary. low: inferred or uncertain.');
+import {
+  ADDITIVE, CONFIDENCE, DATE_FACT_TYPES, FACT_TYPE_HELP, NAME_FORMAT_HELP, READ_ONLY, assertThread, familyArg,
+  isSexValue, logThreadEvent, revalidateResearch, threadArg,
+} from './shared';
 
 async function assertPersons(db: FamilyDatabase, ids: string[]) {
   const unique = [...new Set(ids)];
@@ -79,13 +66,6 @@ async function assertFactsheets(db: FamilyDatabase, ids: string[]) {
   if (closed.length > 0) {
     throw new McpToolError(`Factsheet ${closed[0].id} is ${closed[0].status} and can no longer change.`);
   }
-}
-
-function revalidateResearch() {
-  revalidateTag('factsheets-list', 'max');
-  revalidateTag('factsheet-count', 'max');
-  revalidateTag('factsheets', 'max');
-  revalidateTag('threads-list', 'max');
 }
 
 const REGION_IDS = Object.keys(REGION_LABELS) as [keyof typeof REGION_LABELS, ...(keyof typeof REGION_LABELS)[]];

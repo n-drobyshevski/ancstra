@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { revalidateTag } from 'next/cache';
 import { eq } from 'drizzle-orm';
-import { researchThreads, type FamilyDatabase } from '@ancstra/db';
+import { FACT_SEX_VALUES, researchThreads, type FamilyDatabase } from '@ancstra/db';
 import { addEvent, type AddEventInput } from '@ancstra/research';
 import { McpToolError } from '../auth';
 
@@ -40,4 +41,27 @@ export async function logThreadEvent(
   } catch (err) {
     console.warn('[mcp] thread event failed', err);
   }
+}
+
+export const NAME_FORMAT_HELP =
+  'Names: prefer a given_name fact (the given name with patronymic, e.g. "Pyotr Sergeevich") plus a surname fact (e.g. "Ivanov"); they are used as-is when the person is created. A single name fact may be written "Given /Surname/" (surname between slashes); without slashes the first word is taken as the given name. sex is M, F or U. Record names exactly as written in the source: do not reorder, transliterate or guess word order.';
+
+export const FACT_TYPE_HELP =
+  'What the value is. For names use given_name (with patronymic) + surname rather than name; name may be "Given /Surname/". sex takes M, F or U.';
+
+export function isSexValue(value: string): boolean {
+  return (FACT_SEX_VALUES as readonly string[]).includes(value.trim().toUpperCase());
+}
+
+export const DATE_FACT_TYPES = new Set<string>(['birth_date', 'death_date', 'marriage_date']);
+
+export const CONFIDENCE = z
+  .enum(['high', 'medium', 'low'])
+  .describe('high: the source states it directly and is near the event. medium: stated, but late or secondary. low: inferred or uncertain.');
+
+export function revalidateResearch() {
+  revalidateTag('factsheets-list', 'max');
+  revalidateTag('factsheet-count', 'max');
+  revalidateTag('factsheets', 'max');
+  revalidateTag('threads-list', 'max');
 }

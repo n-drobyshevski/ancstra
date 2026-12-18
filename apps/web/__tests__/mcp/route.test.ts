@@ -30,7 +30,7 @@ describe('/api/mcp', () => {
     expect(names).toEqual([
       'add_facts', 'build_factsheet', 'find_research_gaps', 'get_factsheet', 'get_person', 'get_research_links',
       'link_factsheets', 'list_families', 'list_research', 'log_search', 'promote_factsheet', 'propose_relationship',
-      'save_source', 'search_people', 'search_record_archives', 'start_thread',
+      'save_family_group', 'save_source', 'search_people', 'search_record_archives', 'start_thread',
     ]);
   });
 
