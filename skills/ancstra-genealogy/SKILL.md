@@ -9,19 +9,26 @@ Use this with the Ancstra connector. The connector's own instructions cover the 
 
 ## Workflow
 
-Work in this order. Skip a step only when it clearly does not apply.
+The workflow lives in the `research-question` skill: a testable question, `get_research_brief`, a plan, searches with `log_search` after each, a stop rule, and a written answer. Follow it so the rules do not diverge. This skill adds the knowledge it needs: names, places, sources and evidence rules.
 
-1. `search_people` or `get_person`: find the person in the tree. Read their events, places and relatives. If they are living, stop (see Evidence rules).
-2. `list_research`: see what was already saved for this person. Do not repeat a search that is recorded.
-3. `start_thread`: for any question that needs more than one search. Pass `thread_id` to later calls so the steps stay together.
-4. `get_research_links` with the `person_id`: get search URLs prefilled with the person's name, years and place. Filter with `region` or `category` when you know where to look.
-5. Find: use your own web search first. Then work through the relevant links. Try the spelling variants below, one at a time.
-6. `save_source`: for every page or record you rely on, with an exact excerpt copied from it.
-7. `add_facts`: one claim per fact, linked to the saved source.
-8. `build_factsheet` for people not yet in the tree, `link_factsheets` for their relatives. For two people already in the tree, use `propose_relationship`.
-9. Report what you saved (with ids), what conflicts, and what you could not check.
+Neighbouring skills:
+- `factsheet-builder`: one source into factsheets.
+- `record-list-extraction`: a list of many people into one `save_family_group` call.
+- `evidence-review`: re-check what is saved.
+- `archive-request`: draft a letter to an archive.
 
 Never call `promote_factsheet` unless the user asked, in this conversation, to add the person to the tree. Otherwise mark the factsheet ready and stop.
+
+## Changing the tree
+
+Research tools write only to the research layer. These tools change the tree itself, and only when the user asked for that change in this conversation:
+- `update_person`: edit one person; send the `version` from `get_person`, a `reason`, and a `source_id` or `user_supplied: true`.
+- `merge_people`: merge a duplicate; `mode: "preview"` first, then `commit` with the hash and a decision for every differing field.
+- `import_gedcom`: `mode: "preview"` first, then `commit` with its hash.
+- `create_family`: a new empty tree.
+- `undo_batch`: take back a batch by `batch_id` (from an import, promotion, edit or merge).
+
+Always preview, show the user what will change, and wait for their go-ahead before the commit. Report the `batchId` so the change can be undone. Living people are edited only when the user named them.
 
 ## Names and spelling
 
@@ -68,6 +75,8 @@ Find the parish or the uezd and gubernia first. Most archive searches need the p
 - A Catholic family may be in a parish that is not in the nearest village. Check neighbouring parishes.
 - Orthodox, Catholic, Uniate (Greek Catholic), Jewish and Lutheran families have separate registers. Ask which religion before choosing a register.
 - Keep the old place name in `add_facts` exactly as the source wrote it.
+- If a village changed district, search under every name it had: the old uyezd and volost, any interwar name, and the modern district. Records sit under the name of their time.
+- For the Gomel area (Mogilev and Minsk governorates, Gomel governorate 1919–1926, the oblast from 1938) see `reference/gomel-region.md`.
 
 ## Which source for which question
 

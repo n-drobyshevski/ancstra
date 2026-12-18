@@ -11,6 +11,7 @@
 - [RBAC & Family Spaces](architecture/rbac-and-family-spaces.md) — narrative guide to roles, family-space isolation, and enforcement layers
 - [Information Architecture](design/information-architecture.md)
 - [Claude skill: ancstra-genealogy](../skills/ancstra-genealogy/README.md) — research skill for the Ancstra connector (install guide)
+- [Claude skills](../skills/README.md) — research-question, factsheet-builder, evidence-review, record-list-extraction, archive-request (each with install guide and test prompts)
 - [RBAC Roadmap](RBAC_ROADMAP.md) — cross-cutting RBAC work, sub-specs B + A shipped, D/C/E pending
 
 ## System Specs
