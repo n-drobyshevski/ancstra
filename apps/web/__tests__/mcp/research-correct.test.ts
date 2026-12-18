@@ -39,7 +39,7 @@ async function scene(token: string, opts: { thread?: boolean } = { thread: true 
     source_id: source.data.sourceId,
     thread_id: threadId,
     facts: [
-      { type: 'birth_date', value: '3 March 1850', confidence: 'high' },
+      { type: 'birth_date', value: '3 March 1850', confidence: 'high', quote: 'baptised in Testville on 3 March 1850' },
       { type: 'birth_date', value: '1851', confidence: 'low' },
       { type: 'birth_place', value: 'Testville', confidence: 'medium' },
     ],
@@ -169,7 +169,7 @@ describe('update_facts', () => {
     await callTool(token, 'update_facts', { changes: [{ fact_id: s.b, value: '1849', reason: 'Re-read.' }] });
     const row = await rows<{ fact_date_sort: number | null }>(sql`SELECT fact_date_sort FROM research_facts WHERE id = ${s.b}`);
     expect(row[0].fact_date_sort).not.toBeNull();
-    const sex = await callTool(token, 'add_facts', { source_id: s.sourceId, facts: [{ type: 'sex', value: 'M', confidence: 'high' }] });
+    const sex = await callTool(token, 'add_facts', { source_id: s.sourceId, facts: [{ type: 'sex', value: 'M', confidence: 'medium' }] });
     const bad = await callTool(token, 'update_facts', { changes: [{ fact_id: sex.data.factIds[0], value: 'X', reason: 'Typo.' }] });
     expect(bad.isError).toBe(true);
     expect(bad.text).toContain('sex');

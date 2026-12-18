@@ -28,10 +28,10 @@ describe('/api/mcp', () => {
     expect(status).toBe(200);
     const names = (body.result.tools as Array<{ name: string }>).map((t) => t.name).sort();
     expect(names).toEqual([
-      'add_facts', 'build_factsheet', 'dismiss_factsheet', 'find_research_gaps', 'get_factsheet', 'get_person', 'get_research_brief', 'get_research_links',
+      'add_facts', 'build_factsheet', 'compare_candidates', 'dismiss_factsheet', 'find_research_gaps', 'get_factsheet', 'get_person', 'get_research_brief', 'get_research_links',
       'get_source', 'get_thread', 'link_factsheets', 'list_families', 'list_research', 'log_search', 'promote_factsheet',
       'propose_relationship', 'resolve_conflict', 'save_family_group', 'save_source', 'search_people', 'search_record_archives',
-      'start_thread', 'unlink_factsheets', 'update_facts', 'update_source_notes', 'update_thread',
+      'set_candidates', 'start_thread', 'unlink_factsheets', 'update_facts', 'update_source', 'update_source_notes', 'update_thread',
     ]);
   });
 
@@ -69,7 +69,7 @@ describe('/api/mcp', () => {
     expect(again.data).toEqual({ sourceId: source.data.sourceId, status: 'exists', alreadySaved: true });
 
     const orphan = await callTool(token, 'add_facts', {
-      source_id: 'nope', facts: [{ type: 'name', value: 'Piotr Nowak', confidence: 'high' }],
+      source_id: 'nope', facts: [{ type: 'name', value: 'Piotr Nowak', confidence: 'medium' }],
     });
     expect(orphan.isError).toBe(true);
 
@@ -77,8 +77,8 @@ describe('/api/mcp', () => {
       source_id: source.data.sourceId,
       thread_id: thread.data.threadId,
       facts: [
-        { type: 'name', value: 'Piotr Nowak', confidence: 'high' },
-        { type: 'child_name', value: 'Jan Nowak', confidence: 'high' },
+        { type: 'name', value: 'Piotr Nowak', confidence: 'medium' },
+        { type: 'child_name', value: 'Jan Nowak', confidence: 'medium' },
       ],
     });
     expect(facts.data.factIds).toHaveLength(2);
@@ -113,7 +113,7 @@ describe('/api/mcp', () => {
     const facts = await callTool(token, 'add_facts', {
       source_id: source.data.sourceId,
       facts: [
-        { type: 'name', value: 'Maria Wiśniewska', confidence: 'high' },
+        { type: 'name', value: 'Maria Wiśniewska', confidence: 'medium' },
         { type: 'birth_date', value: '1871', confidence: 'medium' },
       ],
     });

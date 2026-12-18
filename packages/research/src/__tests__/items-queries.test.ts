@@ -76,7 +76,7 @@ beforeEach(() => {
       title TEXT NOT NULL,
       url TEXT,
       snippet TEXT,
-      full_text TEXT, excerpt_hash TEXT, locator TEXT,
+      full_text TEXT, excerpt_hash TEXT, locator TEXT, source_kind TEXT, derived_from_item_id TEXT,
       notes TEXT,
       archived_html_path TEXT,
       screenshot_path TEXT,

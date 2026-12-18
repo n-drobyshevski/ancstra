@@ -145,3 +145,26 @@ export function relationshipToFactType(
   if (rel === 'partner') return 'spouse_name';
   return 'sibling_name';
 }
+
+// How a research item relates to the event it records.
+// `primary`    — made at or near the event by someone who witnessed it
+//                (a register entry, a census sheet, a gravestone).
+// `derivative` — copied or compiled from another record (an index, a
+//                transcription, a published extract).
+// `authored`   — a narrative written later (a book, a family tree, an article).
+// A null source_kind is unknown; the confidence rule treats it as `derivative`.
+export const SOURCE_KINDS = ['primary', 'derivative', 'authored'] as const;
+export type SourceKind = (typeof SOURCE_KINDS)[number];
+
+// Where a candidate stands on a research thread. A `rejected` candidate is
+// kept, with its reason, so the same dead end is not walked twice.
+export const CANDIDATE_STATUSES = ['open', 'likely', 'rejected'] as const;
+export type CandidateStatus = (typeof CANDIDATE_STATUSES)[number];
+
+// Role a candidate plays for the target of a thread.
+export const CANDIDATE_ROLES = ['parent', 'spouse', 'child', 'sibling', 'same_person'] as const;
+export type CandidateRole = (typeof CANDIDATE_ROLES)[number];
+
+// Verdict of one date-plausibility check between a candidate and a target.
+export const DATE_CHECK_VERDICTS = ['impossible', 'unlikely', 'ok', 'unknown'] as const;
+export type DateCheckVerdict = (typeof DATE_CHECK_VERDICTS)[number];

@@ -50,7 +50,7 @@ async function seedResearch(token: string) {
   const facts = await callTool(token, 'add_facts', {
     source_id: src,
     facts: [
-      { type: 'birth_date', value: '1850', confidence: 'high', person_id: 'p-karl' },
+      { type: 'birth_date', value: '1850', confidence: 'medium', person_id: 'p-karl' },
       { type: 'birth_date', value: '1860', confidence: 'low', person_id: 'p-karl' },
       { type: 'occupation', value: 'miller', confidence: 'medium', person_id: 'p-karl' },
     ],

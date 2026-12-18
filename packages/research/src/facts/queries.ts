@@ -10,6 +10,8 @@ export interface CreateFactInput {
   researchItemId?: string;
   factsheetId?: string;
   sourceCitationId?: string;
+  /** Verbatim words of the cited item that support the fact. */
+  quote?: string;
   confidence?: Confidence;
   contested?: boolean;
   /**
@@ -69,6 +71,7 @@ export async function createFact(db: Database, input: CreateFactInput) {
       researchItemId: input.researchItemId ?? null,
       factsheetId: input.factsheetId ?? null,
       sourceCitationId: input.sourceCitationId ?? null,
+      quote: input.quote ?? null,
       confidence: input.confidence ?? 'medium',
       contested: input.contested ?? false,
       provenance: input.provenance,
@@ -132,6 +135,7 @@ export async function insertFactBatch(db: Database, inputs: CreateFactInput[]) {
     researchItemId: input.researchItemId ?? null,
     factsheetId: input.factsheetId ?? null,
     sourceCitationId: input.sourceCitationId ?? null,
+    quote: input.quote ?? null,
     confidence: input.confidence ?? 'medium',
     contested: input.contested ?? false,
     provenance: input.provenance,

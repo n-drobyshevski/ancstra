@@ -17,7 +17,7 @@ beforeEach(() => {
       fact_value TEXT NOT NULL,
       fact_date_sort INTEGER,
       research_item_id TEXT,
-      source_citation_id TEXT,
+      source_citation_id TEXT, quote TEXT,
       factsheet_id TEXT,
       accepted INTEGER,
       confidence TEXT NOT NULL DEFAULT 'medium',

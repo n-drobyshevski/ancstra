@@ -251,6 +251,8 @@ CREATE TABLE IF NOT EXISTS research_items (
   full_text TEXT,
   excerpt_hash TEXT,
   locator TEXT,
+  source_kind TEXT,
+  derived_from_item_id TEXT,
   notes TEXT,
   archived_html_path TEXT,
   screenshot_path TEXT,
@@ -288,6 +290,7 @@ CREATE TABLE IF NOT EXISTS research_facts (
   fact_date_sort INTEGER,
   research_item_id TEXT REFERENCES research_items(id),
   source_citation_id TEXT REFERENCES source_citations(id),
+  quote TEXT,
   confidence TEXT NOT NULL DEFAULT 'medium',
   extraction_method TEXT NOT NULL DEFAULT 'manual',
   created_at TEXT NOT NULL,
@@ -356,6 +359,20 @@ CREATE TABLE IF NOT EXISTS mcp_idempotency (
   created_at TEXT NOT NULL,
   PRIMARY KEY (user_id, tool, key)
 );
+
+-- ==================== THREAD CANDIDATES (research-schema) ====================
+CREATE TABLE IF NOT EXISTS thread_candidates (
+  id TEXT PRIMARY KEY,
+  thread_id TEXT NOT NULL REFERENCES research_threads(id) ON DELETE CASCADE,
+  factsheet_id TEXT NOT NULL REFERENCES factsheets(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  reason TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(thread_id, factsheet_id, role)
+);
+CREATE INDEX IF NOT EXISTS idx_thread_candidates_thread ON thread_candidates(thread_id);
 
 -- ==================== AI USAGE TRACKING (ai-schema) ====================
 CREATE TABLE IF NOT EXISTS ai_usage (

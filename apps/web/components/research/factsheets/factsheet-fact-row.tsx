@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { ReverseActionDialog } from '@/components/inbox/reverse-action-dialog';
 import type { FactsheetFact } from '@/lib/research/factsheet-client';
 import { MentionCascadeChip } from '../threads/mention-cascade-chip';
+import { FactQuote } from './fact-quote';
 import { ConfidenceChip } from '@/components/confidence/confidence-chip';
 import type { Confidence } from '@ancstra/db';
 
@@ -150,6 +151,7 @@ export function FactsheetFactRow({
           From: {sourceTitle}
         </p>
       )}
+      <FactQuote quote={fact.quote} />
 
       {(fact.factType === 'spouse_name' || fact.factType === 'child_name') && fact.factValue && (
         <div className="mt-1">

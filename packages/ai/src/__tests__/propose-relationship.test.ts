@@ -52,7 +52,7 @@ const BOOTSTRAP_SQL = `
     person_id TEXT REFERENCES persons(id),
     fact_type TEXT NOT NULL, fact_value TEXT NOT NULL,
     fact_date_sort INTEGER,
-    research_item_id TEXT, source_citation_id TEXT, factsheet_id TEXT,
+    research_item_id TEXT, source_citation_id TEXT, quote TEXT, factsheet_id TEXT,
     accepted INTEGER,
     confidence TEXT NOT NULL DEFAULT 'medium',
     contested INTEGER NOT NULL DEFAULT 0,

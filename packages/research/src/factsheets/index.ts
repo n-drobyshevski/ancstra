@@ -29,8 +29,8 @@ export {
 } from './validation';
 export type { FactsheetConflict, FactsheetAnalysis, CompatibleFactPair, PromotabilityResult } from './validation';
 
-export { checkDuplicates } from './duplicate-check';
-export type { DuplicateMatch } from './duplicate-check';
+export { checkDuplicates, scoreFactsheetAgainstPerson, LIKELY_DUPLICATE_SCORE, STRONG_DUPLICATE_SCORE } from './duplicate-check';
+export type { DuplicateMatch, DuplicateScore, PersonRecord, Relatives } from './duplicate-check';
 
 export {
   promoteSingleFactsheet,

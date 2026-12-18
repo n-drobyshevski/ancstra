@@ -24,7 +24,7 @@ const SOURCE = {
   excerpt: 'Household 12: Petr Testov 40, wife Anna 36, son Ivan 12, daughter Maria 8.',
   locator: 'household 12',
 };
-const fact = (type: string, value: string, confidence = 'high') => ({ type, value, confidence });
+const fact = (type: string, value: string, confidence = 'medium') => ({ type, value, confidence });
 const PEOPLE = [
   { ref: 'father', title: 'Petr Testov (b. abt 1810)', facts: [fact('given_name', 'Petr'), fact('surname', 'Testov'), fact('sex', 'M'), fact('birth_date', 'abt 1810', 'medium')] },
   { ref: 'mother', title: 'Anna Testova (b. abt 1814)', facts: [fact('given_name', 'Anna'), fact('surname', 'Testova'), fact('sex', 'F')] },

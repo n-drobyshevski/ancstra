@@ -41,6 +41,7 @@ export {
   getResearchItem,
   listResearchItems,
   updateResearchItemNotes,
+  updateResearchItemEvidence,
   updateResearchItemContent,
   tagPersonToItem,
   untagPersonFromItem,
@@ -89,6 +90,7 @@ export type { ConflictPair } from './facts/conflicts';
 export { disputeFact, disputeBlocker, disputeMessage, FactDisputeError } from './facts/dispute';
 export type { FactDisputeCode } from './facts/dispute';
 export { compareFactValues, analyzeFacts } from './facts/conflict-rules';
+export * from './evidence';
 export type { ValueRelation, RuleFact, FactAnalysis, FactFinding } from './facts/conflict-rules';
 
 // Factsheets
@@ -112,6 +114,9 @@ export {
   resolveFactsheetConflict,
   isFactsheetPromotable,
   checkDuplicates,
+  scoreFactsheetAgainstPerson,
+  LIKELY_DUPLICATE_SCORE,
+  STRONG_DUPLICATE_SCORE,
   promoteSingleFactsheet,
   promoteFactsheetCluster,
   _promoteSingleFactsheetInTransaction,
@@ -148,6 +153,9 @@ export type {
   FactsheetConflict,
   PromotabilityResult,
   DuplicateMatch,
+  DuplicateScore,
+  PersonRecord,
+  Relatives,
   PromoteSingleInput,
   PromoteSingleResult,
   PromoteClusterResult,
@@ -197,6 +205,14 @@ export {
   getThread,
   getPersonsTouchedByThread,
   getThreadsForPerson,
+  listCandidates,
+  planCandidateChanges,
+  applyCandidateChanges,
+  compareCandidates,
+  datesFromFacts,
+  threadExists,
+  checkParentChild,
+  checkSpouses,
   pauseThread,
   resolveThread,
   abandonThread,
@@ -215,6 +231,14 @@ export type {
   ThreadTimelineCursor,
   ThreadTimelinePage,
   ThreadTouchSummary,
+  CandidateItem,
+  CandidateRow,
+  PlannedCandidateChange,
+  CandidateComparison,
+  TargetData,
+  FactLike,
+  DateCheck,
+  PersonDates,
   CascadeInput,
   CascadeResult,
 } from './threads';
