@@ -305,6 +305,18 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
     await db.run(sql`CREATE INDEX IF NOT EXISTS idx_research_items_url ON research_items(url)`);
   } catch { /* research_items has no url column on a very old fixture */ }
 
+  // Evidence: quote on a fact, source kind and independence on an item.
+  // All nullable; existing rows keep NULL.
+  try {
+    await db.run(sql`ALTER TABLE research_facts ADD COLUMN quote TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    await db.run(sql`ALTER TABLE research_items ADD COLUMN source_kind TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    await db.run(sql`ALTER TABLE research_items ADD COLUMN derived_from_item_id TEXT`);
+  } catch { /* column already exists */ }
+
   // Bundle A 2026-05-23: research_items.status rename to lifecycle vocab.
   // 'merged' collapses into 'extracted' (was only set when an item fed multiple
   // factsheets, which 'extracted' already implies — see spec §3.3).
@@ -510,6 +522,22 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
       PRIMARY KEY (user_id, link_key)
     )
   `);
+
+  // Thread candidates — mirror of the thread_candidates migration.
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS thread_candidates (
+      id TEXT PRIMARY KEY NOT NULL,
+      thread_id TEXT NOT NULL REFERENCES research_threads(id) ON DELETE CASCADE,
+      factsheet_id TEXT NOT NULL REFERENCES factsheets(id) ON DELETE CASCADE,
+      role TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      reason TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(thread_id, factsheet_id, role)
+    )
+  `);
+  await db.run(sql`CREATE INDEX IF NOT EXISTS idx_thread_candidates_thread ON thread_candidates(thread_id)`);
 
   // MCP idempotency keys — mirror of the mcp_idempotency migration.
   await db.run(sql`

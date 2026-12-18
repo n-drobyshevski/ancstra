@@ -1,7 +1,7 @@
 import { sqliteTable, text, integer, real, index, unique, primaryKey } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 import { persons, sources, sourceCitations } from './family-schema';
-import { RELATIONSHIP_TYPES, CONFIDENCE_BANDS, PROVENANCE_VALUES, RESEARCH_ITEM_STATUSES, FACT_TYPES } from './vocab';
+import { RELATIONSHIP_TYPES, CONFIDENCE_BANDS, PROVENANCE_VALUES, RESEARCH_ITEM_STATUSES, FACT_TYPES, SOURCE_KINDS, CANDIDATE_STATUSES } from './vocab';
 
 // ==================== SEARCH PROVIDERS ====================
 export const searchProviders = sqliteTable('search_providers', {
@@ -34,6 +34,10 @@ export const researchItems = sqliteTable('research_items', {
   excerptHash: text('excerpt_hash'),
   // Where on the page, e.g. "post #12" or "page 34, entry 5".
   locator: text('locator'),
+  // primary | derivative | authored; null = unknown (counts as derivative).
+  sourceKind: text('source_kind', { enum: SOURCE_KINDS }),
+  // "Relies on the same document as …": reprints of one document share a root.
+  derivedFromItemId: text('derived_from_item_id'),
   notes: text('notes'),
   archivedHtmlPath: text('archived_html_path'),
   screenshotPath: text('screenshot_path'),
@@ -152,6 +156,8 @@ export const researchFacts = sqliteTable('research_facts', {
   factDateSort: integer('fact_date_sort'),
   researchItemId: text('research_item_id').references(() => researchItems.id),
   sourceCitationId: text('source_citation_id').references(() => sourceCitations.id),
+  // Verbatim words of the cited item that support this fact (whitespace-collapsed match).
+  quote: text('quote'),
   factsheetId: text('factsheet_id').references(() => factsheets.id),
   accepted: integer('accepted', { mode: 'boolean' }),  // null=unresolved, true=accepted, false=rejected
   confidence: text('confidence', {
@@ -349,4 +355,21 @@ export const mcpIdempotency = sqliteTable('mcp_idempotency', {
   createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
 }, (table) => [
   primaryKey({ columns: [table.userId, table.tool, table.key] }),
+]);
+
+// ==================== THREAD CANDIDATES ====================
+// Who might be the parent / spouse / … of a thread's target. Rejected rows
+// are never deleted: the reason stays as a record of the dead end.
+export const threadCandidates = sqliteTable('thread_candidates', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  threadId: text('thread_id').notNull().references(() => researchThreads.id, { onDelete: 'cascade' }),
+  factsheetId: text('factsheet_id').notNull().references(() => factsheets.id, { onDelete: 'cascade' }),
+  role: text('role').notNull(),
+  status: text('status', { enum: CANDIDATE_STATUSES }).notNull().default('open'),
+  reason: text('reason'),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+  updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
+}, (table) => [
+  unique('uq_thread_candidates').on(table.threadId, table.factsheetId, table.role),
+  index('idx_thread_candidates_thread').on(table.threadId),
 ]);
