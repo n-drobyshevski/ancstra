@@ -26,6 +26,9 @@ import {
   XCircle,
   Flag,
   Home,
+  Layers,
+  Check,
+  Plus,
 } from 'lucide-react';
 import { ReverseActionDialog } from '@/components/inbox/reverse-action-dialog';
 import { normalizeSurname } from '@/lib/tree/surname-highlight';
@@ -46,6 +49,8 @@ import {
 import { RoleGate } from '@/components/auth/role-gate';
 import { formatShortcut } from '@/lib/tree/format-shortcut';
 import type { RelationType } from '@/components/person-link-dialog';
+import { groupHue } from '@/components/tree/groups/group-colors';
+import type { TreeGroup } from '@/components/tree/groups/use-tree-groups';
 
 // ---------------------------------------------------------------------------
 // Surface + trigger types
@@ -114,6 +119,97 @@ interface TreeContextMenuProps {
   homePersonId?: string | null;
   /** Set or clear the home person. When omitted, the item is not rendered. */
   onSetHomePerson?: (personId: string | null) => void;
+  /** Tree groups: omitted for viewers, so the items are not rendered. */
+  groupMenu?: {
+    groups: TreeGroup[];
+    onAdd: (group: TreeGroup, personIds: string[]) => void;
+    onRemove: (group: TreeGroup, personIds: string[]) => void;
+    onNew: (personIds: string[]) => void;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Tree groups items (single person and selection)
+// ---------------------------------------------------------------------------
+
+function GroupItems({
+  personIds,
+  groupMenu,
+  onClose,
+  selection,
+}: {
+  personIds: string[];
+  groupMenu: NonNullable<TreeContextMenuProps['groupMenu']>;
+  onClose: () => void;
+  selection: boolean;
+}) {
+  const t = useTranslations('tree.groups.contextMenu');
+  const { groups } = groupMenu;
+  const memberOf = selection ? [] : groups.filter((g) => g.memberIds.includes(personIds[0]));
+  const dot = (g: TreeGroup) => (
+    <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: groupHue(g.color) }} />
+  );
+  return (
+    <RoleGate permission="person:edit">
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <Layers />
+          <span>{selection ? t('groupSelected') : t('addToGroup')}</span>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="min-w-48">
+          {groups.map((g) => {
+            const already = !selection && g.memberIds.includes(personIds[0]);
+            return (
+              <DropdownMenuItem
+                key={g.id}
+                disabled={already}
+                onSelect={() => {
+                  groupMenu.onAdd(g, personIds);
+                  onClose();
+                }}
+              >
+                {dot(g)}
+                <span className="min-w-0 flex-1 truncate">{g.name}</span>
+                {already && <Check className="ml-auto" />}
+              </DropdownMenuItem>
+            );
+          })}
+          {groups.length > 0 && <DropdownMenuSeparator />}
+          <DropdownMenuItem
+            onSelect={() => {
+              groupMenu.onNew(personIds);
+              onClose();
+            }}
+          >
+            <Plus />
+            <span>{selection ? t('newGroupWithSelected', { count: personIds.length }) : t('newGroupWithThis')}</span>
+          </DropdownMenuItem>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      {memberOf.length > 0 && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <XCircle />
+            <span>{t('removeFromGroup')}</span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="min-w-48">
+            {memberOf.map((g) => (
+              <DropdownMenuItem
+                key={g.id}
+                onSelect={() => {
+                  groupMenu.onRemove(g, personIds);
+                  onClose();
+                }}
+              >
+                {dot(g)}
+                <span className="min-w-0 flex-1 truncate">{g.name}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )}
+    </RoleGate>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -209,6 +305,7 @@ function NodeItems({
   onStartResearchThread,
   homePersonId,
   onSetHomePerson,
+  groupMenu,
 }: TreeContextMenuProps & { surface: { kind: 'node'; nodeId: string } }) {
   const router = useRouter();
   const t = useTranslations('tree.contextMenu');
@@ -394,6 +491,8 @@ function NodeItems({
         </>
       ) : null}
 
+      {groupMenu && <GroupItems personIds={[person.id]} groupMenu={groupMenu} onClose={onClose} selection={false} />}
+
       <DropdownMenuSeparator />
 
       {/* Sharing / utility */}
@@ -497,9 +596,12 @@ function MultiSelectItems({
   onClose,
   onRequestBulkDelete,
   onExportSelection,
+  groupMenu,
+  persons,
 }: TreeContextMenuProps & { trigger: ContextMenuTrigger }) {
   const t = useTranslations('tree.contextMenu');
   const ids = trigger.selectionIds;
+  const personIds = ids.filter((id) => persons.some((p) => p.id === id));
   return (
     <>
       <DropdownMenuLabel className="px-2 py-1.5">
@@ -508,6 +610,9 @@ function MultiSelectItems({
         </span>
       </DropdownMenuLabel>
       <DropdownMenuSeparator />
+      {groupMenu && personIds.length > 0 && (
+        <GroupItems personIds={personIds} groupMenu={groupMenu} onClose={onClose} selection />
+      )}
       <RoleGate permission="tree:export">
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
