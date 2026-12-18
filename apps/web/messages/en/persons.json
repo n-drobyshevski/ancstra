@@ -436,10 +436,6 @@
       "addTo": "Add to {section}",
       "linkExisting": "Link someone in the tree",
       "createNew": "Add a new person",
-      "linkFather": "Link a father",
-      "newFather": "Add a new father",
-      "linkMother": "Link a mother",
-      "newMother": "Add a new mother",
       "sections": {
         "spouses": "Spouses",
         "parents": "Parents",
@@ -473,7 +469,14 @@
       "deleteBody": "Their events, citations and family links are deleted too. This can't be undone.",
       "deleted": "Person deleted",
       "deleteFailed": "Couldn't delete this person",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "addSheet": {
+        "title": "{section, select, spouses {Add a spouse} parents {Add a parent} children {Add a child} other {Add a brother or sister}}",
+        "description": "Link someone already in the tree, or add a new person.",
+        "linkHint": "Search the people already in your tree",
+        "newHint": "Type a name; they're linked straight away",
+        "cancel": "Cancel"
+      }
     },
     "loading": "Loading person",
     "timeline": {
