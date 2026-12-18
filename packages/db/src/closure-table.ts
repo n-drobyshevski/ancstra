@@ -4,6 +4,9 @@ import type { FamilyDatabase } from './index';
 
 const log = createLogger('closure-table');
 
+/** Paths per INSERT in `rebuildClosureTable` (one JSON parameter each). */
+const PATH_INSERT_CHUNK = 5000;
+
 /**
  * Full rebuild of the ancestor_paths closure table from families + children.
  * Uses iterative BFS from root persons (those with no parents).
@@ -27,13 +30,15 @@ export async function rebuildClosureTable(db: FamilyDatabase): Promise<void> {
     sql`SELECT family_id, person_id FROM children`
   );
 
+  const familyById = new Map(familyRows.map((f) => [f.id, f]));
+
   // Map: parent_id -> child_id[]
   const parentToChildren = new Map<string, string[]>();
   // Set of all person IDs that are children (have parents)
   const hasParent = new Set<string>();
 
   for (const child of childRows) {
-    const family = familyRows.find((f) => f.id === child.family_id);
+    const family = familyById.get(child.family_id);
     if (!family) continue;
 
     for (const parentId of [family.partner1_id, family.partner2_id]) {
@@ -53,7 +58,10 @@ export async function rebuildClosureTable(db: FamilyDatabase): Promise<void> {
 
   const roots = allPersons.filter((p) => !hasParent.has(p.id));
 
-  // 5. BFS from each root
+  // 5. BFS from each root. Paths are collected and written in a few large
+  // statements: one INSERT per path is one network round trip per path on
+  // Turso, which made a 5000-person import take minutes.
+  const pathRows: Array<[string, string, number]> = [];
   for (const root of roots) {
     // Queue items: [personId, ancestorsWithDepths]
     // ancestorsWithDepths: array of [ancestorId, depthFromAncestorToCurrentPerson]
@@ -70,10 +78,7 @@ export async function rebuildClosureTable(db: FamilyDatabase): Promise<void> {
 
         for (const [ancestorId, depth] of ancestors) {
           const newDepth = depth + 1;
-          await db.run(sql`
-            INSERT OR IGNORE INTO ancestor_paths (ancestor_id, descendant_id, depth)
-            VALUES (${ancestorId}, ${childId}, ${newDepth})
-          `);
+          pathRows.push([ancestorId, childId, newDepth]);
           childAncestors.push([ancestorId, newDepth]);
         }
 
@@ -83,6 +88,14 @@ export async function rebuildClosureTable(db: FamilyDatabase): Promise<void> {
         queue.push({ personId: childId, ancestors: childAncestors });
       }
     }
+  }
+
+  for (let i = 0; i < pathRows.length; i += PATH_INSERT_CHUNK) {
+    await db.run(sql`
+      INSERT OR IGNORE INTO ancestor_paths (ancestor_id, descendant_id, depth)
+      SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]')
+      FROM json_each(${JSON.stringify(pathRows.slice(i, i + PATH_INSERT_CHUNK))})
+    `);
   }
 
   const count = await db.all<{ cnt: number }>(sql`SELECT COUNT(*) as cnt FROM ancestor_paths`);
