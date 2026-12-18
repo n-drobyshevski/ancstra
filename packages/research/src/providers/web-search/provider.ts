@@ -79,15 +79,17 @@ export class WebSearchProvider implements SearchProvider {
  * Returns null if neither is configured.
  */
 export function createWebSearchProvider(): WebSearchProvider | null {
+  const adapter = createWebSearchAdapter();
+  return adapter ? new WebSearchProvider(adapter) : null;
+}
+
+/** The adapter behind `createWebSearchProvider`, for wrappers such as DomainSearchProvider. */
+export function createWebSearchAdapter(): WebSearchAdapter | null {
   const searxngUrl = process.env['SEARXNG_URL'];
-  if (searxngUrl) {
-    return new WebSearchProvider(new SearXNGAdapter(searxngUrl));
-  }
+  if (searxngUrl) return new SearXNGAdapter(searxngUrl);
 
   const braveApiKey = process.env['BRAVE_API_KEY'];
-  if (braveApiKey) {
-    return new WebSearchProvider(new BraveSearchAdapter(braveApiKey));
-  }
+  if (braveApiKey) return new BraveSearchAdapter(braveApiKey);
 
   return null;
 }
