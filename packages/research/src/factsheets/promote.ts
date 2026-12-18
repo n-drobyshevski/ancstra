@@ -5,8 +5,9 @@ import {
   families,
   children,
   refreshSummary,
+  withFamilyTransaction,
 } from '@ancstra/db';
-import type { Database } from '@ancstra/db';
+import type { Database, FamilyDatabase } from '@ancstra/db';
 import { isFactsheetPromotable } from './validation';
 import { getFactsheetCluster } from './links';
 import { _createPersonFromFactsheet, _writeFactsheetEvidence } from './promote-helpers';
@@ -149,16 +150,10 @@ export async function promoteSingleFactsheet(
   const now = new Date().toISOString();
   let result: PromoteSingleResult;
 
-  // Use explicit BEGIN/COMMIT/ROLLBACK — Drizzle's db.transaction(async tx)
-  // breaks on better-sqlite3 (see project memory feedback_drizzle_transactions).
-  await db.run(sql`BEGIN`);
-  try {
-    result = await _promoteSingleFactsheetInTransaction(db, input, now);
-    await db.run(sql`COMMIT`);
-  } catch (err) {
-    await db.run(sql`ROLLBACK`);
-    throw err;
-  }
+  // withFamilyTransaction is atomic on libsql (file and HTTP) and better-sqlite3.
+  result = await withFamilyTransaction(db as unknown as FamilyDatabase, (tx) =>
+    _promoteSingleFactsheetInTransaction(tx as unknown as Database, input, now),
+  );
 
   // Promotion creates/updates events + source_citations for this person, so
   // person_summary needs a refresh to reflect the new facets (has_source,
@@ -195,7 +190,7 @@ export async function promoteSingleFactsheet(
  *     member factsheet via `_promoteSingleFactsheetInTransaction`. This
  *     enables precise (non-heuristic) cluster detection via `getClusterMembership`.
  *   - Phase 1 (promote each member) + phase 2 (wire families/children) now
- *     run inside a SINGLE outer `BEGIN IMMEDIATE / COMMIT / ROLLBACK` so the
+ *     run inside a SINGLE outer transaction so the
  *     entire cluster promotion is atomic. Prior behavior wrote families/children
  *     in a SEPARATE transaction — a correctness gap where phase-2 failure
  *     could leave half-promoted cluster members.
@@ -225,12 +220,15 @@ export async function promoteFactsheetCluster(
   // families/children) now share a single outer transaction so the whole
   // cluster is atomic. Prior behavior wrote families/children in a SEPARATE
   // transaction, which could leave a half-promoted cluster if phase 2 failed.
-  await db.run(sql`BEGIN IMMEDIATE`);
-  try {
+  // The helper hands us `tx`; every query below must use it (libsql pins one
+  // connection/stream to it). It used to be BEGIN IMMEDIATE; on better-sqlite3
+  // the helper issues a plain BEGIN, which behaves the same on one connection.
+  await withFamilyTransaction(db as unknown as FamilyDatabase, async (txDb) => {
+    const tx = txDb as unknown as Database;
     // Phase 1: promote each factsheet, stamping cluster_promotion_id.
     for (const fsId of clusterIds) {
       const result = await _promoteSingleFactsheetInTransaction(
-        db,
+        tx,
         {
           factsheetId: fsId,
           mode: 'create',
@@ -247,7 +245,7 @@ export async function promoteFactsheetCluster(
 
     // Phase 2: wire relationships from links.
     for (const fsId of clusterIds) {
-      const links = await db.select()
+      const links = await tx.select()
         .from(factsheetLinks)
         .where(eq(factsheetLinks.fromFactsheetId, fsId))
         .all();
@@ -259,7 +257,7 @@ export async function promoteFactsheetCluster(
 
         if (link.relationshipType === 'spouse') {
           const familyId = crypto.randomUUID();
-          await db.insert(families)
+          await tx.insert(families)
             .values({
               id: familyId,
               partner1Id: fromPersonId,
@@ -273,7 +271,7 @@ export async function promoteFactsheetCluster(
           familiesCreated++;
         } else if (link.relationshipType === 'parent_child') {
           // from=parent, to=child — find or create family for parent.
-          const existingFamilies = await db.all<{ id: string }>(sql`
+          const existingFamilies = await tx.all<{ id: string }>(sql`
             SELECT id FROM families
             WHERE partner1_id = ${fromPersonId} OR partner2_id = ${fromPersonId}
             LIMIT 1
@@ -284,7 +282,7 @@ export async function promoteFactsheetCluster(
             familyId = existingFamilies[0].id;
           } else {
             familyId = crypto.randomUUID();
-            await db.insert(families)
+            await tx.insert(families)
               .values({
                 id: familyId,
                 partner1Id: fromPersonId,
@@ -298,7 +296,7 @@ export async function promoteFactsheetCluster(
             familiesCreated++;
           }
 
-          await db.insert(children)
+          await tx.insert(children)
             .values({
               id: crypto.randomUUID(),
               familyId,
@@ -310,12 +308,7 @@ export async function promoteFactsheetCluster(
         }
       }
     }
-
-    await db.run(sql`COMMIT`);
-  } catch (err) {
-    await db.run(sql`ROLLBACK`);
-    throw err;
-  }
+  });
 
   return {
     personsCreated: results.length,
