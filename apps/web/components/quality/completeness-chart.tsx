@@ -55,7 +55,7 @@ function CompletenessChartImpl({ data }: CompletenessChartProps) {
             />
             <Tooltip
               formatter={(value) => [`${value}%`, t('tooltipLabel')]}
-              labelFormatter={(label) => t('tooltipGeneration', { value: label })}
+              labelFormatter={(label) => t('tooltipGeneration', { value: String(label) })}
             />
             <Bar dataKey="avgScore" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
           </BarChart>

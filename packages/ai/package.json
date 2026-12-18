@@ -18,7 +18,7 @@
     "@ancstra/research": "workspace:^",
     "@ancstra/shared": "workspace:^",
     "ai": "^6.0.145",
-    "drizzle-orm": "^0.45.1",
+    "drizzle-orm": "^0.45.4",
     "zod": "^4.3.6"
   },
   "devDependencies": {
@@ -27,6 +27,6 @@
     "better-sqlite3": "^12.8.0",
     "tsup": "^8.4.0",
     "typescript": "^5.8.0",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.7"
   }
 }

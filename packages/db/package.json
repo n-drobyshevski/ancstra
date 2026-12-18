@@ -36,15 +36,14 @@
     "bcryptjs": "^3.0.3",
     "better-sqlite3": "^12.8.0",
     "dotenv": "^17.3.1",
-    "drizzle-orm": "^0.45.1"
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
-    "@types/bcryptjs": "^3.0.0",
     "@types/better-sqlite3": "^7.6.13",
     "@types/node": "^22.0.0",
-    "drizzle-kit": "^0.31.10",
-    "tsx": "^4.21.0",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.16",
     "typescript": "^5",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.7"
   }
 }
