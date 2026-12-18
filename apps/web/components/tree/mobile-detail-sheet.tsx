@@ -4,20 +4,11 @@ import { immediateRelatives } from '@/lib/tree/fan';
 import { useEffect, useCallback, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Network, UserPlus, FileText, Target } from 'lucide-react';
+import { Network, UserPlus, FileText, Target, Link2 } from 'lucide-react';
 import { RoleGate } from '@/components/auth/role-gate';
 import { useTranslations } from 'next-intl';
 import type { PersonListItem, TreeData } from '@ancstra/shared';
 import { Drawer, DrawerContent, DrawerTitle } from '@/components/ui/drawer';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent,
-} from '@/components/ui/dropdown-menu';
 import {
   usePersonDetail,
   PersonHeader,
@@ -29,6 +20,7 @@ import {
 } from './detail-sections';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PersonCreateDialog } from '@/components/person-create-dialog';
+import { AddRelativeMenu, type AddMenuGroup } from '@/components/add-relative-menu';
 import { PersonLinkDialog, type RelationType } from '@/components/person-link-dialog';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 
@@ -93,6 +85,19 @@ function SheetContent({
 
   const personSex = (fullPerson?.sex ?? person.sex) as 'M' | 'F' | 'U';
   const fullName = `${person.givenName} ${person.surname}`;
+  // A recorded father or mother can't be added again, so those rows go.
+  const addGroups: AddMenuGroup[] = ADD_RELATION_KEYS
+    .filter((r) => !((r === 'father' || r === 'mother') && relatives.some((x) => x.kind === r)))
+    .map((relation) => {
+      const label = tRelations(relation);
+      return {
+        label,
+        items: [
+          { label: tAdd('linkAria', { relation: label }), shortLabel: tAdd('link'), icon: Link2, onSelect: () => setDialog({ kind: 'link', relation }) },
+          { label: tAdd('newAria', { relation: label }), shortLabel: tAdd('new'), icon: UserPlus, onSelect: () => setDialog({ kind: 'create', relation }) },
+        ],
+      };
+    });
 
   const handleAfterMutation = useCallback(() => {
     personDetailCache.invalidate(person.id);
@@ -153,8 +158,12 @@ function SheetContent({
             </button>
           )}
           <RoleGate permission="family:create">
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
+            <AddRelativeMenu
+              compact
+              title={tAdd('sheetTitle')}
+              description={tAdd('sheetHint')}
+              groups={addGroups}
+              trigger={
                 <button
                   type="button"
                   aria-label={tAdd('ariaLabel')}
@@ -163,23 +172,8 @@ function SheetContent({
                   <UserPlus className="size-4" aria-hidden />
                   {tAdd('label')}
                 </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end">
-                {ADD_RELATION_KEYS.map((relation) => (
-                  <DropdownMenuSub key={relation}>
-                    <DropdownMenuSubTrigger>{tAdd('subTrigger', { label: tRelations(relation) })}</DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent>
-                      <DropdownMenuItem onSelect={() => setDialog({ kind: 'link', relation })}>
-                        {tAdd('linkExisting')}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setDialog({ kind: 'create', relation })}>
-                        {tAdd('newPerson')}
-                      </DropdownMenuItem>
-                    </DropdownMenuSubContent>
-                  </DropdownMenuSub>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
+              }
+            />
           </RoleGate>
           <Link
             href={`/persons/${person.id}?view=record`}

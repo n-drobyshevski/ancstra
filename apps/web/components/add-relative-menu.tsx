@@ -24,6 +24,8 @@ import { useIsMobile } from '@/hooks/use-mobile';
 
 export interface AddMenuItem {
   label: string;
+  /** Button text in the compact layout, e.g. "Link". */
+  shortLabel?: string;
   /** One line under the label, in the phone sheet's first group only. */
   hint?: string;
   icon: React.ComponentType<{ className?: string }>;
@@ -46,13 +48,22 @@ export interface AddMenuGroup {
 export function AddRelativeMenu({
   trigger,
   title,
+  description,
   groups,
+  compact = false,
 }: {
   /** The button that opens it (rendered asChild). */
   trigger: React.ReactElement;
   /** Sheet title on phones, e.g. "Add a parent". */
   title: string;
+  /** Shown under the title on phones; otherwise for screen readers only. */
+  description?: string;
   groups: AddMenuGroup[];
+  /**
+   * One row per group on phones: its label, then a button per item. For
+   * many groups (all five relations), where a row per item runs too tall.
+   */
+  compact?: boolean;
 }) {
   const isMobile = useIsMobile();
   const t = useTranslations('persons.detail.record.addSheet');
@@ -70,40 +81,64 @@ export function AddRelativeMenu({
           <DrawerContent>
             <DrawerHeader className="pb-2 group-data-[vaul-drawer-direction=bottom]/drawer-content:text-left">
               <DrawerTitle>{title}</DrawerTitle>
-              <DrawerDescription className="sr-only">{t('description')}</DrawerDescription>
+              <DrawerDescription className={description ? undefined : 'sr-only'}>
+                {description ?? t('description')}
+              </DrawerDescription>
             </DrawerHeader>
-            <div className="space-y-4 overflow-y-auto px-4 pb-2">
-              {groups.map((group, gi) => (
-                <section key={group.label ?? gi} aria-label={group.label}>
-                  {group.label && (
-                    <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">{group.label}</h3>
-                  )}
-                  <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+            {compact ? (
+              <ul className="mx-4 divide-y overflow-y-auto rounded-lg border bg-card">
+                {groups.map((group, gi) => (
+                  <li key={group.label ?? gi} className="flex min-h-14 items-center gap-2 py-1.5 pl-3 pr-1.5">
+                    <span className="min-w-0 flex-1 truncate text-sm font-medium">{group.label}</span>
                     {group.items.map((item) => (
-                      <li key={item.label}>
-                        <button
-                          type="button"
-                          onClick={pick(item)}
-                          className="flex min-h-14 w-full items-center gap-3 px-3 py-2.5 text-left active:bg-muted"
-                        >
-                          <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                            <item.icon className="size-4" aria-hidden />
-                          </span>
-                          <span className="min-w-0">
-                            <span className="block text-sm font-medium">{item.label}</span>
-                            {/* Hints explain the two choices once; later groups repeat them. */}
-                            {item.hint && gi === 0 && (
-                              <span className="block text-xs text-muted-foreground">{item.hint}</span>
-                            )}
-                          </span>
-                        </button>
-                      </li>
+                      <button
+                        key={item.label}
+                        type="button"
+                        onClick={pick(item)}
+                        aria-label={item.label}
+                        className="inline-flex h-11 shrink-0 items-center gap-1.5 rounded-md border px-3 text-sm active:bg-muted"
+                      >
+                        <item.icon className="size-4 text-muted-foreground" aria-hidden />
+                        {item.shortLabel ?? item.label}
+                      </button>
                     ))}
-                  </ul>
-                </section>
-              ))}
-            </div>
-            <div className="px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <div className="space-y-4 overflow-y-auto px-4 pb-2">
+                {groups.map((group, gi) => (
+                  <section key={group.label ?? gi} aria-label={group.label}>
+                    {group.label && (
+                      <h3 className="mb-1.5 text-xs font-medium text-muted-foreground">{group.label}</h3>
+                    )}
+                    <ul className="divide-y overflow-hidden rounded-lg border bg-card">
+                      {group.items.map((item) => (
+                        <li key={item.label}>
+                          <button
+                            type="button"
+                            onClick={pick(item)}
+                            className="flex min-h-14 w-full items-center gap-3 px-3 py-2.5 text-left active:bg-muted"
+                          >
+                            <span className="flex size-9 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                              <item.icon className="size-4" aria-hidden />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block text-sm font-medium">{item.label}</span>
+                              {/* Hints explain the two choices once; later groups repeat them. */}
+                              {item.hint && gi === 0 && (
+                                <span className="block text-xs text-muted-foreground">{item.hint}</span>
+                              )}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                ))}
+              </div>
+            )}
+            <div className="px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <DrawerClose asChild>
                 <button
                   type="button"

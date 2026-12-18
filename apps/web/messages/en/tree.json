@@ -387,7 +387,13 @@
         "mother": "Mother",
         "child": "Child",
         "sibling": "Sibling"
-      }
+      },
+      "sheetTitle": "Add a relative",
+      "sheetHint": "Link someone already in the tree, or add a new person.",
+      "link": "Link",
+      "new": "New",
+      "linkAria": "{relation}: link someone in the tree",
+      "newAria": "{relation}: add a new person"
     },
     "treeButton": "Tree",
     "treeButtonAriaLabel": "Focus {name} on tree",
