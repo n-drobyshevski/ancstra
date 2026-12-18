@@ -1,6 +1,6 @@
 import type { z } from 'zod/v3';
 import type { FamilyDatabase } from '@ancstra/db';
-import { persons, personNames, events, families, children } from '@ancstra/db';
+import { persons, personNames, events, families, children, refreshRelatedSummaries, refreshSummary } from '@ancstra/db';
 import type { createPersonSchema } from '@/lib/validation';
 import { parseDateToSort } from '@ancstra/shared';
 import { findOrCreateFamilyForChild, findFamiliesAsPartner, addSibling } from '@/lib/queries';
@@ -118,6 +118,11 @@ export async function insertRelatedPerson(
       }
     }
   });
+
+  // Person pages, lists and the tree read relatives from person_summary;
+  // without these rows a new relative exists but shows up nowhere.
+  await refreshRelatedSummaries(db, personId);
+  if (ctx.ofPersonId) await refreshSummary(db, ctx.ofPersonId);
 
   return personId;
 }
