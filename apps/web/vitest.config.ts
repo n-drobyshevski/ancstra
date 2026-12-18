@@ -6,10 +6,11 @@ export default defineConfig({
     globals: true,
     server: {
       deps: {
-        // @trpc/server's next-app-dir adapter imports `next/navigation`
-        // without an extension, which Node's ESM loader can't resolve.
-        // Inline it so Vite resolves the import, as Next's bundler does.
-        inline: [/@trpc\/server/],
+        // @trpc/server's next-app-dir adapter and next-intl's createNavigation
+        // import `next/navigation` without an extension, which Node's ESM
+        // loader can't resolve. Inline them so Vite resolves the import, as
+        // Next's bundler does.
+        inline: [/@trpc\/server/, /next-intl/],
       },
     },
     // Workers are reused across files; vitest.setup.ts resets the module

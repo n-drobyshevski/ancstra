@@ -42,3 +42,22 @@ describe('<PendingInvites> copy link', () => {
     expect(link).not.toMatch(/\/invite\//);
   });
 });
+
+describe('<PendingInvites> server data', () => {
+  const invite = (id: string, token: string) => ({
+    id, familyId: 'fam-1', email: null, role: 'editor', token,
+    expiresAt: '2099-01-01T00:00:00Z', createdAt: '2026-12-01T00:00:00Z',
+  });
+
+  it('renders the server list without fetching, then takes a refreshed list', () => {
+    const first = [invite('inv-1', 'tok1')];
+    const { rerender } = render(<PendingInvites familyId="fam-1" initialInvitations={first} />);
+    expect(screen.getAllByRole('button', { name: /copy invite link/i })).toHaveLength(1);
+    expect(fetch).not.toHaveBeenCalled();
+
+    // router.refresh() after a new invite re-renders the page with a new list.
+    rerender(<PendingInvites familyId="fam-1" initialInvitations={[...first, invite('inv-2', 'tok2')]} />);
+    expect(screen.getAllByRole('button', { name: /copy invite link/i })).toHaveLength(2);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

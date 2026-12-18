@@ -3,7 +3,9 @@ import { revalidateTag } from 'next/cache';
 import { requireAuthContext } from '@/lib/auth/context';
 import { requirePermission, createInvitation, revokeInvite, logActivity, type ActivityAction } from '@ancstra/auth';
 import { createCentralDb, centralSchema } from '@ancstra/db';
-import { eq, and, isNull, gt } from 'drizzle-orm';
+import { getCentralDb } from '@/lib/db-singleton';
+import { listPendingInvitations } from '@/lib/settings/server-data';
+import { eq, and } from 'drizzle-orm';
 
 /**
  * The caller's role comes from their active family (requireAuthContext), so
@@ -27,21 +29,7 @@ export async function GET(
 
     requirePermission(ctx.role, 'members:manage');
 
-    const centralDb = createCentralDb();
-    const now = new Date().toISOString();
-
-    const pending = await centralDb
-      .select()
-      .from(centralSchema.invitations)
-      .where(
-        and(
-          eq(centralSchema.invitations.familyId, familyId),
-          isNull(centralSchema.invitations.acceptedAt),
-          isNull(centralSchema.invitations.revokedAt),
-          gt(centralSchema.invitations.expiresAt, now)
-        )
-      )
-      .all();
+    const pending = await listPendingInvitations(await getCentralDb(), familyId);
 
     return NextResponse.json(pending);
   } catch (error) {

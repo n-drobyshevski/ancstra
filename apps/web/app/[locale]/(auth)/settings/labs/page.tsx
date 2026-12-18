@@ -1,6 +1,7 @@
 import { PreviewFeaturesForm } from '@/components/settings/preview-features-form';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { SettingsPageSkeleton } from '@/components/skeletons/settings-page-skeleton';
 import { eq } from 'drizzle-orm';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { centralSchema } from '@ancstra/db';
@@ -88,7 +89,14 @@ async function LabsContent({ params }: LabsPageProps) {
 
 export default function LabsPage({ params }: LabsPageProps) {
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <SettingsPageSkeleton
+          blocks={['h-[212px] md:h-[140px]', 'heading', 'h-[248px] md:h-[204px]']}
+          headingClassName="min-h-[68px] md:min-h-12"
+        />
+      }
+    >
       <LabsContent params={params} />
     </Suspense>
   );

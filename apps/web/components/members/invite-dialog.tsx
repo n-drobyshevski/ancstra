@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Dialog,
   DialogContent,
@@ -37,6 +38,7 @@ export function InviteDialog({ familyId, currentRole }: InviteDialogProps) {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [inviteLink, setInviteLink] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const router = useRouter();
 
   function resetForm() {
     setEmail('');
@@ -75,6 +77,8 @@ export function InviteDialog({ familyId, currentRole }: InviteDialogProps) {
       const data = await res.json();
       setInviteLink(data.link);
       toast.success('Invitation created');
+      // Re-render the page so the pending list shows the new invite.
+      router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : 'Failed to create invitation');
     } finally {
