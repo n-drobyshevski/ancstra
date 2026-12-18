@@ -244,7 +244,7 @@ export function FactsheetLinkDialog({
             value={query}
             onValueChange={setQuery}
           />
-          <CommandList className="max-h-64 md:max-h-72">
+          <CommandList className="max-h-none md:max-h-72">
             {filtered.length === 0 ? (
               <CommandEmpty>
                 <div className="flex flex-col items-center gap-2 py-4">
@@ -295,8 +295,10 @@ export function FactsheetLinkDialog({
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent>
-          <DrawerHeader>
+        {/* Taller than the default 80% cap, with the body scrolling inside
+            it, so nothing runs off the bottom when the keyboard is up. */}
+        <DrawerContent className="data-[vaul-drawer-direction=bottom]:max-h-[92dvh]">
+          <DrawerHeader className="shrink-0 pb-2">
             <DrawerTitle className="flex items-center gap-2">
               <Link2 className="size-4" />
               Link factsheet
@@ -305,7 +307,9 @@ export function FactsheetLinkDialog({
               Connect this factsheet to another in the same workspace.
             </DrawerDescription>
           </DrawerHeader>
-          {content}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+            {content}
+          </div>
         </DrawerContent>
       </Drawer>
     );
