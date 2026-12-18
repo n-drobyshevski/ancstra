@@ -71,6 +71,8 @@ export interface FactsheetFact {
   factDateSort: number | null;
   researchItemId: string | null;
   sourceCitationId: string | null;
+  /** Verbatim words of the source that state the fact; null on older facts. */
+  quote?: string | null;
   factsheetId: string | null;
   accepted: boolean | null;
   confidence: string;
