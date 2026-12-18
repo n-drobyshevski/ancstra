@@ -13,7 +13,9 @@ import {
   CalendarDays,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLocale, useTranslations } from 'next-intl';
 import type { PersonListItem } from '@ancstra/shared';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -56,37 +58,14 @@ interface PersonLinkDialogProps {
   successAction?: { label: string; onClick: (linkedPersonId: string) => void };
 }
 
-const RELATION_CONFIG: Record<
-  RelationType,
-  { icon: typeof Heart; label: string; description: string; sexFilter?: 'M' | 'F' }
-> = {
-  spouse: {
-    icon: Heart,
-    label: 'Spouse',
-    description: 'Link an existing person as spouse',
-  },
-  father: {
-    icon: Users,
-    label: 'Father',
-    description: 'Link an existing person as father',
-    sexFilter: 'M',
-  },
-  mother: {
-    icon: Users,
-    label: 'Mother',
-    description: 'Link an existing person as mother',
-    sexFilter: 'F',
-  },
-  child: {
-    icon: Baby,
-    label: 'Child',
-    description: 'Link an existing person as child',
-  },
-  sibling: {
-    icon: Users,
-    label: 'Sibling',
-    description: 'Link an existing person as sibling',
-  },
+// Titles and labels are in messages: persons.relatives and
+// persons.detail.record.relation.
+const RELATION_CONFIG: Record<RelationType, { icon: typeof Heart; sexFilter?: 'M' | 'F' }> = {
+  spouse: { icon: Heart },
+  father: { icon: Users, sexFilter: 'M' },
+  mother: { icon: Users, sexFilter: 'F' },
+  child: { icon: Baby },
+  sibling: { icon: Users },
 };
 
 function getInitials(givenName: string, surname: string): string {
@@ -106,6 +85,16 @@ export function PersonLinkDialog({
   successAction,
 }: PersonLinkDialogProps) {
   const isMobile = useIsMobile();
+  const t = useTranslations('persons.relatives');
+  const tRelation = useTranslations('persons.detail.record.relation');
+  const tSex = useTranslations('persons.detail.record.sexValues');
+  const tDetail = useTranslations('persons.detail');
+  const locale = useLocale();
+  const lifespan = (p: PersonListItem) =>
+    [
+      p.birthDate && tDetail('born', { date: formatGenealogicalDate(p.birthDate, locale) }),
+      p.deathDate && tDetail('died', { date: formatGenealogicalDate(p.deathDate, locale) }),
+    ].filter(Boolean).join(' – ');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PersonListItem[]>([]);
   const [searching, setSearching] = useState(false);
@@ -171,7 +160,7 @@ export function PersonLinkDialog({
           }),
         });
         if (!res.ok) {
-          toast.error('Failed to link spouse');
+          toast.error(t('linkFailed'));
           return;
         }
       } else if (relationType === 'father' || relationType === 'mother') {
@@ -183,7 +172,7 @@ export function PersonLinkDialog({
           body: JSON.stringify({ [partnerKey]: selected.id }),
         });
         if (!famRes.ok) {
-          toast.error('Failed to create family');
+          toast.error(t('linkFailed'));
           return;
         }
         const family = await famRes.json();
@@ -193,7 +182,7 @@ export function PersonLinkDialog({
           body: JSON.stringify({ personId }),
         });
         if (!childRes.ok) {
-          toast.error('Failed to link as child');
+          toast.error(t('linkFailed'));
           return;
         }
       } else if (relationType === 'child') {
@@ -204,7 +193,7 @@ export function PersonLinkDialog({
           body: JSON.stringify({ [partnerKey]: personId }),
         });
         if (!famRes.ok) {
-          toast.error('Failed to create family');
+          toast.error(t('linkFailed'));
           return;
         }
         const family = await famRes.json();
@@ -214,7 +203,7 @@ export function PersonLinkDialog({
           body: JSON.stringify({ personId: selected.id }),
         });
         if (!childRes.ok) {
-          toast.error('Failed to link child');
+          toast.error(t('linkFailed'));
           return;
         }
       } else if (relationType === 'sibling') {
@@ -225,14 +214,14 @@ export function PersonLinkDialog({
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          toast.error(data.error || 'Failed to link sibling');
+          toast.error(data.error || t('linkFailed'));
           return;
         }
       }
 
       const linkedId = selected.id;
       toast.success(
-        `Linked ${selected.givenName} ${selected.surname} as ${config.label.toLowerCase()}`,
+        t('linked', { name: `${selected.givenName} ${selected.surname}`.trim(), relation: relationType }),
         successAction
           ? { action: { label: successAction.label, onClick: () => successAction.onClick(linkedId) } }
           : undefined,
@@ -240,11 +229,11 @@ export function PersonLinkDialog({
       onOpenChange(false);
       onLinked?.(linkedId);
     } catch {
-      toast.error('Network error');
+      toast.error(t('networkError'));
     } finally {
       setLinking(false);
     }
-  }, [selected, relationType, personId, personSex, config.label, onOpenChange, onLinked, successAction]);
+  }, [selected, relationType, personId, personSex, onOpenChange, onLinked, successAction, t]);
 
   const newPersonHref = `/persons/new?relation=${relationType}&of=${personId}`;
 
@@ -255,7 +244,7 @@ export function PersonLinkDialog({
         <div className="p-4 space-y-4">
           <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Confirm relationship
+              {t('confirm')}
             </p>
 
             {/* Visual relationship preview — vertical stack */}
@@ -267,7 +256,7 @@ export function PersonLinkDialog({
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{personName}</p>
-                  <p className="text-[10px] text-muted-foreground">Current person</p>
+                  <p className="text-[10px] text-muted-foreground">{t('thisPerson')}</p>
                 </div>
               </div>
 
@@ -275,7 +264,7 @@ export function PersonLinkDialog({
               <div className="flex items-center gap-2 pl-6">
                 <div className="h-px flex-1 bg-border" />
                 <span className="text-[10px] font-medium text-primary shrink-0 px-1">
-                  {config.label}
+                  {tRelation(relationType)}
                 </span>
                 <div className="h-px flex-1 bg-border" />
               </div>
@@ -289,9 +278,9 @@ export function PersonLinkDialog({
                   <p className="text-sm font-medium">
                     {selected.givenName} {selected.surname}
                   </p>
-                  {selected.birthDate && (
-                    <p className="text-[10px] text-muted-foreground">
-                      b. {selected.birthDate}
+                  {(selected.birthDate || selected.deathDate) && (
+                    <p className="text-[10px] text-muted-foreground tabular-nums">
+                      {lifespan(selected)}
                     </p>
                   )}
                 </div>
@@ -304,25 +293,27 @@ export function PersonLinkDialog({
             <Button
               variant="outline"
               size="sm"
+              className="h-11 flex-1 md:h-8 md:flex-none"
               onClick={() => setSelected(null)}
               disabled={linking}
             >
-              Back
+              {t('back')}
             </Button>
             <Button
               size="sm"
+              className="h-11 flex-1 md:h-8 md:flex-none"
               onClick={handleLink}
               disabled={linking}
             >
               {linking ? (
                 <>
-                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                  Linking...
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden />
+                  {t('linking')}
                 </>
               ) : (
                 <>
-                  <Link2 className="mr-1.5 size-3.5" />
-                  Confirm Link
+                  <Link2 className="mr-1.5 size-3.5" aria-hidden />
+                  {t('link')}
                 </>
               )}
             </Button>
@@ -333,9 +324,9 @@ export function PersonLinkDialog({
         <Command shouldFilter={false} className="rounded-xl!">
           <CommandInput
             placeholder={
-              config.sexFilter
-                ? `Search ${config.sexFilter === 'M' ? 'male' : 'female'} persons...`
-                : 'Search persons by name...'
+              config.sexFilter === 'M' ? t('searchMen')
+              : config.sexFilter === 'F' ? t('searchWomen')
+              : t('searchPlaceholder')
             }
             value={query}
             onValueChange={setQuery}
@@ -345,7 +336,7 @@ export function PersonLinkDialog({
             {searching && (
               <div className="flex items-center justify-center gap-2 py-6 text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" />
-                <span className="text-sm">Searching...</span>
+                <span className="text-sm">{t('searching')}</span>
               </div>
             )}
 
@@ -354,18 +345,13 @@ export function PersonLinkDialog({
               <CommandEmpty>
                 <div className="flex flex-col items-center gap-2 py-2">
                   <Search className="size-8 text-muted-foreground/40" />
-                  <p className="text-sm text-muted-foreground">
-                    No matching persons found
-                  </p>
-                  <Link
-                    href={newPersonHref}
-                    onClick={() => onOpenChange(false)}
-                  >
-                    <Button variant="outline" size="sm" className="mt-1">
-                      <UserPlus className="mr-1.5 size-3.5" />
-                      Create new person
-                    </Button>
-                  </Link>
+                  <p className="text-sm text-muted-foreground">{t('noMatches')}</p>
+                  <Button asChild variant="outline" size="sm" className="mt-1 h-11 md:h-8">
+                    <Link href={newPersonHref} onClick={() => onOpenChange(false)}>
+                      <UserPlus className="mr-1.5 size-3.5" aria-hidden />
+                      {t('addNew')}
+                    </Link>
+                  </Button>
                 </div>
               </CommandEmpty>
             )}
@@ -398,17 +384,15 @@ export function PersonLinkDialog({
                             variant={p.sex === 'M' ? 'default' : 'secondary'}
                             className="text-[10px] px-1.5 py-0 h-4"
                           >
-                            {p.sex === 'M' ? 'Male' : 'Female'}
+                            {tSex(p.sex)}
                           </Badge>
                         )}
                       </div>
                       {(p.birthDate || p.deathDate) && (
                         <div className="flex items-center gap-1 mt-0.5">
                           <CalendarDays className="size-3 text-muted-foreground" />
-                          <span className="text-xs text-muted-foreground">
-                            {p.birthDate && `b. ${p.birthDate}`}
-                            {p.birthDate && p.deathDate && ' – '}
-                            {p.deathDate && `d. ${p.deathDate}`}
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {lifespan(p)}
                           </span>
                         </div>
                       )}
@@ -422,12 +406,10 @@ export function PersonLinkDialog({
             {!searching && !query.trim() && (
               <div className="flex flex-col items-center gap-2 py-8 text-muted-foreground">
                 <Search className="size-8 text-muted-foreground/30" />
-                <p className="text-sm">
-                  Type a name to search
-                </p>
+                <p className="text-sm">{t('prompt')}</p>
                 {config.sexFilter && (
                   <p className="text-xs text-muted-foreground/70">
-                    Filtered to {config.sexFilter === 'M' ? 'male' : 'female'} persons
+                    {config.sexFilter === 'M' ? t('filteredMen') : t('filteredWomen')}
                   </p>
                 )}
               </div>
@@ -444,12 +426,10 @@ export function PersonLinkDialog({
         <DrawerContent>
           <DrawerHeader>
             <DrawerTitle className="flex items-center gap-2">
-              <config.icon className="size-4" />
-              Link {config.label}
+              <config.icon className="size-4" aria-hidden />
+              {t('linkTitle', { relation: relationType })}
             </DrawerTitle>
-            <DrawerDescription>
-              {config.description}
-            </DrawerDescription>
+            <DrawerDescription>{t('linkDescription')}</DrawerDescription>
           </DrawerHeader>
           {content}
         </DrawerContent>
@@ -465,12 +445,10 @@ export function PersonLinkDialog({
       >
         <DialogHeader className="p-4 pb-0">
           <DialogTitle className="flex items-center gap-2">
-            <config.icon className="size-4" />
-            Link {config.label}
+            <config.icon className="size-4" aria-hidden />
+            {t('linkTitle', { relation: relationType })}
           </DialogTitle>
-          <DialogDescription>
-            {config.description}
-          </DialogDescription>
+          <DialogDescription>{t('linkDescription')}</DialogDescription>
         </DialogHeader>
         {content}
       </DialogContent>
