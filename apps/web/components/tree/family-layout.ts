@@ -27,7 +27,10 @@ import type { Edge, Node } from '@xyflow/react';
  * people with no relatives in the tree go in a block on the right.
  *
  * Inside a unit, a woman stands left of a man (the app's mother-left
- * convention); a person with several partners stands between them.
+ * convention); a person with several partners stands between them. The
+ * one exception: when both partners have parents in the tree and that order
+ * would cross their two family lines, each partner stands on the side of
+ * their own family instead.
  *
  * Pure: returns new nodes with positions; does not mutate the input.
  */
@@ -483,6 +486,37 @@ export function layoutFamilies(
       }
     }
     for (let r = 0; r <= maxRank; r += 1) layers[r] = bestLayers[r];
+    refreshPositions();
+
+    // A couple whose partners both have parents in the tree: if the usual
+    // mother-left order puts each partner on the far side from their own
+    // family, the two sibling lines cross and overlap on the same row, and
+    // the reader can't tell whose children they are. Turn the couple round
+    // so each partner stands on their family's side.
+    const upperFamilyPos = (m: number, r: number): number | null => {
+      let s = 0;
+      let c = 0;
+      for (const f of parentFamiliesOf[m]) {
+        if (finalRank[unitOf[families[f].parents[0]]] >= r) continue;
+        s += familyPos(f);
+        c += 1;
+      }
+      return c ? s / c : null;
+    };
+    for (let r = 1; r <= maxRank; r += 1) {
+      for (const u of layers[r]) {
+        const members = unitMembers[u];
+        if (members.length !== 2) continue;
+        const [left, right] = members;
+        const leftFamily = upperFamilyPos(left, r);
+        const rightFamily = upperFamilyPos(right, r);
+        if (leftFamily === null || rightFamily === null || leftFamily <= rightFamily) continue;
+        unitMembers[u] = [right, left];
+        offsetInUnit[right] = 0;
+        offsetInUnit[left] = width + partnerGap;
+      }
+    }
+    refreshPositions();
 
     // Coordinates. Gap between neighbours: nodesep for siblings, wider
     // between different families so each family reads as a group.

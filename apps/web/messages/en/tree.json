@@ -591,5 +591,10 @@
     "tree": "Tree",
     "fan": "Fan",
     "list": "List"
+  },
+  "autoLayout": {
+    "done": "Tree rearranged",
+    "undo": "Undo",
+    "saveFailed": "Couldn’t save the new layout. It will be lost on reload."
   }
 }

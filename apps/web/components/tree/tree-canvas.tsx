@@ -66,6 +66,8 @@ import {
   applyFilters,
   applyEdgeFilters,
 } from './tree-utils';
+import type { Point } from '@/lib/tree/tween-positions';
+import { useLatest, useNodeTween } from './use-node-tween';
 import { useTreeTableFilters } from './use-tree-table-filters';
 import { trpc } from '@/lib/trpc/client';
 import { useRouter } from 'next/navigation';
@@ -550,6 +552,52 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
 
   const onPaneClick = useCallback(() => setContextMenu(null), []);
 
+  // ── Auto layout ──────────────────────────────────────────────────────
+  // Moves the cards to a fresh family layout. Only positions change: drafts,
+  // filter dimming, data-quality badges and selection stay as they are.
+  // Cards glide to their new place, the view refits, and a toast offers
+  // Undo, because the run replaces the user's own arrangement.
+  const tAutoLayout = useTranslations('tree.autoLayout');
+  const moveNodesTo = useNodeTween(getNodes, setNodes);
+  // Read when a save runs: the first auto layout creates the layout, and
+  // an Undo after it must update that one.
+  const getActiveLayoutId = useLatest(activeLayoutId);
+
+  // Saves positions to the active layout, or creates the default layout
+  // when there is none yet. Phones never save: they lay the tree out on
+  // every load with compact cards, and their positions would break the
+  // desktop layout everyone else loads.
+  const saveLayoutPositions = useCallback(
+    async (positions: Record<string, Point>) => {
+      if (isMobile) return;
+      const layoutData = serializeLayoutData(positions);
+      const id = getActiveLayoutId();
+      try {
+        const res = id
+          ? await fetch(`/api/layouts/${id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ layoutData }),
+            })
+          : await fetch('/api/layouts', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name: 'Default', layoutData, isDefault: true }),
+            });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!id) {
+          const layout = (await res.json()) as { id: string };
+          setActiveLayoutId(layout.id);
+          setActiveLayoutName('Default');
+          refreshLayouts();
+        }
+      } catch {
+        toast.error(tAutoLayout('saveFailed'));
+      }
+    },
+    [isMobile, getActiveLayoutId, refreshLayouts, tAutoLayout],
+  );
+
   const handleAutoLayout = useCallback(() => {
     const laid = applyDagreLayout(
       rawNodes,
@@ -558,35 +606,25 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       effectiveNodeStyle,
       { genealogicalOrdering },
     );
-    const newNodes = laid.map(n =>
-      n.type === 'person' ? { ...n, data: { ...n.data, nodeStyle: effectiveNodeStyle, showDates: prefs.showDates, showLivingIndicator: prefs.showLivingIndicator, showCitations: prefs.showCitations } } : n,
-    );
-    setNodes(newNodes);
+    const target = new Map(laid.map((n) => [n.id, n.position] as const));
+    const before = getNodes().filter((n) => target.has(n.id));
+    const previous = new Map(before.map((n) => [n.id, n.position] as const));
+    const fit = () =>
+      fitView(isMobile ? { ...MOBILE_FIT, duration: 300 } : { padding: 0.2, duration: 300 });
 
-    // Persist immediately so the auto-layout survives navigation/reload.
-    // setNodes is queued — extract from `newNodes` directly, not from state.
-    const layoutData = serializeLayoutData(extractPositions(newNodes));
-
-    if (activeLayoutId) {
-      void fetch(`/api/layouts/${activeLayoutId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ layoutData }),
-      });
-    } else {
-      void fetch('/api/layouts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Default', layoutData, isDefault: true }),
-      })
-        .then((r) => r.json())
-        .then((layout: { id: string }) => {
-          setActiveLayoutId(layout.id);
-          setActiveLayoutName('Default');
-          refreshLayouts();
-        });
-    }
-  }, [rawNodes, rawEdges, setNodes, showGaps, effectiveNodeStyle, activeLayoutId, refreshLayouts, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering]);
+    moveNodesTo(target, fit);
+    void saveLayoutPositions(extractPositions(laid));
+    toast(tAutoLayout('done'), {
+      id: 'tree-auto-layout',
+      action: {
+        label: tAutoLayout('undo'),
+        onClick: () => {
+          moveNodesTo(previous, fit);
+          void saveLayoutPositions(extractPositions(before));
+        },
+      },
+    });
+  }, [rawNodes, rawEdges, showGaps, effectiveNodeStyle, genealogicalOrdering, getNodes, fitView, isMobile, moveNodesTo, saveLayoutPositions, tAutoLayout]);
 
   const handleNodeStyleChange = useCallback((style: NodeStyle) => {
     // Capture the current mode BEFORE setNodeStyle commits — rescaling

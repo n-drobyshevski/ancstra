@@ -651,7 +651,8 @@ export function extractPositions(
 ): Record<string, { x: number; y: number }> {
   const positions: Record<string, { x: number; y: number }> = {};
   for (const n of nodes) {
-    if (n.type === 'draftPerson') continue;
+    // Drafts are unsaved cards with temporary ids: not part of a layout.
+    if (n.type === 'draftPerson' || n.type === 'draftFactsheet') continue;
     positions[n.id] = { x: n.position.x, y: n.position.y };
   }
   return positions;
