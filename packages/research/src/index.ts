@@ -26,7 +26,11 @@ export type { MemorialData, FamilyLink } from './providers/findagrave/parser';
 export { WikiTreeProvider } from './providers/wikitree/provider';
 export type { WikiTreePerson, WikiTreeSearchResponse } from './providers/wikitree/types';
 
-export { WebSearchProvider, createWebSearchProvider } from './providers/web-search/provider';
+export { WebSearchProvider, createWebSearchProvider, createWebSearchAdapter } from './providers/web-search/provider';
+export { DomainSearchProvider, DEFAULT_DOMAIN_SEARCH_DOMAINS, hostMatches } from './providers/web-search/domain-search';
+export { ProviderUnavailableError, RESEARCH_USER_AGENT } from './providers/errors';
+export { searchArchives, ARCHIVE_ACCESS, PROVIDER_ACCESS_NOTES } from './archive-search';
+export type { ArchiveSearchInput, ArchiveSearchResponse, ArchiveSourceStatus, SourceStatus } from './archive-search';
 export { SearXNGAdapter } from './providers/web-search/searxng';
 export { BraveSearchAdapter } from './providers/web-search/brave';
 export type { WebSearchAdapter, WebSearchResult } from './providers/web-search/types';
