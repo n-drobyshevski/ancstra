@@ -110,6 +110,30 @@ export type SearchOutcome = (typeof SEARCH_OUTCOMES)[number];
 export const SEARCH_OUTCOMES_REQUIRING_NOTES = ['negative', 'inconclusive'] as const;
 export type SearchOutcomeRequiringNotes = (typeof SEARCH_OUTCOMES_REQUIRING_NOTES)[number];
 
+// Fact types — single source of truth for research_facts.fact_type.
+// There is no CHECK constraint on the column (plain TEXT NOT NULL in the DDL),
+// so adding a value needs no schema change; every enum list in the repo
+// (Drizzle schema, zod, SQL IN-lists, UI maps) derives from this array.
+// `name` is a full name ("Given /Surname/" or as written); `given_name` holds
+// the given name with patronymic ("Pyotr Sergeevich"); `surname` the surname.
+// `sex` takes one of FACT_SEX_VALUES.
+export const FACT_TYPES = [
+  'name', 'given_name', 'surname', 'sex',
+  'birth_date', 'birth_place', 'death_date', 'death_place',
+  'marriage_date', 'marriage_place', 'residence', 'occupation',
+  'immigration', 'military_service', 'religion', 'ethnicity',
+  'parent_name', 'spouse_name', 'sibling_name', 'child_name', 'other',
+] as const;
+export type FactType = (typeof FACT_TYPES)[number];
+
+// Values of a `sex` fact; same codes as persons.sex.
+export const FACT_SEX_VALUES = ['M', 'F', 'U'] as const;
+export type FactSex = (typeof FACT_SEX_VALUES)[number];
+
+// Fact types that name a relative; they link factsheets and feed the
+// relationship hints.
+export const RELATIVE_FACT_TYPES = ['parent_name', 'spouse_name', 'sibling_name'] as const;
+
 // Map AI tool input enum (3-value) → factType for the new factsheet path. Spec §2.2.
 // 'spouse' is intentionally omitted — the AI tool's 3-value input enum has no
 // 'spouse' arm; it emits 'partner' and the user can upgrade to 'spouse' during

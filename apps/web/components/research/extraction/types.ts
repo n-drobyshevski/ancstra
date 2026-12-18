@@ -1,14 +1,14 @@
-export const FACT_TYPES = [
-  'name', 'birth_date', 'birth_place', 'death_date', 'death_place',
-  'marriage_date', 'marriage_place', 'residence', 'occupation',
-  'immigration', 'military_service', 'religion', 'ethnicity',
-  'parent_name', 'spouse_name', 'child_name', 'other',
-] as const;
+import { FACT_TYPES } from '@ancstra/db/vocab';
+import type { FactType } from '@ancstra/db/vocab';
 
-export type FactType = typeof FACT_TYPES[number];
+export { FACT_TYPES };
+export type { FactType };
 
 export const FACT_TYPE_LABELS: Record<FactType, string> = {
   name: 'Name',
+  given_name: 'Given Name',
+  surname: 'Surname',
+  sex: 'Sex',
   birth_date: 'Birth Date',
   birth_place: 'Birth Place',
   death_date: 'Death Date',
@@ -23,6 +23,7 @@ export const FACT_TYPE_LABELS: Record<FactType, string> = {
   ethnicity: 'Ethnicity',
   parent_name: 'Parent Name',
   spouse_name: 'Spouse Name',
+  sibling_name: 'Sibling Name',
   child_name: 'Child Name',
   other: 'Other',
 };

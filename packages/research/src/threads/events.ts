@@ -1,6 +1,6 @@
 import { and, eq, asc, desc, or, sql } from 'drizzle-orm';
-import { researchThreads, researchThreadEvents } from '@ancstra/db';
-import type { Database } from '@ancstra/db';
+import { researchThreads, researchThreadEvents, withFamilyTransaction } from '@ancstra/db';
+import type { Database, FamilyDatabase } from '@ancstra/db';
 import type { AddEventInput, ThreadTimelineCursor, ThreadTimelinePage } from './types';
 
 export async function addEvent(db: Database, input: AddEventInput) {
@@ -16,10 +16,9 @@ export async function addEvent(db: Database, input: AddEventInput) {
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
 
-  // Use explicit BEGIN/COMMIT/ROLLBACK — db.transaction(async tx) breaks on better-sqlite3
-  await db.run(sql`BEGIN`);
-  try {
-    await db.insert(researchThreadEvents).values({
+  await withFamilyTransaction(db as unknown as FamilyDatabase, async (txDb) => {
+    const tx = txDb as unknown as Database;
+    await tx.insert(researchThreadEvents).values({
       id,
       threadId: input.threadId,
       eventType: input.eventType,
@@ -36,16 +35,11 @@ export async function addEvent(db: Database, input: AddEventInput) {
     }).run();
 
     // Bump thread updatedAt so listings sort fresh threads up
-    await db.update(researchThreads)
+    await tx.update(researchThreads)
       .set({ updatedAt: now })
       .where(eq(researchThreads.id, input.threadId))
       .run();
-
-    await db.run(sql`COMMIT`);
-  } catch (err) {
-    await db.run(sql`ROLLBACK`);
-    throw err;
-  }
+  });
 
   const rows = await db.select().from(researchThreadEvents)
     .where(eq(researchThreadEvents.id, id))

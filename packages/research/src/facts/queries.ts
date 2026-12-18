@@ -1,13 +1,10 @@
 import { eq, asc, sql } from 'drizzle-orm';
-import { researchFacts } from '@ancstra/db';
-import type { Database, Confidence, Provenance } from '@ancstra/db';
+import { researchFacts, withFamilyTransaction } from '@ancstra/db';
+import type { Database, FamilyDatabase, Confidence, FactType, Provenance } from '@ancstra/db';
 
 export interface CreateFactInput {
   personId?: string | null;
-  factType: 'name' | 'birth_date' | 'birth_place' | 'death_date' | 'death_place'
-    | 'marriage_date' | 'marriage_place' | 'residence' | 'occupation'
-    | 'immigration' | 'military_service' | 'religion' | 'ethnicity'
-    | 'parent_name' | 'spouse_name' | 'sibling_name' | 'child_name' | 'other';
+  factType: FactType;
   factValue: string;
   factDateSort?: number;
   researchItemId?: string;
@@ -117,46 +114,64 @@ export async function getFactsByFactsheet(db: Database, factsheetId: string) {
     .all();
 }
 
+/**
+ * Insert the rows of a batch with the given handle and return them in input
+ * order. Does not open a transaction: call it from inside one (see
+ * `batchCreateFacts`) when the caller already holds a transaction handle.
+ */
+export async function insertFactBatch(db: Database, inputs: CreateFactInput[]) {
+  if (inputs.length === 0) return [];
+
+  const now = new Date().toISOString();
+  const rows = inputs.map((input) => ({
+    id: crypto.randomUUID(),
+    personId: input.personId ?? null,
+    factType: input.factType,
+    factValue: input.factValue,
+    factDateSort: input.factDateSort ?? null,
+    researchItemId: input.researchItemId ?? null,
+    factsheetId: input.factsheetId ?? null,
+    sourceCitationId: input.sourceCitationId ?? null,
+    confidence: input.confidence ?? 'medium',
+    contested: input.contested ?? false,
+    provenance: input.provenance,
+    extractionMethod: input.extractionMethod ?? 'manual',
+    createdAt: now,
+    updatedAt: now,
+  }));
+
+  for (const row of rows) {
+    await db.insert(researchFacts).values(row).run();
+  }
+
+  const stored = await db
+    .select()
+    .from(researchFacts)
+    .where(sql`${researchFacts.id} IN (${sql.join(rows.map((r) => sql`${r.id}`), sql`, `)})`)
+    .all();
+  // The IN (...) select has no defined order; return rows in input order.
+  const byId = new Map(stored.map((r) => [r.id, r]));
+  return rows.map((r) => byId.get(r.id)!);
+}
+
+/**
+ * Create several facts atomically: all rows are written, or none. Returns
+ * the stored rows in the order of `inputs`.
+ *
+ * Opens its own transaction; don't call it with a handle that is already in
+ * one (use `insertFactBatch` then).
+ */
 export async function batchCreateFacts(db: Database, inputs: CreateFactInput[]) {
   if (inputs.length === 0) return [];
 
-  // Validate the whole batch up-front so a bad row doesn't leave a partial insert.
+  // Validate the whole batch up-front so a bad row fails before any write.
   for (let i = 0; i < inputs.length; i++) {
     validateProvenance(inputs[i], `batchCreateFacts[${i}]`);
   }
 
-  const now = new Date().toISOString();
-  const ids: string[] = [];
-
-  for (const input of inputs) {
-    const id = crypto.randomUUID();
-    ids.push(id);
-
-    await db.insert(researchFacts)
-      .values({
-        id,
-        personId: input.personId ?? null,
-        factType: input.factType,
-        factValue: input.factValue,
-        factDateSort: input.factDateSort ?? null,
-        researchItemId: input.researchItemId ?? null,
-        factsheetId: input.factsheetId ?? null,
-        sourceCitationId: input.sourceCitationId ?? null,
-        confidence: input.confidence ?? 'medium',
-        contested: input.contested ?? false,
-        provenance: input.provenance,
-        extractionMethod: input.extractionMethod ?? 'manual',
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
-  }
-
-  return await db
-    .select()
-    .from(researchFacts)
-    .where(sql`${researchFacts.id} IN (${sql.join(ids.map(id => sql`${id}`), sql`, `)})`)
-    .all();
+  return withFamilyTransaction(db as unknown as FamilyDatabase, (tx) =>
+    insertFactBatch(tx as unknown as Database, inputs),
+  );
 }
 
 export async function updateFact(db: Database, factId: string, data: UpdateFactInput) {

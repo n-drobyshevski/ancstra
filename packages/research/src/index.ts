@@ -57,6 +57,7 @@ export { excerptHash } from './items/excerpt-hash';
 export {
   createFact,
   batchCreateFacts,
+  insertFactBatch,
   getFactsByPerson,
   getFactsByResearchItem,
   getFactsByFactsheet,

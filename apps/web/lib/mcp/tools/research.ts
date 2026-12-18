@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { factsheets, persons, researchFacts, researchItems, researchLinkPins, researchLinks } from '@ancstra/db';
+import { FACT_SEX_VALUES, FACT_TYPES, factsheets, persons, researchFacts, researchItems, researchLinkPins, researchLinks } from '@ancstra/db';
 import { executeProposeRelationship } from '@ancstra/ai';
 import {
   assignFactToFactsheet,
@@ -22,7 +22,6 @@ import {
   getThreadsForPerson,
   tagPersonToItem,
   updateFactsheet,
-  type CreateFactInput,
 } from '@ancstra/research';
 import { parseDateToSort } from '@ancstra/shared';
 import { CATEGORY_LABELS, REGION_LABELS, RESEARCH_LINKS, buildLinkUrl, type LinkContext } from '@ancstra/research/links';
@@ -34,12 +33,15 @@ import { runTool } from '../tool-kit';
 import { assertNotLiving, maskDuplicate } from '../privacy';
 import { ADDITIVE, READ_ONLY, assertThread, familyArg, logThreadEvent, threadArg } from './shared';
 
-const FACT_TYPES = [
-  'name', 'birth_date', 'birth_place', 'death_date', 'death_place',
-  'marriage_date', 'marriage_place', 'residence', 'occupation',
-  'immigration', 'military_service', 'religion', 'ethnicity',
-  'parent_name', 'spouse_name', 'sibling_name', 'child_name', 'other',
-] as const satisfies readonly CreateFactInput['factType'][];
+const NAME_FORMAT_HELP =
+  'Names: prefer a given_name fact (the given name with patronymic, e.g. "Pyotr Sergeevich") plus a surname fact (e.g. "Ivanov"); they are used as-is when the person is created. A single name fact may be written "Given /Surname/" (surname between slashes); without slashes the first word is taken as the given name. sex is M, F or U. Record names exactly as written in the source: do not reorder, transliterate or guess word order.';
+
+const FACT_TYPE_HELP =
+  'What the value is. For names use given_name (with patronymic) + surname rather than name; name may be "Given /Surname/". sex takes M, F or U.';
+
+function isSexValue(value: string): boolean {
+  return (FACT_SEX_VALUES as readonly string[]).includes(value.trim().toUpperCase());
+}
 
 const DATE_FACT_TYPES = new Set<string>(['birth_date', 'death_date', 'marriage_date']);
 
@@ -385,19 +387,24 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Add facts from a source',
       description:
-        'Record facts read from one saved source. One fact is one claim (a date, a place, a name, a relationship). Keep the source\'s own wording for dates and places ("abt 1852", "Wilno, Russian Empire"); do not normalise or guess. Use person_id when the fact is about someone already in the tree, factsheet_id when it belongs to a hypothesis.',
+        'Record facts read from one saved source. One fact is one claim (a date, a place, a name, a relationship). Keep the source\'s own wording for dates and places ("abt 1852", "Wilno, Russian Empire"); do not normalise or guess. Use person_id when the fact is about someone already in the tree, factsheet_id when it belongs to a hypothesis. ' + NAME_FORMAT_HELP + ' Returns facts: [{id, type, value}] in the order sent.',
       inputSchema: z.object({
         family: familyArg,
         source_id: z.string().min(1).describe('Id from save_source.'),
         facts: z
           .array(
-            z.object({
-              type: z.enum(FACT_TYPES),
-              value: z.string().min(1).max(500),
-              confidence: CONFIDENCE,
-              person_id: z.string().optional(),
-              factsheet_id: z.string().optional(),
-            }),
+            z
+              .object({
+                type: z.enum(FACT_TYPES).describe(FACT_TYPE_HELP),
+                value: z.string().min(1).max(500),
+                confidence: CONFIDENCE,
+                person_id: z.string().optional(),
+                factsheet_id: z.string().optional(),
+              })
+              .refine((f) => f.type !== 'sex' || isSexValue(f.value), {
+                message: `A sex fact's value must be one of ${FACT_SEX_VALUES.join(', ')}.`,
+                path: ['value'],
+              }),
           )
           .min(1)
           .max(50),
@@ -422,7 +429,7 @@ export function registerResearchTools(server: McpServer) {
         input.facts.map((f) => ({
           personId: f.person_id ?? null,
           factType: f.type,
-          factValue: f.value.trim(),
+          factValue: f.type === 'sex' ? f.value.trim().toUpperCase() : f.value.trim(),
           factDateSort: DATE_FACT_TYPES.has(f.type) ? parseDateToSort(f.value) ?? undefined : undefined,
           researchItemId: source.id,
           factsheetId: f.factsheet_id,
@@ -444,7 +451,11 @@ export function registerResearchTools(server: McpServer) {
         });
       }
       revalidateResearch();
-      return { factIds: created.map((f) => f.id) };
+      // `facts` is in input order; `factIds` stays for older callers.
+      return {
+        factIds: created.map((f) => f.id),
+        facts: created.map((f) => ({ id: f.id, type: f.factType, value: f.factValue })),
+      };
     }),
   );
 

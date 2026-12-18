@@ -1,7 +1,7 @@
 import { sqliteTable, text, integer, real, index, unique, primaryKey } from 'drizzle-orm/sqlite-core';
 import { sql } from 'drizzle-orm';
 import { persons, sources, sourceCitations } from './family-schema';
-import { RELATIONSHIP_TYPES, CONFIDENCE_BANDS, PROVENANCE_VALUES, RESEARCH_ITEM_STATUSES } from './vocab';
+import { RELATIONSHIP_TYPES, CONFIDENCE_BANDS, PROVENANCE_VALUES, RESEARCH_ITEM_STATUSES, FACT_TYPES } from './vocab';
 
 // ==================== SEARCH PROVIDERS ====================
 export const searchProviders = sqliteTable('search_providers', {
@@ -147,14 +147,7 @@ export const factsheetLinks = sqliteTable('factsheet_links', {
 export const researchFacts = sqliteTable('research_facts', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   personId: text('person_id').references(() => persons.id, { onDelete: 'cascade' }),
-  factType: text('fact_type', {
-    enum: [
-      'name', 'birth_date', 'birth_place', 'death_date', 'death_place',
-      'marriage_date', 'marriage_place', 'residence', 'occupation',
-      'immigration', 'military_service', 'religion', 'ethnicity',
-      'parent_name', 'spouse_name', 'sibling_name', 'child_name', 'other',
-    ],
-  }).notNull(),
+  factType: text('fact_type', { enum: FACT_TYPES }).notNull(),
   factValue: text('fact_value').notNull(),
   factDateSort: integer('fact_date_sort'),
   researchItemId: text('research_item_id').references(() => researchItems.id),

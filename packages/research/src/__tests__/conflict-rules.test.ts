@@ -189,3 +189,26 @@ describe('analyzeFacts', () => {
     });
   });
 });
+
+describe('name and sex facts', () => {
+  it('treats given_name, surname and sex as single-valued', () => {
+    for (const t of ['given_name', 'surname', 'sex']) expect(MULTI_VALUED_TYPES).not.toContain(t);
+  });
+
+  it('compares names ignoring case and whitespace', () => {
+    expect(compareFactValues('given_name', 'Pyotr  Sergeevich', ' pyotr sergeevich ')).toBe('same');
+    expect(compareFactValues('surname', 'Testov', 'TESTOV')).toBe('same');
+    expect(compareFactValues('surname', 'Testov', 'Testova')).toBe('conflict');
+  });
+
+  it('two different sexes conflict; the same sex in another case does not', () => {
+    const { conflicts } = analyzeFacts([fact('sex', 'M'), fact('sex', 'F')]);
+    expect(conflicts.map((c) => c.factType)).toEqual(['sex']);
+    expect(analyzeFacts([fact('sex', 'M'), fact('sex', 'm')]).conflicts).toEqual([]);
+  });
+
+  it('two different given names conflict', () => {
+    const { conflicts } = analyzeFacts([fact('given_name', 'Pyotr Sergeevich'), fact('given_name', 'Ivan Petrovich')]);
+    expect(conflicts.map((c) => c.factType)).toEqual(['given_name']);
+  });
+});

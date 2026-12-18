@@ -48,6 +48,7 @@ const CANONICAL_ORDER = [
   'name',
   'given_name',
   'surname',
+  'sex',
   'birth_date',
   'birth_place',
   'death_date',
@@ -62,6 +63,7 @@ const MULTI_VALUE_TYPES = new Set([
   'residence',
   'occupation',
   'child_name',
+  'sibling_name',
   'other',
 ]);
 
