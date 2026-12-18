@@ -134,6 +134,13 @@
       "when": 1797601545354,
       "tag": "0018_sharp_steel_serpent",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "6",
+      "when": 1797604161549,
+      "tag": "0019_ambiguous_puma",
+      "breakpoints": true
     }
   ]
 }

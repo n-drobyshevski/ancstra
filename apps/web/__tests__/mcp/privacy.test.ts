@@ -185,6 +185,21 @@ const SCENARIOS: Record<string, Scenario> = {
     return [];
   },
 
+  save_family_group: async (call) => {
+    const res = await call('save_family_group', {
+      source: {
+        title: 'Revision list, Testville, 1850',
+        url: `https://example.org/records/${Math.random().toString(36).slice(2)}`,
+        excerpt: 'Household 3: Ivan 12, son of Karl Exampleson, born 1960 in the register copy',
+      },
+      people: [{ ref: 'a', title: 'Ivan b. 1960 (look-alike)', facts: [{ type: 'name', value: 'Ivan', confidence: 'low' }, { type: 'birth_date', value: '1960', confidence: 'low' }] }],
+      links: [],
+    });
+    expect(res.isError).toBe(false);
+    expect(res.data.lookAlikes[0].matches.some((m: { personId: string; living?: boolean }) => m.personId === LIVING && m.living === true)).toBe(true);
+    return [];
+  },
+
   get_factsheet: async (call) => {
     const { sourceId } = await baseline(call);
     const id = await lookAlikeFactsheet(call, sourceId);

@@ -346,6 +346,17 @@ CREATE TABLE IF NOT EXISTS research_link_pins (
   PRIMARY KEY (user_id, link_key)
 );
 
+-- ==================== MCP IDEMPOTENCY (research-schema) ====================
+CREATE TABLE IF NOT EXISTS mcp_idempotency (
+  user_id TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  key TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  response_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, tool, key)
+);
+
 -- ==================== AI USAGE TRACKING (ai-schema) ====================
 CREATE TABLE IF NOT EXISTS ai_usage (
   id TEXT PRIMARY KEY,
