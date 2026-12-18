@@ -13,7 +13,7 @@ env:
 
 jobs:
   # ──────────────────────────────────────────────────────────────────────────
-  # PR job: build with ANALYZE=true, diff against cached main baseline,
+  # PR job: build, diff against cached main baseline,
   # post a soft-warn sticky comment. Always exits 0 — no hard CI failure.
   # ──────────────────────────────────────────────────────────────────────────
   analyze:
@@ -39,10 +39,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Build the web app with ANALYZE=true so @next/bundle-analyzer activates
-      # webpack and writes HTML reports to apps/web/.next/analyze/.
-      - name: Build with bundle analyzer
-        run: ANALYZE=true pnpm --filter web exec next build
+      # Production build; the next step reads its manifests for route sizes.
+      # (For an interactive view of the module graph, run `pnpm --filter web analyze`.)
+      - name: Build web
+        run: pnpm --filter web exec next build
         env:
           # Provide minimal stubs so the build succeeds without real secrets.
           SKIP_DB_CONNECT: "true"
@@ -115,7 +115,7 @@ jobs:
             }
 
   # ──────────────────────────────────────────────────────────────────────────
-  # Push-to-main job: build with ANALYZE=true and cache the bundle sizes as
+  # Push-to-main job: build and cache the bundle sizes as
   # the new baseline for future PR comparisons.
   # ──────────────────────────────────────────────────────────────────────────
   baseline:
@@ -135,8 +135,8 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Build with bundle analyzer
-        run: ANALYZE=true pnpm --filter web exec next build
+      - name: Build web
+        run: pnpm --filter web exec next build
         env:
           SKIP_DB_CONNECT: "true"
           AUTH_SECRET: ci-placeholder-not-used

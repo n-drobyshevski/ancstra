@@ -1,5 +1,5 @@
-// Renamed from Nextra docs' "proxy.ts" — Next.js 15 only auto-discovers middleware.ts.
-export { proxy as middleware } from 'nextra/locales';
+// Next.js 16 discovers proxy.ts (middleware.ts is deprecated).
+export { proxy } from 'nextra/locales';
 
 export const config = {
   matcher: [
