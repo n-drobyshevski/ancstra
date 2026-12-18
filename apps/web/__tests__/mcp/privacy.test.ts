@@ -248,6 +248,40 @@ const SCENARIOS: Record<string, Scenario> = {
     return [];
   },
 
+  get_source: async (call) => {
+    const { sourceId } = await baseline(call);
+    // A tag on a living person (the connector refuses to write one, the app can).
+    await mcp.familyDb.run(sql`INSERT INTO research_item_persons (research_item_id, person_id) VALUES (${sourceId}, ${LIVING})`);
+    const res = await call('get_source', { source_id: sourceId });
+    expect(res.data.persons).toContainEqual({ id: LIVING, name: 'Living person', living: true });
+    return [];
+  },
+
+  update_source_notes: async (call) => {
+    const { sourceId } = await baseline(call);
+    await call('update_source_notes', { source_id: sourceId, notes: 'Reads clearly.' });
+    await call('get_source', { source_id: sourceId });
+    return [];
+  },
+
+  get_thread: async (call) => {
+    const id = crypto.randomUUID();
+    await mcp.familyDb.run(sql`INSERT INTO research_threads (id, title, status, seed_person_id, created_by, created_at, updated_at) VALUES (${id}, 'Question about a relative', 'active', ${LIVING}, 'u-alice', ${NOW}, ${NOW})`);
+    const res = await call('get_thread', { thread_id: id });
+    expect(res.data.seedPerson).toEqual({ id: LIVING, name: 'Living person', living: true });
+    const { threadId } = await baseline(call);
+    await call('get_thread', { thread_id: threadId });
+    return [];
+  },
+
+  update_thread: async (call) => {
+    const { threadId } = await baseline(call);
+    await call('update_thread', { thread_id: threadId, summary: 'Checked the parish register.' });
+    await call('update_thread', { thread_id: threadId, status: 'resolved', reason: 'Baptism found in the register.' });
+    await call('get_thread', { thread_id: threadId });
+    return [];
+  },
+
   promote_factsheet: async (call) => {
     const { sourceId } = await baseline(call);
     // An exact match for a person flagged living (with a death date): a strong duplicate.

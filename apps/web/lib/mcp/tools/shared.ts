@@ -65,3 +65,18 @@ export function revalidateResearch() {
   revalidateTag('factsheets', 'max');
   revalidateTag('threads-list', 'max');
 }
+
+/** Opaque pagination cursor: JSON in base64url. `decodeCursor` throws an McpToolError on garbage. */
+export function encodeCursor(value: unknown): string {
+  return Buffer.from(JSON.stringify(value), 'utf8').toString('base64url');
+}
+
+export function decodeCursor<T>(cursor: string, valid: (v: unknown) => v is T): T {
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+    if (valid(parsed)) return parsed;
+  } catch {
+    /* fall through */
+  }
+  throw new McpToolError('Invalid cursor: pass the nextCursor value from the previous response unchanged.');
+}

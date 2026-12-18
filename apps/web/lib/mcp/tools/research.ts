@@ -38,6 +38,7 @@ import {
   ADDITIVE, CONFIDENCE, DATE_FACT_TYPES, FACT_TYPE_HELP, NAME_FORMAT_HELP, READ_ONLY, assertThread, familyArg,
   isSexValue, logThreadEvent, revalidateResearch, threadArg,
 } from './shared';
+import { searchLogView } from './views';
 
 async function assertPersons(db: FamilyDatabase, ids: string[]) {
   const unique = [...new Set(ids)];
@@ -196,7 +197,6 @@ function registerLinksTool(server: McpServer) {
 }
 
 const SEARCH_LOG_CAP = 50;
-const SEARCH_NOTES_CAP = 300;
 
 export function registerResearchTools(server: McpServer) {
   registerLinksTool(server);
@@ -230,21 +230,7 @@ export function registerResearchTools(server: McpServer) {
           id: f.id, title: f.title, status: f.status, facts: f.factCount, conflicts: f.conflictCount, links: f.linkCount,
         })),
         threads: threads.slice(0, input.limit).map((t) => ({ id: t.id, title: t.title, status: t.status })),
-        ...(searchLog
-          ? {
-              searchLog: {
-                items: searchLog.items.map((a) => ({
-                  id: a.id,
-                  source: a.providerLabel ? `${a.providerKind} (${a.providerLabel})` : a.providerKind,
-                  query: a.query,
-                  date: a.searchedAt.toISOString(),
-                  outcome: a.outcome,
-                  notes: a.notes && a.notes.length > SEARCH_NOTES_CAP ? `${a.notes.slice(0, SEARCH_NOTES_CAP)}…` : a.notes,
-                })),
-                truncated: searchLog.hasMore,
-              },
-            }
-          : {}),
+        ...(searchLog ? { searchLog: searchLogView(searchLog) } : {}),
       };
     }),
   );
