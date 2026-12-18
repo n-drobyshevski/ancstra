@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
 import type { Database } from '@ancstra/db';
+import { resolveName } from '../facts/name-from-facts';
 
 export interface DuplicateMatch {
   personId: string;
@@ -25,8 +26,9 @@ export async function checkDuplicates(
     factType: string;
     factValue: string;
     accepted: number | null;
+    confidence: string;
   }>(sql`
-    SELECT fact_type as factType, fact_value as factValue, accepted
+    SELECT fact_type as factType, fact_value as factValue, accepted, confidence
     FROM research_facts
     WHERE factsheet_id = ${factsheetId}
       AND (accepted IS NULL OR accepted = 1)
@@ -41,7 +43,12 @@ export async function checkDuplicates(
     }
   }
 
-  const name = factMap.get('name');
+  // given_name/surname facts, or "Given /Surname/", or the plain name fact; the
+  // same reading promotion uses. The matcher compares a person's "given surname".
+  const resolved = resolveName(facts);
+  const name = resolved
+    ? `${resolved.givenName} ${resolved.surname}`.trim().replace(/\s+/g, ' ') || undefined
+    : undefined;
   const birthDate = factMap.get('birth_date');
   const deathDate = factMap.get('death_date');
   const birthPlace = factMap.get('birth_place');

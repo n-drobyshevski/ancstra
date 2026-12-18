@@ -8,6 +8,7 @@ import {
   sourceCitations,
 } from '@ancstra/db';
 import type { Database } from '@ancstra/db';
+import { resolveName, resolveSex } from '../facts/name-from-facts';
 
 /**
  * Bundle D Task 8 (2026-05-25): private helpers extracted from
@@ -67,7 +68,7 @@ async function selectAcceptedFacts(
 
 /**
  * Phase 1: create a `persons` row + primary `person_names` row from the
- * factsheet's accepted 'name' fact. Does NOT touch factsheets, events,
+ * factsheet's name and sex facts (see ../facts/name-from-facts). Does NOT touch factsheets, events,
  * sources, source_citations, or any evidence tables.
  *
  * Caller must be inside an open transaction.
@@ -82,19 +83,19 @@ export async function _createPersonFromFactsheet(
 ): Promise<string> {
   const facts = await selectAcceptedFacts(db, factsheetId);
 
-  // Extract name from facts. Identical fallback ('Unknown') behavior to the
-  // previous inline implementation.
-  const nameFact = facts.find(f => f.factType === 'name');
-  const nameParts = (nameFact?.factValue ?? 'Unknown').split(' ');
-  const givenName = nameParts[0] ?? 'Unknown';
-  const surname = nameParts.slice(1).join(' ') || '';
+  // Name: given_name/surname facts, else "Given /Surname/", else first-word split.
+  // 'Unknown' when the factsheet has no name fact at all.
+  const name = resolveName(facts);
+  const givenName = name?.givenName || (name?.surname ? '' : 'Unknown');
+  const surname = name?.surname ?? '';
+  const sex = resolveSex(facts);
 
   const personId = crypto.randomUUID();
 
   await db.insert(persons)
     .values({
       id: personId,
-      sex: 'U',
+      sex,
       isLiving: false,
       privacyLevel: 'public',
       createdBy: userId,
