@@ -11,6 +11,14 @@ import {
   DrawerHeader,
   DrawerTitle,
 } from '@/components/ui/drawer';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { FanRingsSkeleton } from '@/components/skeletons/tree-fan-skeleton';
 import { PersonCreateDialog } from '@/components/person-create-dialog';
 import { PersonLinkDialog } from '@/components/person-link-dialog';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
@@ -20,7 +28,7 @@ import { yearLabel } from '@/lib/tree/lifespan';
 import { cn } from '@/lib/utils';
 
 /**
- * Circular ancestor chart for phones: the chosen person in the middle,
+ * Circular ancestor chart: the chosen person in the middle,
  * parents in the first ring (father's side left, mother's right), each ring
  * out one generation further back. A full circle rather than a half fan, so
  * a portrait screen is filled instead of half empty.
@@ -30,6 +38,10 @@ import { cn } from '@/lib/utils';
  * segments show where the tree stops. For people who can add relatives they
  * carry a +, and tapping one adds that parent: link someone already in the
  * tree, or add a new person. Viewers get the child's details instead.
+ *
+ * On desktop (`desktop`) the detail panel sits beside the chart rather than
+ * over it, so the chart keeps its full height; a double-click recentres,
+ * and the add-parent chooser is a dialog instead of a bottom sheet.
  */
 
 const MIN_GENERATIONS = 2;
@@ -46,6 +58,8 @@ interface TreeFanChartProps {
   selectedId: string | null;
   onSelect: (personId: string) => void;
   canEdit: boolean;
+  /** Desktop layout: see the component comment. */
+  desktop?: boolean;
 }
 
 const rad = (deg: number) => (deg * Math.PI) / 180;
@@ -71,7 +85,7 @@ function truncate(s: string, max: number) {
   return s.length > max ? `${s.slice(0, Math.max(1, max - 1))}…` : s;
 }
 
-export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSelect, canEdit }: TreeFanChartProps) {
+export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSelect, canEdit, desktop = false }: TreeFanChartProps) {
   const t = useTranslations('tree.fan');
   const router = useRouter();
   // An empty slot that was tapped: which child is missing which parent. The
@@ -97,7 +111,8 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
 
   // While the detail sheet is up (at its peek height, 35% of the screen),
   // fit the chart into what is still visible above it.
-  const sheetOpen = selectedId !== null;
+  // Desktop has no sheet: the detail panel takes width, not height.
+  const sheetOpen = !desktop && selectedId !== null;
   const availHeight = sheetOpen && typeof window !== 'undefined'
     ? Math.max(160, Math.min(box.height, window.innerHeight * (1 - SHEET_PEEK) - box.top - 8))
     : box.height;
@@ -244,6 +259,27 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
     );
   };
 
+  const chooserButtons = adding && (
+    <div className="grid gap-2">
+      <button
+        type="button"
+        onClick={() => { setDialog({ kind: 'link', ...adding }); setAdding(null); }}
+        className={cn('inline-flex items-center gap-3 rounded-md border px-4 text-sm font-medium hover:bg-accent active:bg-muted', desktop ? 'h-10' : 'h-12')}
+      >
+        <Link2 className="size-4 text-muted-foreground" aria-hidden />
+        {t('linkExisting')}
+      </button>
+      <button
+        type="button"
+        onClick={() => { setDialog({ kind: 'create', ...adding }); setAdding(null); }}
+        className={cn('inline-flex items-center gap-3 rounded-md border px-4 text-sm font-medium hover:bg-accent active:bg-muted', desktop ? 'h-10' : 'h-12')}
+      >
+        <UserPlus className="size-4 text-muted-foreground" aria-hidden />
+        {t('addNew')}
+      </button>
+    </div>
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-12 shrink-0 items-center gap-2 px-3">
@@ -251,7 +287,7 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
           <button
             type="button"
             onClick={goBack}
-            className="inline-flex size-10 items-center justify-center rounded-md hover:bg-accent"
+            className={cn('inline-flex items-center justify-center rounded-md hover:bg-accent', desktop ? 'size-8' : 'size-10')}
             aria-label={t('back')}
           >
             <ArrowLeft className="size-4" aria-hidden />
@@ -266,7 +302,7 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
             type="button"
             onClick={() => setGenerations(Math.max(MIN_GENERATIONS, rings - 1))}
             disabled={rings <= MIN_GENERATIONS}
-            className="inline-flex size-10 items-center justify-center disabled:opacity-40"
+            className={cn('inline-flex items-center justify-center disabled:opacity-40 enabled:hover:bg-accent', desktop ? 'size-8' : 'size-10')}
             aria-label={t('fewer')}
           >
             <Minus className="size-4" aria-hidden />
@@ -277,7 +313,7 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
             onClick={() => setGenerations(Math.min(MAX_GENERATIONS, rings + 1))}
             // Off when the next ring would be empty: nobody further back is recorded.
             disabled={rings >= MAX_GENERATIONS || rings < generations}
-            className="inline-flex size-10 items-center justify-center disabled:opacity-40"
+            className={cn('inline-flex items-center justify-center disabled:opacity-40 enabled:hover:bg-accent', desktop ? 'size-8' : 'size-10')}
             aria-label={t('more')}
           >
             <Plus className="size-4" aria-hidden />
@@ -286,6 +322,7 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
       </div>
 
       <div ref={boxRef} className="relative min-h-0 flex-1 touch-manipulation select-none [-webkit-touch-callout:none]">
+        {size <= 0 && <FanRingsSkeleton className="absolute inset-0 p-1" />}
         {size > 0 && root && (
           <svg
             width={size}
@@ -318,7 +355,7 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
                     aria-label={canEdit ? addLabel(slot) : label(slot)}
                     onClick={onClickEmpty(slot)}
                     onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClickEmpty(slot)(); } }}
-                    className="cursor-pointer outline-none [&:focus-visible>path]:stroke-primary"
+                    className="cursor-pointer outline-none [&:focus-visible>path]:stroke-primary [@media(hover:hover)]:[&:hover>path]:fill-muted/60"
                   >
                     <path
                       d={wedgePath(r1 + 1, r2 - 1, start + 0.4, end - 0.4)}
@@ -341,9 +378,13 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
                   aria-pressed={selected}
                   onPointerDown={onPointerDown(p.id)}
                   onClick={onClickSlot(slot)}
+                  onDoubleClick={() => { cancelPress(); recentre(p.id); }}
                   onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(p.id); } }}
                   onContextMenu={(e) => e.preventDefault()}
-                  className="cursor-pointer outline-none [&:focus-visible>path:first-child]:stroke-primary"
+                  className={cn(
+                    'cursor-pointer outline-none [&:focus-visible>path:first-child]:stroke-primary',
+                    !selected && '[@media(hover:hover)]:[&:hover>path:first-child]:fill-accent',
+                  )}
                 >
                   <path
                     d={wedgePath(r1 + 0.5, r2 - 0.5, start + 0.25, end - 0.25)}
@@ -382,40 +423,37 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
           </svg>
         )}
       </div>
-      <p className="shrink-0 px-3 pb-3 text-center text-xs text-muted-foreground">{t('hint')}</p>
+      <p className="shrink-0 px-3 pb-3 text-center text-xs text-muted-foreground">{t(desktop ? 'hintDesktop' : 'hint')}</p>
 
-      <Drawer open={adding !== null} onOpenChange={(open) => { if (!open) setAdding(null); }}>
-        <DrawerContent>
-          {adding && (
-            <>
-              <DrawerHeader className="text-left">
-                <DrawerTitle>
-                  {t('addTitle', { role: adding.role, name: addingName })}
-                </DrawerTitle>
-                <DrawerDescription>{t('addDescription')}</DrawerDescription>
-              </DrawerHeader>
-              <div className="grid gap-2 px-4 pb-6">
-                <button
-                  type="button"
-                  onClick={() => { setDialog({ kind: 'link', ...adding }); setAdding(null); }}
-                  className="inline-flex h-12 items-center gap-3 rounded-md border px-4 text-sm font-medium active:bg-muted"
-                >
-                  <Link2 className="size-4 text-muted-foreground" aria-hidden />
-                  {t('linkExisting')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setDialog({ kind: 'create', ...adding }); setAdding(null); }}
-                  className="inline-flex h-12 items-center gap-3 rounded-md border px-4 text-sm font-medium active:bg-muted"
-                >
-                  <UserPlus className="size-4 text-muted-foreground" aria-hidden />
-                  {t('addNew')}
-                </button>
-              </div>
-            </>
-          )}
-        </DrawerContent>
-      </Drawer>
+      {desktop ? (
+        <Dialog open={adding !== null} onOpenChange={(open) => { if (!open) setAdding(null); }}>
+          <DialogContent className="sm:max-w-sm">
+            {adding && (
+              <>
+                <DialogHeader>
+                  <DialogTitle>{t('addTitle', { role: adding.role, name: addingName })}</DialogTitle>
+                  <DialogDescription>{t('addDescription')}</DialogDescription>
+                </DialogHeader>
+                {chooserButtons}
+              </>
+            )}
+          </DialogContent>
+        </Dialog>
+      ) : (
+        <Drawer open={adding !== null} onOpenChange={(open) => { if (!open) setAdding(null); }}>
+          <DrawerContent>
+            {adding && (
+              <>
+                <DrawerHeader className="text-left">
+                  <DrawerTitle>{t('addTitle', { role: adding.role, name: addingName })}</DrawerTitle>
+                  <DrawerDescription>{t('addDescription')}</DrawerDescription>
+                </DrawerHeader>
+                <div className="px-4 pb-6">{chooserButtons}</div>
+              </>
+            )}
+          </DrawerContent>
+        </Drawer>
+      )}
 
       {dialog && (() => {
         const child = byId.get(dialog.childId);

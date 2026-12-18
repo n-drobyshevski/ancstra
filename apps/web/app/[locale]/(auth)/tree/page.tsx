@@ -17,6 +17,7 @@ import { requirePagePermission } from '@/lib/auth/page-guard';
 import { treeTableCache } from '@/lib/tree/search-params';
 import { TreeCanvasSkeleton } from '@/components/skeletons/tree-canvas-skeleton';
 import { TreeTableSkeleton } from '@/components/skeletons/tree-table-skeleton';
+import { TreeFanSkeleton } from '@/components/skeletons/tree-fan-skeleton';
 import { withSpan } from '@ancstra/shared/perf';
 import { TreePageClient } from '@/components/tree/tree-page-client';
 
@@ -45,7 +46,8 @@ async function ViewFallback({
 }) {
   const sp = await searchParams;
   const view = sp.view === 'table' ? 'table' : 'canvas';
-  return view === 'table' ? <TreeTableSkeleton /> : <TreeCanvasSkeleton />;
+  if (view === 'table') return <TreeTableSkeleton />;
+  return sp.chart === 'fan' ? <TreeFanSkeleton /> : <TreeCanvasSkeleton />;
 }
 
 async function TreePageContent({

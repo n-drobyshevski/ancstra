@@ -572,6 +572,7 @@
     "more": "Show more generations",
     "back": "Back to previous person",
     "hint": "Tap for details · press and hold to put in the centre",
+    "hintDesktop": "Click for details · double-click to put in the centre",
     "chartLabel": "Ancestor chart for {name}",
     "fatherOf": "{name}, father of {child}",
     "motherOf": "{name}, mother of {child}",

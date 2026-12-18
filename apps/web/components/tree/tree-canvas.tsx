@@ -134,6 +134,8 @@ interface TreeCanvasProps {
   onSelectPerson: (person: PersonListItem | null) => void;
   view: 'canvas' | 'table';
   onSetView: (v: 'canvas' | 'table') => void;
+  /** Desktop toolbar: switch between the tree and the ancestor fan. */
+  onSetChart?: (c: 'tree' | 'fan') => void;
   isMobile?: boolean;
   /** Active Vaul snap of the mobile detail sheet, or undefined when the
    *  sheet is closed. Drives the React Flow Controls offset so the zoom +
@@ -180,7 +182,7 @@ interface TreeCanvasProps {
   onHighlightStyleChange?: (s: SurnameHighlightStyle) => void;
 }
 
-function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelationships, focusPersonId, focusKey, paletteOpen, onTogglePalette, onSelectPerson, view, onSetView, isMobile, detailSnap, showGaps: externalShowGaps, onShowGapsChange: _onShowGapsChange, mobileToolbarSlot, onFocusPerson, onSetTopologyAnchor, topologyVisibleIds, activeHighlightSurname = null, onHighlightSurnameChange, highlightStyle = 'overlay', onHighlightStyleChange }: TreeCanvasProps) {
+function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelationships, focusPersonId, focusKey, paletteOpen, onTogglePalette, onSelectPerson, view, onSetView, onSetChart, isMobile, detailSnap, showGaps: externalShowGaps, onShowGapsChange: _onShowGapsChange, mobileToolbarSlot, onFocusPerson, onSetTopologyAnchor, topologyVisibleIds, activeHighlightSurname = null, onHighlightSurnameChange, highlightStyle = 'overlay', onHighlightStyleChange }: TreeCanvasProps) {
   void _onShowGapsChange;
   const reactFlow = useReactFlow();
   const { fitView, screenToFlowPosition, getNodes } = reactFlow;
@@ -1726,6 +1728,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         paletteOpen={paletteOpen}
         view={view}
         onSetView={onSetView}
+        onSetChart={onSetChart}
         persons={treeData.persons}
         jumpOpen={jumpOpen}
         onJumpOpenChange={setJumpOpen}
