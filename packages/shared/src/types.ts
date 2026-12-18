@@ -7,6 +7,8 @@ export interface Person {
   notes: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Optimistic-lock counter of the persons row; bumped on every edit. */
+  version?: number;
   // Assembled from person_names (primary name)
   givenName: string;
   surname: string;

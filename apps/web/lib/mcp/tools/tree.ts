@@ -42,10 +42,11 @@ export function personForClaude(p: PersonDetail) {
     siblings: p.siblings.map(relative),
   };
   if (p.isLiving) {
-    return { ...maskPerson(p), ...relatives };
+    return { ...maskPerson(p), version: p.version, ...relatives };
   }
   return {
     id: p.id,
+    version: p.version,
     name: [p.prefix, p.givenName, p.surname, p.suffix].filter(Boolean).join(' '),
     sex: p.sex,
     notes: p.notes,

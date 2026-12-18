@@ -520,6 +520,21 @@ const SCENARIOS: Record<string, Scenario> = {
     return [];
   },
 
+  update_person: async (call) => {
+    const common = { person_id: LIVING_STALE, reason: 'The user gave this.', user_supplied: true, notes: 'A note.' };
+    const refused = await call('update_person', { ...common, version: 1 });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('user_named_person');
+    const ok = await call('update_person', { ...common, version: 1, user_named_person: true });
+    expect(ok.isError).toBe(false);
+    expect(Object.keys(ok.data).sort()).toEqual(['batchId', 'changed', 'id', 'version']);
+    const stale = await call('update_person', { ...common, notes: 'Another.', version: 1, user_named_person: true });
+    expect(stale.isError).toBe(true);
+    expect(stale.text).toContain('stale');
+    await call('undo_batch', { batch_id: ok.data.batchId });
+    return [];
+  },
+
   promote_factsheet: async (call) => {
     const { sourceId } = await baseline(call);
     // An exact match for a person flagged living (with a death date): a strong duplicate.

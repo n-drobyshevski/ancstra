@@ -10,6 +10,7 @@ import { registerCandidateTools } from './tools/candidates';
 import { registerReviewTools } from './tools/review';
 import { registerReportTool } from './tools/report';
 import { registerTreeEditTools } from './tools/tree-edit';
+import { registerPersonEditTools } from './tools/person-edit';
 
 /**
  * Sent to the client on initialize. Short on purpose: the rules that matter
@@ -40,4 +41,5 @@ export function registerAncstraMcp(server: McpServer) {
   registerReportTool(server);
   registerPromoteTools(server);
   registerTreeEditTools(server);
+  registerPersonEditTools(server);
 }
