@@ -552,6 +552,31 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
     )
   `);
 
+  // Tree groups (background frames on the canvas) — mirror of FAMILY_SCHEMA_DDL.
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS tree_groups (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      color TEXT NOT NULL DEFAULT 'sky',
+      kind TEXT NOT NULL DEFAULT 'manual' CHECK (kind IN ('manual', 'place')),
+      place_query TEXT,
+      visible INTEGER NOT NULL DEFAULT 1,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      created_by TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS tree_group_members (
+      group_id TEXT NOT NULL REFERENCES tree_groups(id) ON DELETE CASCADE,
+      person_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+      mode TEXT NOT NULL DEFAULT 'include' CHECK (mode IN ('include', 'exclude')),
+      PRIMARY KEY (group_id, person_id)
+    )
+  `);
+  await db.run(sql`CREATE INDEX IF NOT EXISTS idx_tree_group_members_person ON tree_group_members(person_id)`);
+
   // Change batches — mirror of the change_batches migration.
   await db.run(sql`
     CREATE TABLE IF NOT EXISTS change_batches (
