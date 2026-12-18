@@ -60,6 +60,8 @@ interface TabDef {
    * AND'd with the permission check.
    */
   experimentalFeature?: ExperimentalFeatureKey;
+  /** Part of the research preview: hidden until the user turns it on in Labs. */
+  researchPreview?: true;
 }
 
 interface TabGroup {
@@ -80,7 +82,7 @@ const TAB_GROUPS: TabGroup[] = [
       // Bundle E 2026-05-26: F1 + F2 — search-attempts log. No permission
       // clause — visible to all roles (viewer+). AI-research gating lives on
       // the write endpoints, not the read surface.
-      { value: 'research-log', label: 'Research log', icon: BookmarkPlus,     description: 'Search attempts and negative results' },
+      { value: 'research-log', label: 'Research log', icon: BookmarkPlus,     description: 'Search attempts and negative results', researchPreview: true },
     ],
   },
   {
@@ -88,18 +90,18 @@ const TAB_GROUPS: TabGroup[] = [
     // Entire group requires ai:research — viewer / editor-without-AI / lensed
     // viewer all see no Research-group tabs at all.
     tabs: [
-      { value: 'board',      label: 'Board',      icon: LayoutGrid, description: 'Sources & fact extraction', permission: 'ai:research' },
-      { value: 'matrix',     label: 'Matrix',     icon: Table2,     description: 'Fact-by-source comparison',  permission: 'ai:research' },
-      { value: 'factsheets', label: 'Factsheets', icon: Layers,     description: 'Organized fact collections', permission: 'ai:research' },
-      { value: 'hints',      label: 'Hints',      icon: BookOpen,   description: 'AI-matched candidates',      permission: 'ai:research' },
-      { value: 'canvas',     label: 'Canvas',     icon: PenTool,    description: 'Visual evidence map',        permission: 'ai:research' },
+      { value: 'board',      label: 'Board',      icon: LayoutGrid, description: 'Sources & fact extraction', permission: 'ai:research', researchPreview: true },
+      { value: 'matrix',     label: 'Matrix',     icon: Table2,     description: 'Fact-by-source comparison',  permission: 'ai:research', researchPreview: true },
+      { value: 'factsheets', label: 'Factsheets', icon: Layers,     description: 'Organized fact collections', permission: 'ai:research', researchPreview: true },
+      { value: 'hints',      label: 'Hints',      icon: BookOpen,   description: 'AI-matched candidates',      permission: 'ai:research', researchPreview: true },
+      { value: 'canvas',     label: 'Canvas',     icon: PenTool,    description: 'Visual evidence map',        permission: 'ai:research', researchPreview: true },
     ],
   },
   {
     label: 'Output',
     tabs: [
-      { value: 'proof',      label: 'Proof',      icon: FileText,   description: 'Proof statement builder', permission: 'ai:research' },
-      { value: 'biography',  label: 'Biography',  icon: BookMarked, description: 'AI-generated narrative',   permission: 'ai:research', experimentalFeature: 'biography' },
+      { value: 'proof',      label: 'Proof',      icon: FileText,   description: 'Proof statement builder', permission: 'ai:research', researchPreview: true },
+      { value: 'biography',  label: 'Biography',  icon: BookMarked, description: 'AI-generated narrative',   permission: 'ai:research', experimentalFeature: 'biography', researchPreview: true },
     ],
   },
 ];
@@ -116,13 +118,15 @@ export function useVisibleWorkspaceTabs(): {
 } {
   const membership = useEffectiveMembership();
   const role = membership?.role ?? null;
-  const { isEnabled: isExperimentalEnabled } = useExperimentalFeatures();
+  const { isEnabled: isExperimentalEnabled, isPreviewEnabled } = useExperimentalFeatures();
+  const researchOn = isPreviewEnabled('research');
   return useMemo(() => {
     const groups = TAB_GROUPS.map((g) => ({
       ...g,
       tabs: g.tabs.filter((t) => {
         if (t.permission && (role === null || !hasPermission(role, t.permission))) return false;
         if (t.experimentalFeature && !isExperimentalEnabled(t.experimentalFeature)) return false;
+        if (t.researchPreview && !researchOn) return false;
         return true;
       }),
     })).filter((g) => g.tabs.length > 0);
@@ -133,7 +137,7 @@ export function useVisibleWorkspaceTabs(): {
       allTabs,
       isVisible: (view: WorkspaceView) => visibleSet.has(view),
     };
-  }, [role, isExperimentalEnabled]);
+  }, [role, isExperimentalEnabled, researchOn]);
 }
 
 /** The 5 tabs shown inline on mobile (Bundle E adds research-log). */

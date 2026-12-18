@@ -1,5 +1,6 @@
 'use client';
 
+import { useResearchPreview } from '@/hooks/use-experimental-features';
 import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { useState, useCallback, useRef, useLayoutEffect } from 'react';
 import Link from 'next/link';
@@ -141,6 +142,7 @@ function DetailActions({
   onSeeOnTree: (personId: string) => void;
 }) {
   const t = useTranslations('tree.detail.actionStrip');
+  const researchOn = useResearchPreview();
   const itemClass = 'h-8 gap-1.5 px-2.5 text-xs';
 
   return (
@@ -149,12 +151,14 @@ function DetailActions({
         <Network className="size-3.5" />
         {t('focus')}
       </Button>
-      <Button variant="ghost" size="sm" className={itemClass} asChild>
-        <Link href={`/persons/${personId}?view=board`}>
-          <FlaskConical className="size-3.5" />
-          {t('research')}
-        </Link>
-      </Button>
+      {researchOn && (
+        <Button variant="ghost" size="sm" className={itemClass} asChild>
+          <Link href={`/persons/${personId}?view=board`}>
+            <FlaskConical className="size-3.5" />
+            {t('research')}
+          </Link>
+        </Button>
+      )}
       <Button variant="ghost" size="sm" className={itemClass} asChild>
         <Link href={`/persons/${personId}?view=record`}>
           <FileText className="size-3.5" />

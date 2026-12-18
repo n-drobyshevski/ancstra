@@ -1,3 +1,6 @@
+import { requireAuthContext } from '@/lib/auth/context';
+import { isResearchPreviewOn } from '@/lib/research/preview';
+import { ResearchPreviewNotice } from '@/components/research/research-preview-notice';
 import { Suspense } from 'react';
 import { PagePadding } from '@/components/page-padding';
 import { InboxSkeleton } from '@/components/inbox/inbox-skeleton';
@@ -35,6 +38,7 @@ async function ResolvedInboxSection({
   paramsP: InboxPageProps['params'];
   searchParamsP: InboxPageProps['searchParams'];
 }) {
-  const [{ locale }, searchParams] = await Promise.all([paramsP, searchParamsP]);
+  const [{ locale }, searchParams, ctx] = await Promise.all([paramsP, searchParamsP, requireAuthContext()]);
+  if (!(await isResearchPreviewOn(ctx.userId))) return <ResearchPreviewNotice />;
   return <InboxPageSection locale={locale} searchParams={searchParams} />;
 }
