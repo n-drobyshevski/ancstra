@@ -156,13 +156,31 @@ function compareNames(a: ResolvedName, b: ResolvedName): NameComparison {
   return { score, exact, patronymic };
 }
 
-/** Do two free-text relative names agree? ("Ivan" agrees with "Ivan Testov".) */
-function relativeAgrees(a: string, b: string): boolean {
+/**
+ * How well two free-text names agree, 0 to 1: the weakest word pair decides,
+ * words in any order, extra words ignored ("Ivan" fully agrees with "Ivan Testov").
+ */
+export function relativeNameScore(a: string, b: string): number {
   const wa = words(a);
   const wb = words(b);
-  if (wa.length === 0 || wb.length === 0) return false;
+  if (wa.length === 0 || wb.length === 0) return 0;
   const { pairs } = alignWords(wa, wb);
-  return Math.min(...pairs) >= 0.8;
+  return Math.min(...pairs);
+}
+
+/** Do two free-text relative names agree? ("Ivan" agrees with "Ivan Testov".) */
+function relativeAgrees(a: string, b: string): boolean {
+  return relativeNameScore(a, b) >= 0.8;
+}
+
+/** The words of a name as the matcher reads them: lower case, ё as е, no punctuation. */
+export function nameWords(text: string): string[] {
+  return words(text);
+}
+
+/** The patronymics in a name (see tokenize), as normalised words. */
+export function patronymicsOf(name: ResolvedName): string[] {
+  return tokenize(name).patronymic;
 }
 
 // ------------------------------------------------------------------ scoring

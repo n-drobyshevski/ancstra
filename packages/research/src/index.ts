@@ -109,6 +109,9 @@ export {
   analyzeFactsheet,
   resolveFactsheetConflict,
   isFactsheetPromotable,
+  reviewFactsheet,
+  livingPersonsOfFactsheets,
+  describeBlocking,
   checkDuplicates,
   scoreFactsheetAgainstPerson,
   LIKELY_DUPLICATE_SCORE,
@@ -141,6 +144,9 @@ export {
   _forceRepromoteClusterMemberInTransaction,
 } from './factsheets';
 export type {
+  Issue,
+  IssueSeverity,
+  FactsheetReview,
   CreateFactsheetInput,
   UpdateFactsheetInput,
   FactsheetFilters,
@@ -209,6 +215,7 @@ export {
   threadExists,
   checkParentChild,
   checkSpouses,
+  checkLifespan,
   pauseThread,
   resolveThread,
   abandonThread,

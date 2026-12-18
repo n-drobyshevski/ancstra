@@ -89,3 +89,6 @@ export type {
   ForceRepromoteClusterMemberInput,
   ForceRepromoteClusterMemberResult,
 } from './repromote-force';
+
+export { reviewFactsheet, livingPersonsOfFactsheets, describeBlocking } from './review';
+export type { Issue, IssueSeverity, FactsheetReview } from './review';

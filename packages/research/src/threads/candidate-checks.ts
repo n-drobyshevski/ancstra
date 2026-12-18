@@ -153,3 +153,33 @@ export function checkSpouses(candidate: PersonDates, target: PersonDates): DateC
   const marriages = [...new Set([...candidate.marriages, ...target.marriages])];
   return [marriageChecks('candidate', candidate, marriages), marriageChecks('target', target, marriages)];
 }
+
+/** Nobody lives longer than this; a lifespan over it is impossible. */
+export const MAX_AGE = 110;
+/** A lifespan over this is possible but unlikely. */
+export const SOFT_MAX_AGE = 100;
+
+/**
+ * Checks within one person's own dates: died before being born, older than
+ * 110 at death, married before 12. A missing or loose date gives `unknown`.
+ */
+export function checkLifespan(person: PersonDates): DateCheck[] {
+  const checks: DateCheck[] = [];
+  const birth = range(person.birth);
+  const death = range(person.death);
+  if (!birth || !death) {
+    checks.push(unknown('died_after_birth', 'A birth or death date is missing or unreadable.'));
+    checks.push(unknown('age_at_death', 'A birth or death date is missing or unreadable.'));
+  } else {
+    const order: DateCheckVerdict = death.hi < birth.lo ? 'impossible' : death.lo >= birth.hi ? 'ok' : 'unknown';
+    checks.push({ check: 'died_after_birth', verdict: order, detail: `Born ${person.birth}; died ${person.death}.` });
+    const age = ageBounds(birth, death);
+    checks.push({
+      check: 'age_at_death',
+      verdict: order === 'impossible' ? 'unknown' : ageVerdict(age, 0, MAX_AGE, 0, SOFT_MAX_AGE),
+      detail: `Born ${person.birth}; died ${person.death}: lived ${Number.isFinite(age.min) && Number.isFinite(age.max) ? (age.min === age.max ? `${age.min}` : `${age.min}-${age.max}`) : 'an unbounded number of'} years (more than ${MAX_AGE} is impossible, more than ${SOFT_MAX_AGE} unlikely).`,
+    });
+  }
+  if (person.marriages.length > 0) checks.push(marriageChecks('candidate', person, person.marriages));
+  return checks;
+}
