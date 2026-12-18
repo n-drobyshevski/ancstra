@@ -6,6 +6,7 @@ import type {
   ProviderType,
 } from '../types';
 import { RateLimiter } from '../rate-limiter';
+import { ProviderUnavailableError, RESEARCH_USER_AGENT } from '../errors';
 
 const NARA_API_BASE = 'https://catalog.archives.gov/api/v2/records/search';
 
@@ -52,7 +53,15 @@ export class NARAProvider implements SearchProvider {
   }
 
   async search(query: SearchRequest): Promise<SearchResult[]> {
-    if (!this.apiKey) return [];
+    try {
+      return await this.searchStrict(query);
+    } catch {
+      return [];
+    }
+  }
+
+  async searchStrict(query: SearchRequest): Promise<SearchResult[]> {
+    if (!this.apiKey) throw new ProviderUnavailableError('NARA_API_KEY is not configured');
 
     try {
       const q = this.buildQueryString(query);
@@ -66,16 +75,17 @@ export class NARAProvider implements SearchProvider {
 
       await this.limiter.acquire();
       const res = await fetch(`${NARA_API_BASE}?${params.toString()}`, {
-        headers: { 'x-api-key': this.apiKey },
+        headers: { 'x-api-key': this.apiKey, 'User-Agent': RESEARCH_USER_AGENT },
       });
-      if (!res.ok) return [];
+      if (!res.ok) throw new ProviderUnavailableError(`NARA answered HTTP ${res.status}`);
 
       const data = (await res.json()) as NaraV2Response;
       const hits = data.body?.hits?.hits ?? [];
 
       return hits.map((hit) => this.mapResult(hit));
-    } catch {
-      return [];
+    } catch (err) {
+      if (err instanceof ProviderUnavailableError) throw err;
+      throw new ProviderUnavailableError('NARA request failed');
     }
   }
 
