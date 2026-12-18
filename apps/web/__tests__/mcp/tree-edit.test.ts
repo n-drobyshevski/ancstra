@@ -358,7 +358,7 @@ describe('scope and role', () => {
 
   it('refuses import_gedcom and undo_batch to a viewer and an editor even with tree:edit', async () => {
     const token = await editToken();
-    for (const role of ['viewer', 'editor']) {
+    for (const role of ['viewer', 'editor'] as const) {
       await mcp.central.update(centralSchema.familyMembers).set({ role }).run();
       const imp = await callTool(token, 'import_gedcom', { family: 'f1', text: GED, mode: 'preview' });
       expect(imp.isError, role).toBe(true);
