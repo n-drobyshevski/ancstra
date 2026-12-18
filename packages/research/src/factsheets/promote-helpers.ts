@@ -1,3 +1,4 @@
+import { dateFieldsFromText } from '@ancstra/shared';
 import { eq, sql } from 'drizzle-orm';
 import {
   researchItems,
@@ -173,8 +174,8 @@ export async function _writeFactsheetEvidence(
         // event (both create + merge modes) so /repromote-force can attribute
         // and so the UI can surface "promoted from factsheet X".
         sourceFactsheetId: factsheetId,
-        dateOriginal: group.date ?? null,
-        dateSort: group.dateFact?.factDateSort ?? null,
+        ...dateFieldsFromText(group.date),
+        dateSort: group.dateFact?.factDateSort ?? dateFieldsFromText(group.date).dateSort,
         placeText: group.place ?? null,
         createdAt: now,
         updatedAt: now,

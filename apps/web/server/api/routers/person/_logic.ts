@@ -2,7 +2,7 @@ import type { z } from 'zod/v3';
 import type { FamilyDatabase } from '@ancstra/db';
 import { persons, personNames, events, families, refreshRelatedSummaries, refreshSummary, type Database } from '@ancstra/db';
 import type { createPersonSchema } from '@/lib/validation';
-import { parseDateToSort } from '@ancstra/shared';
+import { dateFieldsFromText } from '@ancstra/shared';
 import { addSibling, applyChildLink, linkChildToParent, type LinkChildResult } from '@/lib/queries';
 
 export interface RelationContext {
@@ -57,8 +57,7 @@ export async function insertRelatedPerson(
         .values({
           personId,
           eventType: 'birth',
-          dateOriginal: input.birthDate ?? null,
-          dateSort: input.birthDate ? parseDateToSort(input.birthDate) : null,
+          ...dateFieldsFromText(input.birthDate),
           placeText: input.birthPlace ?? null,
         })
         .run();
@@ -70,8 +69,7 @@ export async function insertRelatedPerson(
         .values({
           personId,
           eventType: 'death',
-          dateOriginal: input.deathDate ?? null,
-          dateSort: input.deathDate ? parseDateToSort(input.deathDate) : null,
+          ...dateFieldsFromText(input.deathDate),
           placeText: input.deathPlace ?? null,
         })
         .run();

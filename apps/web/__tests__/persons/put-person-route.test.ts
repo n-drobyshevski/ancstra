@@ -28,6 +28,10 @@ let db: FamilyDatabase;
 const put = (id: string, body: unknown) =>
   PUT(new Request(`http://t/api/persons/${id}`, { method: 'PUT', body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
 
+const modifiers = async (id: string) =>
+  db.all<{ event_type: string; date_original: string | null; date_modifier: string | null; date_end_sort: number | null }>(
+    sql`SELECT event_type, date_original, date_modifier, date_end_sort FROM events WHERE person_id = ${id} ORDER BY event_type`);
+
 const events = async (id: string) =>
   db.all<{ event_type: string; date_original: string | null; date_sort: number | null; place_text: string | null }>(
     sql`SELECT event_type, date_original, date_sort, place_text FROM events WHERE person_id = ${id} ORDER BY event_type`);
@@ -51,6 +55,19 @@ afterEach(() => {
 });
 
 describe('PUT /api/persons/[id]', () => {
+  it('stores the parsed modifier when a date is edited, and goes back to exact', async () => {
+    await put('p1', { birthDate: 'BEF 1900' });
+    expect(await modifiers('p1')).toEqual([{ event_type: 'birth', date_original: 'BEF 1900', date_modifier: 'before', date_end_sort: null }]);
+    await put('p1', { birthDate: '1900' });
+    expect((await modifiers('p1'))[0]).toMatchObject({ date_original: '1900', date_modifier: 'exact' });
+    await put('p1', { deathDate: 'до 1561' });
+    expect((await modifiers('p1')).find((e) => e.event_type === 'death')).toMatchObject({ date_modifier: 'before' });
+    await put('p1', { birthDate: 'bet 1880 and 1890' });
+    expect((await modifiers('p1'))[0]).toMatchObject({ date_modifier: 'between', date_end_sort: 18900101 });
+    await put('p1', { birthDate: '' });
+    expect((await modifiers('p1'))[0]).toMatchObject({ date_original: null, date_modifier: null, date_end_sort: null });
+  });
+
   it('updates name, sex, notes and upserts events; undefined keeps, empty string clears', async () => {
     const res = await put('p1', { givenName: 'Paweł', sex: 'F', birthPlace: '', deathDate: '1910', deathPlace: 'Newtown' });
     expect(res.status).toBe(200);

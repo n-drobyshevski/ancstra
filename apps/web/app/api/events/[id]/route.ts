@@ -3,7 +3,7 @@ import { revalidateTag } from 'next/cache';
 import { events, refreshSummary } from '@ancstra/db';
 import { eq } from 'drizzle-orm';
 import { updateEventSchema } from '@/lib/validation';
-import { parseDateToSort } from '@ancstra/shared';
+import { dateFieldsFromText, parseDateToSort } from '@ancstra/shared';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
 
 export async function PUT(
@@ -48,6 +48,10 @@ export async function PUT(
       updates.dateSort = data.dateOriginal
         ? parseDateToSort(data.dateOriginal)
         : null;
+      // The qualifier typed in the date wins over a stale or default modifier.
+      const typed = dateFieldsFromText(data.dateOriginal).dateModifier;
+      if (typed && typed !== 'exact') updates.dateModifier = typed;
+      else if (data.dateModifier === undefined) updates.dateModifier = typed ?? 'exact';
     }
 
     if (data.dateEndOriginal !== undefined) {

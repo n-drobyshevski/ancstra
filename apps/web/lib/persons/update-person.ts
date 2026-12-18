@@ -17,7 +17,7 @@
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { events, personNames, persons, type FamilyDatabase } from '@ancstra/db';
-import { parseDateToSort } from '@ancstra/shared';
+import { dateFieldsFromText } from '@ancstra/shared';
 
 export interface PersonUpdateFields {
   givenName?: string;
@@ -54,10 +54,23 @@ export function nextText(incoming: string | undefined, current: string | null): 
   return v === '' ? null : v;
 }
 
-function nextDateSort(incoming: string | undefined, current: number | null): number | null {
-  if (incoming === undefined) return current;
-  const v = incoming.trim();
-  return v === '' ? null : parseDateToSort(v);
+/**
+ * The date columns for an event after this edit: untouched when no date came
+ * in, otherwise text, sort key, modifier and range end all from the new text
+ * (empty clears them all).
+ */
+function nextDateColumns(incoming: string | undefined, row: PersonRow | undefined) {
+  if (incoming === undefined) {
+    return row
+      ? {
+          dateOriginal: row.date_original as string | null,
+          dateSort: row.date_sort as number | null,
+          dateModifier: row.date_modifier as ReturnType<typeof dateFieldsFromText>['dateModifier'],
+          dateEndSort: row.date_end_sort as number | null,
+        }
+      : dateFieldsFromText(null);
+  }
+  return dateFieldsFromText(incoming);
 }
 
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
@@ -125,8 +138,7 @@ export async function applyPersonUpdate(
     if (date === undefined && place === undefined) return;
     if (row) {
       await tx.update(events).set({
-        dateOriginal: nextText(date, row.date_original as string | null),
-        dateSort: nextDateSort(date, row.date_sort as number | null),
+        ...nextDateColumns(date, row),
         placeText: nextText(place, row.place_text as string | null),
         updatedAt: now,
       }).where(eq(events.id, row.id as string)).run();
@@ -137,8 +149,7 @@ export async function applyPersonUpdate(
         id: eventId,
         personId: id,
         eventType: type,
-        dateOriginal: nextText(date, null),
-        dateSort: nextDateSort(date, null),
+        ...nextDateColumns(date, undefined),
         placeText: nextText(place, null),
         createdAt: now,
         updatedAt: now,
