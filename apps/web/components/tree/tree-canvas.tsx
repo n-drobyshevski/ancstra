@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { PersonNode } from './person-node';
 import { PartnerEdge } from './partner-edge';
 import { ParentChildEdge } from './parent-child-edge';
+import { BusLanesContext, useBusLanes } from '@/lib/tree/use-bus-lanes';
 import { ProposedEdge } from './proposed-edge';
 import { TreeToolbar } from './tree-toolbar';
 import { TreeJumpSearch } from './tree-jump-search';
@@ -1373,6 +1374,9 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     }
     return styled;
   }, [edges, nodes, prefs.edges, prefs.showProposals, proposedRelationships, topologyVisibleIds, deletionState, treeData]);
+  // Families side by side on one row get their child lines at different
+  // heights, so nobody's children seem to hang from the wrong parents.
+  const busLanes = useBusLanes(filteredEdges);
 
   // Export helpers (mobile toolbar slot consumes these; desktop uses
   // `<TreeExportMenu />` which calls the same hook).
@@ -1871,6 +1875,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           native scroll on the wrapper itself; React Flow handles its own
           touch interaction so we leave it browser-default. */}
       <div ref={canvasBoxRef} className="flex-1 relative overflow-hidden overscroll-contain [-webkit-touch-callout:none]">
+        <BusLanesContext value={busLanes}>
         <ReactFlow
           aria-label="Family tree"
           proOptions={{ hideAttribution: true }}
@@ -1960,6 +1965,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
             />
           )}
         </ReactFlow>
+        </BusLanesContext>
 
         {!isMobile && !filtersOpen && (
           <TreeTrail
