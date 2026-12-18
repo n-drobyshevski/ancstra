@@ -1,5 +1,6 @@
 'use client';
 
+import { useTranslations } from 'next-intl';
 import { useIsMobile } from '@/hooks/use-mobile';
 import {
   Sheet,
@@ -29,6 +30,7 @@ export function PersonPreviewPanel({
   onOpenChange,
 }: PersonPreviewPanelProps) {
   const isMobile = useIsMobile();
+  const t = useTranslations('persons.preview');
 
   if (!personId) return null;
 
@@ -44,11 +46,10 @@ export function PersonPreviewPanel({
         shouldScaleBackground={false}
       >
         <DrawerContent>
-          <DrawerHeader>
-            <DrawerTitle>Person Preview</DrawerTitle>
-            <DrawerDescription className="sr-only">
-              Preview of person details
-            </DrawerDescription>
+          {/* The name heads the content, so the title is for screen readers. */}
+          <DrawerHeader className="sr-only">
+            <DrawerTitle>{t('title')}</DrawerTitle>
+            <DrawerDescription>{t('description')}</DrawerDescription>
           </DrawerHeader>
           <PersonPreviewContent personId={personId} onNavigate={handleClose} />
         </DrawerContent>
@@ -60,8 +61,8 @@ export function PersonPreviewPanel({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="sm:max-w-md overflow-y-auto p-0">
         <SheetHeader className="sr-only">
-          <SheetTitle>Person Preview</SheetTitle>
-          <SheetDescription>Preview of person details</SheetDescription>
+          <SheetTitle>{t('title')}</SheetTitle>
+          <SheetDescription>{t('description')}</SheetDescription>
         </SheetHeader>
         <PersonPreviewContent personId={personId} onNavigate={handleClose} />
       </SheetContent>
