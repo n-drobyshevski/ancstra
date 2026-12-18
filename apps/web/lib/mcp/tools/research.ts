@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server';
 import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { FACT_SEX_VALUES, FACT_TYPES, factsheets, persons, researchFacts, researchItems, researchLinkPins, researchLinks, researchThreadEvents, researchThreads } from '@ancstra/db';
+import { FACTSHEET_STATUSES, FACT_SEX_VALUES, FACT_TYPES, factsheets, persons, researchFacts, researchItems, researchLinkPins, researchLinks, researchThreadEvents, researchThreads } from '@ancstra/db';
 import { SEARCH_OUTCOMES, SEARCH_PROVIDER_KINDS } from '@ancstra/db/vocab';
 import { executeProposeRelationship } from '@ancstra/ai';
 import {
@@ -16,6 +16,7 @@ import {
   analyzeFactsheet,
   detectFactsheetConflicts,
   getFactsheet,
+  getThread,
   isFactsheetPromotable,
   listFactsheetsWithCounts,
   listResearchItems,
@@ -36,7 +37,7 @@ import { insertSearchAttempt, listSearchAttempts } from '@/lib/research/search-a
 import { assertNotLiving, maskDuplicate } from '../privacy';
 import {
   ADDITIVE, CONFIDENCE, DATE_FACT_TYPES, FACT_TYPE_HELP, NAME_FORMAT_HELP, READ_ONLY, assertThread, familyArg,
-  isSexValue, logThreadEvent, revalidateResearch, threadArg,
+  decodeCursor, encodeCursor, isSexValue, logThreadEvent, revalidateResearch, threadArg,
 } from './shared';
 import { searchLogView } from './views';
 
@@ -197,6 +198,15 @@ function registerLinksTool(server: McpServer) {
 }
 
 const SEARCH_LOG_CAP = 50;
+const LIST_DEFAULT_LIMIT = 25;
+const EXCERPT_PREVIEW_CHARS = 200;
+
+/** The first ~200 characters of an excerpt, cut at the character limit with an ellipsis. */
+function excerptPreview(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const flat = text.replace(/\s+/g, ' ').trim();
+  return flat.length > EXCERPT_PREVIEW_CHARS ? `${flat.slice(0, EXCERPT_PREVIEW_CHARS)}…` : flat;
+}
 
 export function registerResearchTools(server: McpServer) {
   registerLinksTool(server);
@@ -205,31 +215,55 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'List saved research',
       description:
-        'Sources (research items), factsheets and threads already saved in Ancstra. Check this before searching again so you build on earlier work instead of repeating it.',
+        'Sources (research items), factsheets and threads already saved in Ancstra. Check this before searching again so you build on earlier work instead of repeating it. Each source carries a short excerpt preview; get_source returns the whole excerpt. Filter with person_id, thread_id, status (factsheet status) and q (text in titles, excerpts and fact values; matching ignores case for plain letters only). Results are paged: when nextCursor is not null, pass it as cursor to get the next page of all three lists.',
       inputSchema: z.object({
         family: familyArg,
         person_id: z.string().optional().describe('Only research tied to this person.'),
-        limit: z.number().int().min(1).max(100).default(30),
+        thread_id: z.string().optional().describe('Only research that belongs to this thread.'),
+        status: z.enum(FACTSHEET_STATUSES).optional().describe('Only factsheets with this status.'),
+        q: z.string().trim().min(1).max(200).optional().describe('Text to find in titles, excerpts and fact values.'),
+        cursor: z.string().optional().describe('nextCursor from the previous page.'),
+        limit: z.number().int().min(1).max(100).default(LIST_DEFAULT_LIMIT),
       }),
       annotations: READ_ONLY,
     },
     runTool('list_research', async (input, { centralDb, caller }) => {
       const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
       if (input.person_id) await assertNotLiving(fam.db, [input.person_id]);
-      const [items, sheets, threads, searchLog] = await Promise.all([
-        listResearchItems(fam.db, input.person_id ? { personId: input.person_id } : undefined),
-        listFactsheetsWithCounts(fam.db, input.person_id ? { personId: input.person_id } : {}),
-        input.person_id ? getThreadsForPerson(fam.db, input.person_id) : listThreads(fam.db, { status: 'active' }),
-        input.person_id ? listSearchAttempts(fam.db, { personId: input.person_id, limit: SEARCH_LOG_CAP }) : null,
+      if (input.thread_id) await assertThread(fam.db, input.thread_id);
+      const offset = input.cursor
+        ? decodeCursor(input.cursor, (v): v is { o: number } =>
+            !!v && typeof v === 'object' && Number.isInteger((v as { o?: unknown }).o) && (v as { o: number }).o >= 0).o
+        : 0;
+      const limit = input.limit;
+      const needle = input.q?.toLowerCase();
+
+      const [items, sheets, allThreads, searchLog] = await Promise.all([
+        listResearchItems(fam.db, { personId: input.person_id, threadId: input.thread_id, q: input.q, limit: limit + 1, offset }),
+        listFactsheetsWithCounts(fam.db, {
+          personId: input.person_id, threadId: input.thread_id, status: input.status, q: input.q, limit: limit + 1, offset,
+        }),
+        input.thread_id
+          ? getThread(fam.db, input.thread_id).then((t) => (t ? [t] : []))
+          : input.person_id ? getThreadsForPerson(fam.db, input.person_id) : listThreads(fam.db, { status: 'active' }),
+        input.person_id || input.thread_id
+          ? listSearchAttempts(fam.db, { personId: input.person_id, threadId: input.thread_id, limit: SEARCH_LOG_CAP })
+          : null,
       ]);
+      const threads = needle
+        ? allThreads.filter((t) => `${t.title} ${'summary' in t ? t.summary ?? '' : ''}`.toLowerCase().includes(needle))
+        : allThreads;
+      const hasMore = items.length > limit || sheets.length > limit || threads.length > offset + limit;
       return {
-        sources: items.slice(0, input.limit).map((i) => ({
+        sources: items.slice(0, limit).map((i) => ({
           id: i.id, title: i.title, url: i.url, status: i.status, createdAt: i.createdAt,
+          excerpt: excerptPreview(i.fullText ?? i.snippet),
         })),
-        factsheets: sheets.slice(0, input.limit).map((f) => ({
+        factsheets: sheets.slice(0, limit).map((f) => ({
           id: f.id, title: f.title, status: f.status, facts: f.factCount, conflicts: f.conflictCount, links: f.linkCount,
         })),
-        threads: threads.slice(0, input.limit).map((t) => ({ id: t.id, title: t.title, status: t.status })),
+        threads: threads.slice(offset, offset + limit).map((t) => ({ id: t.id, title: t.title, status: t.status })),
+        nextCursor: hasMore ? encodeCursor({ o: offset + limit }) : null,
         ...(searchLog ? { searchLog: searchLogView(searchLog) } : {}),
       };
     }),

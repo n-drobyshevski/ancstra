@@ -218,7 +218,7 @@ export function registerResearchCorrectTools(server: McpServer) {
               eventType: 'note_added',
               actorId: caller.userId,
               researchFactId: fact.id,
-              factsheetId: newSheetId,
+              factsheetId: newSheetId ?? undefined,
               reason: c.reason!.trim(),
               payload: { via: 'mcp', kind: 'fact_corrected', factId: fact.id, oldValue: fact.factValue, newValue: set.factValue, reason: c.reason!.trim() },
             });
@@ -229,7 +229,7 @@ export function registerResearchCorrectTools(server: McpServer) {
               eventType: 'note_added',
               actorId: caller.userId,
               researchFactId: fact.id,
-              factsheetId: newSheetId,
+              factsheetId: newSheetId ?? undefined,
               reason: c.reason?.trim() || undefined,
               payload: { via: 'mcp', kind: 'fact_updated', factId: fact.id, changes: delta },
             });
