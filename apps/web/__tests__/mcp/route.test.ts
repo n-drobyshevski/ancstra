@@ -29,9 +29,9 @@ describe('/api/mcp', () => {
     const names = (body.result.tools as Array<{ name: string }>).map((t) => t.name).sort();
     expect(names).toEqual([
       'add_facts', 'build_factsheet', 'compare_candidates', 'create_family', 'dismiss_factsheet', 'export_report', 'find_research_gaps', 'get_factsheet', 'get_family_group', 'get_person', 'get_research_brief', 'get_research_links',
-      'get_source', 'get_thread', 'import_gedcom', 'link_factsheets', 'list_families', 'list_research', 'log_search', 'promote_factsheet',
+      'get_source', 'get_thread', 'import_gedcom', 'link_factsheets', 'list_families', 'list_research', 'log_search', 'merge_people', 'promote_factsheet',
       'propose_relationship', 'resolve_conflict', 'review_factsheet', 'save_family_group', 'save_source', 'search_people', 'search_record_archives',
-      'set_candidates', 'start_thread', 'suggest_links', 'undo_batch', 'unlink_factsheets', 'update_facts', 'update_source', 'update_source_notes', 'update_thread',
+      'set_candidates', 'start_thread', 'suggest_links', 'undo_batch', 'unlink_factsheets', 'update_facts', 'update_person', 'update_source', 'update_source_notes', 'update_thread',
     ]);
   });
 

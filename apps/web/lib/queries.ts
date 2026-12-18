@@ -850,6 +850,7 @@ export async function assemblePersonDetail(
     notes: person.notes,
     createdAt: person.createdAt,
     updatedAt: person.updatedAt,
+    version: person.version,
     givenName: primaryName?.givenName ?? '',
     surname: primaryName?.surname ?? '',
     prefix: primaryName?.prefix ?? null,

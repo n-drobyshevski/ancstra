@@ -82,6 +82,10 @@ export const BATCH_REFERENCES = [
   { table: 'research_threads', column: 'seed_person_id', parent: 'persons' },
   { table: 'research_thread_events', column: 'person_id', parent: 'persons' },
   { table: 'search_attempts', column: 'person_id', parent: 'persons' },
+  // `sources` rows an update_person citation creates.
+  { table: 'source_citations', column: 'source_id', parent: 'sources' },
+  { table: 'research_items', column: 'promoted_source_id', parent: 'sources' },
+  { table: 'research_thread_events', column: 'source_id', parent: 'sources' },
 ] as const;
 
 /** Tables whose foreign keys to the batch parents are derived data, rebuilt after an undo. */
@@ -215,6 +219,10 @@ const asItems = (table: string, rows: Array<Record<string, unknown>>, action: Ba
   rows.map((r) => ({ tableName: table, rowId: String(r[key]), action, beforeJson: JSON.stringify(r) }));
 
 export async function undoBatch(db: FamilyDatabase, batchId: string, actor: UndoActor): Promise<UndoSuccess | UndoBlocked> {
+  // Batches that restore rows from `before_json` have their own undo.
+  const kind = (await loadUndoableBatch(db, batchId)).kind;
+  if (kind === 'person_update') return (await import('./undo-person-update')).undoPersonUpdate(db, batchId, actor);
+  if (kind === 'merge') return (await import('./undo-merge')).undoMerge(db, batchId, actor);
   let unlinked: UnlinkedRelatives | null = null;
   let removedPersonIds: string[] = [];
 

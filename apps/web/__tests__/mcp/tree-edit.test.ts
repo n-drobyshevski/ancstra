@@ -346,6 +346,8 @@ describe('scope and role', () => {
       ['import_gedcom', { family: 'f1', text: GED, mode: 'preview' }],
       ['import_gedcom', { family: 'f1', text: GED, mode: 'commit', hash: 'x' }],
       ['undo_batch', { family: 'f1', batch_id: 'b' }],
+      ['update_person', { family: 'f1', person_id: 'p', version: 1, reason: 'Because.', user_supplied: true, notes: 'x' }],
+      ['merge_people', { family: 'f1', keep_id: 'a', merge_id: 'b', mode: 'preview' }],
     ];
     for (const [name, args] of calls) {
       const res = await callTool(token, name, args);

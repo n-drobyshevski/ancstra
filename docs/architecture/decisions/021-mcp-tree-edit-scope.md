@@ -111,6 +111,39 @@ LF line endings). `commit` needs that hash; another text or family is refused;
 a tree that has people needs `allow_non_empty`. An optional `idempotency_key`
 replays the first result. Imported people are `confirmed`, as in the app.
 
+### update_person
+
+Edits one person (given name with patronymic, surname, sex, birth and death
+date and place, notes, living flag) through the same `applyPersonUpdate` as
+`PUT /api/persons/[id]`; the version lock is `UPDATE … WHERE version = ?`
+inside the write transaction. `version` (from `get_person`) is required; a stale
+one returns the current version and values (id and version only for a living
+person). Needs `reason` and `source_id` (a research item: a `sources` row and a
+person citation are created as the UI does) or `user_supplied: true`. A living
+person is refused unless `user_named_person: true`; the answer is an id only.
+One `person_update` batch records the prior person, name and event rows;
+`undo_batch` restores them (raising `version`, never resetting it), deletes the
+rows the update created (their rows go into the undo batch first) and refuses
+after any later edit.
+
+### merge_people
+
+`preview` returns both people's fields side by side, the differing ones, the
+rows that move or are dropped as duplicates per table, blockers and a `hash`
+(sha-256 over family, both ids and versions and the preview). `commit` needs the
+hash and a decision `{field, keep|merge}` for each differing field (a field only
+the merged person has is filled in without one). Refused: same person,
+ancestor/descendant (closure table and direct family links, also when it would
+create a cycle), partners of each other, deleted people. Needs `person:edit` and
+`person:delete` (there is no merge permission), so owner and admin. Every
+reference to the merged person is repointed or de-duplicated per the table in
+`lib/persons/merge-people.ts` (a test fails when a table that refers to
+`persons` is not in it); the merged person is soft-deleted. One `merge` batch
+stores every changed row and every dropped duplicate; `undo_batch` puts the
+persons back exactly, re-inserts dropped rows from `before_json` and restores
+repointed rows, refusing after any later change. Living people: a preview shows
+field names only unless `user_named_person: true`, which a commit also needs.
+
 ### Import limits
 
 Per file: **1 MiB of text and 3000 people.** Measured on invented files
