@@ -82,7 +82,8 @@ import type { Point } from '@/lib/tree/tween-positions';
 import { useLatest, useNodeTween, usePendingPositions } from './use-node-tween';
 import { useLayoutSaver } from './use-layout-saver';
 import type { LayoutChange } from '@/lib/tree/layout-save-queue';
-import { useHasPermission } from '@/lib/auth/use-has-permission';
+import { useEffectiveRole } from '@/lib/auth/use-has-permission';
+import { hasPermission } from '@ancstra/auth/permissions';
 import { withSavedPositions } from '@/lib/tree/place-new-nodes';
 import { useTreeTableFilters } from './use-tree-table-filters';
 import { trpc } from '@/lib/trpc/client';
@@ -351,7 +352,10 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   // The layout is shared by the family, so a save names only what changed.
   // Phones never save: they lay the tree out on every load with compact
   // cards. Viewers may move cards, on their own screen only.
-  const canSaveLayout = useHasPermission('person:edit') && !isMobile;
+  // Until the session has loaded the role is unknown: try, so an early drag
+  // isn't lost. The server decides either way.
+  const role = useEffectiveRole();
+  const canSaveLayout = !isMobile && (role === null || hasPermission(role, 'person:edit'));
   const tLayout = useTranslations('tree.layout');
   const layoutSaver = useLayoutSaver({
     layoutId: activeLayoutId,
@@ -751,30 +755,27 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   const handleSaveAsNew = useCallback(() => {
     const name = prompt('Layout name:');
     if (!name) return;
-    setNodes((currentNodes) => {
-      const positions = extractPositions(currentNodes);
-      fetch('/api/layouts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, layoutData: serializeLayoutData(positions, getFanHub(), nodeStyle) }),
-      })
-        .then((r) => r.json())
-        .then((layout) => {
-          setActiveLayoutId(layout.id);
-          setActiveLayoutName(name);
-          refreshLayouts();
-          toast.success(`Layout "${name}" saved`);
-        });
-      return currentNodes;
-    });
-  }, [setNodes, refreshLayouts, getFanHub, nodeStyle]);
+    // The canvas also holds group frames, which are not part of a layout.
+    const people = getNodes().filter((n) => n.type === 'person');
+    fetch('/api/layouts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, layoutData: serializeLayoutData(extractPositions(people), getFanHub(), nodeStyle) }),
+    })
+      .then((r) => r.json())
+      .then((layout) => {
+        setActiveLayoutId(layout.id);
+        setActiveLayoutName(name);
+        refreshLayouts();
+        toast.success(`Layout "${name}" saved`);
+      });
+  }, [getNodes, refreshLayouts, getFanHub, nodeStyle]);
 
   const handleUpdateLayout = useCallback(() => {
     if (!activeLayoutId) {
       toast.error('No active layout to update');
       return;
     }
-    // The canvas also holds group frames, which are not part of a layout.
     const people = getNodes().filter((n) => n.type === 'person');
     void layoutSaver.save({ positions: extractPositions(people), fan: getFanHub(), nodeStyle }).then((ok) => {
       if (ok) toast.success('Layout updated');

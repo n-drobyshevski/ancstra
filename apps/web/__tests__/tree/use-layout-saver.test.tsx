@@ -153,6 +153,14 @@ describe('useLayoutSaver', () => {
     ]);
   });
 
+  it('sends a waiting drag as soon as the page starts to unload', () => {
+    const { result } = setup();
+    result.current.move({ a: { x: 1, y: 1 } });
+    expect(sent).toHaveLength(0);
+    window.dispatchEvent(new Event('beforeunload'));
+    expect(sent.map((s) => s.body)).toEqual([{ positions: { a: { x: 1, y: 1 } } }]);
+  });
+
   it('sends the last drag when the canvas goes away', () => {
     const { result, unmount } = setup();
     result.current.move({ a: { x: 1, y: 1 } });

@@ -22,11 +22,15 @@ export function useLayoutSaver({ layoutId, enabled, onMovesFailed }: {
   const [queue] = useState(() => new LayoutSaveQueue(() => getOnMovesFailed()()));
 
   // Don't lose the last drag when the page closes, or when the user goes
-  // somewhere else in the app.
+  // somewhere else in the app. `beforeunload` comes first and its requests
+  // arrive more reliably; phones and some closes only send `pagehide`.
   useEffect(() => {
+    const flush = () => queue.flush();
     const leave = () => queue.leave();
+    window.addEventListener('beforeunload', flush);
     window.addEventListener('pagehide', leave);
     return () => {
+      window.removeEventListener('beforeunload', flush);
       window.removeEventListener('pagehide', leave);
       leave();
     };

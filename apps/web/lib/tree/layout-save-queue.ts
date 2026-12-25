@@ -11,8 +11,13 @@ import type { PatchLayoutData } from '../validation';
 
 export type LayoutChange = Omit<PatchLayoutData, 'mode'>;
 
-/** Wait this long after the last drag, so a series of drags is one save. */
-export const LAYOUT_SAVE_DELAY_MS = 400;
+/**
+ * Wait this long after a move, so held arrow keys are not a save per step.
+ * Kept short: browsers drop some requests sent while a page is closing, so a
+ * drag should be on its way before the user can leave. Moves made while a
+ * save is under way go out together in the next one.
+ */
+export const LAYOUT_SAVE_DELAY_MS = 100;
 /** Browsers refuse `keepalive` requests above 64 KB in total. */
 const KEEPALIVE_MAX_CHARS = 30_000;
 
