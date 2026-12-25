@@ -425,10 +425,12 @@ body {
   opacity: 1;
 }
 
-/* Mobile: always hide connection handles */
+/* Mobile: always hide connection handles. Not with `display: none`: React Flow
+   measures them to find where the relationship lines end. */
 @media (max-width: 767px) {
   .react-flow__handle {
-    display: none !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
   }
 }
 
