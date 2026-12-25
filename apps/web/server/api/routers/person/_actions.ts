@@ -6,13 +6,13 @@ import { centralSchema } from '@ancstra/db';
 import { protectedFormAction } from '../../trpc';
 import { invalidateTags } from '../../cache';
 import { insertRelatedPerson } from './_logic';
-import { PERSON_MUTATION_TAGS, createRelatedPersonSchema } from './_shared';
+import { PERSON_MUTATION_TAGS, createRelatedPersonFormSchema } from './_shared';
 
 export const createRelatedPerson = protectedFormAction
   .meta({ permission: 'person:create', span: 'person.createRelated' })
-  .input(createRelatedPersonSchema)
+  .input(createRelatedPersonFormSchema)
   .mutation(async ({ ctx, input }) => {
-    const { relation, ofPersonId, ...personInput } = input;
+    const { relation, ofPersonId, siblingIds, ...personInput } = input;
     // Mirror person.createRelated tRPC procedure: pick up the family's
     // configured default privacy level for new persons.
     const family = await ctx.centralDb
@@ -23,7 +23,7 @@ export const createRelatedPerson = protectedFormAction
     const personId = await insertRelatedPerson(
       ctx.familyDb!,
       personInput,
-      { relation: relation ?? null, ofPersonId: ofPersonId ?? null },
+      { relation: relation ?? null, ofPersonId: ofPersonId ?? null, siblingIds },
       ctx.userId,
       family?.defaultPrivacyLevel ?? 'private',
     );

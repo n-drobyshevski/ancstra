@@ -1,13 +1,19 @@
 import type { z } from 'zod/v3';
 import type { FamilyDatabase } from '@ancstra/db';
-import { persons, personNames, events, families, children } from '@ancstra/db';
+import {
+  persons, personNames, events, families, children,
+  addChildToFamily, refreshRelatedSummaries, type Database,
+} from '@ancstra/db';
 import type { createPersonSchema } from '@/lib/validation';
 import { parseDateToSort } from '@ancstra/shared';
-import { findOrCreateFamilyForChild, findFamiliesAsPartner, addSibling } from '@/lib/queries';
+import { findFamiliesAsPartner, addSibling } from '@/lib/queries';
+import { attachParent } from '@/lib/family/attach-parent';
 
 export interface RelationContext {
   relation: string | null;
   ofPersonId: string | null;
+  /** Father/mother only: siblings who get the same new parent. Default: all. */
+  siblingIds?: string[];
 }
 
 // The 6-insert sequence has strict ordering requirements: persons must exist before
@@ -24,6 +30,7 @@ export async function insertRelatedPerson(
   privacyLevel: 'public' | 'private' | 'restricted' = 'private',
 ): Promise<string> {
   const personId = crypto.randomUUID();
+  let childLinks: { familyId: string; childIds: string[] } | undefined;
 
   await db.transaction(async (tx) => {
     // Insert 1: person record
@@ -85,10 +92,15 @@ export async function insertRelatedPerson(
             partner2Id: personId,
           })
           .run();
-      } else if (relation === 'father') {
-        await findOrCreateFamilyForChild(tx as unknown as Parameters<typeof findOrCreateFamilyForChild>[0], ofPersonId, personId, 'partner1');
-      } else if (relation === 'mother') {
-        await findOrCreateFamilyForChild(tx as unknown as Parameters<typeof findOrCreateFamilyForChild>[0], ofPersonId, personId, 'partner2');
+      } else if (relation === 'father' || relation === 'mother') {
+        const attached = await attachParent(tx as unknown as Database, {
+          parentId: personId,
+          childId: ofPersonId,
+          role: relation,
+          siblingIds: ctx.siblingIds,
+        });
+        if (!attached.ok) throw new Error(`Could not add a parent: ${attached.reason}`);
+        childLinks = attached;
       } else if (relation === 'child') {
         const partnerFams = await findFamiliesAsPartner(tx as unknown as Parameters<typeof findFamiliesAsPartner>[0], ofPersonId);
         if (partnerFams.length > 0) {
@@ -98,6 +110,7 @@ export async function insertRelatedPerson(
               personId,
             })
             .run();
+          childLinks = { familyId: partnerFams[0], childIds: [personId] };
         } else {
           const famId = crypto.randomUUID();
           await tx.insert(families)
@@ -112,12 +125,22 @@ export async function insertRelatedPerson(
               personId,
             })
             .run();
+          childLinks = { familyId: famId, childIds: [personId] };
         }
       } else if (relation === 'sibling') {
-        await addSibling(tx as unknown as Parameters<typeof addSibling>[0], ofPersonId, personId);
+        const { familyId } = await addSibling(tx as unknown as Parameters<typeof addSibling>[0], ofPersonId, personId);
+        childLinks = { familyId, childIds: [personId] };
       }
     }
   });
+
+  // The tree reads people from their summary rows, and ancestor queries from
+  // the closure table, so both have to follow every link made above.
+  for (const childId of childLinks?.childIds ?? []) {
+    await addChildToFamily(db, childLinks!.familyId, childId);
+    await refreshRelatedSummaries(db, childId);
+  }
+  await refreshRelatedSummaries(db, personId);
 
   return personId;
 }

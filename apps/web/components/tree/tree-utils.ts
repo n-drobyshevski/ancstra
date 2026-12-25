@@ -23,6 +23,16 @@ const COMPACT_PARTNER_GAP = 24;
 
 export type NodeStyle = 'wide' | 'compact';
 
+/** The "parents unknown" marker that sits above siblings with no known parents. */
+export const UNKNOWN_PARENTS_WIDTH = 160;
+export const UNKNOWN_PARENTS_HEIGHT = 24;
+/** Distance from the marker to the topmost sibling; the bar runs halfway. */
+export const UNKNOWN_PARENTS_GAP = 28;
+
+/** Id of the marker for a family, used as the source of its `sibling` edges.
+ *  The marker is not in the node list: `unknownParentsNodes` derives it. */
+export const unknownParentsId = (familyId: string) => `unknown-parents-${familyId}`;
+
 /** Toggleable layout behaviors. Defaults match the user-preferences DB
  * defaults: genealogical ordering ON. Off restores legacy insertion-order
  * behavior; the existing `orderByMotherLeft` partner-pair swap still runs
@@ -156,6 +166,12 @@ export function treeDataToFlow(
     ? sortChildLinksForEmission(childLinks, personMap)
     : childLinks;
 
+  const visibleChildCount = new Map<string, number>();
+  for (const cl of childLinks) {
+    if (!personMap.has(cl.personId)) continue;
+    visibleChildCount.set(cl.familyId, (visibleChildCount.get(cl.familyId) ?? 0) + 1);
+  }
+
   for (const cl of orderedLinks) {
     const family = families.find((f) => f.id === cl.familyId);
     if (!family) continue;
@@ -191,7 +207,20 @@ export function treeDataToFlow(
     } else if (hasPartner2) {
       primaryParent = p2!;
     }
-    if (!primaryParent) continue;
+    if (!primaryParent) {
+      // No parent to draw from: connect the siblings to each other instead.
+      if (visibleChildCount.get(cl.familyId)! > 1) {
+        edges.push({
+          id: `sib-${cl.familyId}-${cl.personId}`,
+          type: 'sibling',
+          source: unknownParentsId(cl.familyId),
+          target: cl.personId,
+          reconnectable: false,
+          data: { validationStatus: cl.validationStatus, familyId: cl.familyId },
+        });
+      }
+      continue;
+    }
 
     edges.push({
       id: `pc-${primaryParent}-${cl.personId}`,
@@ -356,6 +385,10 @@ export function applyDagreLayout(
           }
         }
       }
+    } else if (edge.type === 'sibling') {
+      // Stand-in for the unknown parents, so the siblings share a rank.
+      if (!g.hasNode(edge.source)) g.setNode(edge.source, { width: 1, height: 1 });
+      setDagreEdge(edge.source, edge.target);
     }
   }
 
@@ -457,6 +490,14 @@ function reorderByGenealogy(
     }
   }
 
+  // Siblings without known parents form a group too. Known parents win when a
+  // person has both (a half-sibling group).
+  for (const e of edges) {
+    if (e.type === 'sibling' && !parentsByChild.has(e.target)) {
+      parentsByChild.set(e.target, [e.source]);
+    }
+  }
+
   const personIdSet = new Set(personNodes.map((n) => n.id));
   const partnerKeys = collectPartnerPairKeys(edges, personIdSet);
   const partnerOf = new Map<string, Set<string>>();
@@ -474,7 +515,7 @@ function reorderByGenealogy(
   const emissionRank = new Map<string, number>();
   let emIdx = 0;
   for (const e of edges) {
-    if (e.type === 'parentChild' && !emissionRank.has(e.target)) {
+    if ((e.type === 'parentChild' || e.type === 'sibling') && !emissionRank.has(e.target)) {
       emissionRank.set(e.target, emIdx);
       emIdx += 1;
     }
@@ -966,9 +1007,15 @@ export function positionNodes(
   };
 
   const relatives = new Map<string, string[]>();
+  const relate = (a: string, b: string) => {
+    relatives.set(a, [...(relatives.get(a) ?? []), b]);
+    relatives.set(b, [...(relatives.get(b) ?? []), a]);
+  };
+  const firstSibling = new Map<string, string>();
   for (const e of edges) {
-    relatives.set(e.source, [...(relatives.get(e.source) ?? []), e.target]);
-    relatives.set(e.target, [...(relatives.get(e.target) ?? []), e.source]);
+    if (e.type !== 'sibling') relate(e.source, e.target);
+    else if (firstSibling.has(e.source)) relate(firstSibling.get(e.source)!, e.target);
+    else firstSibling.set(e.source, e.target);
   }
 
   // Breadth-first from the saved people outward, so a newly added branch
@@ -990,6 +1037,68 @@ export function positionNodes(
   }
 
   return laid.map((n) => ({ ...n, position: placed.get(n.id)! }));
+}
+
+/**
+ * One marker node per group of two or more visible siblings whose parents are
+ * unknown, centred above the group. Derived from where the siblings are on
+ * every render, so it follows them and never gets into a saved layout.
+ *
+ * Some of them may have parents through another family (half-siblings). Those
+ * come last in `siblingIds`, and the marker moves to a gap between two cards so
+ * that it does not cover the line to a known parent.
+ */
+export function unknownParentsNodes(nodes: Node[], edges: Edge[]): Node[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const groups = new Map<string, { familyId: string; siblings: Node[] }>();
+  for (const e of edges) {
+    if (e.type !== 'sibling') continue;
+    const sibling = byId.get(e.target);
+    if (!sibling || sibling.hidden) continue;
+    const group = groups.get(e.source) ?? { familyId: e.data?.familyId as string, siblings: [] };
+    group.siblings.push(sibling);
+    groups.set(e.source, group);
+  }
+
+  const hasParent = new Set(edges.filter((e) => e.type === 'parentChild').map((e) => e.target));
+
+  return [...groups].filter(([, g]) => g.siblings.length > 1).map(([id, group]) => {
+    const { familyId } = group;
+    const siblings = [...group.siblings].sort((a, b) => Number(hasParent.has(a.id)) - Number(hasParent.has(b.id)));
+    const someParentsKnown = siblings.some((n) => hasParent.has(n.id));
+    const centers = siblings.map((n) => n.position.x + (
+      n.measured?.width ?? ((n.data as PersonNodeData).nodeStyle === 'compact' ? COMPACT_NODE_WIDTH : NODE_WIDTH)
+    ) / 2).sort((a, b) => a - b);
+    const middle = Math.floor(centers.length / 2);
+    const centerX = someParentsKnown
+      ? (centers[middle - 1] + centers[middle]) / 2
+      : (centers[0] + centers[centers.length - 1]) / 2;
+    const size = { width: UNKNOWN_PARENTS_WIDTH, height: UNKNOWN_PARENTS_HEIGHT };
+    return {
+      id,
+      type: 'unknownParents',
+      position: {
+        x: centerX - size.width / 2,
+        y: Math.min(...siblings.map((n) => n.position.y)) - UNKNOWN_PARENTS_GAP - size.height,
+      },
+      data: {
+        familyId,
+        siblingIds: siblings.map((n) => n.id),
+        names: siblings.map((n) => (n.data as PersonNodeData).givenName),
+        someParentsKnown,
+        dimmed: siblings.every((n) => (n.data as PersonNodeData).dimmed),
+      },
+      ...size,
+      // The size is fixed, so edges need not wait for React Flow to measure it.
+      measured: size,
+      handles: [{ type: 'source', position: 'bottom', x: size.width / 2, y: size.height, width: 1, height: 1 }],
+      draggable: false,
+      selectable: false,
+      focusable: false,
+      connectable: false,
+      deletable: false,
+    } as Node;
+  });
 }
 
 /**

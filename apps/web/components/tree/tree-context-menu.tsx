@@ -30,6 +30,7 @@ import type { PersonListItem } from '@ancstra/shared';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -56,6 +57,8 @@ export type ContextMenuSurface =
       edgeChildId?: string;
       edgeType?: string;
     }
+  /** The "parents unknown" marker above a group of siblings. */
+  | { kind: 'siblings'; familyId: string; siblingIds: string[]; someParentsKnown?: boolean }
   | { kind: 'pane' };
 
 export interface ContextMenuTrigger {
@@ -75,6 +78,8 @@ interface TreeContextMenuProps {
     kind: 'create' | 'link',
     relation: RelationType,
     target: { id: string; name: string; sex: 'M' | 'F' | 'U' },
+    /** The family that gets the new parent, when it is known. */
+    familyId?: string,
   ) => void;
   onDeleteRelationship: (edgeId: string) => void;
   /** Open the AlertDialog confirm for a single-person delete. The actual
@@ -173,6 +178,8 @@ function Body(
         <NodeItems {...props} surface={trigger.surface} />
       ) : trigger.surface.kind === 'edge' ? (
         <EdgeItems {...props} surface={trigger.surface} />
+      ) : trigger.surface.kind === 'siblings' ? (
+        <SiblingsItems {...props} surface={trigger.surface} />
       ) : (
         <PaneItems {...props} />
       )}
@@ -185,6 +192,63 @@ function Body(
 // ---------------------------------------------------------------------------
 
 const ADD_RELATION_KEYS: RelationType[] = ['spouse', 'father', 'mother', 'child', 'sibling'];
+
+// ---------------------------------------------------------------------------
+// "Parents unknown" marker menu
+// ---------------------------------------------------------------------------
+
+function SiblingsItems({
+  surface,
+  persons,
+  onClose,
+  onAddRelation,
+}: TreeContextMenuProps & {
+  surface: Extract<ContextMenuSurface, { kind: 'siblings' }>;
+}) {
+  const t = useTranslations('tree.unknownParents');
+  const tMenu = useTranslations('tree.contextMenu');
+  const siblings = surface.siblingIds
+    .map((id) => persons.find((p) => p.id === id))
+    .filter((p) => p !== undefined);
+  // The dialog lists the rest of the group. Those without parents come first.
+  const [first] = siblings;
+  if (!first) return null;
+
+  return (
+    <>
+      <DropdownMenuLabel className="flex max-w-72 flex-col gap-0.5 px-2 py-1.5">
+        <span className="text-sm font-medium text-foreground">{t(surface.someParentsKnown ? 'siblings' : 'label')}</span>
+        <span className="truncate text-[11px] text-muted-foreground">
+          {siblings.map((p) => p.givenName).join(', ')}
+        </span>
+      </DropdownMenuLabel>
+      <DropdownMenuSeparator />
+      {(['father', 'mother'] as const).map((relation) => {
+        const add = (kind: 'create' | 'link') => {
+          onAddRelation(
+            kind,
+            relation,
+            { id: first.id, name: `${first.givenName} ${first.surname}`.trim(), sex: first.sex },
+            surface.familyId,
+          );
+          onClose();
+        };
+        const label = tMenu(`relations.${relation}`);
+        return (
+          <DropdownMenuGroup key={relation} aria-label={label}>
+            <DropdownMenuLabel>{label}</DropdownMenuLabel>
+            <RoleGate permission="family:create">
+              <DropdownMenuItem onSelect={() => add('link')}>{tMenu('linkExisting')}</DropdownMenuItem>
+            </RoleGate>
+            <RoleGate permission="person:create">
+              <DropdownMenuItem onSelect={() => add('create')}>{tMenu('newPerson')}</DropdownMenuItem>
+            </RoleGate>
+          </DropdownMenuGroup>
+        );
+      })}
+    </>
+  );
+}
 
 function NodeItems({
   surface,

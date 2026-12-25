@@ -1,14 +1,19 @@
 import { NextResponse } from 'next/server';
-import { persons, addChildToFamily, refreshRelatedSummaries, refreshSummary } from '@ancstra/db';
+import { persons, addChildToFamily, refreshRelatedSummaries, refreshSummary, type Database } from '@ancstra/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
-import { linkChildToParent } from '@/lib/queries';
+import { attachParent } from '@/lib/family/attach-parent';
 import { z } from 'zod/v3';
 import { expireTags } from '@/lib/cache/expire-tags';
 
 const schema = z.object({
   parentId: z.string().min(1),
   childId: z.string().min(1),
+  role: z.enum(['father', 'mother']).optional(),
+  /** The child's family that gets the parent. Default: one with a free slot. */
+  familyId: z.string().min(1).optional(),
+  /** Siblings in that family who get the same parent. Default: all. */
+  siblingIds: z.array(z.string().min(1)).optional(),
 });
 
 export async function POST(request: Request) {
@@ -24,7 +29,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { parentId, childId } = parsed.data;
+    const { parentId, childId, role, familyId: requestedFamilyId, siblingIds } = parsed.data;
 
     // Validate both persons exist
     const [parent] = await familyDb
@@ -45,16 +50,26 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'Child not found' }, { status: 404 });
     }
 
-    // Reuse an existing family for this parent if one already exists; only
-    // mint a new families row when the parent has no prior family. Idempotent
-    // on (parent, child) — re-dragging the same edge is a no-op.
-    const { familyId, childLinked } = await linkChildToParent(familyDb, parentId, childId);
+    // Idempotent on (parent, child) — re-dragging the same edge is a no-op.
+    const result = await familyDb.transaction((tx) =>
+      attachParent(tx as unknown as Database, {
+        parentId, childId, role, familyId: requestedFamilyId, siblingIds,
+      }),
+    );
+    if (!result.ok) {
+      return result.reason === 'cycle'
+        ? NextResponse.json({ error: 'A person cannot be their own ancestor' }, { status: 400 })
+        : NextResponse.json({ error: 'The parents of these siblings have changed. Refresh and try again.' }, { status: 409 });
+    }
+    const { familyId, childIds } = result;
 
-    if (childLinked) {
+    if (childIds.length > 0) {
       // Post-transaction: update closure table and summaries
-      await addChildToFamily(familyDb, familyId, childId);
+      for (const id of childIds) {
+        await addChildToFamily(familyDb, familyId, id);
+        await refreshRelatedSummaries(familyDb, id);
+      }
       await refreshSummary(familyDb, parentId);
-      await refreshRelatedSummaries(familyDb, childId);
     }
 
     expireTags('tree-data', 'persons');
@@ -62,9 +77,11 @@ export async function POST(request: Request) {
       action: 'relationship_added',
       entityType: 'family',
       entityId: familyId,
-      summary: 'Created a parent-child relationship',
+      summary: childIds.length > 1
+        ? `Added a parent to ${childIds.length} siblings`
+        : 'Created a parent-child relationship',
     });
-    return NextResponse.json({ familyId }, { status: 201 });
+    return NextResponse.json({ familyId, childIds }, { status: 201 });
   } catch (error) {
     return handleAuthError(error);
   }

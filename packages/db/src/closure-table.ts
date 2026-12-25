@@ -116,6 +116,12 @@ export async function addChildToFamily(
   for (const parentId of [family.partner1_id, family.partner2_id]) {
     if (!parentId) continue;
 
+    // A newly created parent has no self-reference row yet
+    await db.run(sql`
+      INSERT OR IGNORE INTO ancestor_paths (ancestor_id, descendant_id, depth)
+      VALUES (${parentId}, ${parentId}, 0)
+    `);
+
     // All ancestors of the parent (including self)
     const parentAncestors = await db.all<{ ancestor_id: string; depth: number }>(
       sql`SELECT ancestor_id, depth FROM ancestor_paths WHERE descendant_id = ${parentId}`

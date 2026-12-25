@@ -474,5 +474,10 @@
       "shareLinkCopied": "Share link copied",
       "copyFailed": "Could not copy to clipboard"
     }
+  },
+  "unknownParents": {
+    "label": "Parents unknown",
+    "siblings": "Siblings",
+    "addFor": "{label}: {names}. Add a parent"
   }
 }

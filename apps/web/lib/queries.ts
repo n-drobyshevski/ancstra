@@ -123,9 +123,9 @@ async function searchPersonsLike(
 }
 
 // ---------------------------------------------------------------------------
-// Private helper: batch-fetch PersonListItems from person_summary
+// Exported: batch-fetch PersonListItems from person_summary
 // ---------------------------------------------------------------------------
-async function getPersonListItemsBatch(
+export async function getPersonListItemsBatch(
   db: Database,
   personIds: string[],
 ): Promise<Map<string, PersonListItem>> {
@@ -182,6 +182,8 @@ export async function findFamiliesAsChild(
 export async function findFamiliesAsPartner(
   db: Database,
   personId: string,
+  /** Only families without a second partner. */
+  alone = false,
 ): Promise<string[]> {
   const rows = await db
     .select({ id: families.id })
@@ -193,6 +195,7 @@ export async function findFamiliesAsPartner(
           eq(families.partner2Id, personId),
         ),
         isNull(families.deletedAt),
+        alone ? or(isNull(families.partner1Id), isNull(families.partner2Id)) : undefined,
       ),
     )
     .all();
@@ -201,51 +204,10 @@ export async function findFamiliesAsPartner(
 }
 
 // ---------------------------------------------------------------------------
-// Exported: find or create a family record linking a child to a parent
-// ---------------------------------------------------------------------------
-export async function findOrCreateFamilyForChild(
-  db: Database,
-  childId: string,
-  parentId: string,
-  parentRole: 'partner1' | 'partner2',
-): Promise<string> {
-  const existingFamilyIds = await findFamiliesAsChild(db, childId);
-
-  if (existingFamilyIds.length > 0) {
-    // Update the first existing family to set the parent in the given role
-    const familyId = existingFamilyIds[0];
-    const col =
-      parentRole === 'partner1' ? families.partner1Id : families.partner2Id;
-    await db.update(families).set({ [col.name]: parentId }).where(eq(families.id, familyId)).run();
-    return familyId;
-  }
-
-  // No existing family — create one
-  const familyId = crypto.randomUUID();
-  await db.insert(families)
-    .values({
-      id: familyId,
-      ...(parentRole === 'partner1'
-        ? { partner1Id: parentId }
-        : { partner2Id: parentId }),
-    })
-    .run();
-
-  await db.insert(children)
-    .values({
-      familyId,
-      personId: childId,
-    })
-    .run();
-
-  return familyId;
-}
-
-// ---------------------------------------------------------------------------
 // Exported: find or create a family record where `parentId` is a partner.
 // Returns the existing family if one already lists `parentId` as partner1 or
 // partner2 (regardless of the other slot). Otherwise creates a new
-// single-parent family with `parentId` in partner1.
+// single-parent family with `parentId` in the given slot.
 //
 // Used by parent-child write paths to prevent each "add child" call from
 // minting a new families row for the same parent.
@@ -253,13 +215,16 @@ export async function findOrCreateFamilyForChild(
 export async function findOrCreateFamilyForParent(
   db: Database,
   parentId: string,
+  slot: 'partner1Id' | 'partner2Id' = 'partner1Id',
+  /** Don't reuse a family with a spouse: they would become a parent as well. */
+  alone = false,
 ): Promise<string> {
-  const existing = await findFamiliesAsPartner(db, parentId);
+  const existing = await findFamiliesAsPartner(db, parentId, alone);
   if (existing.length > 0) return existing[0];
 
   const familyId = crypto.randomUUID();
   await db.insert(families)
-    .values({ id: familyId, partner1Id: parentId })
+    .values({ id: familyId, [slot]: parentId })
     .run();
   return familyId;
 }
@@ -381,8 +346,10 @@ export async function linkChildToParent(
   db: Database,
   parentId: string,
   childId: string,
+  slot?: 'partner1Id' | 'partner2Id',
+  alone?: boolean,
 ): Promise<{ familyId: string; childLinked: boolean }> {
-  const familyId = await findOrCreateFamilyForParent(db, parentId);
+  const familyId = await findOrCreateFamilyForParent(db, parentId, slot, alone);
 
   const [existing] = await db
     .select({ id: children.id })

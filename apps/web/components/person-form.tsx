@@ -18,6 +18,7 @@ import { RoleGate } from '@/components/auth/role-gate';
 import { toast } from 'sonner';
 import { createRelatedPerson } from '@/server/api/routers/person/_actions';
 import type { PersonDetail } from '@ancstra/shared';
+import { ParentSiblingsField, useParentSiblings } from '@/components/parent-siblings-field';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 
 /** Try to parse a flexible date string into a Date object for the calendar */
@@ -51,6 +52,9 @@ function PersonFormInner({ person }: PersonFormProps) {
   const ofPersonId = searchParams.get('of');
   const isRelationContext = !!(relation && ofPersonId);
   const isEditMode = !!person;
+
+  const isParentRelation = relation === 'father' || relation === 'mother';
+  const parentSiblings = useParentSiblings(isParentRelation ? ofPersonId : null);
 
   // Fetch target person name for context banner
   const [targetPersonName, setTargetPersonName] = useState<string | null>(null);
@@ -238,8 +242,13 @@ function PersonFormInner({ person }: PersonFormProps) {
               <>
                 <input type="hidden" name="relation" value={relation} />
                 <input type="hidden" name="ofPersonId" value={ofPersonId} />
+                {isParentRelation && (
+                  <input type="hidden" name="siblingIds" value={parentSiblings.checkedIds.join(',')} />
+                )}
               </>
             )}
+
+            <ParentSiblingsField {...parentSiblings} personName={targetPersonName ?? 'this person'} />
 
             {/* Names — responsive grid */}
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2 md:gap-4">
@@ -421,7 +430,7 @@ function PersonFormInner({ person }: PersonFormProps) {
             {/* Desktop: inline buttons */}
             <div className="hidden gap-2 md:flex">
               <RoleGate permission={submitPermission}>
-                <Button type="submit" disabled={loading}>
+                <Button type="submit" disabled={loading || !parentSiblings.ready}>
                   {loading ? 'Saving...' : isEditMode ? 'Save Changes' : 'Save Person'}
                 </Button>
               </RoleGate>
@@ -443,7 +452,7 @@ function PersonFormInner({ person }: PersonFormProps) {
           <Button
             type="submit"
             form="person-form"
-            disabled={loading}
+            disabled={loading || !parentSiblings.ready}
             className="w-full"
           >
             {loading ? 'Saving...' : isEditMode ? 'Save Changes' : 'Save Person'}

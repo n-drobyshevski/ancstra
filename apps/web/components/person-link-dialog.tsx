@@ -17,6 +17,7 @@ import type { PersonListItem } from '@ancstra/shared';
 
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { ParentSiblingsField, useParentSiblings } from '@/components/parent-siblings-field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -51,6 +52,8 @@ interface PersonLinkDialogProps {
   personName: string;
   personSex: 'M' | 'F' | 'U';
   relationType: RelationType;
+  /** Father/mother only: which of the person's families gets the parent. */
+  familyId?: string;
   onLinked?: (linkedPersonId: string) => void;
   /** Optional toast action shown on success — e.g. "Switch to person" on the tree view. */
   successAction?: { label: string; onClick: (linkedPersonId: string) => void };
@@ -102,6 +105,7 @@ export function PersonLinkDialog({
   personName,
   personSex,
   relationType,
+  familyId,
   onLinked,
   successAction,
 }: PersonLinkDialogProps) {
@@ -113,6 +117,8 @@ export function PersonLinkDialog({
   const [selected, setSelected] = useState<PersonListItem | null>(null);
 
   const config = RELATION_CONFIG[relationType];
+  const isParent = relationType === 'father' || relationType === 'mother';
+  const parentSiblings = useParentSiblings(open && isParent ? personId : null, familyId);
 
   // Reset when dialog closes
   useEffect(() => {
@@ -175,27 +181,23 @@ export function PersonLinkDialog({
           return;
         }
       } else if (relationType === 'father' || relationType === 'mother') {
-        const partnerKey =
-          relationType === 'father' ? 'partner1Id' : 'partner2Id';
-        const famRes = await fetch('/api/families', {
+        const res = await fetch('/api/families/with-child', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ [partnerKey]: selected.id }),
+          body: JSON.stringify({
+            parentId: selected.id,
+            childId: personId,
+            role: relationType,
+            familyId,
+            siblingIds: parentSiblings.checkedIds,
+          }),
         });
-        if (!famRes.ok) {
-          toast.error('Failed to create family');
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          toast.error(data.error || `Failed to link ${relationType}`);
           return;
         }
-        const family = await famRes.json();
-        const childRes = await fetch(`/api/families/${family.id}/children`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ personId }),
-        });
-        if (!childRes.ok) {
-          toast.error('Failed to link as child');
-          return;
-        }
+        parentSiblings.checkedIds.forEach((id) => personDetailCache.invalidate(id));
       } else if (relationType === 'child') {
         const partnerKey = personSex === 'F' ? 'partner2Id' : 'partner1Id';
         const famRes = await fetch('/api/families', {
@@ -244,7 +246,7 @@ export function PersonLinkDialog({
     } finally {
       setLinking(false);
     }
-  }, [selected, relationType, personId, personSex, config.label, onOpenChange, onLinked, successAction]);
+  }, [selected, relationType, personId, personSex, familyId, parentSiblings.checkedIds, config.label, onOpenChange, onLinked, successAction]);
 
   const newPersonHref = `/persons/new?relation=${relationType}&of=${personId}`;
 
@@ -299,6 +301,8 @@ export function PersonLinkDialog({
             </div>
           </div>
 
+          <ParentSiblingsField {...parentSiblings} personName={personName} />
+
           {/* Actions */}
           <div className="flex gap-2 justify-end">
             <Button
@@ -312,7 +316,7 @@ export function PersonLinkDialog({
             <Button
               size="sm"
               onClick={handleLink}
-              disabled={linking}
+              disabled={linking || !parentSiblings.ready}
             >
               {linking ? (
                 <>

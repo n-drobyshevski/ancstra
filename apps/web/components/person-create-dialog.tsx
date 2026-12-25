@@ -36,6 +36,7 @@ import {
 } from '@/components/ui/alert-dialog';
 
 import type { RelationType } from '@/components/person-link-dialog';
+import { ParentSiblingsField, useParentSiblings } from '@/components/parent-siblings-field';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { RoleGate } from '@/components/auth/role-gate';
 
@@ -48,6 +49,8 @@ interface PersonCreateDialogProps {
   personSex: 'M' | 'F' | 'U';
   /** What relation the new person will be to the current person */
   relationType: RelationType;
+  /** Father/mother only: which of the person's families gets the parent. */
+  familyId?: string;
   onCreated?: (newPersonId: string) => void;
   /** Optional toast action shown on success — e.g. "Switch to person" on the tree view. */
   successAction?: { label: string; onClick: (newPersonId: string) => void };
@@ -78,6 +81,7 @@ export function PersonCreateDialog({
   personName,
   personSex,
   relationType,
+  familyId,
   onCreated,
   successAction,
 }: PersonCreateDialogProps) {
@@ -89,6 +93,8 @@ export function PersonCreateDialog({
   const [sex, setSex] = useState<'M' | 'F' | 'U'>(() => getDefaultSex(relationType, personSex));
   const [saving, setSaving] = useState(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
+  const isParent = relationType === 'father' || relationType === 'mother';
+  const parentSiblings = useParentSiblings(open && isParent ? personId : null, familyId);
 
   // Reset form when dialog opens/closes or relation changes
   useEffect(() => {
@@ -167,26 +173,23 @@ export function PersonCreateDialog({
           return;
         }
       } else if (relationType === 'father' || relationType === 'mother') {
-        const partnerKey = relationType === 'father' ? 'partner1Id' : 'partner2Id';
-        const famRes = await fetch('/api/families', {
+        const res = await fetch('/api/families/with-child', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ [partnerKey]: created.id }),
+          body: JSON.stringify({
+            parentId: created.id,
+            childId: personId,
+            role: relationType,
+            familyId,
+            siblingIds: parentSiblings.checkedIds,
+          }),
         });
-        if (!famRes.ok) {
-          toast.error('Person created but failed to create family');
+        if (!res.ok) {
+          const data = await res.json().catch(() => ({}));
+          toast.error(data.error || 'Person created but failed to link as parent');
           return;
         }
-        const family = await famRes.json();
-        const childRes = await fetch(`/api/families/${family.id}/children`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ personId }),
-        });
-        if (!childRes.ok) {
-          toast.error('Person created but failed to link as parent');
-          return;
-        }
+        parentSiblings.checkedIds.forEach((id) => personDetailCache.invalidate(id));
       } else if (relationType === 'child') {
         const partnerKey = personSex === 'F' ? 'partner2Id' : 'partner1Id';
         const famRes = await fetch('/api/families', {
@@ -236,10 +239,10 @@ export function PersonCreateDialog({
     } finally {
       setSaving(false);
     }
-  }, [givenName, surname, sex, relationType, personId, personSex, onOpenChange, onCreated, successAction]);
+  }, [givenName, surname, sex, relationType, personId, personSex, familyId, parentSiblings.checkedIds, onOpenChange, onCreated, successAction]);
 
   const label = RELATION_LABELS[relationType];
-  const sexLocked = relationType === 'father' || relationType === 'mother';
+  const sexLocked = isParent;
 
   const form = (
     <div className="space-y-4 p-4">
@@ -327,6 +330,8 @@ export function PersonCreateDialog({
           })}
         </div>
       </div>
+
+      <ParentSiblingsField {...parentSiblings} personName={personName} />
     </div>
   );
 
@@ -344,7 +349,7 @@ export function PersonCreateDialog({
         <Button
           size="sm"
           onClick={handleSubmit}
-          disabled={saving || !givenName.trim() || !surname.trim()}
+          disabled={saving || !parentSiblings.ready || !givenName.trim() || !surname.trim()}
         >
           {saving ? (
             <>

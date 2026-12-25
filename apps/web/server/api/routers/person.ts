@@ -24,7 +24,7 @@ export const personRouter = createTRPCRouter({
     .meta({ permission: 'person:create' })
     .input(createRelatedPersonSchema)
     .mutation(async ({ ctx, input }) => {
-      const { relation, ofPersonId, ...personInput } = input;
+      const { relation, ofPersonId, siblingIds, ...personInput } = input;
       // Read the family's configured default privacy level so new persons
       // pick it up automatically. Falls back to 'private' if the family
       // row is somehow missing (matches the historical schema default).
@@ -36,7 +36,7 @@ export const personRouter = createTRPCRouter({
       const personId = await insertRelatedPerson(
         ctx.familyDb!,
         personInput,
-        { relation: relation ?? null, ofPersonId: ofPersonId ?? null },
+        { relation: relation ?? null, ofPersonId: ofPersonId ?? null, siblingIds },
         ctx.userId,
         family?.defaultPrivacyLevel ?? 'private',
       );
