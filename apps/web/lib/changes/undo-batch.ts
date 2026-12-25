@@ -72,6 +72,7 @@ export const BATCH_REFERENCES = [
   { table: 'historical_context', column: 'person_id', parent: 'persons' },
   { table: 'research_item_persons', column: 'person_id', parent: 'persons' },
   { table: 'tree_group_members', column: 'person_id', parent: 'persons' },
+  { table: 'media_persons', column: 'person_id', parent: 'persons' },
   { table: 'research_facts', column: 'person_id', parent: 'persons' },
   { table: 'research_facts', column: 'source_citation_id', parent: 'source_citations' },
   { table: 'research_canvas_positions', column: 'person_id', parent: 'persons' },

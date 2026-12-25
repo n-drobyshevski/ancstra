@@ -26,6 +26,7 @@ import { PersonCreateDialog } from '@/components/person-create-dialog';
 import { AddRelativeMenu, type AddMenuGroup } from '@/components/add-relative-menu';
 import { PersonLinkDialog, type RelationType } from '@/components/person-link-dialog';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
+import { PersonPhotosSection } from '@/components/photos/person-photos';
 
 const ADD_RELATION_KEYS: RelationType[] = ['spouse', 'father', 'mother', 'child', 'sibling'];
 
@@ -246,6 +247,7 @@ function SheetContent({
         ) : editState.isEditMode ? (
           <>
             <DetailVitalInfo fullPerson={fullPerson} isLoading={isLoading} editState={editState} />
+            <PersonPhotosSection key={person.id} personId={person.id} personName={fullName} editMode />
             <DetailFamily
               person={person}
               treeData={treeData}
@@ -268,6 +270,7 @@ function SheetContent({
         ) : (
           <>
             <DetailVitalInfoReadOnly fullPerson={fullPerson} isLoading={isLoading} />
+            <PersonPhotosSection key={person.id} personId={person.id} personName={fullName} editMode={false} />
             <DetailFamily
               person={person}
               treeData={treeData}
