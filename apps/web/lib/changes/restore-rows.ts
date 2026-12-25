@@ -24,6 +24,7 @@ export const RESTORE_ORDER = [
   'historical_context',
   'research_item_persons',
   'tree_group_members',
+  'media_persons',
   'research_canvas_positions',
   'match_candidates',
   'research_facts',
