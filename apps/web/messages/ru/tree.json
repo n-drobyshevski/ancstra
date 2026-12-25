@@ -612,7 +612,14 @@
     "editingPerson": "Редактирует: {person}",
     "cardOpen": "смотрит эту карточку",
     "cardEditing": "редактирует эту карточку",
-    "fieldEditing": "{count, plural, one {{names} сейчас редактирует это поле} other {{names} сейчас редактируют это поле}}"
+    "fieldEditing": "{count, plural, one {{names} сейчас редактирует это поле} other {{names} сейчас редактируют это поле}}",
+    "follow": "Следовать",
+    "followPerson": "Следовать за: {name}",
+    "following": "Вы следуете за: {name}",
+    "unfollow": "Стоп",
+    "unfollowPerson": "Не следовать за: {name}",
+    "followsYou": "Следует за вами",
+    "followEnded": "{name} больше не на этом экране."
   },
   "layout": {
     "movesFailed": "Не удалось сохранить перемещённые карточки. Переместите любую карточку, чтобы повторить.",

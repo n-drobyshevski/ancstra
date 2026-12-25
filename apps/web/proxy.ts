@@ -431,12 +431,14 @@ export async function proxy(...args: Parameters<typeof authedProxy>) {
 // Matcher: include all UI routes (so intl middleware fires) but skip api/auth,
 // api/debug (no session), api/mcp (bearer-token auth inside the route, no
 // session cookie), api/oauth + .well-known (OAuth endpoints called by other
-// servers, ADR-020), monitoring tunnel, Next internals, and dotted files.
+// servers, ADR-020), api/live/motion (a dozen requests a second, carries a
+// ticket from the open stream, ADR-022), monitoring tunnel, Next internals, and
+// dotted files.
 // Auth API routes still get the next-auth handler at the route level, just
 // not this proxy.
 export const config = {
   matcher: [
-    '/((?!api/auth|api/debug|api/mcp|api/oauth|\\.well-known|monitoring|_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]+$).*)',
+    '/((?!api/auth|api/debug|api/mcp|api/oauth|api/live/motion|\\.well-known|monitoring|_next/static|_next/image|favicon.ico|.*\\.[a-z0-9]+$).*)',
     // tRPC paths end in a procedure name (`/api/trpc/treeGroups.list`), which the
     // dotted-file rule above mistakes for a file. Without the proxy a request
     // carries no x-family-id and cannot be tied to the open family.

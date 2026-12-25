@@ -48,6 +48,54 @@ export interface OnlinePerson {
   at: Position[];
 }
 
+/**
+ * Where a tab reports what it shows (see Motion). Up to a dozen times a second
+ * for each tab, so it runs without the proxy and its session and database
+ * checks, and stays out of traces and breadcrumbs. The ticket stands for them.
+ */
+export const MOTION_PATH = '/api/live/motion';
+/**
+ * Proof that the sender has a stream open: `hello` hands the ticket out, and
+ * it is worth nothing once that stream has ended.
+ */
+export const LIVE_TICKET_HEADER = 'x-live-ticket';
+
+/** Dragging more cards than this shows to others only once they are dropped. */
+export const MAX_DRAGGED_CARDS = 50;
+
+/** A point on the canvas. */
+export type XY = [x: number, y: number];
+
+/**
+ * What a tab's canvas shows right now. Always complete, so only the latest one
+ * matters and any before it may be skipped.
+ */
+export interface Motion {
+  /** The layout these coordinates are from. They mean nothing on another one. */
+  layoutId: string | null;
+  /** The pointer, while it is over the canvas. */
+  cursor: XY | null;
+  /** The visible part of the canvas. Null while the tab follows someone. */
+  view: [x: number, y: number, width: number, height: number] | null;
+  /** The user whose view this tab follows. */
+  following: string | null;
+  /** Cards being dragged. `done`: just dropped here, and about to be saved. */
+  drag: { cards: Record<string, XY>; done: boolean } | null;
+}
+
+export const STILL: Motion = { layoutId: null, cursor: null, view: null, following: null, drag: null };
+
+/** `tab` is a number the server gives out: a tab's own name stays with that tab. */
+export type TabMotion = Motion & { tab: number; userId: string };
+
+export interface MotionMessage {
+  /** Everyone's, replacing what the browser had. */
+  all?: true;
+  tabs: TabMotion[];
+  /** Tabs that have left. */
+  gone?: number[];
+}
+
 /** Sent with a tab's own writes, so the server can mark them `own` for it. */
 export const LIVE_CLIENT_HEADER = 'x-live-client';
 

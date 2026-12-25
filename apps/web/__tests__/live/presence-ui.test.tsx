@@ -4,7 +4,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import type { LiveEvents } from '@/lib/live/connection';
-import type { EditableFieldName, OnlinePerson } from '@/lib/live/protocol';
+import { STILL, type EditableFieldName, type Motion, type OnlinePerson, type TabMotion } from '@/lib/live/protocol';
 import en from '@/messages/en/tree.json';
 import ru from '@/messages/ru/tree.json';
 
@@ -18,7 +18,7 @@ vi.mock('@/lib/live/connection', () => ({
   },
 }));
 
-const { LiveUpdatesProvider, useAnnounce } = await import('@/components/tree/live-updates');
+const { LiveUpdatesProvider, useAnnounce, useFollowed } = await import('@/components/tree/live-updates');
 const { CardVisitors, FieldVisitors } = await import('@/components/tree/presence-marks');
 const { PeopleOnline } = await import('@/components/tree/people-online');
 
@@ -83,6 +83,29 @@ describe('presence on the tree page', () => {
     expect(onJump).toHaveBeenCalledWith('p1');
   });
 
+  it('offers to follow people on the same layout, and says who follows you', () => {
+    const followed = vi.fn();
+    function Page() {
+      followed(useFollowed()?.name ?? null);
+      return <PeopleOnline persons={persons} onJump={() => {}} followOn="l1" />;
+    }
+    render(page(<Page />));
+    act(() => events.onOpen({ missed: false, you: 'me' }));
+    show(someone('Anna', 0), someone('Boris', 1), someone('Vera', 2));
+    const at = (tab: number, userId: string, extra: Partial<Motion>) => ({ ...STILL, layoutId: 'l1', view: [0, 0, 9, 9] as const, tab, userId, ...extra }) as TabMotion;
+    act(() => events.onMotion({ all: true, tabs: [at(1, 'Anna', {}), at(2, 'Boris', { layoutId: 'l2' }), at(3, 'Vera', { view: null, following: 'me' })] }));
+    const list = () => fireEvent.click(screen.getByRole('button', { name: /3 other people are here/ }));
+    list();
+    expect(screen.queryByRole('button', { name: 'Follow Boris' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Follow Vera' })).toBeNull();
+    expect(screen.getByText('Following you')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Follow Anna' }));
+    expect(followed).toHaveBeenLastCalledWith('Anna');
+    list();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop following Anna' }));
+    expect(followed).toHaveBeenLastCalledWith(null);
+  });
+
   it('tells the server what is open, and that it was closed', async () => {
     vi.useFakeTimers();
     const sent = () => vi.mocked(fetch).mock.calls.map(([, init]) => { const { personId, field } = JSON.parse(init!.body as string); return [personId, field]; });
@@ -92,7 +115,7 @@ describe('presence on the tree page', () => {
       return null;
     }
     const { rerender } = render(page(<Page person="p1" field={null} />));
-    act(() => events.onOpen());
+    act(() => events.onOpen({ missed: false, you: 'me' }));
     await vi.advanceTimersByTimeAsync(200);
     rerender(page(<Page person="p1" field="notes" />));
     await vi.advanceTimersByTimeAsync(200);

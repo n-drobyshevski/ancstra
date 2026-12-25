@@ -80,10 +80,13 @@ import {
   applyEdgeFilters,
   groupFrameOptions,
 } from './tree-utils';
+import { HeldCards } from '@/lib/live/held-cards';
 import type { Point } from '@/lib/tree/tween-positions';
 import { useLatest, useNodeTween, usePendingPositions } from './use-node-tween';
 import { useLayoutSaver } from './use-layout-saver';
+import { useLiveDrags } from './use-live-drags';
 import { useLiveLayout, type LayoutUpdate } from './use-live-layout';
+import { LiveMotion } from './live-motion';
 import { useLiveChanges } from './live-updates';
 import { ownWriteHeaders } from '@/lib/live/tab';
 import type { LayoutChange } from '@/lib/tree/layout-save-queue';
@@ -218,7 +221,7 @@ interface TreeCanvasProps {
 function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelationships, focusPersonId, focusKey, paletteOpen, onTogglePalette, onSelectPerson, view, onSetView, onSetChart, isMobile, detailSnap, showGaps: externalShowGaps, onShowGapsChange: _onShowGapsChange, mobileToolbarSlot, onFocusPerson, onSetTopologyAnchor, topologyVisibleIds, activeHighlightSurname = null, onHighlightSurnameChange, highlightStyle = 'overlay', onHighlightStyleChange }: TreeCanvasProps) {
   void _onShowGapsChange;
   const reactFlow = useReactFlow();
-  const { fitView, screenToFlowPosition, getNodes } = reactFlow;
+  const { fitView, screenToFlowPosition, getNode, getNodes } = reactFlow;
   const router = useRouter();
   const tRelatives = useTranslations('persons.relatives');
   const tPartnerDelete = useTranslations('tree.partnerDelete');
@@ -379,7 +382,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     enabled: canSaveLayout,
     onMovesFailed: () => toast.error(tLayout('movesFailed'), { id: 'tree-layout-moves' }),
   });
-  const moveNodesTo = useNodeTween(getNodes, setNodes);
+  const [heldByOthers] = useState(() => new HeldCards());
+  const moveNodesTo = useNodeTween(getNodes, setNodes, heldByOthers.has);
 
   // URL-driven filter state (single source of truth; shared with table view).
   // The canvas's dim pipeline uses the URL filters directly via applyFilters().
@@ -422,9 +426,19 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     enabled: !isMobile,
     saves: canSaveLayout,
     saver: layoutSaver,
+    held: heldByOthers,
     getNodes,
     onUpdate: applyLayoutUpdate,
     onDeleted: closeDeletedLayout,
+  });
+  const showDragToOthers = useLiveDrags({
+    held: heldByOthers,
+    layoutId: isMobile ? null : activeLayoutId,
+    saves: canSaveLayout,
+    getNodes,
+    getNode,
+    setNodes,
+    putBack: (positions) => applyLayoutUpdate({ positions }),
   });
   const [, startTransition] = useTransition();
 
@@ -544,16 +558,19 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   const handleNodesChange: OnNodesChange = useCallback(
     (changes) => {
       onNodesChange(changes);
+      const moving: Record<string, Point> = {};
       const moved: Record<string, Point> = {};
       for (const c of changes) {
-        if (c.type !== 'position' || c.dragging || !c.position) continue;
+        if (c.type !== 'position' || !c.position) continue;
         // Drafts and group frames are not part of a layout.
-        if (reactFlow.getNode(c.id)?.type === 'person') moved[c.id] = { x: c.position.x, y: c.position.y };
+        if (getNode(c.id)?.type === 'person') (c.dragging ? moving : moved)[c.id] = { x: c.position.x, y: c.position.y };
       }
+      showDragToOthers(moving, false);
+      showDragToOthers(moved, true);
       layoutSaver.move(moved);
       liveLayout.moved(Object.keys(moved));
     },
-    [onNodesChange, reactFlow, layoutSaver, liveLayout],
+    [onNodesChange, getNode, showDragToOthers, layoutSaver, liveLayout],
   );
 
   const canAddParents = useHasPermission('family:create');
@@ -2229,6 +2246,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
               homeName={personsById.get(homePersonId)?.givenName ?? ''}
             />
           )}
+          {/* Phones lay the tree out themselves, so places on it differ. */}
+          {!isMobile && <LiveMotion layoutId={activeLayoutId} canvas={canvasBoxRef} />}
         </ReactFlow>
         </BusLanesContext>
         </FanHubContext>

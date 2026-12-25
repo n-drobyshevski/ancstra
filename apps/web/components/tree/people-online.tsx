@@ -1,13 +1,15 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslations } from 'next-intl';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { OnlinePerson } from '@/lib/live/protocol';
 import { getInitials } from '@/lib/initials';
 import { cn } from '@/lib/utils';
-import { useOnlinePeople } from './live-updates';
+import type { MotionClient } from '@/lib/live/motion-client';
+import { Button } from '@/components/ui/button';
+import { useMotion, useOnlinePeople } from './live-updates';
 import { presenceColor } from './presence-marks';
 
 function OnlineAvatar({ person }: { person: OnlinePerson }) {
@@ -22,20 +24,57 @@ function OnlineAvatar({ person }: { person: OnlinePerson }) {
   );
 }
 
+/** Follows this person's view, while they are on the same layout. */
+function FollowButton({ person, motion, layoutId, onFollow }: {
+  person: OnlinePerson;
+  motion: MotionClient;
+  layoutId: string;
+  onFollow: () => void;
+}) {
+  const t = useTranslations('tree.live');
+  const state = useSyncExternalStore(motion.subscribe, () => {
+    if (motion.followed()?.userId === person.userId) return 'following';
+    if (motion.followsMe(person.userId)) return 'followsMe';
+    return motion.viewOf(person.userId, layoutId) ? 'possible' : null;
+  }, () => null);
+  if (!state) return null;
+  if (state === 'followsMe') return <span className="shrink-0 px-2 text-xs text-muted-foreground">{t('followsYou')}</span>;
+  const following = state === 'following';
+  return (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      className="shrink-0"
+      aria-label={t(following ? 'unfollowPerson' : 'followPerson', { name: person.name })}
+      onClick={() => {
+        if (following) motion.stopFollowing();
+        else motion.follow({ userId: person.userId, name: person.name, color: person.color });
+        onFollow();
+      }}
+    >
+      {t(following ? 'unfollow' : 'follow')}
+    </Button>
+  );
+}
+
 /**
  * Who else has this tree open, and which person each of them is looking at.
  * Shows nothing when the user is alone here.
  */
-export function PeopleOnline({ persons, onJump, variant = 'toolbar' }: {
+export function PeopleOnline({ persons, onJump, followOn = null, variant = 'toolbar' }: {
   /** The people of the tree this view has loaded, to name who is being looked at. */
   persons: readonly { id: string; givenName: string; surname: string }[];
   /** Shows a person of the tree. */
   onJump: (personId: string) => void;
+  /** The layout open here. With it, the list offers to follow people who have it open too. */
+  followOn?: string | null;
   /** `mobile`: one picture with a count, at thumb size. */
   variant?: 'toolbar' | 'mobile';
 }) {
   const t = useTranslations('tree.live');
   const people = useOnlinePeople();
+  const motion = useMotion();
   const [open, setOpen] = useState(false);
   const nameOf = useMemo(() => {
     const names = new Map(persons.map((p) => [p.id, `${p.givenName} ${p.surname}`.trim()]));
@@ -58,7 +97,7 @@ export function PeopleOnline({ persons, onJump, variant = 'toolbar' }: {
         {shown.map((p) => <OnlineAvatar key={p.userId} person={p} />)}
         {more > 0 && <span className="text-xs tabular-nums text-muted-foreground">+{more}</span>}
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 gap-1 p-2">
+      <PopoverContent align="end" className={cn('gap-1 p-2', followOn ? 'w-80' : 'w-64')}>
         <p className="px-2 py-1 text-xs text-muted-foreground">{t('online', { count: people.length })}</p>
         <ul className="max-h-72 overflow-y-auto">
           {people.map((p) => {
@@ -76,9 +115,9 @@ export function PeopleOnline({ persons, onJump, variant = 'toolbar' }: {
                 </span>
               </>
             );
-            const layout = 'flex w-full items-center gap-3 rounded-md px-2 py-2 text-left';
+            const layout = 'flex min-w-0 flex-1 items-center gap-3 rounded-md px-2 py-2 text-left';
             return (
-              <li key={p.userId}>
+              <li key={p.userId} className="flex items-center gap-1">
                 {person && at.personId ? (
                   <button
                     type="button"
@@ -91,6 +130,7 @@ export function PeopleOnline({ persons, onJump, variant = 'toolbar' }: {
                     {row}
                   </button>
                 ) : <div className={layout}>{row}</div>}
+                {motion && followOn && <FollowButton person={p} motion={motion} layoutId={followOn} onFollow={() => setOpen(false)} />}
               </li>
             );
           })}

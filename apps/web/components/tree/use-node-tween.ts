@@ -17,9 +17,10 @@ type SetNodes = (update: (nodes: Node[]) => Node[]) => void;
  * new positions. Big trees and reduced-motion users get the jump without
  * the glide. A move that starts during another takes over from where the
  * cards are, and still brings the first one's cards to their place. A card
- * the user picks up on the way is theirs.
+ * the user picks up on the way is theirs, and `isTaken` names cards that
+ * something else is moving.
  */
-export function useNodeTween(getNodes: () => Node[], setNodes: SetNodes) {
+export function useNodeTween(getNodes: () => Node[], setNodes: SetNodes, isTaken: (id: string) => boolean = () => false) {
   const frame = useRef<number | null>(null);
   const unfinished = useRef<Map<string, Point>>(new Map());
   useEffect(
@@ -36,7 +37,7 @@ export function useNodeTween(getNodes: () => Node[], setNodes: SetNodes) {
       const goal = new Map([...unfinished.current, ...target]);
       unfinished.current = goal;
       const dropHeld = () => {
-        for (const n of getNodes()) if (n.dragging) goal.delete(n.id);
+        for (const n of getNodes()) if (n.dragging || isTaken(n.id)) goal.delete(n.id);
       };
       dropHeld();
       const current = getNodes();
@@ -65,7 +66,7 @@ export function useNodeTween(getNodes: () => Node[], setNodes: SetNodes) {
       };
       frame.current = requestAnimationFrame(step);
     },
-    [getNodes, setNodes],
+    [getNodes, setNodes, isTaken],
   );
 }
 

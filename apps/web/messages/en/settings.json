@@ -133,7 +133,7 @@
       },
       "liveEditing": {
         "title": "Live editing",
-        "hint": "Shows other people's changes to the tree as they make them, without a reload. Others who use this see that you're here and which person you have open."
+        "hint": "Shows other people's changes to the tree as they make them, without a reload. Others who use this see that you're here, which person you have open, and your pointer and view on the tree."
       }
     },
     "saveFailed": "Failed to update experimental features.",

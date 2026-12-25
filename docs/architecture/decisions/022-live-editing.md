@@ -87,6 +87,32 @@ under the same user.
   catches the conflict.
 - Marks on cards carry `data-no-export`, which image export skips.
 
+### Motion: pointers, drags and views
+
+A tab also reports what its canvas shows: the pointer, the visible part, and
+cards being dragged. Others see it as `motion` messages on the same stream.
+
+- **Always the whole state.** A message replaces the one before, so any of them
+  can be skipped. A tab sends at most one every 80 ms and one at a time. The
+  stream keeps only the latest per tab for a browser that reads slowly. Browsers
+  smooth over the steps.
+- **Nothing is sent while nobody else is here.**
+- **A ticket instead of a session.** `POST /api/live/motion` runs without the
+  proxy, which reads the central database twice per request. `hello` hands out a
+  random ticket that works only while that stream is open, so access is
+  rechecked at least every 5 minutes, as for the stream itself. Sentry leaves
+  the route out of traces and breadcrumbs.
+- **Coordinates belong to a layout.** Pointers, drags and views show only to
+  people with the same layout open. Phones take no part.
+- **A drag is a preview.** The drop is saved as before. Until the saved layout
+  has it, `lib/live/held-cards.ts` keeps other saves from pulling the card back.
+  If no save arrives, the card returns to its place. The server drops drags of
+  members who can't edit. More than 50 cards at once show only when dropped.
+- **Following** fits everything the other person sees into this window. A
+  follower sends no view of their own, or two people following each other would
+  zoom each other out forever. Following a follower leads to the person in
+  front. Moving the view, dragging a card or pressing Escape ends it.
+
 ### Streams close their connection
 
 Responses have `Connection: close`. Without it, a server that was shutting down
@@ -105,8 +131,8 @@ waited 3 seconds or more for ended streams' connections to be used again.
 ## Alternatives
 
 - **WebSockets:** two-way, but Next.js route handlers can't upgrade a
-  connection, so they would need a separate server. Presence sends through ordinary
-  requests, and live drags can too.
+  connection, so they would need a separate server. Presence and motion send through
+  ordinary requests, which is enough at a dozen a second.
 - **Polling:** simpler, but it either loads the server or feels slow.
 - **CRDTs (Yjs and similar):** help when two people type in the same long text.
   Tree edits are short fields, where a conflict message is clearer.

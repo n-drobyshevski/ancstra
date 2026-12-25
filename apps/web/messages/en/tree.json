@@ -612,7 +612,14 @@
     "editingPerson": "Editing {person}",
     "cardOpen": "has this person open",
     "cardEditing": "is editing this person",
-    "fieldEditing": "{count, plural, one {{names} is editing this} other {{names} are editing this}}"
+    "fieldEditing": "{count, plural, one {{names} is editing this} other {{names} are editing this}}",
+    "follow": "Follow",
+    "followPerson": "Follow {name}",
+    "following": "Following {name}",
+    "unfollow": "Stop",
+    "unfollowPerson": "Stop following {name}",
+    "followsYou": "Following you",
+    "followEnded": "{name} left this view."
   },
   "layout": {
     "movesFailed": "Couldn’t save the moved cards. Move a card to try again.",
