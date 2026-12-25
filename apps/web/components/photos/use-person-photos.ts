@@ -28,7 +28,8 @@ export function usePersonPhotos(personId: string) {
   const query = trpc.photos.list.useQuery({ personId });
   const [uploading, setUploading] = useState(0);
 
-  const refresh = () => utils.photos.list.invalidate({ personId });
+  // The list and everyone's portraits: any change here can change who has which.
+  const refresh = () => utils.photos.invalidate();
   const onError = () => toast.error(t('saveFailed'));
   const portrait = trpc.photos.setPortrait.useMutation({ onSuccess: refresh, onError });
   const caption = trpc.photos.setCaption.useMutation({ onSuccess: refresh, onError });
@@ -57,9 +58,4 @@ export function usePersonPhotos(personId: string) {
     deletePhoto: (photoId: string) => remove.mutate({ photoId }),
     saving: portrait.isPending || caption.isPending || remove.isPending,
   };
-}
-
-/** The photo that stands for a person, or null. Shares its request with the photo list. */
-export function usePortrait(personId: string) {
-  return trpc.photos.list.useQuery({ personId }, { select: (photos) => photos[0] ?? null }).data ?? null;
 }

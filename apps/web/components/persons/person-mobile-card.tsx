@@ -7,6 +7,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { cn } from '@/lib/utils';
 import type { PersonListItem } from '@ancstra/shared';
 import { yearLabel } from '@/lib/tree/lifespan';
+import { PersonPortrait } from '@/components/photos/person-portrait';
 import { PersonName } from './persons-columns';
 
 const SEX_EDGE: Record<string, string> = {
@@ -92,6 +93,8 @@ export function PersonMobileCard({
           <span className="truncate text-[13px] text-muted-foreground/70">{t('noDates')}</span>
         )}
       </span>
+      {/* Before the sort value, which keeps its place at the edge. */}
+      <PersonPortrait personId={person.id} className="size-11 self-center" />
       {trailing && (
         <span
           className="shrink-0 self-center text-xs tabular-nums text-muted-foreground"

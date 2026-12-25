@@ -1,6 +1,6 @@
 import { sqliteTable, text, primaryKey, index } from 'drizzle-orm/sqlite-core';
 
-export const CHANGE_BATCH_KINDS = ['gedcom_import', 'promotion', 'person_update', 'merge', 'undo'] as const;
+export const CHANGE_BATCH_KINDS = ['gedcom_import', 'promotion', 'person_update', 'merge', 'photo_add', 'undo'] as const;
 export type ChangeBatchKind = (typeof CHANGE_BATCH_KINDS)[number];
 
 export const CHANGE_ITEM_ACTIONS = ['created', 'updated', 'deleted', 'unlinked'] as const;

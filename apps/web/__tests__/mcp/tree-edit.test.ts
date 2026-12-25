@@ -348,6 +348,7 @@ describe('scope and role', () => {
       ['undo_batch', { family: 'f1', batch_id: 'b' }],
       ['update_person', { family: 'f1', person_id: 'p', version: 1, reason: 'Because.', user_supplied: true, notes: 'x' }],
       ['merge_people', { family: 'f1', keep_id: 'a', merge_id: 'b', mode: 'preview' }],
+      ['add_photo', { family: 'f1', person_id: 'p', image_url: 'https://example.org/a.jpg', reason: 'Because.', user_supplied: true }],
     ];
     for (const [name, args] of calls) {
       const res = await callTool(token, name, args);

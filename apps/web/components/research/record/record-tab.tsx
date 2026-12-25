@@ -28,6 +28,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { PersonPortrait } from '@/components/photos/person-portrait';
 import {
   PersonLinkDialog,
   type RelationType,
@@ -557,6 +558,7 @@ function PersonRow({
             {born && <span className="tabular-nums">{born}</span>}
           </span>
         </span>
+        <PersonPortrait personId={person.id} className="size-9 self-center" />
         <ChevronRight className="size-4 shrink-0 self-center text-muted-foreground/50" aria-hidden />
       </IntentPrefetchLink>
     </li>

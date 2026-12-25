@@ -2,7 +2,7 @@
  * Photos of people: the only code that reads and writes `media`, `media_files`
  * and `media_persons`. Callers check permissions and write the activity log.
  */
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { DEFAULT_LIVING_THRESHOLD_YEARS, isPresumablyLiving, type Role } from '@ancstra/auth';
 import {
   centralSchema,
@@ -63,7 +63,8 @@ async function hiddenPhotos(db: FamilyDatabase, photoIds: string[], requester: P
     })
     .from(mediaPersons)
     .innerJoin(persons, eq(persons.id, mediaPersons.personId))
-    .where(inArray(mediaPersons.mediaId, photoIds))
+    // One parameter whatever the number of photos: a tree can have more than SQLite's variable limit.
+    .where(sql`${mediaPersons.mediaId} IN (SELECT value FROM json_each(${JSON.stringify(photoIds)}))`)
     .all();
   return new Set(
     people
@@ -124,6 +125,24 @@ export async function listPersonPhotos(
   return rows.filter((r) => !hidden.has(r.id));
 }
 
+/** The picture of everyone in the tree who has one: person id to photo id. Same choice as `listPersonPhotos`. */
+export async function listPortraits(db: FamilyDatabase, requester: PhotoRequester): Promise<Record<string, string>> {
+  const rows = await db
+    .select({ personId: mediaPersons.personId, photoId: mediaPersons.mediaId })
+    .from(mediaPersons)
+    .innerJoin(media, eq(media.id, mediaPersons.mediaId))
+    .innerJoin(persons, eq(persons.id, mediaPersons.personId))
+    .where(isNull(persons.deletedAt))
+    .orderBy(desc(mediaPersons.isPortrait), asc(media.createdAt), asc(media.id))
+    .all();
+  const hidden = await hiddenPhotos(db, rows.map((r) => r.photoId), requester);
+  const portraits: Record<string, string> = {};
+  for (const { personId, photoId } of rows) {
+    if (!hidden.has(photoId)) portraits[personId] ??= photoId;
+  }
+  return portraits;
+}
+
 export async function readPhoto(
   db: FamilyDatabase,
   photoId: string,
@@ -143,30 +162,59 @@ export async function readPhoto(
   return row;
 }
 
-export async function addPhoto(
+export interface NewPhotoMeta {
+  fileName: string;
+  userId: string;
+  caption?: string | null;
+}
+
+export function addPhoto(
   db: FamilyDatabase,
   personId: string,
   photo: ProcessedPhoto,
-  meta: { fileName: string; userId: string },
+  meta: NewPhotoMeta,
+): Promise<PersonPhoto> {
+  return withFamilyTransaction(db, (tx) => insertPhoto(tx, personId, photo, meta));
+}
+
+/** `addPhoto` for a caller that writes more in the same transaction. */
+export async function insertPhoto(
+  tx: FamilyDatabase,
+  personId: string,
+  photo: ProcessedPhoto,
+  meta: NewPhotoMeta,
 ): Promise<PersonPhoto> {
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  await withFamilyTransaction(db, async (tx) => {
-    await tx.insert(media).values({
-      id,
-      fileName: meta.fileName,
-      mimeType: photo.mimeType,
-      fileSize: photo.full.byteLength,
-      width: photo.width,
-      height: photo.height,
-      createdBy: meta.userId,
-      createdAt: now,
-      updatedAt: now,
-    }).run();
-    await tx.insert(mediaFiles).values({ mediaId: id, thumb: photo.thumb, full: photo.full }).run();
-    await tx.insert(mediaPersons).values({ mediaId: id, personId }).run();
-  });
-  return { id, width: photo.width, height: photo.height, caption: null, createdAt: now };
+  const caption = meta.caption || null;
+  await tx.insert(media).values({
+    id,
+    fileName: meta.fileName,
+    mimeType: photo.mimeType,
+    fileSize: photo.full.byteLength,
+    width: photo.width,
+    height: photo.height,
+    caption,
+    createdBy: meta.userId,
+    createdAt: now,
+    updatedAt: now,
+  }).run();
+  await tx.insert(mediaFiles).values({ mediaId: id, thumb: photo.thumb, full: photo.full }).run();
+  await tx.insert(mediaPersons).values({ mediaId: id, personId }).run();
+  return { id, width: photo.width, height: photo.height, caption, createdAt: now };
+}
+
+/** The person's photo that is this very image, if they already have it. */
+export async function findSamePhoto(db: FamilyDatabase, personId: string, photo: ProcessedPhoto): Promise<string | null> {
+  const row = await db
+    .select({ id: media.id })
+    .from(mediaPersons)
+    .innerJoin(media, eq(media.id, mediaPersons.mediaId))
+    .innerJoin(mediaFiles, eq(mediaFiles.mediaId, media.id))
+    // The size first, so the bytes are compared only for a photo that could match.
+    .where(and(eq(mediaPersons.personId, personId), eq(media.fileSize, photo.full.byteLength), eq(mediaFiles.full, photo.full)))
+    .get();
+  return row?.id ?? null;
 }
 
 export async function setPortrait(db: FamilyDatabase, personId: string, photoId: string): Promise<void> {
@@ -190,11 +238,14 @@ export async function setCaption(db: FamilyDatabase, photoId: string, caption: s
 /** Deletes the photo and its bytes for good. Returns the people who were in it. */
 export async function deletePhoto(db: FamilyDatabase, photoId: string): Promise<string[]> {
   const people = await requirePeopleIn(db, photoId);
-  await withFamilyTransaction(db, async (tx) => {
-    // Children first, by hand: SQLite only cascades when foreign keys are switched on for the connection.
-    await tx.delete(mediaFiles).where(eq(mediaFiles.mediaId, photoId)).run();
-    await tx.delete(mediaPersons).where(eq(mediaPersons.mediaId, photoId)).run();
-    await tx.delete(media).where(eq(media.id, photoId)).run();
-  });
+  await withFamilyTransaction(db, (tx) => removePhoto(tx, photoId));
   return people;
+}
+
+/** The delete itself, for a caller that writes more in the same transaction. */
+export async function removePhoto(tx: FamilyDatabase, photoId: string): Promise<void> {
+  // Children first, by hand: SQLite only cascades when foreign keys are switched on for the connection.
+  await tx.delete(mediaFiles).where(eq(mediaFiles.mediaId, photoId)).run();
+  await tx.delete(mediaPersons).where(eq(mediaPersons.mediaId, photoId)).run();
+  await tx.delete(media).where(eq(media.id, photoId)).run();
 }

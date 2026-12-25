@@ -17,14 +17,22 @@ import {
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { useHasPermission } from '@/lib/auth/use-has-permission';
 import { MAX_CAPTION_LENGTH, photoUrl } from '@/lib/photos/constants';
 import type { PersonPhoto } from '@/lib/photos/service';
+import { usePersonPhotos } from './use-person-photos';
 
-interface PhotoViewerProps {
-  photos: PersonPhoto[];
+interface PersonPhotoViewerProps {
+  personId: string;
+  personName: string;
+  /** The photo on show; null while the viewer is closed. */
   openId: string | null;
   onOpenIdChange: (id: string | null) => void;
-  personName: string;
+}
+
+interface OpenPhotoProps extends Pick<PersonPhotoViewerProps, 'personName' | 'onOpenIdChange'> {
+  photos: PersonPhoto[];
+  index: number;
   canEdit: boolean;
   saving: boolean;
   onSetPortrait: (photoId: string) => void;
@@ -33,11 +41,25 @@ interface PhotoViewerProps {
 }
 
 /** One photo at full size, with its caption and actions. Arrow keys move between photos. */
-export function PhotoViewer({ openId, ...props }: PhotoViewerProps) {
-  const index = props.photos.findIndex((p) => p.id === openId);
+export function PersonPhotoViewer({ personId, personName, openId, onOpenIdChange }: PersonPhotoViewerProps) {
+  const api = usePersonPhotos(personId);
+  const canEdit = useHasPermission('media:upload');
+  const index = api.photos.findIndex((p) => p.id === openId);
   return (
-    <Dialog open={index >= 0} onOpenChange={(open) => { if (!open) props.onOpenIdChange(null); }}>
-      {index >= 0 && <OpenPhoto {...props} index={index} />}
+    <Dialog open={index >= 0} onOpenChange={(open) => { if (!open) onOpenIdChange(null); }}>
+      {index >= 0 && (
+        <OpenPhoto
+          photos={api.photos}
+          index={index}
+          onOpenIdChange={onOpenIdChange}
+          personName={personName}
+          canEdit={canEdit}
+          saving={api.saving}
+          onSetPortrait={api.setPortrait}
+          onSetCaption={api.setCaption}
+          onDelete={api.deletePhoto}
+        />
+      )}
     </Dialog>
   );
 }
@@ -48,7 +70,7 @@ export function PhotoViewer({ openId, ...props }: PhotoViewerProps) {
  */
 function OpenPhoto({
   photos, index, onOpenIdChange, personName, canEdit, saving, onSetPortrait, onSetCaption, onDelete,
-}: Omit<PhotoViewerProps, 'openId'> & { index: number }) {
+}: OpenPhotoProps) {
   const t = useTranslations('persons.photos');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const photo = photos[index];

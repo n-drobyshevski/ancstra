@@ -9,7 +9,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useHasPermission } from '@/lib/auth/use-has-permission';
 import { PHOTO_ACCEPT, photoUrl } from '@/lib/photos/constants';
 import { cn } from '@/lib/utils';
-import { PhotoViewer } from './photo-viewer';
+import { PersonPhotoViewer } from './photo-viewer';
 import { usePersonPhotos } from './use-person-photos';
 
 interface PersonPhotosProps {
@@ -126,17 +126,7 @@ function PersonPhotos({
   return (
     <>
       {frame(body, add)}
-      <PhotoViewer
-        photos={photos}
-        openId={openId}
-        onOpenIdChange={setOpenId}
-        personName={personName}
-        canEdit={canUpload}
-        saving={api.saving}
-        onSetPortrait={api.setPortrait}
-        onSetCaption={api.setCaption}
-        onDelete={api.deletePhoto}
-      />
+      <PersonPhotoViewer personId={personId} personName={personName} openId={openId} onOpenIdChange={setOpenId} />
     </>
   );
 }

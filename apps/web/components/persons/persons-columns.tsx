@@ -8,6 +8,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { ColumnDef, SortDirection } from '@tanstack/react-table';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { PersonPortrait } from '@/components/photos/person-portrait';
 import { CompletenessCell } from './completeness-cell';
 import type { PersonListItem } from '@ancstra/shared';
 import { formatGenealogicalDate } from '@ancstra/shared/date-display';
@@ -185,6 +186,8 @@ export function usePersonsColumns(): ColumnDef<PersonListItem>[] {
                 {tValidation('proposed')}
               </Badge>
             )}
+            {/* On the right, so names keep one left edge whether or not there is a photo. */}
+            <PersonPortrait personId={row.original.id} className="-my-1.5 ml-auto size-8" />
           </span>
         ),
         enableHiding: false,
