@@ -33,6 +33,7 @@ export { searchArchives, ARCHIVE_ACCESS, PROVIDER_ACCESS_NOTES } from './archive
 export type { ArchiveSearchInput, ArchiveSearchResponse, ArchiveSourceStatus, SourceStatus } from './archive-search';
 export { SearXNGAdapter } from './providers/web-search/searxng';
 export { BraveSearchAdapter } from './providers/web-search/brave';
+export { FallbackSearchAdapter } from './providers/web-search/fallback';
 export type { WebSearchAdapter, WebSearchResult } from './providers/web-search/types';
 
 // Research Items CRUD

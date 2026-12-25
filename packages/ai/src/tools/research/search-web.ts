@@ -1,6 +1,6 @@
 import { tool } from 'ai';
 import { z } from 'zod/v3';
-import type { ProviderRegistry, SearchResult } from '@ancstra/research';
+import type { ProviderRegistry } from '@ancstra/research';
 
 interface WebSearchToolResult {
   results: Array<{
@@ -11,6 +11,8 @@ interface WebSearchToolResult {
     relevanceScore?: number;
   }>;
   totalResults: number;
+  /** Sources that could not be searched. Their silence is not "no records". */
+  unavailable?: Array<{ providerId: string; reason: string }>;
 }
 
 /**
@@ -26,27 +28,16 @@ export async function executeSearchWeb(
 ): Promise<WebSearchToolResult> {
   const { query, providers, maxResults = 10 } = params;
 
-  // If specific providers requested, temporarily filter
-  let results: SearchResult[];
-
-  if (providers && providers.length > 0) {
-    // Search only specified providers
-    const settled = await Promise.allSettled(
-      providers.map(async (providerId) => {
-        const provider = registry.get(providerId);
-        if (!provider || !registry.isEnabled(providerId)) return [];
-        return provider.search({ freeText: query, limit: maxResults });
-      })
-    );
-    results = [];
-    for (const outcome of settled) {
-      if (outcome.status === 'fulfilled') {
-        results.push(...outcome.value);
-      }
-    }
-  } else {
-    results = await registry.searchAll({ freeText: query, limit: maxResults });
-  }
+  const outcomes = await registry.searchEach({ freeText: query, limit: maxResults }, () => {}, {
+    providerIds: providers?.length ? providers : undefined,
+  });
+  const results = outcomes.flatMap((o) => o.results);
+  const unavailable = outcomes
+    .filter((o) => o.status !== 'ok')
+    .map((o) => ({
+      providerId: o.providerId,
+      reason: o.status === 'timeout' ? 'timed out' : (o.error ?? 'request failed'),
+    }));
 
   const mapped = results.slice(0, maxResults).map(r => ({
     providerId: r.providerId,
@@ -59,6 +50,7 @@ export async function executeSearchWeb(
   return {
     results: mapped,
     totalResults: mapped.length,
+    ...(unavailable.length > 0 ? { unavailable } : {}),
   };
 }
 
@@ -67,7 +59,7 @@ export async function executeSearchWeb(
  */
 export function createSearchWebTool(registry: ProviderRegistry) {
   return tool({
-    description: 'Search the web across multiple genealogy record providers for historical records and information',
+    description: 'Search the web across multiple genealogy record providers for historical records and information. Sources listed under "unavailable" could not be searched: say so, and do not report them as having no records.',
     inputSchema: z.object({
       query: z.string().describe('Search query text'),
       providers: z.array(z.string()).optional().describe('Specific provider IDs to search (e.g., ["nara", "chronicling_america"])'),

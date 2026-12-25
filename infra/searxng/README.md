@@ -100,8 +100,18 @@ search:
 ```
 Then rebuild and redeploy.
 
-**Rate limiting / empty results from engines**
-SearXNG rotates between Google, Bing, DuckDuckGo, Wikipedia, Wikidata, and Internet Archive. Individual engines may throttle requests if the Railway IP is flagged. If results are consistently empty for one engine, mark it `disabled: true` in `settings.yml` and redeploy.
+**Empty results / blocked engines**
+Search engines block data-centre addresses. SearXNG then still answers `200` with `"results": []` and lists the refusals under `unresponsive_engines`:
+
+```bash
+curl -s "$SEARXNG_URL/search?q=test&format=json" | jq '.unresponsive_engines, (.results | length)'
+```
+
+Checked on 2026-12-25 from the Railway service: DuckDuckGo and Startpage asked for a CAPTCHA, Brave answered 429, Google, Mojeek, Qwant and Wikidata refused access, and Bing returned nothing without reporting an error. Yandex and Seznam answered.
+
+The app picks the engines for each request (`engines=` in `packages/research/src/providers/web-search/searxng.ts`), and that works even for engines that `settings.yml` leaves off, so changing the list there needs no redeploy of this service. When every requested engine refuses, the app reports web search as unavailable instead of "no results".
+
+If they all get blocked, set `BRAVE_API_KEY` on `ancstra-web`: with both that and `SEARXNG_URL` set, the Brave Search API answers whenever SearXNG can't.
 
 **Cold starts**
 Railway Hobby tier containers spin down after inactivity. The first request after a cold start may time out. The research pipeline should treat a timeout as a retryable error. Railway does not offer always-on for free; upgrading to a paid plan enables persistent containers.
