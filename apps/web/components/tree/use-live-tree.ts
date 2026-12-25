@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
+import { trpc } from '@/lib/trpc/client';
 import { useLiveChanges } from './live-updates';
 
 /**
@@ -37,7 +38,10 @@ export function useLiveTree(): () => boolean {
     load();
   }, [loading, load]);
 
+  const utils = trpc.useUtils();
   useLiveChanges((changes) => {
+    // A merge or an undo moves photos too, and viewers see none of living people.
+    if (changes.some((c) => c.kind === 'photos' || c.kind === 'tree')) void utils.photos.invalidate();
     const tree = changes.filter((c) => c.kind === 'tree');
     if (tree.length === 0) return;
     // An edit to one person shows in their relatives' details too.

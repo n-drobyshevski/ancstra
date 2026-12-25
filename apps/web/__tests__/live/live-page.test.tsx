@@ -25,6 +25,8 @@ vi.mock('@/lib/live/connection', () => ({
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 const router = { refresh };
+const reloadPhotos = vi.fn();
+vi.mock('@/lib/trpc/client', () => ({ trpc: { useUtils: () => ({ photos: { invalidate: reloadPhotos } }) } }));
 
 const { LiveUpdatesProvider, useLiveChanges } = await import('@/components/tree/live-updates');
 const { layoutUpdate, useLiveLayout } = await import('@/components/tree/use-live-layout');
@@ -39,7 +41,7 @@ const setHidden = (hidden: boolean) => {
 };
 const person = (id: string, x: number, extra: Partial<Node> = {}): Node => ({ id, type: 'person', position: { x, y: 0 }, data: {}, ...extra });
 
-beforeEach(() => { enabled = true; connections.length = 0; refresh.mockClear(); });
+beforeEach(() => { enabled = true; connections.length = 0; refresh.mockClear(); reloadPhotos.mockClear(); });
 afterEach(() => { setHidden(false); vi.unstubAllGlobals(); });
 
 describe('LiveUpdatesProvider', () => {
@@ -63,6 +65,17 @@ describe('LiveUpdatesProvider', () => {
 });
 
 describe('useLiveTree', () => {
+  it('loads photos again when they, or the people, change', () => {
+    renderHook(() => useLiveTree(), { wrapper });
+    live().say({ kind: 'layouts' });
+    expect(reloadPhotos).not.toHaveBeenCalled();
+    live().say({ kind: 'photos' });
+    expect(reloadPhotos).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    live().say({ kind: 'tree' });
+    expect(reloadPhotos).toHaveBeenCalledTimes(2);
+  });
+
   it('loads the tree for other people’s changes, not for this tab’s own', () => {
     const { result } = renderHook(() => useLiveTree(), { wrapper });
     live().say({ kind: 'tree', own: true });

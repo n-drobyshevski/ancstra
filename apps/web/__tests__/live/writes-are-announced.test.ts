@@ -38,7 +38,7 @@ describe('writes to the tree are announced', () => {
   it('every route that writes to the tree or a layout uses the helper', () => {
     const writers = sources.filter(({ name, text }) =>
       name.startsWith(join('app', 'api') + sep)
-      && /withAuth\(\s*'(person:(create|edit|delete)|family:(create|edit|delete)|event:(create|edit|delete))'/.test(text));
+      && /withAuth\(\s*'(person:(create|edit|delete)|family:(create|edit|delete)|event:(create|edit|delete)|media:(upload|delete))'/.test(text));
     expect(writers.length).toBeGreaterThan(10);
     expect(writers.filter(({ text }) => !text.includes("from '@/lib/live/changed'")).map((s) => s.name)).toEqual([]);
   });

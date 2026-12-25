@@ -7,6 +7,7 @@ import { McpToolError, openFamily } from '../auth';
 import { TREE_EDIT_SCOPE } from '../token-constants';
 import { runTool } from '../tool-kit';
 import { invalidateTags } from '@/server/api/cache';
+import { photosChanged } from '@/lib/live/changed';
 import { MAX_CAPTION_LENGTH } from '@/lib/photos/constants';
 import { fetchImage, ImageLinkError } from '@/lib/photos/fetch-image';
 import { processPhoto, UnreadablePhotoError } from '@/lib/photos/process';
@@ -87,6 +88,7 @@ export function registerPhotoTools(server: McpServer) {
         return { photo, batchId: batch.id };
       });
 
+      photosChanged(familyId);
       await logActivity(centralDb, {
         familyId,
         userId: caller.userId,

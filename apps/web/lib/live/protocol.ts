@@ -10,7 +10,9 @@ export type LiveChange =
   | { kind: 'layout'; id?: string }
   /** The list of layouts: created, renamed, deleted, or a new default. */
   | { kind: 'layouts' }
-  | { kind: 'groups' };
+  | { kind: 'groups' }
+  /** Someone's photos: added, removed, a caption, or another main photo. */
+  | { kind: 'photos' };
 
 /** A change as a browser receives it. */
 export type ReceivedChange = LiveChange & {
@@ -20,7 +22,7 @@ export type ReceivedChange = LiveChange & {
 
 /** What to load again when messages were missed. */
 export const EVERYTHING: readonly LiveChange[] = [
-  { kind: 'tree' }, { kind: 'layout' }, { kind: 'layouts' }, { kind: 'groups' },
+  { kind: 'tree' }, { kind: 'layout' }, { kind: 'layouts' }, { kind: 'groups' }, { kind: 'photos' },
 ];
 
 /** The fields of a person that open one at a time in the detail panel. */

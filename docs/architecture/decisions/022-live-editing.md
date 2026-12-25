@@ -6,8 +6,8 @@
 ## Context
 
 Several people can work on the same tree, but each saw the others' changes only
-after a reload. We want changes to people, relationships, groups and shared
-layouts to appear in open browsers within about a second, including changes
+after a reload. We want changes to people, their photos, relationships, groups
+and shared layouts to appear in open browsers within about a second, including changes
 made through the Claude connector.
 
 `ancstra-web` runs on Railway as one long-lived process, and tree edits from
@@ -18,8 +18,8 @@ the app and the connector go through it.
 ### Messages say what changed, not how
 
 `GET /api/live` is a server-sent event stream per open tree page. A message
-names only a kind of change: `tree`, `layout` (with its id), `layouts` or
-`groups`. The browser then loads the data the way it always does, so
+names only a kind of change: `tree`, `layout` (with its id), `layouts`, `groups`
+or `photos`. The browser then loads the data the way it always does, so
 permissions and the living-person filter apply without a second copy of those
 rules.
 
