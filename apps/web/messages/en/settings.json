@@ -147,7 +147,7 @@
       "promoteLabel": "Allow adding people to the tree",
       "promoteHint": "Without this, Claude saves sources, facts and factsheets for you to review. With it, Claude may also promote a ready factsheet into a person when you ask it to.",
       "treeEditLabel": "Allow editing the tree",
-      "treeEditHint": "With this, Claude can create trees, import GEDCOM files, edit and merge people, and undo its own batches of changes. It can only do what your role in each family allows, and every change is logged in Activity. Off by default.",
+      "treeEditHint": "With this, Claude can create trees, import GEDCOM files, edit and merge people, add photos from links, and undo its own batches of changes. It can only do what your role in each family allows, and every change is logged in Activity. Off by default.",
       "create": "Create token",
       "creating": "Creating…",
       "createFailed": "Could not create the token.",

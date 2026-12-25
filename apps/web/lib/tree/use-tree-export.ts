@@ -58,6 +58,8 @@ const STYLE_PROPERTIES = [
   'text-align', 'text-overflow', 'text-transform', 'vertical-align',
   'white-space', 'overflow-wrap', 'word-break', '-webkit-line-clamp', '-webkit-box-orient',
   'fill', 'stroke', 'stroke-width',
+  // Without these, people's photos are stretched to the shape of the card.
+  'object-fit', 'object-position',
 ];
 
 function getThemeBackground(): string {
@@ -108,6 +110,11 @@ export function createExportFilter(onlyIds: ReadonlySet<string> | null, edges: r
  */
 export function withSvgBackground(svg: string, color: string): string {
   return svg.replace(/<svg[^>]*>/, (tag) => `${tag}<rect width="100%" height="100%" fill="${color}"/>`);
+}
+
+/** Leaves the photo's place empty instead of the browser's broken-image icon. */
+export function hideFailedImage(event: Event | string) {
+  if (typeof event !== 'string' && event.target instanceof HTMLImageElement) event.target.style.visibility = 'hidden';
 }
 
 const RENDER_POLL_MS = 50;
@@ -185,6 +192,8 @@ export function useTreeExport(): TreeExportApi {
             transform: `translate(${frame.translateX}px, ${frame.translateY}px) scale(${frame.scale})`,
           },
           filter: createExportFilter(onlyIds, getEdges()),
+          // By default one photo that doesn't load makes the whole export fail.
+          onImageErrorHandler: hideFailedImage,
         };
 
         const { toCanvas, toSvg } = await import('html-to-image');

@@ -28,6 +28,7 @@ Only connector tools that call `openFamily(..., 'tree:edit')` can use it:
 - import a GEDCOM file;
 - edit a person (`update_person`);
 - merge two people (`merge_people`);
+- add a photo to a person from an image link (`add_photo`);
 - undo a change batch made by the same connector (`undo_batch`).
 
 Registering these tools is done in later changes; this ADR only introduces the
@@ -143,6 +144,26 @@ stores every changed row and every dropped duplicate; `undo_batch` puts the
 persons back exactly, re-inserts dropped rows from `before_json` and restores
 repointed rows, refusing after any later change. Living people: a preview shows
 field names only unless `user_named_person: true`, which a commit also needs.
+
+### add_photo
+
+Downloads one image from `image_url` and stores our own re-encoded copy, as an
+upload does. Needs `media:upload`, a `reason`, and `source_id` or
+`user_supplied: true`; living people follow the `update_person` rule. The same
+picture is refused for a person who already has it, which also makes a repeated
+call harmless.
+
+The server fetches an address someone else chose, and it runs on a private
+network beside other services, so `lib/photos/fetch-image.ts` connects only to
+public addresses. The check is on the address the socket is about to use
+(a `lookup` hook), so a name that resolves differently a second time does not
+get past it, and it is repeated for each of at most 5 redirects. Limits: 20 MB,
+15 seconds in total. Errors never say what a name resolved to.
+
+One `photo_add` batch records the photo. `undo_batch` (also needs
+`media:delete`) deletes it, and refuses when it was captioned, chosen as the
+main photo or moved to another person since. The undo batch keeps the `media`
+row but not the image; the link is in the summary of the undone batch.
 
 ### Import limits
 

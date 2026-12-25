@@ -318,11 +318,7 @@ export function PersonHeader({
         )}
       </div>
       {/* On the right, so the name doesn't jump when the picture arrives. */}
-      <PersonPortrait
-        personId={person.id}
-        name={`${person.givenName} ${person.surname}`.trim()}
-        className={compact ? 'size-10' : 'size-12'}
-      />
+      <PersonPortrait personId={person.id} className={compact ? 'size-10' : 'size-12'} />
       {trailing}
     </div>
   );

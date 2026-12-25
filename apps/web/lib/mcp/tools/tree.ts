@@ -15,6 +15,7 @@ import type { SearchProvider } from '@ancstra/research';
 import type { PersonDetail, PersonListItem } from '@ancstra/shared';
 import { assemblePersonDetail } from '@/lib/queries';
 import { fetchActiveMemberships } from '@/lib/auth/active-memberships';
+import { listPersonPhotos } from '@/lib/photos/service';
 import { McpToolError, openFamily } from '../auth';
 import { runTool } from '../tool-kit';
 import { familyArg, READ_ONLY } from './shared';
@@ -132,7 +133,7 @@ export function registerTreeTools(server: McpServer) {
     {
       title: 'Get a person',
       description:
-        'One person from the tree: names, events with original date text and places, parents, spouses, children, siblings, and research threads that touched them.',
+        'One person from the tree: names, events with original date text and places, parents, spouses, children, siblings, how many photos they have, and research threads that touched them.',
       inputSchema: z.object({ family: familyArg, person_id: z.string().min(1) }),
       annotations: READ_ONLY,
     },
@@ -141,8 +142,10 @@ export function registerTreeTools(server: McpServer) {
       const person = await assemblePersonDetail(fam.db, input.person_id);
       if (!person) throw new McpToolError(`No person ${input.person_id} in ${fam.familyName}.`);
       const threads = person.isLiving ? [] : await getThreadsForPerson(fam.db, person.id);
+      const photos = await listPersonPhotos(fam.db, person.id, { ...fam, centralDb });
       return {
         ...personForClaude(person),
+        photoCount: photos.length,
         researchThreads: threads.map((t) => ({ id: t.id, title: t.title, status: t.status })),
       };
     }),

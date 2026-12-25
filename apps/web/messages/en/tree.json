@@ -99,7 +99,8 @@
     },
     "showOnNodes": {
       "lifespanDates": "Lifespan dates",
-      "livingIndicator": "Living indicator"
+      "livingIndicator": "Living indicator",
+      "photos": "Photos"
     },
     "overlays": {
       "minimap": "Minimap",

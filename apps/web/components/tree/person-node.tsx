@@ -6,6 +6,7 @@ import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { cn } from '@/lib/utils';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { lifespanParts } from '@/lib/tree/lifespan';
+import { PersonPortrait, usePortrait } from '@/components/photos/person-portrait';
 import { CardVisitors } from './presence-marks';
 import type { PersonNodeData } from './tree-utils';
 import {
@@ -120,7 +121,9 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
   ].filter(Boolean).join(' · ') || undefined;
 
   const fullName = `${data.givenName} ${data.surname}`.trim();
-  const longName = fullName.length > 24;
+  // A compact card has no room for a photo beside the name.
+  const hasPhoto = usePortrait(id) !== null && !isCompact;
+  const longName = fullName.length > (hasPhoto ? 18 : 24);
 
   const livingMark = showLivingIndicator && isLiving ? (
     <span className="ml-1 text-completion-high">{tNode('livingShort')}</span>
@@ -205,7 +208,10 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
       <TooltipTrigger asChild>
         <span
           aria-label={sourcesLabel}
-          className="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 text-muted-foreground"
+          className={cn(
+            'absolute top-1.5 inline-flex items-center gap-0.5 text-muted-foreground',
+            hasPhoto ? 'right-[62px]' : 'right-1.5',
+          )}
         >
           <Quote className="size-2.5" aria-hidden />
           {sourcesCount > 1 && (
@@ -281,7 +287,13 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
         >
           {stripeEl}
           {citationBadge}
-          <div className="flex h-full flex-col justify-center gap-0.5 py-2 pl-[13px] pr-6">
+          {hasPhoto && <PersonPortrait personId={id} className="absolute inset-y-0 right-0 h-full w-14 rounded-none" />}
+          <div
+            className={cn(
+              'flex h-full flex-col justify-center gap-0.5 py-2 pl-[13px]',
+              !hasPhoto ? 'pr-6' : renderCitationBadge ? 'pr-20' : 'pr-[62px]',
+            )}
+          >
             {/* The node height is fixed by the layout (NODE_HEIGHT in tree-utils).
                 Long names wrap to two lines one size smaller and the place
                 line drops so everything stays inside it. */}

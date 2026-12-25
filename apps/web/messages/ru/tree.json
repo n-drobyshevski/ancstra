@@ -99,7 +99,8 @@
     },
     "showOnNodes": {
       "lifespanDates": "Даты жизни",
-      "livingIndicator": "Индикатор жизни"
+      "livingIndicator": "Индикатор жизни",
+      "photos": "Фотографии"
     },
     "overlays": {
       "minimap": "Мини-карта",
