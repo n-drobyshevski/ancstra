@@ -35,7 +35,7 @@ export async function PUT(
         .run();
     });
 
-    revalidateTag('tree-layouts', 'max');
+    revalidateTag('tree-layouts', { expire: 0 });
 
     return NextResponse.json({ success: true });
   } catch (error) {

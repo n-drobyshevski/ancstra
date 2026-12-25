@@ -86,6 +86,7 @@ import { trpc } from '@/lib/trpc/client';
 import { useRouter } from 'next/navigation';
 import { offerLoneChildren, type LoneChildren } from '@/lib/persons/link-relatives';
 import { useTranslations } from 'next-intl';
+import { useHasPermission } from '@/lib/auth/use-has-permission';
 import { toast } from 'sonner';
 import { useQualityData } from '@/lib/tree/use-quality-data';
 import { useConnectionLock } from '@/lib/graph/use-connection-lock';
@@ -443,6 +444,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   }, [treeData, rawNodes, rawEdges, getNodes, setNodes, setEdges, showGaps, effectiveNodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering, takePendingPositions, isMobile, activeLayoutId, getFanHub]);
 
   const autoSaveRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // The tree has no saved layout at all (see the first-visit save below).
+  const [hasNoLayout, setHasNoLayout] = useState(false);
 
   // Fetch the layouts LIST for the dropdown menu. The default layout's
   // positions are already applied via the server-preloaded `defaultLayout`
@@ -459,6 +462,10 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           return;
         }
         // No DB layout. Migrate any pre-API localStorage layout into the API.
+        if (Array.isArray(data.layouts) && !list.some((l: { isDefault: boolean }) => l.isDefault) && !localStorage.getItem('ancstra-tree-layout')) {
+          setHasNoLayout(true);
+          return;
+        }
         if (typeof window !== 'undefined' && localStorage.getItem('ancstra-tree-layout')) {
           const stored = localStorage.getItem('ancstra-tree-layout');
           if (stored) {
@@ -489,6 +496,33 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       .then((data) => setLayouts(data.layouts ?? []));
   }, []);
 
+  // First visit to a tree nobody has arranged yet: save what auto layout
+  // produced. From then on cards stay where they are, on reload and when
+  // people are added, and drags have a layout to be saved to.
+  const canSaveLayout = useHasPermission('person:edit') && !isMobile;
+  const firstSaveRef = useRef(false);
+  useEffect(() => {
+    if (!hasNoLayout || !canSaveLayout || firstSaveRef.current) return;
+    const positions = extractPositions(getNodes());
+    if (Object.keys(positions).length === 0) return;
+    firstSaveRef.current = true;
+    // Auto Layout may have been pressed, and saved, in the meantime.
+    if (activeLayoutId) return;
+    fetch('/api/layouts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Default', layoutData: serializeLayoutData(positions, getFanHub()), isDefault: true }),
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
+      .then((layout: { id: string }) => {
+        setActiveLayoutId(layout.id);
+        setActiveLayoutName('Default');
+        refreshLayouts();
+      })
+      // Nothing is lost: the next visit tries again.
+      .catch(() => undefined);
+  }, [hasNoLayout, canSaveLayout, activeLayoutId, getNodes, getFanHub, refreshLayouts]);
+
   // Debounced auto-save on drag
   const handleNodesChange: OnNodesChange = useCallback(
     (changes) => {
@@ -518,9 +552,11 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
 
   const onNodeClick = useCallback(
     (event: React.MouseEvent, node: Node) => {
+      setContextMenu(null);
+      // Shift+click only adds to / removes from the selection.
+      if (event.shiftKey) return;
       const person = treeData.persons.find((p) => p.id === node.id);
       if (person) onSelectPerson(person);
-      setContextMenu(null);
       // Phones: the detail sheet rises over the lower part of the screen at
       // its peek height, so move the tapped card into the middle of what is
       // still visible above it, keeping the current zoom.
@@ -1975,7 +2011,16 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           the top of the tree. `touch-none` would also work but it disables
           native scroll on the wrapper itself; React Flow handles its own
           touch interaction so we leave it browser-default. */}
-      <div ref={canvasBoxRef} className="flex-1 relative overflow-hidden overscroll-contain [-webkit-touch-callout:none]">
+      <div
+        ref={canvasBoxRef}
+        className="flex-1 relative overflow-hidden overscroll-contain [-webkit-touch-callout:none]"
+        onPointerDownCapture={(e) => {
+          // Shift does two things in React Flow: click adds to the selection,
+          // drag draws a selection box. Without this, a click on a person that
+          // slips by a pixel starts a box and clears the selection.
+          if (e.shiftKey && (e.target as Element).closest('.react-flow__node')) e.stopPropagation();
+        }}
+      >
         <FanHubContext value={fanHub}>
         <BusLanesContext value={busLanes}>
         <ReactFlow
