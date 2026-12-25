@@ -2,7 +2,7 @@
 
 import { useResearchPreview } from '@/hooks/use-experimental-features';
 import { useLongPressMenu } from '@/lib/tree/use-long-press-menu';
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { use, useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
   ReactFlow,
   MiniMap,
@@ -41,6 +41,7 @@ import { TreeGroupsEntry, TreeGroupsSheet } from './groups/tree-groups-entry';
 import { TreeGroupsDialogs } from './groups/tree-groups-dialogs';
 import { TreeJumpSearch } from './tree-jump-search';
 import { Home as HomeIcon } from 'lucide-react';
+import { NO_PORTRAITS, PortraitsContext } from '@/components/photos/person-portrait';
 import { TreeFiltersPanel } from './tree-filters-panel';
 import { TreeContextMenu, type ContextMenuTrigger } from './tree-context-menu';
 import {
@@ -373,6 +374,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   // Sex/living toggles live in the filters panel.
   const { filters } = useTreeTableFilters();
   const prefs = useTreeViewPrefs();
+  const portraits = use(PortraitsContext);
   const { showMinimap } = prefs;
   // Tree groups: tinted frames behind people, computed from the layout below.
   const groupsApi = useTreeGroups();
@@ -2073,6 +2075,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         onNodeStyleChange={handleNodeStyleChange}
         showDates={prefs.showDates}
         onShowDatesChange={prefs.setShowDates}
+        showPhotos={prefs.showPhotos}
+        onShowPhotosChange={prefs.setShowPhotos}
         showLivingIndicator={prefs.showLivingIndicator}
         onShowLivingIndicatorChange={prefs.setShowLivingIndicator}
         showMinimap={prefs.showMinimap}
@@ -2115,6 +2119,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       >
         <FanHubContext value={fanHub}>
         <BusLanesContext value={busLanes}>
+        <PortraitsContext value={prefs.showPhotos ? portraits : NO_PORTRAITS}>
         <ReactFlow
           aria-label="Family tree"
           proOptions={{ hideAttribution: true }}
@@ -2209,6 +2214,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
             />
           )}
         </ReactFlow>
+        </PortraitsContext>
         </BusLanesContext>
         </FanHubContext>
 

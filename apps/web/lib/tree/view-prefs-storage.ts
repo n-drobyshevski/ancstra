@@ -26,6 +26,7 @@ export type EdgeStyle = 'curved' | 'stepped' | 'straight';
 export type SurnameHighlightStyle = 'overlay' | 'replace' | 'fadeOut';
 
 const KEY_SHOW_DATES = 'ancstra-tree-show-dates';
+const KEY_SHOW_PHOTOS = 'ancstra-tree-show-photos';
 const KEY_SHOW_LIVING_INDICATOR = 'ancstra-tree-show-living-indicator';
 const KEY_SHOW_MINIMAP = 'ancstra-tree-show-minimap';
 const KEY_SHOW_DATA_QUALITY = 'ancstra-tree-show-data-quality';
@@ -60,6 +61,9 @@ function writeBool(key: string, value: boolean): void {
 
 export const readShowDates = () => readBool(KEY_SHOW_DATES);
 export const writeShowDates = (v: boolean) => writeBool(KEY_SHOW_DATES, v);
+
+export const readShowPhotos = () => readBool(KEY_SHOW_PHOTOS);
+export const writeShowPhotos = (v: boolean) => writeBool(KEY_SHOW_PHOTOS, v);
 
 export const readShowLivingIndicator = () => readBool(KEY_SHOW_LIVING_INDICATOR);
 export const writeShowLivingIndicator = (v: boolean) =>

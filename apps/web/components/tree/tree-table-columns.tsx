@@ -7,6 +7,7 @@ import type { ColumnDef, SortDirection } from '@tanstack/react-table';
 import type { PersonListItem } from '@ancstra/shared';
 import { Button } from '@/components/ui/button';
 import { CompletenessCell } from '@/components/persons/completeness-cell';
+import { PortraitOverInitials } from '@/components/photos/person-portrait';
 import {
   Tooltip,
   TooltipContent,
@@ -133,11 +134,12 @@ export function useTreeTableColumns(): ColumnDef<TreePersonRow>[] {
           return (
             <div className="flex items-center gap-2.5 min-w-0">
               <div
-                className="size-7 shrink-0 rounded-full flex items-center justify-center text-[10px] font-semibold"
+                className="relative size-7 shrink-0 rounded-full flex items-center justify-center text-[10px] font-semibold"
                 style={{ backgroundColor: tokens.bg, color: tokens.text }}
                 aria-hidden
               >
                 {getInitials(p.givenName, p.surname)}
+                <PortraitOverInitials personId={p.id} />
               </div>
               <span className="font-medium truncate">
                 {p.givenName} {p.surname}

@@ -9,14 +9,13 @@ import { useLocale, useTranslations } from 'next-intl';
 import type { PersonDetail } from '@ancstra/shared';
 import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { Button } from '@/components/ui/button';
-import { Avatar, AvatarFallback, AvatarBadge } from '@/components/ui/avatar';
 import { PersonName } from '@/components/persons/persons-columns';
 import { WorkspaceTabs, useVisibleWorkspaceTabs, type WorkspaceView } from './workspace-tabs';
 import { useSetHeaderLeaf } from '@/lib/header-context';
 import { useBadgeCounts } from '@/lib/research/badge-counts-client';
 import { setLastWorkspace } from '@/lib/research/activity';
 import { RecordTab } from '../record/record-tab';
-import { PortraitAvatarImage } from '@/components/photos/person-portrait';
+import { PersonPicture } from '@/components/photos/person-picture';
 import { RoleGate } from '@/components/auth/role-gate';
 import { TabContentSkeleton } from './tab-content-skeleton';
 import { workspaceTabLoaders } from './tab-loaders';
@@ -127,17 +126,12 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
           </Link>
           <div className="flex items-start justify-between gap-4">
             <div className="flex min-w-0 items-center gap-3">
-              <Avatar size="lg" className="size-12 shrink-0">
-                <PortraitAvatarImage personId={person.id} name={personName} />
-                <AvatarFallback className="text-base">
-                  {getInitials(person.givenName, person.surname)}
-                </AvatarFallback>
-                {person.sex !== 'U' && (
-                  <AvatarBadge className="!size-3.5 text-[8px] font-bold">
-                    {person.sex === 'M' ? '♂' : '♀'}
-                  </AvatarBadge>
-                )}
-              </Avatar>
+              <PersonPicture
+                personId={person.id}
+                personName={personName}
+                initials={getInitials(person.givenName, person.surname)}
+                sex={person.sex}
+              />
               <div className="min-w-0">
                 <h1
                   className="text-xl font-semibold leading-tight tracking-tight [overflow-wrap:anywhere] md:text-2xl"

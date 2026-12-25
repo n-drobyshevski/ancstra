@@ -4,6 +4,8 @@ import { useState, useCallback } from 'react';
 import {
   readShowDates,
   writeShowDates,
+  readShowPhotos,
+  writeShowPhotos,
   readShowLivingIndicator,
   writeShowLivingIndicator,
   readShowMinimap,
@@ -29,6 +31,7 @@ import {
 
 export interface TreeViewPrefs {
   showDates: boolean;
+  showPhotos: boolean;
   showLivingIndicator: boolean;
   showMinimap: boolean;
   showDataQuality: boolean;
@@ -43,6 +46,7 @@ export interface TreeViewPrefs {
 
 const DEFAULTS: TreeViewPrefs = {
   showDates: true,
+  showPhotos: true,
   showLivingIndicator: true,
   showMinimap: true,
   showDataQuality: false,
@@ -56,6 +60,7 @@ const DEFAULTS: TreeViewPrefs = {
 
 export interface TreeViewPrefsApi extends TreeViewPrefs {
   setShowDates: (v: boolean) => void;
+  setShowPhotos: (v: boolean) => void;
   setShowLivingIndicator: (v: boolean) => void;
   setShowMinimap: (v: boolean) => void;
   setShowDataQuality: (v: boolean) => void;
@@ -76,6 +81,7 @@ export function useTreeViewPrefs(): TreeViewPrefsApi {
   // own SSR-safe `null` if `window` is somehow undefined.
   const [state, setState] = useState<TreeViewPrefs>(() => ({
     showDates: readShowDates() ?? DEFAULTS.showDates,
+    showPhotos: readShowPhotos() ?? DEFAULTS.showPhotos,
     showLivingIndicator: readShowLivingIndicator() ?? DEFAULTS.showLivingIndicator,
     showMinimap: readShowMinimap() ?? DEFAULTS.showMinimap,
     showDataQuality: readShowDataQuality() ?? DEFAULTS.showDataQuality,
@@ -90,6 +96,11 @@ export function useTreeViewPrefs(): TreeViewPrefsApi {
   const setShowDates = useCallback((v: boolean) => {
     setState((s) => ({ ...s, showDates: v }));
     writeShowDates(v);
+  }, []);
+
+  const setShowPhotos = useCallback((v: boolean) => {
+    setState((s) => ({ ...s, showPhotos: v }));
+    writeShowPhotos(v);
   }, []);
 
   const setShowLivingIndicator = useCallback((v: boolean) => {
@@ -140,6 +151,7 @@ export function useTreeViewPrefs(): TreeViewPrefsApi {
   return {
     ...state,
     setShowDates,
+    setShowPhotos,
     setShowLivingIndicator,
     setShowMinimap,
     setShowDataQuality,

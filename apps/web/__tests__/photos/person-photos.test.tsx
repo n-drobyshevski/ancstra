@@ -16,7 +16,7 @@ const invalidate = vi.fn(async () => undefined);
 const mutation = (fn: unknown) => ({ useMutation: () => ({ mutate: fn, isPending: false }) });
 vi.mock('@/lib/trpc/client', () => ({
   trpc: {
-    useUtils: () => ({ photos: { list: { invalidate } } }),
+    useUtils: () => ({ photos: { invalidate } }),
     photos: {
       list: { useQuery: () => ({ ...list, refetch: vi.fn() }) },
       setPortrait: mutation(mutate.setPortrait),

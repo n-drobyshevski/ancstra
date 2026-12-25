@@ -9,6 +9,7 @@ import {
   deletePhoto,
   findPersonName,
   listPersonPhotos,
+  listPortraits,
   setCaption,
   setPortrait,
 } from '@/lib/photos/service';
@@ -34,6 +35,11 @@ export const photosRouter = createTRPCRouter({
     .meta({ permission: 'tree:view' })
     .input(z.object({ personId: id }))
     .query(({ ctx, input }) => listPersonPhotos(ctx.familyDb, input.personId, ctx)),
+
+  /** Everyone's picture at once, for lists of people and the tree. */
+  portraits: protectedProcedure
+    .meta({ permission: 'tree:view' })
+    .query(({ ctx }) => listPortraits(ctx.familyDb, ctx)),
 
   setPortrait: protectedProcedure
     .meta({ permission: 'media:upload' })

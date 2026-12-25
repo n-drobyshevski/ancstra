@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import {
+  readShowPhotos,
+  writeShowPhotos,
   readShowDates,
   writeShowDates,
   readShowLivingIndicator,
@@ -61,6 +63,7 @@ describe('view-prefs-storage', () => {
   describe('boolean prefs return null when unset', () => {
     it.each([
       ['readShowDates', readShowDates],
+      ['readShowPhotos', readShowPhotos],
       ['readShowLivingIndicator', readShowLivingIndicator],
       ['readShowMinimap', readShowMinimap],
       ['readShowDataQuality', readShowDataQuality],
@@ -72,6 +75,13 @@ describe('view-prefs-storage', () => {
   });
 
   describe('boolean prefs roundtrip', () => {
+    it('show-photos roundtrips true and false', () => {
+      writeShowPhotos(false);
+      expect(readShowPhotos()).toBe(false);
+      writeShowPhotos(true);
+      expect(readShowPhotos()).toBe(true);
+    });
+
     it('show-dates roundtrips true and false', () => {
       writeShowDates(true);
       expect(readShowDates()).toBe(true);

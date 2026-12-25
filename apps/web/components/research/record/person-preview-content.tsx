@@ -14,6 +14,7 @@ import type { PersonDetail } from '@ancstra/shared';
 import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { Avatar, AvatarFallback, AvatarBadge } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
+import { PortraitOverInitials } from '@/components/photos/person-portrait';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -118,6 +119,7 @@ export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewCont
           <AvatarFallback className="text-base">
             {getInitials(person.givenName, person.surname)}
           </AvatarFallback>
+          <PortraitOverInitials personId={person.id} />
           {person.sex !== 'U' && (
             <AvatarBadge className="!size-3.5 text-[8px] font-bold">
               {person.sex === 'M' ? '♂' : '♀'}
