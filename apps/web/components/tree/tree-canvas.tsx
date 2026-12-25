@@ -1783,6 +1783,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     const handler = (e: KeyboardEvent) => {
       // Existing shortcuts (unchanged behavior — fire even when typing).
       if (e.key === 'Escape') {
+        // A dialog over the tree closed itself with this key; leave the person selected.
+        if (e.defaultPrevented) return;
         onSelectPerson(null);
         setContextMenu(null);
         return;
