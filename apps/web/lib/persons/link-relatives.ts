@@ -1,4 +1,5 @@
 import { toast } from 'sonner';
+import { ownWriteHeaders } from '@/lib/live/tab';
 
 /**
  * Client calls for linking relatives, shared by every "add a relative" UI so
@@ -26,7 +27,7 @@ async function failure(res: Response): Promise<LinkResult> {
 export async function linkParentChild(parentId: string, childId: string): Promise<LinkResult> {
   const res = await fetch('/api/families/with-child', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
     body: JSON.stringify({ parentId, childId }),
   });
   return res.ok ? { ok: true } : failure(res);
@@ -38,7 +39,7 @@ export async function linkPartners(
 ): Promise<{ ok: true; familyId: string; loneChildren: LoneChildren[] } | { ok: false; status: number }> {
   const res = await fetch('/api/families', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
     body: JSON.stringify({ partner1Id, partner2Id }),
   });
   if (!res.ok) return { ok: false, status: res.status };

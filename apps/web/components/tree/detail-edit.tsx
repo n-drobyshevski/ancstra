@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { Linkified } from '@/lib/linkify';
 import { SectionHeading, VitalRow, VitalSkeleton } from './detail-sections';
+import { ownWriteHeaders } from '@/lib/live/tab';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { personEditConflict, personFieldValues } from '@/lib/persons/edit-diff';
 import { SexControl, type Sex } from '@/components/persons/sex-control';
@@ -104,7 +105,7 @@ export function useInlineEdit(personId: string, onSaved: () => void) {
     try {
       const res = await fetch(`/api/persons/${personId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
         // An empty string clears the field. Recording a death also means the
         // person is no longer presumed living — otherwise the Died row would
         // vanish again as soon as edit mode is closed.
@@ -159,7 +160,7 @@ export function useInlineEdit(personId: string, onSaved: () => void) {
     try {
       const res = await fetch(`/api/persons/${personId}`, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
         body: JSON.stringify({ sex, base: { sex: current } }),
       });
       const data = await res.json().catch(() => ({}));

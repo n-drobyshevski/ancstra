@@ -137,8 +137,18 @@ export const personDetailCache = {
   },
 
   invalidateAll(): void {
-    for (const [id, entry] of store) {
-      if (entry.ts !== undefined && entry.ts !== 0) {
+    for (const [id, entry] of [...store]) {
+      // A request already under way may bring back what was just outdated:
+      // drop its answer and ask again if someone is waiting for it.
+      const waiting = entry.promise !== undefined;
+      delete entry.promise;
+      if (entry.ts === undefined) {
+        if (!waiting) continue;
+        const promise = doFetch(id);
+        // Nobody awaits this one; a failure leaves the entry empty, as before.
+        promise.catch(() => {});
+        store.set(id, { promise });
+      } else if (entry.ts !== 0 || waiting) {
         entry.ts = 0;
         notify(id);
       }

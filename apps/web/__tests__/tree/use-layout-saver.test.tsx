@@ -178,4 +178,29 @@ describe('useLayoutSaver', () => {
     }
     expect(sent).toHaveLength(0);
   });
+
+  it('tells when everything is sent, and which moves are not saved', async () => {
+    const { result } = setup();
+    const start = result.current.version();
+    result.current.move({ a: { x: 1, y: 1 } });
+    expect(result.current.version()).toBeGreaterThan(start);
+    expect([...result.current.unsaved()]).toEqual(['a']);
+    gate = [];
+    const done = vi.fn();
+    void result.current.settled().then(done);
+    // It doesn't sit out the delay.
+    expect(sent).toHaveLength(1);
+    await wait(0);
+    expect(done).not.toHaveBeenCalled();
+    gate[0]();
+    await wait(0);
+    expect(done).toHaveBeenCalled();
+    expect(result.current.unsaved().size).toBe(0);
+
+    gate = null;
+    replies = ['offline'];
+    result.current.move({ b: { x: 1, y: 1 } });
+    await act(() => result.current.settled());
+    expect([...result.current.unsaved()]).toEqual(['b']);
+  });
 });

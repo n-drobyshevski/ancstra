@@ -11,6 +11,7 @@ import { ExportButton } from './export-button';
 import type { SelectionState } from './use-selection';
 import type { PersonsFilters } from '@/lib/persons/search-params';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
+import { ownWriteHeaders } from '@/lib/live/tab';
 
 const CONFIRM_THRESHOLD = 1000;
 
@@ -66,7 +67,7 @@ export function SelectionBar({ selection, total, filters, onClear }: SelectionBa
 
     const res = await fetch('/api/persons/bulk', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
       body: JSON.stringify(body),
     });
 

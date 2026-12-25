@@ -46,6 +46,7 @@ import {
   type LoneChildren,
 } from '@/lib/persons/link-relatives';
 import { RoleGate } from '@/components/auth/role-gate';
+import { markCreatedHere, ownWriteHeaders } from '@/lib/live/tab';
 
 interface PersonCreateDialogProps {
   open: boolean;
@@ -138,7 +139,7 @@ export function PersonCreateDialog({
       // 1. Create the person
       const createRes = await fetch('/api/persons', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
         body: JSON.stringify({
           givenName: givenName.trim(),
           surname: surname.trim(),
@@ -154,6 +155,7 @@ export function PersonCreateDialog({
       }
 
       const created = await createRes.json();
+      markCreatedHere(created.id);
 
       // 2. Link the relationship
       let loneChildren: LoneChildren[] = [];
@@ -176,7 +178,7 @@ export function PersonCreateDialog({
       } else if (relationType === 'sibling') {
         const res = await fetch(`/api/persons/${personId}/siblings`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
           body: JSON.stringify({ siblingId: created.id }),
         });
         if (!res.ok) {

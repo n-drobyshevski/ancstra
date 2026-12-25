@@ -7,6 +7,7 @@
  * with the next save, unless the card has moved again since.
  */
 import type { Point } from './tween-positions';
+import { ownWriteHeaders } from '../live/tab';
 import type { PatchLayoutData } from '../validation';
 
 export type LayoutChange = Omit<PatchLayoutData, 'mode'>;
@@ -44,6 +45,8 @@ export class LayoutSaveQueue {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private waiting: Task[] = [];
   private busy = false;
+  private whenIdle: (() => void)[] = [];
+  private changes = 0;
 
   /** `onMovesFailed` runs when dragged cards could not be saved. */
   constructor(private readonly onMovesFailed: () => void) {}
@@ -51,6 +54,7 @@ export class LayoutSaveQueue {
   /** Cards the user dragged. Saved together shortly after the last one. */
   move(layoutId: string, positions: Record<string, Point>): void {
     if (this.movesLayoutId !== layoutId) this.flush();
+    this.changes += 1;
     this.movesLayoutId = layoutId;
     this.stamp(positions).forEach((m, id) => this.moves.set(id, m));
     clearTimeout(this.timer);
@@ -79,6 +83,22 @@ export class LayoutSaveQueue {
     void this.enqueue(this.movesLayoutId, { positions }, moves);
   }
 
+  /** Sends what is waiting; resolves once nothing is on its way. */
+  settled(): Promise<void> {
+    this.flush();
+    return this.busy ? new Promise((resolve) => this.whenIdle.push(resolve)) : Promise.resolve();
+  }
+
+  /** Goes up with every change, so a caller can tell whether one happened meanwhile. */
+  version(): number {
+    return this.changes;
+  }
+
+  /** Cards whose move is not on the server, because it is waiting or failed. */
+  unsaved(): ReadonlySet<string> {
+    return new Set(this.moves.keys());
+  }
+
   /** The page is going away: send everything at once, there is no later. */
   leave(): void {
     this.flush();
@@ -96,6 +116,7 @@ export class LayoutSaveQueue {
   }
 
   private enqueue(layoutId: string, body: PatchLayoutData, moves?: Map<string, Move>): Promise<boolean> {
+    this.changes += 1;
     return new Promise((done) => {
       this.waiting.push({ layoutId, body, moves, done });
       void this.run();
@@ -107,6 +128,7 @@ export class LayoutSaveQueue {
     this.busy = true;
     for (let task = this.waiting.shift(); task; task = this.waiting.shift()) await this.send(task);
     this.busy = false;
+    for (const resolve of this.whenIdle.splice(0)) resolve();
   }
 
   private async send(task: Task): Promise<void> {
@@ -116,7 +138,7 @@ export class LayoutSaveQueue {
     try {
       const res = await fetch(`/api/layouts/${task.layoutId}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
         body,
         // Lets the request finish when the page closes right after a drag.
         keepalive: body.length < KEEPALIVE_MAX_CHARS,

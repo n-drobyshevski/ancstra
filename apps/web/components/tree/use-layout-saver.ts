@@ -55,5 +55,13 @@ export function useLayoutSaver({ layoutId, enabled, onMovesFailed }: {
   /** Sends waiting drags now, before switching to another layout. */
   const flush = useCallback(() => queue.flush(), [queue]);
 
-  return useMemo(() => ({ move, fill, save, flush }), [move, fill, save, flush]);
+  const settled = useCallback(() => queue.settled(), [queue]);
+  const version = useCallback(() => queue.version(), [queue]);
+  const unsaved = useCallback(() => queue.unsaved(), [queue]);
+
+  return useMemo(
+    () => ({ move, fill, save, flush, settled, version, unsaved }),
+    [move, fill, save, flush, settled, version, unsaved],
+  );
 }
+export type LayoutSaver = ReturnType<typeof useLayoutSaver>;

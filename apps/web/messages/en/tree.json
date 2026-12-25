@@ -599,8 +599,12 @@
     "fan": "Fan",
     "list": "List"
   },
+  "live": {
+    "personGone": "{name} is no longer in the tree."
+  },
   "layout": {
-    "movesFailed": "Couldn’t save the moved cards. Move a card to try again."
+    "movesFailed": "Couldn’t save the moved cards. Move a card to try again.",
+    "deletedElsewhere": "Someone deleted this layout. New moves are no longer saved."
   },
   "autoLayout": {
     "done": "Tree rearranged",
