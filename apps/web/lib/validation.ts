@@ -103,3 +103,19 @@ export const updateLayoutSchema = z.object({
   (data) => Object.values(data).some((v) => v !== undefined),
   { message: 'At least one field must be provided' }
 );
+
+const layoutPointSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
+
+/** A change merged into a saved layout: only what it names is written (see lib/tree/merge-layout.ts). */
+export const patchLayoutSchema = z.object({
+  positions: z.record(z.string().min(1), layoutPointSchema).optional(),
+  fan: z.object({ cx: z.number().finite(), cy: z.number().finite() }).nullable().optional(),
+  nodeStyle: z.enum(['wide', 'compact']).optional(),
+  /** 'fill' only adds people the layout doesn't have yet. */
+  mode: z.enum(['set', 'fill']).optional(),
+}).refine(
+  ({ positions, fan, nodeStyle }) => positions !== undefined || fan !== undefined || nodeStyle !== undefined,
+  { message: 'At least one field must be provided' }
+);
+
+export type PatchLayoutData = z.infer<typeof patchLayoutSchema>;

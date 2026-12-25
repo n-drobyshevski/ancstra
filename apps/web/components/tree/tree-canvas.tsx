@@ -80,6 +80,8 @@ import {
 } from './tree-utils';
 import type { Point } from '@/lib/tree/tween-positions';
 import { useLatest, useNodeTween, usePendingPositions } from './use-node-tween';
+import { useLayoutSaver } from './use-layout-saver';
+import { useHasPermission } from '@/lib/auth/use-has-permission';
 import { withSavedPositions } from '@/lib/tree/place-new-nodes';
 import { useTreeTableFilters } from './use-tree-table-filters';
 import { trpc } from '@/lib/trpc/client';
@@ -351,8 +353,18 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
 
   // Layout management state
   const [layouts, setLayouts] = useState<{ id: string; name: string; isDefault: boolean }[]>([]);
-  const [activeLayoutId, setActiveLayoutId] = useState<string | null>(null);
-  const [activeLayoutName, setActiveLayoutName] = useState<string | null>(null);
+  const [activeLayoutId, setActiveLayoutId] = useState<string | null>(defaultLayout?.id ?? null);
+  const [activeLayoutName, setActiveLayoutName] = useState<string | null>(defaultLayout?.name ?? null);
+  // The layout is shared by the family, so a save names only what changed.
+  // Phones never save: they lay the tree out on every load with compact
+  // cards. Viewers may move cards, on their own screen only.
+  const canSaveLayout = useHasPermission('person:edit') && !isMobile;
+  const tLayout = useTranslations('tree.layout');
+  const layoutSaver = useLayoutSaver({
+    layoutId: activeLayoutId,
+    enabled: canSaveLayout,
+    onMovesFailed: () => toast.error(tLayout('movesFailed'), { id: 'tree-layout-moves' }),
+  });
 
   // URL-driven filter state (single source of truth; shared with table view).
   // The canvas's dim pipeline uses the URL filters directly via applyFilters().
@@ -395,6 +407,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     const existing = new Map(
       prev.filter((n) => n.type === 'person').map((n) => [n.id, n.position] as const),
     );
+    const pinned = takePendingPositions();
     const laid = withSavedPositions(
       applyDagreLayout(
         rawNodes,
@@ -406,7 +419,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       existing,
       rawEdges,
       cardSpacing(effectiveNodeStyle),
-      takePendingPositions(),
+      pinned,
     );
     const next = [
       ...laid.map((n) => ({
@@ -422,14 +435,14 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       // Drafts still being filled in stay on the canvas.
       ...prev.filter((n) => n.type === 'draftPerson' || n.type === 'draftFactsheet'),
     ];
-    // Keep the new people's places in the saved layout, as a drag would.
-    if (!isMobile && activeLayoutId && laid.some((n) => !existing.has(n.id))) {
-      void fetch(`/api/layouts/${activeLayoutId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ layoutData: serializeLayoutData(extractPositions(laid), getFanHub()) }),
-      });
-    }
+    // Keep the new people's places in the saved layout. A card this user
+    // dropped somewhere stays there. The others only fill gaps: every open
+    // canvas places them, and one of them may already have been moved.
+    const added = extractPositions(laid.filter((n) => !existing.has(n.id)));
+    const dropped = Object.fromEntries(Object.entries(added).filter(([id]) => pinned.has(id)));
+    const placed = Object.fromEntries(Object.entries(added).filter(([id]) => !pinned.has(id)));
+    layoutSaver.fill(placed);
+    layoutSaver.move(dropped);
 
     startTransition(() => {
       setNodes(next);
@@ -440,9 +453,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         return [...rawEdges, ...optimistic];
       });
     });
-  }, [treeData, rawNodes, rawEdges, getNodes, setNodes, setEdges, showGaps, effectiveNodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering, takePendingPositions, isMobile, activeLayoutId, getFanHub]);
-
-  const autoSaveRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  }, [treeData, rawNodes, rawEdges, getNodes, setNodes, setEdges, showGaps, effectiveNodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering, takePendingPositions, layoutSaver]);
 
   // Fetch the layouts LIST for the dropdown menu. The default layout's
   // positions are already applied via the server-preloaded `defaultLayout`
@@ -453,11 +464,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       .then((data) => {
         const list = data.layouts ?? [];
         setLayouts(list);
-        if (defaultLayout) {
-          setActiveLayoutId(defaultLayout.id);
-          setActiveLayoutName(defaultLayout.name);
-          return;
-        }
+        if (defaultLayout) return;
         // No DB layout. Migrate any pre-API localStorage layout into the API.
         if (typeof window !== 'undefined' && localStorage.getItem('ancstra-tree-layout')) {
           const stored = localStorage.getItem('ancstra-tree-layout');
@@ -489,31 +496,19 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       .then((data) => setLayouts(data.layouts ?? []));
   }, []);
 
-  // Debounced auto-save on drag
+  // Save the cards a drag (or the arrow keys) moved, and only those.
   const handleNodesChange: OnNodesChange = useCallback(
     (changes) => {
       onNodesChange(changes);
-      if (
-        activeLayoutId &&
-        changes.some(
-          (c) => c.type === 'position' && !('dragging' in c && c.dragging),
-        )
-      ) {
-        clearTimeout(autoSaveRef.current);
-        autoSaveRef.current = setTimeout(() => {
-          setNodes((currentNodes) => {
-            const positions = extractPositions(currentNodes);
-            fetch(`/api/layouts/${activeLayoutId}`, {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ layoutData: serializeLayoutData(positions, getFanHub()) }),
-            });
-            return currentNodes;
-          });
-        }, 2000);
+      const moved: Record<string, Point> = {};
+      for (const c of changes) {
+        if (c.type !== 'position' || c.dragging || !c.position) continue;
+        // Drafts and group frames are not part of a layout.
+        if (reactFlow.getNode(c.id)?.type === 'person') moved[c.id] = { x: c.position.x, y: c.position.y };
       }
+      layoutSaver.move(moved);
     },
-    [onNodesChange, setNodes, activeLayoutId, getFanHub],
+    [onNodesChange, reactFlow, layoutSaver],
   );
 
   const onNodeClick = useCallback(
@@ -615,39 +610,31 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   // an Undo after it must update that one.
   const getActiveLayoutId = useLatest(activeLayoutId);
 
-  // Saves positions to the active layout, or creates the default layout
-  // when there is none yet. Phones never save: they lay the tree out on
-  // every load with compact cards, and their positions would break the
-  // desktop layout everyone else loads.
+  // Saves an arrangement to the active layout, or creates the default layout
+  // when there is none yet.
   const saveLayoutPositions = useCallback(
     async (positions: Record<string, Point>, fan: FanHub | null) => {
-      if (isMobile) return;
-      const layoutData = serializeLayoutData(positions, fan);
-      const id = getActiveLayoutId();
+      if (!canSaveLayout) return;
+      if (getActiveLayoutId()) {
+        if (!(await layoutSaver.save({ positions, fan }))) toast.error(tAutoLayout('saveFailed'));
+        return;
+      }
       try {
-        const res = id
-          ? await fetch(`/api/layouts/${id}`, {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ layoutData }),
-            })
-          : await fetch('/api/layouts', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ name: 'Default', layoutData, isDefault: true }),
-            });
+        const res = await fetch('/api/layouts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: 'Default', layoutData: serializeLayoutData(positions, fan), isDefault: true }),
+        });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        if (!id) {
-          const layout = (await res.json()) as { id: string };
-          setActiveLayoutId(layout.id);
-          setActiveLayoutName('Default');
-          refreshLayouts();
-        }
+        const layout = (await res.json()) as { id: string };
+        setActiveLayoutId(layout.id);
+        setActiveLayoutName('Default');
+        refreshLayouts();
       } catch {
         toast.error(tAutoLayout('saveFailed'));
       }
     },
-    [isMobile, getActiveLayoutId, refreshLayouts, tAutoLayout],
+    [canSaveLayout, getActiveLayoutId, layoutSaver, refreshLayouts, tAutoLayout],
   );
 
   // Rows (the family layout) or the same rows bent into a fan. Both glide
@@ -752,21 +739,17 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     });
     // Persist the spread to the active saved layout so it survives reload.
     // Position-change events from setNodes don't fire React Flow's
-    // `position` change type (it only fires on user drag), so the
-    // debounced auto-save in handleNodesChange would miss this update.
-    if (autoSpreadEnabled && activeLayoutId && nudgedNodes.length > 0) {
-      const positions = extractPositions(nudgedNodes);
-      void fetch(`/api/layouts/${activeLayoutId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ layoutData: serializeLayoutData(positions, getFanHub()) }),
-      });
+    // `position` change type (it only fires on user drag), so
+    // handleNodesChange doesn't see this update.
+    if (autoSpreadEnabled && nudgedNodes.length > 0) {
+      void layoutSaver.save({ positions: extractPositions(nudgedNodes) });
     }
     setTimeout(() => fitView(isMobile ? { ...MOBILE_FIT, duration: 300 } : { padding: 0.2, duration: 300 }), 50);
-  }, [isMobile, setNodes, fitView, edges, activeLayoutId, userPrefs?.treeAutoSpread, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, effectiveNodeStyle, getFanHub, arrange]);
+  }, [isMobile, setNodes, fitView, edges, layoutSaver, userPrefs?.treeAutoSpread, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, effectiveNodeStyle, getFanHub, arrange]);
 
   const handleLoadLayout = useCallback(
     (id: string) => {
+      layoutSaver.flush();
       fetch(`/api/layouts/${id}`)
         .then((r) => r.json())
         .then((layout) => {
@@ -787,7 +770,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           setActiveLayoutName(layout.name);
         });
     },
-    [rawNodes, rawEdges, genealogicalOrdering, showGaps, isMobile, nodeStyle, moveNodesTo, fitView],
+    [rawNodes, rawEdges, genealogicalOrdering, showGaps, isMobile, nodeStyle, moveNodesTo, fitView, layoutSaver],
   );
 
   const handleSaveAsNew = useCallback(() => {
@@ -816,18 +799,13 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       toast.error('No active layout to update');
       return;
     }
-    setNodes((currentNodes) => {
-      const positions = extractPositions(currentNodes);
-      fetch(`/api/layouts/${activeLayoutId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ layoutData: serializeLayoutData(positions, getFanHub()) }),
-      }).then(() => {
-        toast.success('Layout updated');
-      });
-      return currentNodes;
+    // The canvas also holds group frames, which are not part of a layout.
+    const people = getNodes().filter((n) => n.type === 'person');
+    void layoutSaver.save({ positions: extractPositions(people), fan: getFanHub() }).then((ok) => {
+      if (ok) toast.success('Layout updated');
+      else toast.error(tAutoLayout('saveFailed'));
     });
-  }, [activeLayoutId, setNodes, getFanHub]);
+  }, [activeLayoutId, getNodes, getFanHub, layoutSaver, tAutoLayout]);
 
   const handleSetDefault = useCallback(() => {
     if (!activeLayoutId) return;

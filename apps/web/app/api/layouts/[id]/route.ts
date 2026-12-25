@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { treeLayouts } from '@ancstra/db';
 import { eq } from 'drizzle-orm';
-import { updateLayoutSchema } from '@/lib/validation';
+import { patchLayoutSchema, updateLayoutSchema } from '@/lib/validation';
+import { mergeLayout } from '@/lib/tree/merge-layout';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
 
 export async function GET(
@@ -74,9 +75,38 @@ export async function PUT(
       .where(eq(treeLayouts.id, id))
       .all();
 
-    revalidateTag('tree-layouts', 'max');
+    revalidateTag('tree-layouts', { expire: 0 });
 
     return NextResponse.json(updated);
+  } catch (error) {
+    return handleAuthError(error);
+  }
+}
+
+/** Merges moved cards, the fan or the card size into the layout; everything else in it stays. */
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { familyDb } = await withAuth('person:edit', request);
+
+    const { id } = await params;
+    const parsed = patchLayoutSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Validation failed', issues: parsed.error.issues },
+        { status: 400 }
+      );
+    }
+
+    if (!(await mergeLayout(familyDb, id, parsed.data))) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+
+    revalidateTag('tree-layouts', { expire: 0 });
+
+    return NextResponse.json({ success: true });
   } catch (error) {
     return handleAuthError(error);
   }
@@ -105,7 +135,7 @@ export async function DELETE(
       .where(eq(treeLayouts.id, id))
       .run();
 
-    revalidateTag('tree-layouts', 'max');
+    revalidateTag('tree-layouts', { expire: 0 });
 
     return NextResponse.json({ success: true });
   } catch (error) {

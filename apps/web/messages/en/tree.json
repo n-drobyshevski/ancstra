@@ -593,6 +593,9 @@
     "fan": "Fan",
     "list": "List"
   },
+  "layout": {
+    "movesFailed": "Couldn’t save the moved cards. Move a card to try again."
+  },
   "autoLayout": {
     "done": "Tree rearranged",
     "undo": "Undo",

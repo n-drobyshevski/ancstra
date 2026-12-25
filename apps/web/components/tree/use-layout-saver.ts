@@ -1,0 +1,55 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { LayoutSaveQueue, type LayoutChange } from '@/lib/tree/layout-save-queue';
+import type { Point } from '@/lib/tree/tween-positions';
+import { useLatest } from './use-node-tween';
+
+/**
+ * Saves changes to the open tree layout (see LayoutSaveQueue). Does nothing
+ * while no layout is open or `enabled` is false: phones lay the tree out on
+ * every load, and viewers may move cards on their own screen only.
+ *
+ * `onMovesFailed` runs when dragged cards could not be saved.
+ */
+export function useLayoutSaver({ layoutId, enabled, onMovesFailed }: {
+  layoutId: string | null;
+  enabled: boolean;
+  onMovesFailed: () => void;
+}) {
+  const getTarget = useLatest(enabled ? layoutId : null);
+  const getOnMovesFailed = useLatest(onMovesFailed);
+  const [queue] = useState(() => new LayoutSaveQueue(() => getOnMovesFailed()()));
+
+  // Don't lose the last drag when the page closes, or when the user goes
+  // somewhere else in the app.
+  useEffect(() => {
+    const leave = () => queue.leave();
+    window.addEventListener('pagehide', leave);
+    return () => {
+      window.removeEventListener('pagehide', leave);
+      leave();
+    };
+  }, [queue]);
+
+  const move = useCallback((positions: Record<string, Point>) => {
+    const id = getTarget();
+    if (id && Object.keys(positions).length > 0) queue.move(id, positions);
+  }, [queue, getTarget]);
+
+  const fill = useCallback((positions: Record<string, Point>) => {
+    const id = getTarget();
+    if (id && Object.keys(positions).length > 0) void queue.fill(id, positions);
+  }, [queue, getTarget]);
+
+  /** Resolves to false when the save failed, true when it worked or there was nothing to save to. */
+  const save = useCallback((change: LayoutChange): Promise<boolean> => {
+    const id = getTarget();
+    return id ? queue.save(id, change) : Promise.resolve(true);
+  }, [queue, getTarget]);
+
+  /** Sends waiting drags now, before switching to another layout. */
+  const flush = useCallback(() => queue.flush(), [queue]);
+
+  return useMemo(() => ({ move, fill, save, flush }), [move, fill, save, flush]);
+}
