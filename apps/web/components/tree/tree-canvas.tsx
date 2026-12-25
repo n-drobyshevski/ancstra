@@ -1476,9 +1476,10 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   // The fan bends its lines along the rings instead.
   const busLanes = useBusLanes(fanHub ? NO_EDGES : filteredEdges);
 
-  // Export helpers (mobile toolbar slot consumes these; desktop uses
-  // `<TreeExportMenu />` which calls the same hook).
-  const { exportPng, exportSvg, exportPdf } = useTreeExport();
+  // One export instance for the toolbar menu, the phone menu and the
+  // selection menu: while it runs, culling below is off (`exporting`).
+  const treeExport = useTreeExport();
+  const { exporting, exportPng, exportSvg, exportPdf } = treeExport;
 
   // ---------------------------------------------------------------------------
   // Right-click menu action handlers
@@ -1930,6 +1931,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         surnameHighlightStyle={highlightStyle}
         onSurnameHighlightStyleChange={onHighlightStyleChange ?? (() => {})}
         groupsEntry={<TreeGroupsEntry {...groupsEntryProps} />}
+        treeExport={treeExport}
         layouts={layouts}
         activeLayoutId={activeLayoutId}
         activeLayoutName={activeLayoutName}
@@ -2008,7 +2010,9 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           // Phones: never open so far out that names can't be read. A tree
           // wider than the screen is panned, as a map is.
           onInit={handleInit}
-          onlyRenderVisibleElements
+          // Off during an export: it copies the DOM, so culled cards would be
+          // missing from the file.
+          onlyRenderVisibleElements={!exporting}
           // A fan of a wide tree is much larger than its rows; let the view
           // zoom out far enough to show the whole fan.
           minZoom={fanHub ? 0.02 : 0.1}

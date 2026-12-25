@@ -51,7 +51,12 @@
     "exporting": "Exporting…",
     "png": "Export as PNG",
     "svg": "Export as SVG",
-    "pdf": "Export as PDF"
+    "pdf": "Export as PDF",
+    "done": "{format} exported",
+    "smallText": "This tree is very large, so names are small in the image. The SVG stays sharp at any zoom.",
+    "failed": "The tree could not be exported. Please try again.",
+    "empty": "There is nobody in the tree to export",
+    "emptySelection": "Nothing in the selection to export"
   },
   "topology": {
     "all": "All",
