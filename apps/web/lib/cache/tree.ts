@@ -28,6 +28,7 @@ export type DefaultTreeLayout = {
   id: string;
   name: string;
   layoutData: string;
+  updatedAt: string;
 };
 
 export async function getCachedDefaultLayout(
@@ -43,6 +44,7 @@ export async function getCachedDefaultLayout(
       id: treeLayouts.id,
       name: treeLayouts.name,
       layoutData: treeLayouts.layoutData,
+      updatedAt: treeLayouts.updatedAt,
     })
     .from(treeLayouts)
     .where(eq(treeLayouts.isDefault, true))

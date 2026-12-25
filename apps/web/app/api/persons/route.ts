@@ -6,6 +6,7 @@ import { parseDateToSort } from '@ancstra/shared';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
 import { personsCache } from '@/lib/persons/search-params';
 import { queryPersonsList } from '@/lib/persons/query-persons-list';
+import { expireTags } from '@/lib/cache/expire-tags';
 
 export async function POST(request: Request) {
   try {
@@ -83,9 +84,8 @@ export async function POST(request: Request) {
     });
 
     await refreshSummary(familyDb, personId);
-    revalidateTag('persons', 'max');
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    expireTags('tree-data', 'persons');
     revalidateTag('dashboard-stats', 'max');
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_added',

@@ -6,6 +6,7 @@ import { assemblePersonDetail } from '@/lib/queries';
 import { updatePersonSchema } from '@/lib/validation';
 import { parseDateToSort } from '@ancstra/shared';
 import { withAuth, withOptimisticLock, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
+import { expireTags } from '@/lib/cache/expire-tags';
 
 export async function GET(
   request: Request,
@@ -163,9 +164,8 @@ export async function PUT(
     await refreshSummary(familyDb, id);
     const updated = await assemblePersonDetail(familyDb, id);
     revalidateTag(`person-${id}`, 'max');
-    revalidateTag('persons', 'max');
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    expireTags('tree-data', 'persons');
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_edited',
       entityType: 'person',
@@ -203,9 +203,8 @@ export async function DELETE(
 
     await refreshSummary(familyDb, id);
     revalidateTag(`person-${id}`, 'max');
-    revalidateTag('persons', 'max');
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    expireTags('tree-data', 'persons');
     revalidateTag('dashboard-stats', 'max');
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_deleted',

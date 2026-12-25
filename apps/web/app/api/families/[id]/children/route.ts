@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { persons, families, children, addChildToFamily, refreshRelatedSummaries } from '@ancstra/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { addChildSchema } from '@/lib/validation';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
+import { expireTags } from '@/lib/cache/expire-tags';
 
 export async function POST(
   request: Request,
@@ -74,8 +74,7 @@ export async function POST(
     await addChildToFamily(familyDb, familyId, data.personId);
     await refreshRelatedSummaries(familyDb, data.personId);
 
-    revalidateTag('tree-data', 'max');
-    revalidateTag('persons', 'max');
+    expireTags('tree-data', 'persons');
     await logAndInvalidate(centralDb, ctx, {
       action: 'relationship_added',
       entityType: 'family',

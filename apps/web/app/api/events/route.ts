@@ -5,6 +5,7 @@ import { eq, sql } from 'drizzle-orm';
 import { createEventSchema } from '@/lib/validation';
 import { parseDateToSort } from '@ancstra/shared';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { expireTags } from '@/lib/cache/expire-tags';
 
 export async function POST(request: Request) {
   try {
@@ -64,9 +65,8 @@ export async function POST(request: Request) {
     if (data.personId) {
       await refreshSummary(familyDb, data.personId);
     }
-    revalidateTag('persons', 'max');
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    expireTags('tree-data', 'persons');
     revalidateTag('dashboard-stats', 'max');
     return NextResponse.json(created, { status: 201 });
   } catch (error) {

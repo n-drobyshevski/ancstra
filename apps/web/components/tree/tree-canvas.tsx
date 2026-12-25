@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
   ReactFlow,
   MiniMap,
@@ -49,8 +49,9 @@ import { PersonThreadsModal } from '@/components/research/threads/person-threads
 import {
   treeDataToFlow,
   applyDagreLayout,
-  applyPositionMap,
   extractPositions,
+  mergeServerEdges,
+  positionNodes,
   relaxOverlapsByRank,
   rescaleSpacingByMode,
   validateConnection,
@@ -84,6 +85,9 @@ import type { DefaultTreeLayout } from '@/lib/cache/tree';
 import type { ProposedRelationshipForCanvas } from '@/lib/queries';
 import { useTreeViewPrefs } from '@/lib/tree/use-tree-view-prefs';
 import { useTreeExport } from '@/lib/tree/use-tree-export';
+import { useLayoutAutosave, type SavedLayout } from '@/lib/tree/use-layout-autosave';
+import { unfinishedDeletes } from '@/lib/tree/unfinished-deletes';
+import { useHasPermission } from '@/lib/auth/use-has-permission';
 import { computeColoringMap, SURNAME_TONE } from '@/lib/tree/coloring';
 import { computeSurnameHighlightSet } from '@/lib/tree/surname-highlight';
 import type { SurnameHighlightStyle } from '@/lib/tree/view-prefs-storage';
@@ -206,41 +210,36 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     }
     return 'wide';
   });
-  // First render: dagre auto-layout for sane defaults, then overlay any saved
-  // positions on top. Persons present in the tree but not in the saved layout
-  // (e.g. recently added) keep their dagre-computed positions instead of
-  // collapsing to (0,0).
-  const initialNodes = useMemo(() => {
-    const initShowDates = readShowDates() ?? true;
-    const initShowLivingIndicator = readShowLivingIndicator() ?? true;
-    const initShowCitations = readShowCitations() ?? false;
-    const laid = applyDagreLayout(
+  // First render: everyone goes where the saved layout put them. Auto layout
+  // only finds a spot for people that layout has never seen; those spots are
+  // then saved too (see the layouts effect), so nothing moves on later loads.
+  const [initialNodes] = useState(() => {
+    const viewData = {
+      nodeStyle: initStyle,
+      showDates: readShowDates() ?? true,
+      showLivingIndicator: readShowLivingIndicator() ?? true,
+      showCitations: readShowCitations() ?? false,
+    };
+    return positionNodes(
       rawNodes,
       rawEdges,
+      defaultLayout ? parseLayoutData(defaultLayout.layoutData).positions : {},
       undefined,
       initStyle,
       { genealogicalOrdering },
-    ).map((n) =>
-      n.type === 'person'
-        ? {
-            ...n,
-            data: {
-              ...n.data,
-              nodeStyle: initStyle,
-              showDates: initShowDates,
-              showLivingIndicator: initShowLivingIndicator,
-              showCitations: initShowCitations,
-            },
-          }
-        : n,
-    );
-    if (!defaultLayout) return laid;
-    const { positions } = parseLayoutData(defaultLayout.layoutData);
-    return applyPositionMap(laid, positions);
-  }, [rawNodes, rawEdges, initStyle, defaultLayout, genealogicalOrdering]);
+    ).map((n) => ({ ...n, data: { ...n.data, ...viewData } }));
+  });
 
-  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
+  const [nodes, setNodes, onNodesChange] = useNodesState<Node>(initialNodes);
+  // Latest committed nodes, for code that runs outside render (layout saves).
+  const nodesRef = useRef(nodes);
+  useLayoutEffect(() => { nodesRef.current = nodes; }, [nodes]);
   const [edges, setEdges, onEdgesChange] = useEdgesState(rawEdges);
+  // Relationships removed on screen but not yet confirmed by the server:
+  // waiting out the undo window, or with the request in flight.
+  const pendingDeletesRef = useRef(
+    new Map<string, { edge: Edge; sent: boolean; timer?: ReturnType<typeof setTimeout>; toastId?: string | number }>(),
+  );
 
   // Active research thread overlay: when a thread is set, persons it has
   // touched get a `threadOverlay: 'highlighted'`, others get `'dimmed'`.
@@ -295,9 +294,11 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
   } | null>(null);
 
   // Layout management state
-  const [layouts, setLayouts] = useState<{ id: string; name: string; isDefault: boolean }[]>([]);
-  const [activeLayoutId, setActiveLayoutId] = useState<string | null>(null);
-  const [activeLayoutName, setActiveLayoutName] = useState<string | null>(null);
+  const [layouts, setLayouts] = useState<(SavedLayout & { isDefault: boolean })[]>([]);
+  const [activeLayoutId, setActiveLayoutId] = useState<string | null>(defaultLayout?.id ?? null);
+  const [activeLayoutName, setActiveLayoutName] = useState<string | null>(defaultLayout?.name ?? null);
+  // `updatedAt` of the layout on screen, to notice a newer saved copy.
+  const layoutVersionRef = useRef(defaultLayout?.updatedAt);
 
   // URL-driven filter state (single source of truth; shared with table view).
   // The legacy nested-boolean shape is derived for the toolbar's inline
@@ -326,29 +327,48 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
   const { qualityData } = useQualityData(showGaps, treeData.persons);
   const [, startTransition] = useTransition();
 
+  const refreshLayouts = useCallback(async () => {
+    const data: { layouts?: (SavedLayout & { isDefault: boolean })[] } =
+      await fetch('/api/layouts').then((r) => r.json());
+    const list = data.layouts ?? [];
+    setLayouts(list);
+    return list;
+  }, []);
+
+  const canEditLayout = useHasPermission('person:edit');
+  const { scheduleSave: scheduleLayoutSave, flushSave: flushLayoutSave } = useLayoutAutosave({
+    layoutId: activeLayoutId,
+    canSave: canEditLayout,
+    getLayoutData: () => serializeLayoutData(extractPositions(nodesRef.current)),
+    onSaved: (layout) => {
+      layoutVersionRef.current = layout.updatedAt;
+      setActiveLayoutId(layout.id);
+      setActiveLayoutName(layout.name);
+      if (layout.id !== activeLayoutId) void refreshLayouts();
+    },
+  });
+
   // Sync nodes/edges when treeData changes (after router.refresh)
   const treeDataRef = useRef(treeData);
   useEffect(() => {
     if (treeDataRef.current === treeData) return;
     treeDataRef.current = treeData;
 
+    const onScreen = new Set(nodesRef.current.map((n) => n.id));
+    // Keep a new person where they first appear.
+    if (!isMobile && rawNodes.some((n) => !onScreen.has(n.id))) scheduleLayoutSave();
+
     startTransition(() => {
-      // Preserve existing node positions
-      setNodes((prev) => {
-        const posMap: Record<string, { x: number; y: number }> = {};
-        for (const n of prev) {
-          if (n.type !== 'draftPerson') posMap[n.id] = n.position;
-        }
-        const laid = applyDagreLayout(
+      setNodes((prev) =>
+        positionNodes(
           rawNodes,
           rawEdges,
+          extractPositions(prev),
           showGaps ? 82 : undefined,
           effectiveNodeStyle,
           { genealogicalOrdering },
-        );
-        return laid.map((n) => ({
+        ).map((n) => ({
           ...n,
-          position: posMap[n.id] ?? n.position,
           data: {
             ...n.data,
             nodeStyle: effectiveNodeStyle,
@@ -356,16 +376,11 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
             showLivingIndicator: prefs.showLivingIndicator,
             showCitations: prefs.showCitations,
           },
-        }));
-      });
-      // Replace with server edges, keeping any optimistic edges not yet in server data
-      setEdges((prev) => {
-        const serverIds = new Set(rawEdges.map(e => e.id));
-        const optimistic = prev.filter(e => !serverIds.has(e.id));
-        return [...rawEdges, ...optimistic];
-      });
+        })),
+      );
+      setEdges((prev) => mergeServerEdges(prev, rawEdges, pendingDeletesRef.current));
     });
-  }, [treeData, rawNodes, rawEdges, setNodes, setEdges, showGaps, effectiveNodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering]);
+  }, [treeData, rawNodes, rawEdges, setNodes, setEdges, showGaps, effectiveNodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering, isMobile, scheduleLayoutSave]);
 
   // Toggle one key in either the sex or living facet, mirroring the URL-array
   // semantics from tree-layout's mobile bar: empty array OR full array means
@@ -400,85 +415,85 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     [filters.sex, filters.living, updateFilters],
   );
 
-  const autoSaveRef = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const applyPositions = useCallback(
+    (positions: Record<string, { x: number; y: number }>) => {
+      // Applying a saved layout does NOT change the user's node-style
+      // preference: style is per browser, not part of the layout snapshot.
+      setNodes(
+        positionNodes(rawNodes, rawEdges, positions, showGaps ? 82 : undefined, effectiveNodeStyle, { genealogicalOrdering })
+          .map((n) => ({ ...n, data: { ...n.data, nodeStyle: effectiveNodeStyle, showDates: prefs.showDates, showLivingIndicator: prefs.showLivingIndicator, showCitations: prefs.showCitations } })),
+      );
+    },
+    [rawNodes, rawEdges, setNodes, showGaps, effectiveNodeStyle, genealogicalOrdering, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations],
+  );
 
-  // Fetch the layouts LIST for the dropdown menu. The default layout's
-  // positions are already applied via the server-preloaded `defaultLayout`
-  // prop (see `initialNodes`) so there is no async re-positioning here.
+  const handleLoadLayout = useCallback(
+    async (id: string) => {
+      await flushLayoutSave();
+      const layout: SavedLayout & { layoutData: string } =
+        await fetch(`/api/layouts/${id}`).then((r) => r.json());
+      const { positions } = parseLayoutData(layout.layoutData);
+      applyPositions(positions);
+      layoutVersionRef.current = layout.updatedAt;
+      setActiveLayoutId(layout.id);
+      setActiveLayoutName(layout.name);
+      return positions;
+    },
+    [applyPositions, flushLayoutSave],
+  );
+
+  // Fetch the layouts list for the menu, and make sure every position on
+  // screen is a saved one. Both canvases (desktop, mobile) are mounted at
+  // once, so only the desktop one writes.
   useEffect(() => {
-    fetch('/api/layouts')
-      .then((r) => r.json())
-      .then((data) => {
-        const list = data.layouts ?? [];
-        setLayouts(list);
-        if (defaultLayout) {
-          setActiveLayoutId(defaultLayout.id);
-          setActiveLayoutName(defaultLayout.name);
-          return;
-        }
-        // No DB layout. Migrate any pre-API localStorage layout into the API.
-        if (typeof window !== 'undefined' && localStorage.getItem('ancstra-tree-layout')) {
-          const stored = localStorage.getItem('ancstra-tree-layout');
-          if (stored) {
-            const { positions } = parseLayoutData(stored);
-            const positioned = applyPositionMap(rawNodes, positions);
-            setNodes(positioned.map(n => n.type === 'person' ? { ...n, data: { ...n.data, nodeStyle: effectiveNodeStyle, showDates: prefs.showDates, showLivingIndicator: prefs.showLivingIndicator, showCitations: prefs.showCitations } } : n));
-            fetch('/api/layouts', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ name: 'Default', layoutData: stored, isDefault: true }),
-            })
-              .then((r) => r.json())
-              .then((layout) => {
-                setActiveLayoutId(layout.id);
-                setActiveLayoutName('Default');
-                setLayouts([{ id: layout.id, name: 'Default', isDefault: true }]);
-              });
-            localStorage.removeItem('ancstra-tree-layout');
-          }
-        }
-      });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    const syncLayouts = async () => {
+      const current = (await refreshLayouts()).find((l) => l.isDefault);
 
-  // Helper to refresh the layouts list
-  const refreshLayouts = useCallback(() => {
-    fetch('/api/layouts')
-      .then((r) => r.json())
-      .then((data) => setLayouts(data.layouts ?? []));
-  }, []);
+      if (!current) {
+        if (isMobile || !canEditLayout) return;
+        // Migrate a layout stored in this browser before the API existed.
+        const legacy = localStorage.getItem('ancstra-tree-layout');
+        if (legacy) {
+          applyPositions(parseLayoutData(legacy).positions);
+          localStorage.removeItem('ancstra-tree-layout');
+        }
+        scheduleLayoutSave();
+        return;
+      }
 
-  // Debounced auto-save on drag
+      // Browsing a different saved layout: leave it alone.
+      if (activeLayoutId && activeLayoutId !== current.id) return;
+      // The page payload can be older than the last save (router cache).
+      const positions =
+        current.id === activeLayoutId && current.updatedAt === layoutVersionRef.current
+          ? extractPositions(nodesRef.current)
+          : await handleLoadLayout(current.id);
+      const saved = defaultLayout && current.updatedAt === defaultLayout.updatedAt
+        ? parseLayoutData(defaultLayout.layoutData).positions
+        : positions;
+      if (!isMobile && rawNodes.some((n) => !saved[n.id])) scheduleLayoutSave();
+    };
+    syncLayouts().catch(() => {
+      // Offline or signed out: the canvas keeps the positions it has.
+    });
+  }, [canEditLayout]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Auto-save after a drag (or keyboard move) ends.
   const handleNodesChange: OnNodesChange = useCallback(
     (changes) => {
       onNodesChange(changes);
-      if (
-        activeLayoutId &&
-        changes.some(
-          (c) => c.type === 'position' && !('dragging' in c && c.dragging),
-        )
-      ) {
-        clearTimeout(autoSaveRef.current);
-        autoSaveRef.current = setTimeout(() => {
-          setNodes((currentNodes) => {
-            const positions = extractPositions(currentNodes);
-            fetch(`/api/layouts/${activeLayoutId}`, {
-              method: 'PUT',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ layoutData: serializeLayoutData(positions) }),
-            });
-            return currentNodes;
-          });
-        }, 2000);
-      }
+      if (changes.some((c) => c.type === 'position' && !c.dragging)) scheduleLayoutSave();
     },
-    [onNodesChange, setNodes, activeLayoutId],
+    [onNodesChange, scheduleLayoutSave],
   );
 
   const onNodeClick = useCallback(
-    (_event: React.MouseEvent, node: Node) => {
+    (event: React.MouseEvent, node: Node) => {
+      setContextMenu(null);
+      // Shift+click only adds to / removes from the selection.
+      if (event.shiftKey) return;
       const person = treeData.persons.find((p) => p.id === node.id);
       if (person) onSelectPerson(person);
-      setContextMenu(null);
     },
     [treeData, onSelectPerson],
   );
@@ -557,31 +572,8 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
       n.type === 'person' ? { ...n, data: { ...n.data, nodeStyle: effectiveNodeStyle, showDates: prefs.showDates, showLivingIndicator: prefs.showLivingIndicator, showCitations: prefs.showCitations } } : n,
     );
     setNodes(newNodes);
-
-    // Persist immediately so the auto-layout survives navigation/reload.
-    // setNodes is queued — extract from `newNodes` directly, not from state.
-    const layoutData = serializeLayoutData(extractPositions(newNodes));
-
-    if (activeLayoutId) {
-      void fetch(`/api/layouts/${activeLayoutId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ layoutData }),
-      });
-    } else {
-      void fetch('/api/layouts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: 'Default', layoutData, isDefault: true }),
-      })
-        .then((r) => r.json())
-        .then((layout: { id: string }) => {
-          setActiveLayoutId(layout.id);
-          setActiveLayoutName('Default');
-          refreshLayouts();
-        });
-    }
-  }, [rawNodes, rawEdges, setNodes, showGaps, effectiveNodeStyle, activeLayoutId, refreshLayouts, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering]);
+    scheduleLayoutSave();
+  }, [rawNodes, rawEdges, setNodes, showGaps, effectiveNodeStyle, scheduleLayoutSave, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering]);
 
   const handleNodeStyleChange = useCallback((style: NodeStyle) => {
     // Capture the current mode BEFORE setNodeStyle commits — rescaling
@@ -591,7 +583,6 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     setNodeStyle(style);
     writeNodeStylePreference(style);
     const autoSpreadEnabled = userPrefs?.treeAutoSpread ?? true;
-    let nudgedNodes: Node[] = [];
     setNodes(nds => {
       const restyled = nds.map(n =>
         n.type === 'person'
@@ -622,53 +613,24 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
       //      than ideal which is visually imperceptible — no tighten pass
       //      needed (a tighten with re-centering would re-introduce the
       //      cross-rank misalignment we just spent rescale to avoid).
-      const next = autoSpreadEnabled
+      return autoSpreadEnabled
         ? relaxOverlapsByRank(
             rescaleSpacingByMode(restyled, prevStyle, style),
             edges,
             style,
           )
         : restyled;
-      nudgedNodes = next;
-      return next;
     });
-    // Persist the spread to the active saved layout so it survives reload.
-    // Position-change events from setNodes don't fire React Flow's
-    // `position` change type (it only fires on user drag), so the
-    // debounced auto-save in handleNodesChange would miss this update.
-    if (autoSpreadEnabled && activeLayoutId && nudgedNodes.length > 0) {
-      const positions = extractPositions(nudgedNodes);
-      void fetch(`/api/layouts/${activeLayoutId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ layoutData: serializeLayoutData(positions) }),
-      });
-    }
+    // setNodes doesn't fire React Flow's `position` change (only drags do), so
+    // handleNodesChange would miss the new spacing.
+    if (autoSpreadEnabled) scheduleLayoutSave();
     setTimeout(() => fitView({ padding: 0.2, duration: 300 }), 50);
-  }, [setNodes, fitView, edges, activeLayoutId, userPrefs?.treeAutoSpread, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, effectiveNodeStyle]);
-
-  const handleLoadLayout = useCallback(
-    (id: string) => {
-      fetch(`/api/layouts/${id}`)
-        .then((r) => r.json())
-        .then((layout) => {
-          const { positions } = parseLayoutData(layout.layoutData);
-          // Loading a saved layout applies its positions but does NOT change
-          // the user's node-style preference — style is a separate per-browser
-          // preference, not a property of the layout snapshot.
-          const style = isMobile ? 'compact' : nodeStyle;
-          const positioned = applyPositionMap(rawNodes, positions);
-          setNodes(positioned.map(n => n.type === 'person' ? { ...n, data: { ...n.data, nodeStyle: style, showDates: prefs.showDates, showLivingIndicator: prefs.showLivingIndicator, showCitations: prefs.showCitations } } : n));
-          setActiveLayoutId(layout.id);
-          setActiveLayoutName(layout.name);
-        });
-    },
-    [rawNodes, setNodes, isMobile, nodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations],
-  );
+  }, [setNodes, fitView, edges, scheduleLayoutSave, userPrefs?.treeAutoSpread, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, effectiveNodeStyle]);
 
   const handleSaveAsNew = useCallback(() => {
     const name = prompt('Layout name:');
     if (!name) return;
+    void flushLayoutSave(); // unsaved moves belong to the layout being left
     setNodes((currentNodes) => {
       const positions = extractPositions(currentNodes);
       fetch('/api/layouts', {
@@ -685,7 +647,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
         });
       return currentNodes;
     });
-  }, [setNodes, refreshLayouts]);
+  }, [setNodes, refreshLayouts, flushLayoutSave]);
 
   const handleUpdateLayout = useCallback(() => {
     if (!activeLayoutId) {
@@ -728,16 +690,19 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     });
   }, [activeLayoutId, activeLayoutName, refreshLayouts]);
 
-  const handleDeleteLayout = useCallback(() => {
+  const handleDeleteLayout = useCallback(async () => {
     if (!activeLayoutId) return;
     if (!confirm('Delete this layout?')) return;
-    fetch(`/api/layouts/${activeLayoutId}`, { method: 'DELETE' }).then(() => {
-      setActiveLayoutId(null);
-      setActiveLayoutName(null);
-      refreshLayouts();
-      toast.success('Layout deleted');
-    });
-  }, [activeLayoutId, refreshLayouts]);
+    await flushLayoutSave();
+    await fetch(`/api/layouts/${activeLayoutId}`, { method: 'DELETE' });
+    setActiveLayoutId(null);
+    setActiveLayoutName(null);
+    toast.success('Layout deleted');
+    // Go back to the default layout. Staying on the deleted positions would
+    // write them over the default with the next move.
+    const fallback = (await refreshLayouts()).find((l) => l.isDefault);
+    if (fallback) await handleLoadLayout(fallback.id);
+  }, [activeLayoutId, refreshLayouts, flushLayoutSave, handleLoadLayout]);
 
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault();
@@ -894,59 +859,92 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     finally { connectionLock.unlock(source, target, type); }
   }, [setEdges, connectionLock, router]);
 
-  // Shared delete helper with undo support
-  const pendingDeletesRef = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  // Delete with an undo window: the line goes at once, the request waits 5 s.
+  const commitDelete = useCallback(async (edge: Edge) => {
+    const pending = pendingDeletesRef.current;
+    const entry = pending.get(edge.id);
+    if (!entry || entry.sent) return;
+    entry.sent = true;
+    clearTimeout(entry.timer);
+    if (entry.toastId !== undefined) toast.dismiss(entry.toastId); // too late to undo
+
+    const { familyId } = edge.data as { familyId: string };
+    let error: string | null = null;
+    try {
+      const res = await fetch(
+        edge.type === 'partner'
+          ? `/api/families/${familyId}`
+          : `/api/families/${familyId}/children/${edge.target}`,
+        { method: 'DELETE', keepalive: true },
+      );
+      if (!res.ok && res.status !== 404) error = classifyApiError(res);
+    } catch {
+      error = 'Network error — check your connection';
+    }
+    pending.delete(edge.id);
+    unfinishedDeletes.remove(edge.id);
+    if (error) {
+      toast.error(error);
+      setEdges(eds => [...eds, edge]);
+    } else {
+      router.refresh();
+    }
+  }, [setEdges, router]);
 
   const deleteRelationship = useCallback((edge: Edge) => {
-    const edgeType = edge.type;
     const familyId = (edge.data as { familyId?: string })?.familyId;
-    if (!familyId) return;
+    if (!familyId || (edge.type !== 'partner' && edge.type !== 'parentChild')) return;
+    if (edge.type === 'partner') {
+      // The server deletes the whole family record, child links included.
+      const childCount = treeDataRef.current.childLinks.filter((l) => l.familyId === familyId).length;
+      if (childCount > 0 && !confirm(
+        `This also disconnects ${childCount === 1 ? '1 child' : `${childCount} children`} from both parents. Delete the relationship?`,
+      )) return;
+    }
 
-    // Optimistic: remove edge immediately
     setEdges(eds => eds.filter(e => e.id !== edge.id));
-
-    const timeoutId = setTimeout(async () => {
-      pendingDeletesRef.current.delete(edge.id);
-      try {
-        let res: Response;
-        if (edgeType === 'partner') {
-          res = await fetch(`/api/families/${familyId}`, { method: 'DELETE' });
-        } else if (edgeType === 'parentChild') {
-          res = await fetch(`/api/families/${familyId}/children/${edge.target}`, { method: 'DELETE' });
-        } else return;
-        if (!res.ok && res.status !== 404) {
-          toast.error(classifyApiError(res));
-          setEdges(eds => [...eds, edge]);
-        } else {
-          router.refresh();
-        }
-      } catch {
-        toast.error('Network error — check your connection');
-        setEdges(eds => [...eds, edge]);
-      }
-    }, 5000);
-
-    pendingDeletesRef.current.set(edge.id, timeoutId);
-
-    toast('Relationship removed', {
+    const toastId = toast('Relationship removed', {
       duration: 5000,
       action: {
         label: 'Undo',
         onClick: () => {
-          const tid = pendingDeletesRef.current.get(edge.id);
-          if (tid) { clearTimeout(tid); pendingDeletesRef.current.delete(edge.id); }
+          const entry = pendingDeletesRef.current.get(edge.id);
+          if (!entry || entry.sent) return;
+          clearTimeout(entry.timer);
+          pendingDeletesRef.current.delete(edge.id);
+          unfinishedDeletes.remove(edge.id);
           setEdges(eds => [...eds, edge]);
         },
       },
     });
-  }, [setEdges, router]);
+    unfinishedDeletes.add(edge, isMobile ? 'mobile' : 'desktop');
+    pendingDeletesRef.current.set(edge.id, {
+      edge,
+      sent: false,
+      timer: setTimeout(() => { void commitDelete(edge); }, 5000),
+      toastId,
+    });
+  }, [setEdges, commitDelete, isMobile]);
 
-  // Clean up pending deletes on unmount
+  // Leaving the page ends the undo window: send the delete, don't drop it.
+  // After a reload, finish whatever the previous page could not.
   useEffect(() => {
-    return () => {
-      for (const tid of pendingDeletesRef.current.values()) clearTimeout(tid);
+    const pending = pendingDeletesRef.current;
+    for (const edge of unfinishedDeletes.list(isMobile ? 'mobile' : 'desktop')) {
+      if (pending.has(edge.id)) continue;
+      pending.set(edge.id, { edge, sent: false });
+      setEdges(eds => eds.filter(e => e.id !== edge.id));
+      void commitDelete(edge);
+    }
+    const commitAll = () => {
+      for (const { edge } of [...pending.values()]) void commitDelete(edge);
     };
-  }, []);
+    window.addEventListener('pagehide', commitAll);
+    return () => {
+      window.removeEventListener('pagehide', commitAll);
+      commitAll();
+    };
+  }, [commitDelete, setEdges, isMobile]);
 
   // Edge disconnect-by-drag: drag an edge endpoint to empty canvas to delete it
   const edgeReconnectSuccessful = useRef(true);
@@ -1617,7 +1615,15 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           the top of the tree. `touch-none` would also work but it disables
           native scroll on the wrapper itself; React Flow handles its own
           touch interaction so we leave it browser-default. */}
-      <div className="flex-1 relative overflow-hidden overscroll-contain">
+      <div
+        className="flex-1 relative overflow-hidden overscroll-contain"
+        onPointerDownCapture={(e) => {
+          // Shift does two things in React Flow: click adds to the selection,
+          // drag draws a selection box. Without this, a click on a person that
+          // slips by a pixel starts a box and clears the selection.
+          if (e.shiftKey && (e.target as Element).closest('.react-flow__node')) e.stopPropagation();
+        }}
+      >
         <ReactFlow
           aria-label="Family tree"
           proOptions={{ hideAttribution: true }}

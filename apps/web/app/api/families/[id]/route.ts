@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { families, children, refreshSummary, type FamilyDatabase } from '@ancstra/db';
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { updateFamilySchema } from '@/lib/validation';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { expireTags } from '@/lib/cache/expire-tags';
 
 async function getPersonListItemsBatch(
   db: FamilyDatabase,
@@ -139,8 +139,7 @@ export async function PUT(
     }
 
     const [updated] = await familyDb.select().from(families).where(eq(families.id, id)).all();
-    revalidateTag('tree-data', 'max');
-    revalidateTag('persons', 'max');
+    expireTags('tree-data', 'persons');
     return NextResponse.json(updated);
   } catch (error) {
     return handleAuthError(error);
@@ -178,8 +177,7 @@ export async function DELETE(
 
     if (existing.partner1Id) await refreshSummary(familyDb, existing.partner1Id);
     if (existing.partner2Id) await refreshSummary(familyDb, existing.partner2Id);
-    revalidateTag('tree-data', 'max');
-    revalidateTag('persons', 'max');
+    expireTags('tree-data', 'persons');
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleAuthError(error);

@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { treeLayouts } from '@ancstra/db';
 import { eq } from 'drizzle-orm';
 import { updateLayoutSchema } from '@/lib/validation';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { expireTags } from '@/lib/cache/expire-tags';
 
 export async function GET(
   request: Request,
@@ -74,7 +74,7 @@ export async function PUT(
       .where(eq(treeLayouts.id, id))
       .all();
 
-    revalidateTag('tree-layouts', 'max');
+    expireTags('tree-layouts');
 
     return NextResponse.json(updated);
   } catch (error) {
@@ -105,7 +105,7 @@ export async function DELETE(
       .where(eq(treeLayouts.id, id))
       .run();
 
-    revalidateTag('tree-layouts', 'max');
+    expireTags('tree-layouts');
 
     return NextResponse.json({ success: true });
   } catch (error) {

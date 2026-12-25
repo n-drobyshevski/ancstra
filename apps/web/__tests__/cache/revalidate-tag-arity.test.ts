@@ -18,6 +18,11 @@ import * as ts from 'typescript';
  *   2. The second argument is the string literal 'max'. (Allowing a
  *      different profile would be a deliberate decision deserving a
  *      separate code change + this test update.)
+ *      One deliberate exception: `lib/cache/expire-tags.ts` passes
+ *      `{ expire: 0 }`, because the tree canvas refreshes right after a
+ *      write and stale-while-revalidate brought deleted relationships back.
+ *   3. Tags the canvas re-reads after a write go through `expireTags`,
+ *      never through `revalidateTag(tag, 'max')`.
  *
  * Both halves trip if someone yo-yo's the pattern again or copies a
  * single-arg call from older code.
@@ -27,6 +32,7 @@ import * as ts from 'typescript';
 
 const APPS_WEB = join(__dirname, '..', '..');
 const SCAN_ROOTS = ['app', 'lib', 'server', 'components'];
+const EXPIRE_NOW_HELPER = join(APPS_WEB, 'lib', 'cache', 'expire-tags.ts');
 
 function* walkTsFiles(dir: string): Generator<string> {
   for (const entry of readdirSync(dir)) {
@@ -129,7 +135,9 @@ describe("revalidateTag — Next.js 16 (tag, 'max') signature", () => {
   it("every revalidateTag(...) call passes the literal 'max' as its second argument", () => {
     // Catches drift to an alternate profile (e.g., 'minutes') — that's a
     // deliberate semantic change deserving a separate review.
-    const violators = sites.filter((s) => s.argCount === 2 && !s.secondArgIsMaxLiteral);
+    const violators = sites.filter(
+      (s) => s.argCount === 2 && !s.secondArgIsMaxLiteral && s.filePath !== EXPIRE_NOW_HELPER,
+    );
     if (violators.length > 0) {
       const detail = violators
         .map((v) => `  ${relative(APPS_WEB, v.filePath).split(sep).join('/')}:${v.line} — second arg = ${v.secondArgText}`)
@@ -137,6 +145,23 @@ describe("revalidateTag — Next.js 16 (tag, 'max') signature", () => {
       throw new Error(
         `revalidateTag's second argument must be the string literal 'max'. ` +
           `Found ${violators.length} non-'max' second arg(s):\n${detail}`,
+      );
+    }
+    expect(violators).toHaveLength(0);
+  });
+
+  it('the expireTags helper expires immediately', () => {
+    const helper = sites.filter((s) => s.filePath === EXPIRE_NOW_HELPER);
+    expect(helper.map((s) => s.secondArgText)).toEqual(['{ expire: 0 }']);
+  });
+
+  it('tree tags are never revalidated with stale-while-revalidate', () => {
+    const violators = sites.filter((s) =>
+      /revalidateTag\(\s*['"](tree-data|persons|tree-layouts)['"]/.test(s.text),
+    );
+    if (violators.length > 0) {
+      throw new Error(
+        `Use expireTags() from lib/cache/expire-tags for tree tags:\n${violators.map(formatViolator).join('\n')}`,
       );
     }
     expect(violators).toHaveLength(0);

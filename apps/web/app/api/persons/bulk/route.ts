@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
 import { resolveScope, RESOLVE_SCOPE_HARD_CAP } from '@/lib/persons/resolve-scope';
 import { bulkDeletePersons } from '@/lib/persons/bulk-delete';
+import { expireTags } from '@/lib/cache/expire-tags';
 
 const PersonsFiltersSchema = z.object({
   q: z.string().default(''),
@@ -88,9 +89,8 @@ export async function POST(request: Request) {
     const { affected } = await bulkDeletePersons(familyDb, ids);
 
     // Cache invalidation: broad tags cover all per-person entries
-    revalidateTag('persons', 'max');
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    expireTags('tree-data', 'persons');
     revalidateTag('dashboard-stats', 'max');
 
     // Single audit log entry per bulk op (Q4)

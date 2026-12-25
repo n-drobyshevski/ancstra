@@ -923,6 +923,91 @@ export function applyPositionMap(
   });
 }
 
+type PositionMap = Record<string, { x: number; y: number }>;
+
+/**
+ * Put every node where it was saved. Auto layout only runs to find a spot for
+ * people the saved layout has never seen; nobody with a saved position moves.
+ *
+ * A new person keeps the offset auto layout gives them relative to an
+ * already-placed relative, then shifts right past any card in the way. With
+ * nothing saved at all, this is plain auto layout.
+ */
+export function positionNodes(
+  nodes: Node[],
+  edges: Edge[],
+  saved: PositionMap,
+  nodeHeight?: number,
+  nodeStyle: NodeStyle = 'wide',
+  opts?: LayoutOpts,
+): Node[] {
+  if (nodes.every((n) => saved[n.id])) return applyPositionMap(nodes, saved);
+
+  const laid = applyDagreLayout(nodes, edges, nodeHeight, nodeStyle, opts);
+  const laidPos = new Map(laid.map((n) => [n.id, n.position]));
+  const placed = new Map<string, { x: number; y: number }>();
+  for (const n of laid) if (saved[n.id]) placed.set(n.id, saved[n.id]);
+  if (placed.size === 0) return laid;
+
+  const isCompact = nodeStyle === 'compact';
+  const width = isCompact ? COMPACT_NODE_WIDTH : NODE_WIDTH;
+  const height = nodeHeight ?? (isCompact ? COMPACT_NODE_HEIGHT : NODE_HEIGHT);
+  const gap = isCompact ? 50 : 80; // matches Dagre's `nodesep`
+
+  const placeInFreeSpot = (id: string, x: number, y: number) => {
+    let blocker: { x: number; y: number } | undefined;
+    do {
+      blocker = [...placed.values()].find(
+        (p) => Math.abs(p.x - x) < width && Math.abs(p.y - y) < height,
+      );
+      if (blocker) x = blocker.x + width + gap;
+    } while (blocker);
+    placed.set(id, { x, y });
+  };
+
+  const relatives = new Map<string, string[]>();
+  for (const e of edges) {
+    relatives.set(e.source, [...(relatives.get(e.source) ?? []), e.target]);
+    relatives.set(e.target, [...(relatives.get(e.target) ?? []), e.source]);
+  }
+
+  // Breadth-first from the saved people outward, so a newly added branch
+  // hangs off the relative it is connected to.
+  const queue = [...placed.keys()];
+  for (let i = 0; i < queue.length; i += 1) {
+    const from = placed.get(queue[i])!;
+    const laidFrom = laidPos.get(queue[i])!;
+    for (const id of relatives.get(queue[i]) ?? []) {
+      const laidTo = laidPos.get(id);
+      if (!laidTo || placed.has(id)) continue;
+      placeInFreeSpot(id, from.x + laidTo.x - laidFrom.x, from.y + laidTo.y - laidFrom.y);
+      queue.push(id);
+    }
+  }
+  // Not connected to anyone with a saved position.
+  for (const n of laid) {
+    if (!placed.has(n.id)) placeInFreeSpot(n.id, n.position.x, n.position.y);
+  }
+
+  return laid.map((n) => ({ ...n, position: placed.get(n.id)! }));
+}
+
+/**
+ * Edges to show after fresh server data arrives. The server is authoritative;
+ * the only local state kept is work it cannot know about yet: links still being
+ * created, and deletions waiting out their undo window.
+ */
+export function mergeServerEdges(
+  current: Edge[],
+  server: Edge[],
+  pendingDeleteIds: { has(id: string): boolean },
+): Edge[] {
+  return [
+    ...server.filter((e) => !pendingDeleteIds.has(e.id)),
+    ...current.filter((e) => e.data?.pending === true),
+  ];
+}
+
 export function extractPositions(
   nodes: Node[],
 ): Record<string, { x: number; y: number }> {

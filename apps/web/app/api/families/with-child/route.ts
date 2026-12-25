@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { persons, addChildToFamily, refreshRelatedSummaries, refreshSummary } from '@ancstra/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
 import { linkChildToParent } from '@/lib/queries';
 import { z } from 'zod/v3';
+import { expireTags } from '@/lib/cache/expire-tags';
 
 const schema = z.object({
   parentId: z.string().min(1),
@@ -57,8 +57,7 @@ export async function POST(request: Request) {
       await refreshRelatedSummaries(familyDb, childId);
     }
 
-    revalidateTag('tree-data', 'max');
-    revalidateTag('persons', 'max');
+    expireTags('tree-data', 'persons');
     await logAndInvalidate(centralDb, ctx, {
       action: 'relationship_added',
       entityType: 'family',

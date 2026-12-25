@@ -5,6 +5,7 @@ import { eq } from 'drizzle-orm';
 import { updateEventSchema } from '@/lib/validation';
 import { parseDateToSort } from '@ancstra/shared';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { expireTags } from '@/lib/cache/expire-tags';
 
 export async function PUT(
   request: Request,
@@ -67,9 +68,8 @@ export async function PUT(
     if (existing.personId) {
       await refreshSummary(familyDb, existing.personId);
     }
-    revalidateTag('persons', 'max');
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    expireTags('tree-data', 'persons');
     return NextResponse.json(updated);
   } catch (error) {
     return handleAuthError(error);
@@ -100,9 +100,8 @@ export async function DELETE(
     if (existing.personId) {
       await refreshSummary(familyDb, existing.personId);
     }
-    revalidateTag('persons', 'max');
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', 'max');
+    expireTags('tree-data', 'persons');
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleAuthError(error);

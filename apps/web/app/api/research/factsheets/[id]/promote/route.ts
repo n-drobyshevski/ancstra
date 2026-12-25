@@ -3,6 +3,7 @@ import { revalidateTag } from 'next/cache';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
 import { promoteSingleFactsheet, promoteFactsheetCluster } from '@ancstra/research';
 import { getActiveThreadIdFromCookies } from '@/lib/research/active-thread-server';
+import { expireTags } from '@/lib/cache/expire-tags';
 
 export async function POST(
   request: Request,
@@ -17,8 +18,7 @@ export async function POST(
     // Cluster promotion
     if (body.cluster === true) {
       const result = await promoteFactsheetCluster(familyDb, factsheetId, ctx.userId, threadId);
-      revalidateTag('persons', 'max');
-      revalidateTag('tree-data', 'max');
+      expireTags('tree-data', 'persons');
       revalidateTag('dashboard-stats', 'max');
       revalidateTag('factsheets-list', 'max');
       revalidateTag('factsheet-count', 'max');
@@ -44,8 +44,7 @@ export async function POST(
       threadId,
     });
 
-    revalidateTag('persons', 'max');
-    revalidateTag('tree-data', 'max');
+    expireTags('tree-data', 'persons');
     revalidateTag('dashboard-stats', 'max');
     revalidateTag('factsheets-list', 'max');
     revalidateTag(`factsheet-${factsheetId}`, 'max');
