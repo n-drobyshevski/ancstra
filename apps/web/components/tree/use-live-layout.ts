@@ -106,8 +106,10 @@ export function useLiveLayout({ layoutId, initial, enabled, saves, saver, getNod
         const now = parseLayoutData(row.layoutData);
         const before = known.current ?? now;
         known.current = now;
-        for (const personId of [...provisional.current]) if (now.positions[personId]) provisional.current.delete(personId);
-        options.onUpdate(layoutUpdate({ nodes: getNodes(), before, now, saves: options.saves, unsaved: saver.unsaved() }));
+        const nodes = getNodes();
+        options.onUpdate(layoutUpdate({ nodes, before, now, saves: options.saves, unsaved: saver.unsaved() }));
+        // A card still on its way to the canvas gets its place in `arrived`.
+        for (const n of nodes) if (now.positions[n.id]) provisional.current.delete(n.id);
       }
     } catch {
       // Offline or a broken answer. Reconnecting loads the layout again.
@@ -150,13 +152,29 @@ export function useLiveLayout({ layoutId, initial, enabled, saves, saver, getNod
     return mine;
   }, [live]);
 
+  /**
+   * Cards reach the canvas a moment after they are placed. Those whose saved
+   * place came in meanwhile move there now.
+   */
+  const arrived = useCallback((nodes: readonly Node[]) => {
+    if (provisional.current.size === 0) return;
+    const positions = new Map<string, Point>();
+    for (const n of nodes) {
+      const at = provisional.current.has(n.id) && !n.dragging ? known.current?.positions[n.id] : undefined;
+      if (!at) continue;
+      provisional.current.delete(n.id);
+      if (!same(n.position, at)) positions.set(n.id, at);
+    }
+    if (positions.size > 0) getOptions().onUpdate({ positions });
+  }, [getOptions]);
+
   /** The user put these cards somewhere, so they stay there. */
   const moved = useCallback((ids: Iterable<string>) => {
     for (const id of ids) provisional.current.delete(id);
   }, []);
 
   return useMemo(
-    () => ({ opened, settledPositions, placesToSave, moved }),
-    [opened, settledPositions, placesToSave, moved],
+    () => ({ opened, settledPositions, placesToSave, arrived, moved }),
+    [opened, settledPositions, placesToSave, arrived, moved],
   );
 }

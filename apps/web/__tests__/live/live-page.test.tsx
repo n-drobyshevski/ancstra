@@ -119,7 +119,7 @@ describe('useLiveLayout', () => {
     const hook = renderHook(() => useLiveLayout({
       layoutId: 'l1', initial: JSON.stringify({ positions: { a: { x: 0, y: 0 } } }), enabled: true, saves: true, saver, getNodes, onUpdate, onDeleted,
     }), { wrapper });
-    return { ...hook, fetchMock, onUpdate, onDeleted };
+    return { ...hook, fetchMock, onUpdate, onDeleted, nodes };
   }
   const settle = () => act(async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
 
@@ -132,6 +132,20 @@ describe('useLiveLayout', () => {
     live().say({ kind: 'layout', id: 'l1' });
     await settle();
     expect(Object.fromEntries(t.onUpdate.mock.calls[0][0].positions)).toEqual({ a: { x: 9, y: 0 } });
+  });
+
+  it('a new card gets its saved place even when that arrives before the card is on the canvas', async () => {
+    const t = setup({ fetch: async () => stored({ a: { x: 0, y: 0 }, kid: { x: 50, y: 0 } }) });
+    // Placed here for now, but React has not put it on the canvas yet.
+    expect(t.result.current.placesToSave({ kid: { x: 7, y: 0 } })).toEqual({});
+    live().say({ kind: 'layout', id: 'l1' });
+    await settle();
+    t.onUpdate.mockClear();
+    t.nodes.push(person('kid', 7));
+    act(() => t.result.current.arrived(t.nodes));
+    expect(t.onUpdate.mock.calls.map(([u]) => Object.fromEntries(u.positions))).toEqual([{ kid: { x: 50, y: 0 } }]);
+    act(() => t.result.current.arrived(t.nodes));
+    expect(t.onUpdate).toHaveBeenCalledTimes(1);
   });
 
   it('asks again when the user moved something while the answer was on its way', async () => {

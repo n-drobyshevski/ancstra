@@ -490,6 +490,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     });
   }, [treeData, rawNodes, rawEdges, getNodes, setNodes, setEdges, showGaps, effectiveNodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering, takePendingPositions, layoutSaver, liveLayout]);
 
+  useEffect(() => liveLayout.arrived(nodes), [liveLayout, nodes]);
+
   // The tree has no saved layout at all (see the first-visit save below).
   const [hasNoLayout, setHasNoLayout] = useState(false);
 
