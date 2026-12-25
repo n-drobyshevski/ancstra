@@ -1,7 +1,9 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createTestCentralDb, type TestCentralDb } from '@ancstra/db/test-fixtures';
 import { promoteFactsheetCluster } from '../../factsheets/promote';
+import { ClusterFamilyError } from '../../factsheets/cluster-families';
 import { getClusterMembership } from '../../factsheets/cluster';
+import { DERIVED_TABLES_DDL } from './derived-tables';
 
 /**
  * Bundle D 2026-05-25 — `promoteFactsheetCluster` stamps `cluster_promotion_id`
@@ -385,7 +387,7 @@ describe('promoteFactsheetCluster stamps cluster_promotion_id (Bundle D)', () =>
 
   beforeEach(() => {
     db = createTestCentralDb();
-    rawClient(db)['exec'](NORMAL_DDL);
+    rawClient(db)['exec'](NORMAL_DDL + DERIVED_TABLES_DDL);
     seedThreeFactsheets(db);
   });
 
@@ -440,7 +442,7 @@ describe('promoteFactsheetCluster stamps cluster_promotion_id (Bundle D)', () =>
     const chld = c.prepare('SELECT COUNT(*) AS n FROM children').get() as { n: number };
 
     // f1-spouse-f2 creates 1 family; f1-parent_child-f3 reuses that family + 1 child.
-    expect(fams.n).toBeGreaterThanOrEqual(1);
+    expect(fams.n).toBe(1);
     expect(chld.n).toBe(1);
   });
 });
@@ -492,5 +494,105 @@ describe('promoteFactsheetCluster atomicity (Bundle D)', () => {
     expect(persons.n).toBe(0);
     expect(fams.n).toBe(0);
     expect(chld.n).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Test suite 3: which families and child links come out of the links
+// ---------------------------------------------------------------------------
+
+describe('promoteFactsheetCluster families', () => {
+  let db: TestCentralDb;
+
+  beforeEach(() => {
+    db = createTestCentralDb();
+    rawClient(db)['exec'](NORMAL_DDL + DERIVED_TABLES_DDL);
+    // The real table refuses the same child twice in one family.
+    rawClient(db)['exec']('CREATE UNIQUE INDEX children_family_person ON children (family_id, person_id)');
+  });
+
+  function seed(sheets: string[], links: Array<[from: string, type: string, to: string]>) {
+    const c = rawClient(db);
+    const ts = '2026-05-25T09:00:00.000Z';
+    for (const id of sheets) {
+      c.prepare(`INSERT INTO factsheets (id, title, status, created_by, created_at, updated_at) VALUES (?, ?, 'ready', 'u', ?, ?)`)
+        .run(id, id, ts, ts);
+      c.prepare(`INSERT INTO research_facts (id, fact_type, fact_value, factsheet_id, created_at, updated_at) VALUES (?, 'name', ?, ?, ?, ?)`)
+        .run(`rf-${id}`, id, id, ts, ts);
+    }
+    links.forEach(([from, type, to], i) => {
+      c.prepare(`INSERT INTO factsheet_links (id, from_factsheet_id, to_factsheet_id, relationship_type, created_at) VALUES (?, ?, ?, ?, ?)`)
+        .run(`l${i}`, from, to, type, ts);
+    });
+  }
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const promote = (root: string) => promoteFactsheetCluster(db as any, root, 'user-1');
+
+  /** Every family as "partner+partner: child, child", by factsheet title. */
+  function tree(): string[] {
+    const c = rawClient(db);
+    const name = new Map((c.prepare('SELECT id, promoted_person_id AS p FROM factsheets').all() as Array<{ id: string; p: string }>).map((r) => [r.p, r.id]));
+    const kids = c.prepare('SELECT family_id AS f, person_id AS p FROM children').all() as Array<{ f: string; p: string }>;
+    return (c.prepare('SELECT id, partner1_id AS a, partner2_id AS b FROM families').all() as Array<{ id: string; a: string; b: string | null }>)
+      .map((f) => `${[name.get(f.a)!, f.b ? name.get(f.b)! : '-'].sort().join('+')}: ${kids.filter((k) => k.f === f.id).map((k) => name.get(k.p)).sort().join(', ')}`)
+      .sort();
+  }
+
+  it('saves a married couple with a child linked to both', async () => {
+    seed(['dad', 'mum', 'kid'], [['dad', 'spouse', 'mum'], ['dad', 'parent_child', 'kid'], ['mum', 'parent_child', 'kid']]);
+    const result = await promote('kid');
+    expect(result).toMatchObject({ personsCreated: 3, familiesCreated: 1, childLinksCreated: 1 });
+    expect(tree()).toEqual(['dad+mum: kid']);
+  });
+
+  it('links the child of a second marriage to its own parents only', async () => {
+    seed(['dad', 'anna', 'berta', 'kid'], [
+      ['dad', 'spouse', 'anna'], ['dad', 'spouse', 'berta'], ['dad', 'parent_child', 'kid'], ['berta', 'parent_child', 'kid'],
+    ]);
+    const result = await promote('dad');
+    expect(result).toMatchObject({ personsCreated: 4, familiesCreated: 2, childLinksCreated: 1 });
+    expect(tree()).toEqual(['anna+dad: ', 'berta+dad: kid']);
+  });
+
+  it('gives a child one family when its parents are not linked to each other', async () => {
+    seed(['dad', 'mum', 'kid'], [['dad', 'parent_child', 'kid'], ['mum', 'parent_child', 'kid']]);
+    const result = await promote('dad');
+    expect(result).toMatchObject({ familiesCreated: 1, childLinksCreated: 1 });
+    expect(tree()).toEqual(['dad+mum: kid']);
+  });
+
+  it('refuses a child with three parents and writes nothing', async () => {
+    seed(['dad', 'anna', 'berta', 'kid'], [['dad', 'parent_child', 'kid'], ['anna', 'parent_child', 'kid'], ['berta', 'parent_child', 'kid']]);
+    const err = await promote('kid').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ClusterFamilyError);
+    expect((err as Error).message).toBe('"kid" is linked to 3 parents ("dad", "anna", "berta"). Remove the wrong links so that at most two remain.');
+    const c = rawClient(db);
+    expect((c.prepare('SELECT COUNT(*) AS n FROM persons').get() as { n: number }).n).toBe(0);
+    expect((c.prepare(`SELECT COUNT(*) AS n FROM factsheets WHERE status = 'ready'`).get() as { n: number }).n).toBe(4);
+  });
+
+  it('fills the summaries and ancestor paths of everyone it adds', async () => {
+    seed(['gran', 'mum', 'dad', 'kid'], [
+      ['mum', 'parent_child', 'kid'], ['dad', 'parent_child', 'kid'], ['mum', 'spouse', 'dad'], ['gran', 'parent_child', 'mum'],
+    ]);
+    await promote('dad');
+    const c = rawClient(db);
+    expect(c.prepare(`
+      SELECT f.id, s.spouse_count AS spouses, s.child_count AS children, s.parent_count AS parents
+      FROM person_summary s JOIN factsheets f ON f.promoted_person_id = s.person_id ORDER BY f.id`).all(),
+    ).toEqual([
+      { id: 'dad', spouses: 1, children: 1, parents: 0 },
+      { id: 'gran', spouses: 0, children: 1, parents: 0 },
+      { id: 'kid', spouses: 0, children: 0, parents: 2 },
+      { id: 'mum', spouses: 1, children: 1, parents: 1 },
+    ]);
+    expect((c.prepare(`
+      SELECT a.id || '>' || d.id || ':' || p.depth AS path
+      FROM ancestor_paths p
+      JOIN factsheets a ON a.promoted_person_id = p.ancestor_id
+      JOIN factsheets d ON d.promoted_person_id = p.descendant_id
+      WHERE p.depth > 0`).all() as Array<{ path: string }>).map((r) => r.path).sort(),
+    ).toEqual(['dad>kid:1', 'gran>kid:2', 'gran>mum:1', 'mum>kid:1']);
   });
 });

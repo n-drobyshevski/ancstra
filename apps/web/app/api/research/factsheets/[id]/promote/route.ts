@@ -6,6 +6,7 @@ import { treeChanged } from '@/lib/live/changed';
 import {
   promoteSingleFactsheet,
   promoteFactsheetCluster,
+  ClusterFamilyError,
   getClusterMembership,
   isPersonDirtySincePromote,
   computePatchDiff,
@@ -41,9 +42,16 @@ export async function POST(
     // Cluster-promotion branch (existing Bundle A behavior preserved)
     // -----------------------------------------------------------------------
     if (body.cluster === true) {
-      const result = await promoteFactsheetCluster(familyDb, factsheetId, ctx.userId, threadId);
-      revalidateAll(factsheetId, ctx.familyId, request);
-      return NextResponse.json(result);
+      try {
+        const result = await promoteFactsheetCluster(familyDb, factsheetId, ctx.userId, threadId);
+        revalidateAll(factsheetId, ctx.familyId, request);
+        return NextResponse.json(result);
+      } catch (err) {
+        if (err instanceof ClusterFamilyError) {
+          return NextResponse.json({ error: 'ClusterFamilyInvalid', message: err.message }, { status: 422 });
+        }
+        throw err;
+      }
     }
 
     // -----------------------------------------------------------------------

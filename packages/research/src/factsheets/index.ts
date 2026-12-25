@@ -39,6 +39,8 @@ export {
 } from './promote';
 export type { PromoteSingleInput, PromoteSingleResult, PromoteClusterResult } from './promote';
 
+export { clusterFamilyBlockers, ClusterFamilyError } from './cluster-families';
+
 export { batchDismissFactsheets, batchLinkFactsheets } from './batch';
 
 export {

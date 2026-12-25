@@ -4,6 +4,7 @@ import { createTestCentralDb, type TestCentralDb } from '@ancstra/db/test-fixtur
 import { promoteFactsheetCluster } from '../../factsheets/promote';
 import { _forceRepromoteClusterMemberInTransaction } from '../../factsheets/repromote-force';
 import { getClusterMembership } from '../../factsheets/cluster';
+import { DERIVED_TABLES_DDL } from './derived-tables';
 
 /**
  * Bundle D Task 11 (2026-05-25) — `_forceRepromoteClusterMemberInTransaction`
@@ -261,7 +262,7 @@ describe('_forceRepromoteClusterMemberInTransaction (Bundle D Task 11)', () => {
 
   beforeEach(() => {
     db = createTestCentralDb();
-    rawClient(db)['exec'](NORMAL_DDL);
+    rawClient(db)['exec'](NORMAL_DDL + DERIVED_TABLES_DDL);
     seedReadyCluster(db);
   });
 
@@ -426,6 +427,29 @@ describe('_forceRepromoteClusterMemberInTransaction (Bundle D Task 11)', () => {
     expect(citsOld.n).toBe(0);
   });
 
+  it('the new person takes over the summary row and the ancestor paths', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await promoteFactsheetCluster(db as any, 'f1', 'user-1');
+    const personIdOld = getFactsheet(db, 'f1').promoted_person_id!;
+    const childId = getFactsheet(db, 'f3').promoted_person_id!;
+    const c = rawClient(db);
+    const counts = `SELECT spouse_count, child_count, parent_count FROM person_summary WHERE person_id = ?`;
+    const before = c.prepare(counts).get(personIdOld);
+    expect(before).toEqual({ spouse_count: 1, child_count: 1, parent_count: 0 });
+
+    const { personId } = await _forceRepromoteClusterMemberInTransaction(
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      db as any,
+      { factsheetId: 'f1', reason: 'r', actorId: 'user-1', clusterPromotionId: getFactsheet(db, 'f1').cluster_promotion_id!, personIdOld },
+      '2026-05-25T11:00:00.000Z',
+    );
+
+    expect(c.prepare(counts).get(personId)).toEqual(before);
+    expect(c.prepare('SELECT COUNT(*) AS n FROM person_summary').get()).toEqual({ n: 3 });
+    expect(c.prepare('SELECT depth FROM ancestor_paths WHERE ancestor_id = ? AND descendant_id = ?').get(personId, childId)).toEqual({ depth: 1 });
+    expect(c.prepare('SELECT COUNT(*) AS n FROM ancestor_paths WHERE ancestor_id = ? OR descendant_id = ?').get(personIdOld, personIdOld)).toEqual({ n: 0 });
+  });
+
   it('FK enforcement is on (sanity)', async () => {
     const pragma = rawClient(db).prepare('PRAGMA foreign_keys').get() as {
       foreign_keys: number;
@@ -441,7 +465,7 @@ describe('_forceRepromoteClusterMemberInTransaction (Bundle D Task 11)', () => {
     // because stray_edge still references it. The outer transaction must roll
     // back, leaving the cluster intact.
     const db2 = createTestCentralDb();
-    rawClient(db2)['exec'](NORMAL_DDL);
+    rawClient(db2)['exec'](NORMAL_DDL + DERIVED_TABLES_DDL);
     rawClient(db2)['exec'](
       `CREATE TABLE stray_edge (
          id TEXT PRIMARY KEY,
