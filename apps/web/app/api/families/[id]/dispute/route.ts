@@ -16,13 +16,11 @@ export async function POST(
     const reason = requireReason(body, 'families-dispute');
     const threadId = await getActiveThreadIdFromCookies(ctx.familyId);
     const result = await disputeFamilyRow(familyDb, {
+      familyId: ctx.familyId,
       target: 'families', rowId: id, reason, actorId: ctx.userId, threadId,
     });
-    // Helper also revalidates these; route-level redundancy is intentional so the
-    // static AST guard (inbox-revalidate-tag.test.ts) sees the discipline at the
-    // route boundary. revalidateTag is idempotent.
-    revalidateTag('tree-data', { expire: 0 });
-    revalidateTag('persons', { expire: 0 });
+    // disputeFamilyRow announces the change and expires the inbox count. The count
+    // is repeated here because inbox-revalidate-tag.test.ts looks for it in the route.
     revalidateTag('inbox-count', 'max');
     return result;
   } catch (err) {

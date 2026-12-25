@@ -3,6 +3,7 @@ import { eq } from 'drizzle-orm';
 import { centralSchema } from '@ancstra/db';
 import { createTRPCRouter, protectedProcedure } from '../trpc';
 import { invalidateTags } from '../cache';
+import { treeChanged } from '@/lib/live/changed';
 import { getCachedPersonDetail, getCachedCitationCount } from '@/lib/cache/person';
 import { insertRelatedPerson } from './person/_logic';
 import { PERSON_MUTATION_TAGS, createRelatedPersonSchema } from './person/_shared';
@@ -41,6 +42,7 @@ export const personRouter = createTRPCRouter({
         family?.defaultPrivacyLevel ?? 'private',
       );
       invalidateTags(PERSON_MUTATION_TAGS);
+      treeChanged(ctx.familyId!);
       return { personId };
     }),
 });

@@ -3,6 +3,7 @@ import { revalidateTag } from 'next/cache';
 import { NextResponse } from 'next/server';
 import type { FamilyDatabase } from '@ancstra/db';
 import { logReverseEvent } from '@ancstra/research';
+import { treeChanged } from '@/lib/live/changed';
 
 export type FamilyDisputeTarget = 'families' | 'children';
 
@@ -15,6 +16,7 @@ const HAS_UPDATED_AT: Record<FamilyDisputeTarget, boolean> = {
 export async function disputeFamilyRow(
   db: FamilyDatabase,
   args: {
+    familyId: string;
     target: FamilyDisputeTarget;
     rowId: string;
     reason: string;
@@ -76,8 +78,7 @@ export async function disputeFamilyRow(
     throw err;
   }
 
-  revalidateTag('tree-data', { expire: 0 });
-  revalidateTag('persons', { expire: 0 });
+  treeChanged(args.familyId);
   revalidateTag('inbox-count', 'max');
 
   return NextResponse.json({ success: true });

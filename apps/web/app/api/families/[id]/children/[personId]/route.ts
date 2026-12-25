@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { children, removeChildFromFamily, refreshRelatedSummaries } from '@ancstra/db';
 import { and, eq } from 'drizzle-orm';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 import { softDeleteFamilyIfEmpty } from '@/lib/queries';
 
 export async function DELETE(
@@ -10,7 +10,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string; personId: string }> }
 ) {
   try {
-    const { familyDb } = await withAuth('family:edit', request);
+    const { ctx, familyDb } = await withAuth('family:edit', request);
 
     const { id: familyId, personId } = await params;
 
@@ -36,8 +36,7 @@ export async function DELETE(
     // so the dashboard count reflects only meaningful family records.
     await softDeleteFamilyIfEmpty(familyDb, familyId);
 
-    revalidateTag('tree-data', { expire: 0 });
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleAuthError(error);

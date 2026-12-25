@@ -9,6 +9,7 @@ import { parseGedcomFile } from '@/lib/gedcom/parse';
 import { mapGedcomToImport } from '@/lib/gedcom/mapper';
 import { logActivity, isPresumablyLiving, type ActivityAction } from '@ancstra/auth';
 import { invalidateTags } from '../cache';
+import { treeChanged } from '@/lib/live/changed';
 import { loadImportPrivacyLevel, rebuildAfterImport, writeGedcomImport } from '@/lib/gedcom/commit';
 
 const base64GedcomInput = z.object({
@@ -131,7 +132,8 @@ export const gedcomRouter = createTRPCRouter({
 
       const rebuilt = await rebuildAfterImport(db);
 
-      invalidateTags(['persons', 'tree-data', 'dashboard', 'dashboard-stats', 'activity']);
+      invalidateTags(['dashboard', 'dashboard-stats', 'activity']);
+      treeChanged(ctx.familyId!);
 
       await logActivity(ctx.centralDb, {
         familyId: ctx.familyId!,

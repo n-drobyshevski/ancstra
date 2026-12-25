@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 import {
   unmergeFactsheet,
   FactsheetNotPromotedError,
@@ -30,8 +31,7 @@ export async function POST(
       threadId,
     });
 
-    revalidateTag('persons', { expire: 0 });
-    revalidateTag('tree-data', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     revalidateTag('dashboard-stats', 'max');
     revalidateTag('factsheets-list', 'max');
     revalidateTag(`factsheet-${factsheetId}`, 'max');

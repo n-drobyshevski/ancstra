@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { treeLayouts } from '@ancstra/db';
 import { eq } from 'drizzle-orm';
 import { createLayoutSchema } from '@/lib/validation';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { layoutListChanged } from '@/lib/live/changed';
 
 export async function POST(request: Request) {
   try {
-    const { familyDb } = await withAuth('person:edit', request);
+    const { ctx, familyDb } = await withAuth('person:edit', request);
 
     const body = await request.json();
     const parsed = createLayoutSchema.safeParse(body);
@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       .where(eq(treeLayouts.id, id))
       .all();
 
-    revalidateTag('tree-layouts', { expire: 0 });
+    layoutListChanged(ctx.familyId, request);
 
     return NextResponse.json(layout, { status: 201 });
   } catch (error) {

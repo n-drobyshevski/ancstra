@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { sql } from 'drizzle-orm';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 import { logReverseEvent, requireReason, ReasonRequiredError } from '@ancstra/research';
 import { getActiveThreadIdFromCookies } from '@/lib/research/active-thread-server';
 
@@ -51,7 +52,7 @@ export async function POST(
       throw err;
     }
 
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     revalidateTag(`person-${personId}`, 'max');
     revalidateTag('inbox-count', 'max');
 

@@ -4,6 +4,7 @@ import { persons, personNames, events, refreshSummary } from '@ancstra/db';
 import { createPersonSchema } from '@/lib/validation';
 import { dateFieldsFromText } from '@ancstra/shared';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 import { personsCache } from '@/lib/persons/search-params';
 import { queryPersonsList } from '@/lib/persons/query-persons-list';
 
@@ -81,9 +82,8 @@ export async function POST(request: Request) {
     });
 
     await refreshSummary(familyDb, personId);
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', { expire: 0 });
     revalidateTag('dashboard-stats', 'max');
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_added',

@@ -5,13 +5,14 @@ import { eq } from 'drizzle-orm';
 import { updateEventSchema } from '@/lib/validation';
 import { dateFieldsFromText, parseDateToSort } from '@ancstra/shared';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { familyDb } = await withAuth('event:edit', request);
+    const { ctx, familyDb } = await withAuth('event:edit', request);
 
     const { id } = await params;
     const body = await request.json();
@@ -71,9 +72,8 @@ export async function PUT(
     if (existing.personId) {
       await refreshSummary(familyDb, existing.personId);
     }
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', { expire: 0 });
     return NextResponse.json(updated);
   } catch (error) {
     return handleAuthError(error);
@@ -85,7 +85,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { familyDb } = await withAuth('event:edit', request);
+    const { ctx, familyDb } = await withAuth('event:edit', request);
 
     const { id } = await params;
 
@@ -104,9 +104,8 @@ export async function DELETE(
     if (existing.personId) {
       await refreshSummary(familyDb, existing.personId);
     }
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', { expire: 0 });
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleAuthError(error);

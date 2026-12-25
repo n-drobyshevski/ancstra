@@ -5,10 +5,11 @@ import { eq, sql } from 'drizzle-orm';
 import { createEventSchema } from '@/lib/validation';
 import { dateFieldsFromText, parseDateToSort } from '@ancstra/shared';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 
 export async function POST(request: Request) {
   try {
-    const { familyDb } = await withAuth('event:create', request);
+    const { ctx, familyDb } = await withAuth('event:create', request);
 
     const body = await request.json();
     const parsed = createEventSchema.safeParse(body);
@@ -69,9 +70,8 @@ export async function POST(request: Request) {
     if (data.personId) {
       await refreshSummary(familyDb, data.personId);
     }
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', { expire: 0 });
     revalidateTag('dashboard-stats', 'max');
     return NextResponse.json(created, { status: 201 });
   } catch (error) {

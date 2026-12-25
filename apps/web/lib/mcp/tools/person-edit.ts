@@ -12,6 +12,7 @@ import { TREE_EDIT_SCOPE } from '../token-constants';
 import { runTool } from '../tool-kit';
 import { familyArg } from './shared';
 import { assemblePersonDetail } from '@/lib/queries';
+import { treeChanged } from '@/lib/live/changed';
 import { applyPersonUpdate } from '@/lib/persons/update-person';
 import { applyMerge, MERGE_FIELDS, MergeInputError, planMerge, previewHash, type MergeField } from '@/lib/persons/merge-people';
 import { idempotencyKeyArg, runIdempotent } from '../idempotency';
@@ -21,11 +22,10 @@ const WRITES = { readOnlyHint: false, destructiveHint: false, idempotentHint: fa
 export const LIVING_EDIT_REFUSAL =
   'This person may be living. Changing a living person needs user_named_person: true, and only when the user explicitly named this person in this conversation.';
 
-export function revalidatePersonCaches(personIds: readonly string[]) {
+export function revalidatePersonCaches(familyId: string, personIds: readonly string[]) {
   for (const id of personIds) revalidateTag(`person-${id}`, 'max');
-  revalidateTag('persons', { expire: 0 });
   revalidateTag('persons-list', 'max');
-  revalidateTag('tree-data', { expire: 0 });
+  treeChanged(familyId);
 }
 
 export function registerPersonEditTools(server: McpServer) {
@@ -142,7 +142,7 @@ export function registerPersonEditTools(server: McpServer) {
       if (done.status === 'unchanged') throw new McpToolError('Nothing to change: every value you sent is already stored. The person keeps version ' + input.version + '.');
 
       await refreshSummary(db, input.person_id);
-      revalidatePersonCaches([input.person_id]);
+      revalidatePersonCaches(fam.familyId, [input.person_id]);
       await logActivity(centralDb, {
         familyId: fam.familyId,
         userId: caller.userId,
@@ -270,7 +270,7 @@ export function registerPersonMergeTool(server: McpServer) {
         console.error('[mcp:merge_people] derived tables', err);
         note = 'Merged, but the derived tables could not be rebuilt; run a tree rebuild in Ancstra.';
       }
-      revalidatePersonCaches([input.keep_id, input.merge_id]);
+      revalidatePersonCaches(fam.familyId, [input.keep_id, input.merge_id]);
       revalidateTag('dashboard-stats', 'max');
       await logActivity(centralDb, {
         familyId: fam.familyId,

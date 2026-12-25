@@ -7,6 +7,7 @@ import { deletePersons } from '@/lib/persons/bulk-delete';
 import { updatePersonSchema } from '@/lib/validation';
 import { applyPersonUpdate } from '@/lib/persons/update-person';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 
 export async function GET(
   request: Request,
@@ -58,9 +59,8 @@ export async function PUT(
     await refreshSummary(familyDb, id);
     const updated = await assemblePersonDetail(familyDb, id);
     revalidateTag(`person-${id}`, 'max');
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', { expire: 0 });
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_edited',
       entityType: 'person',
@@ -94,9 +94,8 @@ export async function DELETE(
     await deletePersons(familyDb, [id]);
 
     revalidateTag(`person-${id}`, 'max');
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', { expire: 0 });
     revalidateTag('dashboard-stats', 'max');
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_deleted',
