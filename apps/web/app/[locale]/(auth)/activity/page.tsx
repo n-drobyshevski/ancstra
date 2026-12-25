@@ -17,6 +17,7 @@ import {
   getActivityVisibility,
   filterEntriesByVisibility,
 } from '@/lib/activity-visibility';
+import { redactActivityForRole } from '@/lib/activity-redaction';
 
 interface ActivityPageProps {
   params: Promise<{ locale: Locale }>;
@@ -93,7 +94,13 @@ async function ActivityFeedSection({ params }: ActivityPageProps) {
   ]);
   // The cached loader is shared across roles; trim to the visible set before
   // sending to the client so the role-aware stat counts align with the feed.
-  const visibleItems = filterEntriesByVisibility(feed.items, visibility);
+  // Living-person redaction too: the cache is role-agnostic, so a viewer's
+  // first page must be redacted here exactly as the API route does.
+  const visibleItems = await redactActivityForRole(
+    filterEntriesByVisibility(feed.items, visibility),
+    ctx.role,
+    ctx.dbFilename,
+  );
   return (
     <ActivityFeed
       familyId={ctx.familyId}
@@ -118,7 +125,7 @@ function HeaderSkeleton() {
 
 function StatBandSkeleton() {
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4">
       {Array.from({ length: 4 }).map((_, i) => (
         <Skeleton key={i} className="h-[68px] rounded-xl" />
       ))}

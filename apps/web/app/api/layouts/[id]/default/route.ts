@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
+import { revalidateTag } from 'next/cache';
 import { treeLayouts } from '@ancstra/db';
 import { eq } from 'drizzle-orm';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
-import { expireTags } from '@/lib/cache/expire-tags';
 
 export async function PUT(
   request: Request,
@@ -35,7 +35,7 @@ export async function PUT(
         .run();
     });
 
-    expireTags('tree-layouts');
+    revalidateTag('tree-layouts', 'max');
 
     return NextResponse.json({ success: true });
   } catch (error) {

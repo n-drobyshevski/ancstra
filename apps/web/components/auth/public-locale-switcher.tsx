@@ -36,7 +36,8 @@ function writeLocaleCookie(locale: Locale): void {
  * /join, /create-family). The sidebar variant in components/sidebar/ is
  * coupled to <SidebarMenuButton> and not usable outside that layout.
  *
- * Visual: small ghost button anchored top-right with the current locale's
+ * Visual: small ghost button, anchored top-right unless `floating={false}`
+ * (the landing page puts it in its header). Shows the current locale's
  * native name + flag. Opens a dropdown with both locales; the active one
  * is marked with a check.
  *
@@ -53,7 +54,7 @@ function writeLocaleCookie(locale: Locale): void {
  * feedback_next_intl_as_needed_cookie — without that, ru → en bounces back
  * via the stale cookie.
  */
-export function PublicLocaleSwitcher() {
+export function PublicLocaleSwitcher({ floating = true }: { floating?: boolean } = {}) {
   const currentLocale = useLocale() as Locale;
   const pathname = usePathname();
   const router = useRouter();
@@ -78,7 +79,7 @@ export function PublicLocaleSwitcher() {
   }
 
   return (
-    <div className="fixed right-4 top-4 z-50">
+    <div className={floating ? 'fixed right-4 top-4 z-50' : undefined}>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button

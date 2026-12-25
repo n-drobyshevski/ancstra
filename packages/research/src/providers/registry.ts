@@ -54,24 +54,67 @@ export class ProviderRegistry {
   }
 
   /**
-   * Search across all enabled providers. Uses Promise.allSettled to
-   * gracefully handle individual provider failures.
+   * Search every enabled provider in parallel and report each one as soon as
+   * it settles, so callers can show fast sources without waiting for slow
+   * ones. A provider that takes longer than `timeoutMs` is reported as
+   * `timeout` (its late answer is dropped); one that throws is `error`.
    */
-  async searchAll(query: SearchRequest): Promise<SearchResult[]> {
-    const enabled = this.listEnabled();
-
-    const settled = await Promise.allSettled(
-      enabled.map((provider) => provider.search(query)),
+  async searchEach(
+    query: SearchRequest,
+    onSettled: (outcome: ProviderSearchOutcome) => void,
+    opts: { timeoutMs?: number } = {},
+  ): Promise<ProviderSearchOutcome[]> {
+    const timeoutMs = opts.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
+    return Promise.all(
+      this.listEnabled().map(async (provider) => {
+        const started = Date.now();
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const timeout = new Promise<'timeout'>((resolve) => {
+          timer = setTimeout(() => resolve('timeout'), timeoutMs);
+        });
+        let outcome: ProviderSearchOutcome;
+        try {
+          const raced = await Promise.race([provider.search(query), timeout]);
+          outcome =
+            raced === 'timeout'
+              ? { providerId: provider.id, providerName: provider.name, status: 'timeout', results: [], durationMs: Date.now() - started }
+              : { providerId: provider.id, providerName: provider.name, status: 'ok', results: raced, durationMs: Date.now() - started };
+        } catch (err) {
+          outcome = {
+            providerId: provider.id,
+            providerName: provider.name,
+            status: 'error',
+            results: [],
+            durationMs: Date.now() - started,
+            error: err instanceof Error ? err.message : String(err),
+          };
+        } finally {
+          clearTimeout(timer);
+        }
+        onSettled(outcome);
+        return outcome;
+      }),
     );
-
-    const results: SearchResult[] = [];
-    for (const outcome of settled) {
-      if (outcome.status === 'fulfilled') {
-        results.push(...outcome.value);
-      }
-      // Rejected promises are silently ignored (graceful degradation)
-    }
-
-    return results;
   }
+
+  /**
+   * Search across all enabled providers and return the merged results.
+   * Failing or timed-out providers are skipped (graceful degradation).
+   */
+  async searchAll(query: SearchRequest, opts: { timeoutMs?: number } = {}): Promise<SearchResult[]> {
+    const outcomes = await this.searchEach(query, () => {}, opts);
+    return outcomes.flatMap((o) => o.results);
+  }
+}
+
+/** A provider gets this long before its search is reported as timed out. */
+export const DEFAULT_PROVIDER_TIMEOUT_MS = 12_000;
+
+export interface ProviderSearchOutcome {
+  providerId: string;
+  providerName: string;
+  status: 'ok' | 'error' | 'timeout';
+  results: SearchResult[];
+  durationMs: number;
+  error?: string;
 }

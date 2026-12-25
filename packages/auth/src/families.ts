@@ -3,7 +3,9 @@ import {
   familyRegistry,
   familyMembers,
 } from '@ancstra/db/central-schema';
-import { isWebMode } from '@ancstra/db';
+import fs from 'node:fs';
+import path from 'node:path';
+import { isWebMode, getFamiliesDir, toLibsqlFileUrl } from '@ancstra/db';
 import type { CentralDatabase } from '@ancstra/db';
 import type { Role } from './types';
 import { ConcurrentTransferError } from './types';
@@ -38,40 +40,79 @@ export async function createFamily(
   const now = new Date().toISOString();
 
   let dbFilename: string;
+  // Called when a step after the database exists fails. Turso has no delete
+  // call in this codebase, so a provisioned database is only logged for
+  // manual cleanup; a local file we just created is removed.
+  let cleanup: () => void = () => {};
   if (isWebMode(process.env.CENTRAL_DATABASE_URL)) {
     // Dynamic import to avoid loading Turso Platform API code in local mode
     const { createTursoDatabase, runFamilySchemaDDL } = await import('@ancstra/db/turso');
     const shortId = familyId.split('-')[0];
     const { url } = await createTursoDatabase(`ancstra-fam-${shortId}`);
     dbFilename = url;
-    await runFamilySchemaDDL(dbFilename);
+    cleanup = () => console.error('[create_family] orphaned database', opts.name, url);
+    try {
+      await runFamilySchemaDDL(dbFilename);
+    } catch (err) {
+      cleanup();
+      throw err;
+    }
   } else {
     dbFilename = `family-${familyId}.sqlite`;
+    // Local mode: create <data dir>/families/<file> with the full family DDL,
+    // the same as web mode. Without it the file only gets the auxiliary tables
+    // from ensureFamilySchema() and the first query fails with
+    // "no such table: persons". Location must match createFamilyDb().
+    const { runFamilySchemaDDL } = await import('@ancstra/db/turso');
+    const familiesDir = getFamiliesDir();
+    fs.mkdirSync(familiesDir, { recursive: true });
+    const file = path.join(familiesDir, dbFilename);
+    cleanup = () => {
+      for (const f of [file, `${file}-wal`, `${file}-shm`, `${file}-journal`]) fs.rmSync(f, { force: true });
+    };
+    try {
+      await runFamilySchemaDDL(toLibsqlFileUrl(file));
+    } catch (err) {
+      cleanup();
+      throw err;
+    }
   }
 
-  await centralDb.insert(familyRegistry).values({
-    id: familyId,
-    name: opts.name,
-    ownerId: opts.ownerId,
-    dbFilename,
-    // Only include when explicitly overridden; otherwise let the schema
-    // default take over so changing the default doesn't require a
-    // helper edit.
-    ...(opts.maxMembers !== undefined ? { maxMembers: opts.maxMembers } : {}),
-    createdAt: now,
-    updatedAt: now,
-  }).run();
+  try {
+    await centralDb.insert(familyRegistry).values({
+      id: familyId,
+      name: opts.name,
+      ownerId: opts.ownerId,
+      dbFilename,
+      // Only include when explicitly overridden; otherwise let the schema
+      // default take over so changing the default doesn't require a
+      // helper edit.
+      ...(opts.maxMembers !== undefined ? { maxMembers: opts.maxMembers } : {}),
+      createdAt: now,
+      updatedAt: now,
+    }).run();
 
-  await centralDb.insert(familyMembers).values({
-    id: crypto.randomUUID(),
-    familyId,
-    userId: opts.ownerId,
-    role: 'owner',
-    joinedAt: now,
-    isActive: 1,
-  }).run();
+    await centralDb.insert(familyMembers).values({
+      id: crypto.randomUUID(),
+      familyId,
+      userId: opts.ownerId,
+      role: 'owner',
+      joinedAt: now,
+      isActive: 1,
+    }).run();
 
-  await bumpMembershipsVersion(centralDb, opts.ownerId);
+    await bumpMembershipsVersion(centralDb, opts.ownerId);
+  } catch (err) {
+    // Do not leave a half-created family behind (members cascade), then
+    // dispose of the database nothing can reach any more.
+    try {
+      await centralDb.delete(familyRegistry).where(eq(familyRegistry.id, familyId)).run();
+    } catch {
+      /* the original error is the one worth reporting */
+    }
+    cleanup();
+    throw err;
+  }
 
   return { familyId, dbFilename };
 }

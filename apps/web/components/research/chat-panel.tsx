@@ -46,7 +46,6 @@ export function ChatPanel({ focusPersonId, initialPrompt, onPromptConsumed, sear
     error,
     setMessages,
   } = useChat({
-    // @ts-expect-error -- DefaultChatTransport from ai@6 is structurally compatible with ai@5 ChatTransport at runtime; pnpm dual-version causes TS mismatch
     transport: new DefaultChatTransport({ api: '/api/ai/chat' }),
   });
 

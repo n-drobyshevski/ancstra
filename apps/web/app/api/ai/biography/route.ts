@@ -1,4 +1,4 @@
-import { streamText } from 'ai';
+import { createUIMessageStreamResponse, streamText, toUIMessageStream } from 'ai';
 import { eq, and } from 'drizzle-orm';
 import { NextResponse } from 'next/server';
 import { withAuthAndExperimental, handleAuthError } from '@/lib/auth/api-guard';
@@ -227,11 +227,11 @@ export async function POST(request: Request) {
     // object construction, not the actual LLM streaming time. The real
     // duration is already captured by Sentry.vercelAIIntegration() configured
     // in sentry.server.config.ts. The inner ai.biography.cache span (inside
-    // onFinish) is kept because the DB write is worth tracking separately.
+    // onEnd) is kept because the DB write is worth tracking separately.
     const result = streamText({
       model,
       prompt,
-      onFinish: async ({ text, usage }) => {
+      onEnd: async ({ text, usage }) => {
         try {
           const modelName = 'claude-sonnet-4-5';
           const costUsd = calculateCost(modelName, usage.inputTokens ?? 0, usage.outputTokens ?? 0);
@@ -279,7 +279,9 @@ export async function POST(request: Request) {
       },
     });
 
-    return result.toUIMessageStreamResponse();
+    return createUIMessageStreamResponse({
+      stream: toUIMessageStream({ stream: result.stream }),
+    });
   } catch (err) {
     try { return handleAuthError(err); } catch { /* not an auth error */ }
     console.error('[ai/biography POST]', err);

@@ -1,5 +1,5 @@
 import dagre from '@dagrejs/dagre';
-import type { Node, Edge } from '@xyflow/react';
+import { Position, type Node, type Edge } from '@xyflow/react';
 import type {
   PersonListItem,
   TreeData,
@@ -9,6 +9,7 @@ import {
   validateNoDuplicate,
   validateAcyclic,
 } from '@/lib/graph/validate-connection';
+import { layoutFamilies } from '@/components/tree/family-layout';
 import type { ColorTone } from '@/lib/tree/coloring';
 import type { ColoringStyle } from '@/lib/tree/view-prefs-storage';
 import type { TreeTableFilters } from '@/lib/tree/search-params';
@@ -18,20 +19,17 @@ const NODE_HEIGHT = 70;
 const PARTNER_GAP = 40;
 
 const COMPACT_NODE_WIDTH = 120;
-const COMPACT_NODE_HEIGHT = 80;
-const COMPACT_PARTNER_GAP = 24;
+const COMPACT_NODE_HEIGHT = 64;
+const COMPACT_PARTNER_GAP = 16;
+// Horizontal gap between non-partner cards, and vertical gap between
+// generations. Compact is the phone layout, so it packs much tighter than
+// wide: about as much space between cards as a card is tall.
+const NODESEP = 80;
+const COMPACT_NODESEP = 24;
+const RANKSEP = 120;
+const COMPACT_RANKSEP = 56;
 
 export type NodeStyle = 'wide' | 'compact';
-
-/** The "parents unknown" marker that sits above siblings with no known parents. */
-export const UNKNOWN_PARENTS_WIDTH = 160;
-export const UNKNOWN_PARENTS_HEIGHT = 24;
-/** Distance from the marker to the topmost sibling; the bar runs halfway. */
-export const UNKNOWN_PARENTS_GAP = 28;
-
-/** Id of the marker for a family, used as the source of its `sibling` edges.
- *  The marker is not in the node list: `unknownParentsNodes` derives it. */
-export const unknownParentsId = (familyId: string) => `unknown-parents-${familyId}`;
 
 /** Toggleable layout behaviors. Defaults match the user-preferences DB
  * defaults: genealogical ordering ON. Off restores legacy insertion-order
@@ -74,6 +72,8 @@ export interface PersonNodeData extends PersonListItem {
    *  - `'dimmed'`: thread is active but did NOT touch this person — soft
    *    opacity to push them visually behind the journey. Clicks preserved. */
   threadOverlay?: 'highlighted' | 'dimmed';
+  /** The user's chosen home person ("you are here"). */
+  isHome?: boolean;
   [key: string]: unknown;
 }
 
@@ -155,7 +155,11 @@ export function treeDataToFlow(
         target,
         sourceHandle: 'right',
         targetHandle: 'left',
-        data: { familyId: fam.id },
+        data: {
+          familyId: fam.id,
+          relationshipType: fam.relationshipType,
+          validationStatus: fam.validationStatus,
+        },
       });
     }
   }
@@ -165,12 +169,6 @@ export function treeDataToFlow(
   const orderedLinks = genealogicalOrdering
     ? sortChildLinksForEmission(childLinks, personMap)
     : childLinks;
-
-  const visibleChildCount = new Map<string, number>();
-  for (const cl of childLinks) {
-    if (!personMap.has(cl.personId)) continue;
-    visibleChildCount.set(cl.familyId, (visibleChildCount.get(cl.familyId) ?? 0) + 1);
-  }
 
   for (const cl of orderedLinks) {
     const family = families.find((f) => f.id === cl.familyId);
@@ -207,19 +205,13 @@ export function treeDataToFlow(
     } else if (hasPartner2) {
       primaryParent = p2!;
     }
-    if (!primaryParent) {
-      // No parent to draw from: connect the siblings to each other instead.
-      if (visibleChildCount.get(cl.familyId)! > 1) {
-        edges.push({
-          id: `sib-${cl.familyId}-${cl.personId}`,
-          type: 'sibling',
-          source: unknownParentsId(cl.familyId),
-          target: cl.personId,
-          reconnectable: false,
-          data: { validationStatus: cl.validationStatus, familyId: cl.familyId },
-        });
-      }
-      continue;
+    if (!primaryParent) continue;
+
+    // The other partner of a two-parent family. The edge renderer uses it to
+    // drop the line from the couple's partner line instead of from one parent.
+    let coParentId: string | undefined;
+    if (hasPartner1 && hasPartner2) {
+      coParentId = primaryParent === p1 ? p2! : p1!;
     }
 
     edges.push({
@@ -230,6 +222,7 @@ export function treeDataToFlow(
       data: {
         validationStatus: cl.validationStatus,
         familyId: cl.familyId,
+        ...(coParentId ? { coParentId } : {}),
       },
     });
   }
@@ -330,13 +323,21 @@ export function applyDagreLayout(
   const width = isCompact ? COMPACT_NODE_WIDTH : NODE_WIDTH;
   const height = nodeHeight ?? (isCompact ? COMPACT_NODE_HEIGHT : NODE_HEIGHT);
   const partnerGap = isCompact ? COMPACT_PARTNER_GAP : PARTNER_GAP;
-  const nodesep = isCompact ? 50 : 80;
+  const nodesep = isCompact ? COMPACT_NODESEP : NODESEP;
+  const ranksep = isCompact ? COMPACT_RANKSEP : RANKSEP;
+
+  // Genealogical ordering lays the tree out by couples and families; see
+  // family-layout.ts. Dagre lays out single people and has no notion of a
+  // couple, so on large trees it split couples across the canvas.
+  if (genealogicalOrdering) {
+    return layoutFamilies(nodes, edges, { width, height, partnerGap, nodesep, ranksep });
+  }
 
   const g = new dagre.graphlib.Graph();
   g.setDefaultEdgeLabel(() => ({}));
   g.setGraph({
     rankdir: 'TB',
-    ranksep: isCompact ? 100 : 120,
+    ranksep,
     nodesep,
     marginx: 40,
     marginy: 40,
@@ -345,56 +346,13 @@ export function applyDagreLayout(
   for (const node of nodes) {
     g.setNode(node.id, { width, height });
   }
-
-  // When genealogical ordering is on, also feed Dagre "ghost" parent→child
-  // edges from any spouse who isn't the canonical (visible) parent. This
-  // anchors both grandparents at the rank above their grandchild so paternal
-  // and maternal sub-trees occupy distinct horizontal regions instead of
-  // intermixing. Without this, the non-canonical spouse is an orphan in
-  // Dagre's view and gets placed arbitrarily.
-  const dagreEdgeKeys = new Set<string>();
-  const setDagreEdge = (src: string, tgt: string) => {
-    const k = `${src} ${tgt}`;
-    if (dagreEdgeKeys.has(k)) return;
-    dagreEdgeKeys.add(k);
-    g.setEdge(src, tgt);
-  };
-
-  let partnersForGhost: Map<string, Set<string>> | null = null;
-  if (genealogicalOrdering) {
-    partnersForGhost = new Map();
-    const nodeIds = new Set(nodes.map((n) => n.id));
-    const partnerPairs = collectPartnerPairKeys(edges, nodeIds);
-    for (const key of partnerPairs) {
-      const [a, b] = key.split(':');
-      if (!partnersForGhost.has(a)) partnersForGhost.set(a, new Set());
-      if (!partnersForGhost.has(b)) partnersForGhost.set(b, new Set());
-      partnersForGhost.get(a)!.add(b);
-      partnersForGhost.get(b)!.add(a);
-    }
-  }
-
   for (const edge of edges) {
-    if (edge.type === 'parentChild') {
-      setDagreEdge(edge.source, edge.target);
-      if (partnersForGhost) {
-        const partners = partnersForGhost.get(edge.source);
-        if (partners) {
-          for (const partnerId of partners) {
-            setDagreEdge(partnerId, edge.target);
-          }
-        }
-      }
-    } else if (edge.type === 'sibling') {
-      // Stand-in for the unknown parents, so the siblings share a rank.
-      if (!g.hasNode(edge.source)) g.setNode(edge.source, { width: 1, height: 1 });
-      setDagreEdge(edge.source, edge.target);
-    }
+    if (edge.type === 'parentChild') g.setEdge(edge.source, edge.target);
   }
 
   dagre.layout(g);
 
-  let positioned: Node[] = nodes.map((node) => {
+  const positioned: Node[] = nodes.map((node) => {
     const pos = g.node(node.id);
     return {
       ...node,
@@ -402,18 +360,9 @@ export function applyDagreLayout(
     };
   });
 
-  // Genealogical reorder pass replaces both the per-rank sibling sort AND the
-  // partner-pair tightening loop. It walks ranks bottom-up so each pair's
-  // anchor is the average X of their already-placed children, naturally
-  // propagating "father's branch trends right" up the tree.
-  if (genealogicalOrdering) {
-    positioned = reorderByGenealogy(positioned, edges, width, partnerGap, nodesep);
-    return positioned;
-  }
-
-  // Legacy path (toggle off): position each pair side-by-side (mother left,
-  // father right). Uses the shared partner-pair detection helper so this list
-  // stays in sync with `relaxOverlapsByRank`.
+  // Toggle off: position each pair side-by-side (mother left, father right).
+  // Uses the shared partner-pair detection helper so this list stays in sync
+  // with `relaxOverlapsByRank`.
   const nodeIdSet = new Set(positioned.map((n) => n.id));
   const partnerKeys = collectPartnerPairKeys(edges, nodeIdSet);
   const byId = new Map(positioned.map((n) => [n.id, n] as const));
@@ -430,273 +379,6 @@ export function applyDagreLayout(
   }
 
   return positioned;
-}
-
-/**
- * Per-rank reorder pass. Walks ranks BOTTOM-UP so each partner pair anchors
- * to the average X of its already-positioned children at the rank below.
- * That naturally propagates "father's branch trends right" up the tree:
- *   - Mid rank: mother sits left of children's anchor, father sits right.
- *   - Top rank: paternal grandparents anchor to father (now on the right);
- *     maternal grandparents anchor to mother (on the left).
- *
- * Sibling ordering within each parent-pair group is read from the
- * `parentChild` edge insertion order — `treeDataToFlow` pre-sorts those
- * edges by birthDate → childOrder → original index when ordering is on, so
- * downstream callers see a single consistent order.
- *
- * Y is preserved (Dagre owns vertical spacing). Pure: returns a new
- * Node[]; does not mutate input.
- */
-function reorderByGenealogy(
-  nodes: Node[],
-  edges: Edge[],
-  width: number,
-  partnerGap: number,
-  nodesep: number,
-): Node[] {
-  const Y_TOLERANCE = 5;
-  const personNodes = nodes.filter((n) => n.type === 'person');
-  if (personNodes.length === 0) return nodes;
-
-  // --- Group by rank (top to bottom: rank 0 = oldest ancestors) ---
-  const sortedByY = [...personNodes].sort((a, b) => a.position.y - b.position.y);
-  const ranks: Node[][] = [];
-  let currentRank: Node[] = [];
-  let anchorY = Number.NEGATIVE_INFINITY;
-  for (const n of sortedByY) {
-    if (currentRank.length === 0 || Math.abs(n.position.y - anchorY) <= Y_TOLERANCE) {
-      if (currentRank.length === 0) anchorY = n.position.y;
-      currentRank.push(n);
-    } else {
-      ranks.push(currentRank);
-      currentRank = [n];
-      anchorY = n.position.y;
-    }
-  }
-  if (currentRank.length > 0) ranks.push(currentRank);
-
-  // --- Adjacency from edges ---
-  const parentsByChild = new Map<string, string[]>();
-  const childrenByParent = new Map<string, string[]>();
-  for (const e of edges) {
-    if (e.type === 'parentChild') {
-      const ps = parentsByChild.get(e.target) ?? [];
-      ps.push(e.source);
-      parentsByChild.set(e.target, ps);
-      const cs = childrenByParent.get(e.source) ?? [];
-      cs.push(e.target);
-      childrenByParent.set(e.source, cs);
-    }
-  }
-
-  // Siblings without known parents form a group too. Known parents win when a
-  // person has both (a half-sibling group).
-  for (const e of edges) {
-    if (e.type === 'sibling' && !parentsByChild.has(e.target)) {
-      parentsByChild.set(e.target, [e.source]);
-    }
-  }
-
-  const personIdSet = new Set(personNodes.map((n) => n.id));
-  const partnerKeys = collectPartnerPairKeys(edges, personIdSet);
-  const partnerOf = new Map<string, Set<string>>();
-  for (const key of partnerKeys) {
-    const [a, b] = key.split(':');
-    if (!partnerOf.has(a)) partnerOf.set(a, new Set());
-    if (!partnerOf.has(b)) partnerOf.set(b, new Set());
-    partnerOf.get(a)!.add(b);
-    partnerOf.get(b)!.add(a);
-  }
-
-  // Emission rank: position of each child's canonical parentChild edge in
-  // the edges array. Encodes the sibling sort key from `treeDataToFlow`
-  // (birthDate → childOrder → idx). Lower = earlier-emitted = leftmost.
-  const emissionRank = new Map<string, number>();
-  let emIdx = 0;
-  for (const e of edges) {
-    if ((e.type === 'parentChild' || e.type === 'sibling') && !emissionRank.has(e.target)) {
-      emissionRank.set(e.target, emIdx);
-      emIdx += 1;
-    }
-  }
-
-  /** Group siblings by their parent-pair (or single parent). Top-rank
-   * orphans get a unique key per node so each is its own group. */
-  const parentGroupKey = (childId: string): string => {
-    const ps = parentsByChild.get(childId);
-    if (!ps || ps.length === 0) return `orphan:${childId}`;
-    if (ps.length === 1) {
-      const p1 = ps[0];
-      const partners = partnerOf.get(p1);
-      const partner =
-        partners && partners.size === 1 ? Array.from(partners)[0] : null;
-      return partner ? pairKey(p1, partner) : `single:${p1}`;
-    }
-    return pairKey(ps[0], ps[1]);
-  };
-
-  // nextX accumulates the new X per node; defaults to current Dagre X.
-  const nextX = new Map<string, number>();
-  for (const n of personNodes) nextX.set(n.id, n.position.x);
-
-  // --- Bottom-up rank pass ---
-  for (let r = ranks.length - 1; r >= 0; r -= 1) {
-    const rank = ranks[r];
-    const inRank = new Set(rank.map((n) => n.id));
-
-    // STEP A: within each sibling group, order by emission rank (which
-    // already encodes birthDate + childOrder + idx); fall back to current X.
-    const byGroup = new Map<string, Node[]>();
-    for (const node of rank) {
-      const key = parentGroupKey(node.id);
-      if (!byGroup.has(key)) byGroup.set(key, []);
-      byGroup.get(key)!.push(node);
-    }
-    for (const group of byGroup.values()) {
-      group.sort((a, b) => {
-        const ra = emissionRank.get(a.id) ?? Number.POSITIVE_INFINITY;
-        const rb = emissionRank.get(b.id) ?? Number.POSITIVE_INFINITY;
-        if (ra !== rb) return ra - rb;
-        return (nextX.get(a.id) ?? 0) - (nextX.get(b.id) ?? 0);
-      });
-    }
-
-    // STEP B: within each multi-sibling group, re-space around the group's
-    // current center using a fixed stride (width + nodesep). This snaps
-    // siblings into the genealogical order regardless of Dagre's choice.
-    for (const group of byGroup.values()) {
-      if (group.length <= 1) continue;
-      const center =
-        group.reduce((s, n) => s + (nextX.get(n.id) ?? 0), 0) / group.length;
-      const stride = width + nodesep;
-      const startX = center - (stride * (group.length - 1)) / 2;
-      group.forEach((n, idx) => {
-        nextX.set(n.id, startX + stride * idx);
-      });
-    }
-
-    // STEP C: anchor each partner pair at this rank to the average X of
-    // their shared children at rank+1 (already placed by previous bottom-up
-    // iteration). Mother gets the left slot, father the right.
-    const seen = new Set<string>();
-    for (const node of rank) {
-      if (seen.has(node.id)) continue;
-      const partners = partnerOf.get(node.id);
-      if (!partners) continue;
-
-      // Pick a partner that is also at THIS rank.
-      let partnerId: string | null = null;
-      for (const pid of partners) {
-        if (inRank.has(pid)) {
-          partnerId = pid;
-          break;
-        }
-      }
-      if (!partnerId) continue;
-      seen.add(node.id);
-      seen.add(partnerId);
-
-      // Children of this pair = union of each partner's canonical children
-      // (treeDataToFlow emits a single canonical parent→child edge per child;
-      // a partnered pair shares ALL their canonical children).
-      const aKids = childrenByParent.get(node.id) ?? [];
-      const bKids = childrenByParent.get(partnerId) ?? [];
-      const sharedKids = Array.from(new Set([...aKids, ...bKids])).filter((c) =>
-        nextX.has(c),
-      );
-
-      let anchor: number;
-      if (sharedKids.length > 0) {
-        const xs = sharedKids.map((c) => nextX.get(c)!);
-        anchor = xs.reduce((a, b) => a + b, 0) / xs.length;
-      } else {
-        // No children-in-view: keep the pair's current midpoint.
-        anchor = ((nextX.get(node.id) ?? 0) + (nextX.get(partnerId) ?? 0)) / 2;
-      }
-
-      // Decide mother vs father.
-      const aSex = (rank.find((n) => n.id === node.id)!.data as PersonNodeData).sex;
-      const bSex = (rank.find((n) => n.id === partnerId)!.data as PersonNodeData).sex;
-      let momId: string;
-      let dadId: string;
-      if (aSex === 'F' && bSex !== 'F') {
-        momId = node.id;
-        dadId = partnerId;
-      } else if (bSex === 'F' && aSex !== 'F') {
-        momId = partnerId;
-        dadId = node.id;
-      } else if (aSex === 'M' && bSex !== 'M') {
-        momId = partnerId;
-        dadId = node.id;
-      } else if (bSex === 'M' && aSex !== 'M') {
-        momId = node.id;
-        dadId = partnerId;
-      } else {
-        // Both U or both same — preserve current order.
-        if ((nextX.get(node.id) ?? 0) <= (nextX.get(partnerId) ?? 0)) {
-          momId = node.id;
-          dadId = partnerId;
-        } else {
-          momId = partnerId;
-          dadId = node.id;
-        }
-      }
-
-      // Tighten the pair to a partnerGap visual unless an ancestor PAIR
-      // (a co-parent couple) sits above either partner. A solo ancestor
-      // (single grandparent with no spouse in view) doesn't need horizontal
-      // room — STEP D below anchors them to follow the descendant, so the
-      // pair below can stay tight. Two side-by-side grandparent cards DO
-      // need room, so we leave Dagre's spread intact in that case.
-      const hasAncestorPair = (parentId: string): boolean => {
-        const ps = parentsByChild.get(parentId) ?? [];
-        if (ps.length >= 2) return true;
-        if (ps.length === 1) {
-          const grandparentPartners = partnerOf.get(ps[0]);
-          if (grandparentPartners && grandparentPartners.size > 0) return true;
-        }
-        return false;
-      };
-      const tighten = !hasAncestorPair(momId) && !hasAncestorPair(dadId);
-
-      if (tighten) {
-        nextX.set(momId, anchor - (width + partnerGap) / 2);
-        nextX.set(dadId, anchor + (width + partnerGap) / 2);
-      } else {
-        const momX = nextX.get(momId) ?? 0;
-        const dadX = nextX.get(dadId) ?? 0;
-        if (momX > dadX) {
-          nextX.set(momId, dadX);
-          nextX.set(dadId, momX);
-        }
-      }
-    }
-
-    // STEP D: anchor singleton parents (not part of any partner pair at this
-    // rank) to the average X of their children at the rank below. Without
-    // this, an only-parent ancestor like a paternal grandfather (whose son's
-    // position changed via STEP C) keeps Dagre's stale X and ends up far
-    // from the child it's connected to.
-    for (const node of rank) {
-      if (seen.has(node.id)) continue;
-      const kids = childrenByParent.get(node.id);
-      if (!kids || kids.length === 0) continue;
-      const xs = kids
-        .map((c) => nextX.get(c))
-        .filter((v): v is number => v !== undefined);
-      if (xs.length === 0) continue;
-      const childAvg = xs.reduce((a, b) => a + b, 0) / xs.length;
-      nextX.set(node.id, childAvg);
-    }
-  }
-
-  // Apply nextX → return new node array.
-  return nodes.map((n) => {
-    const x = nextX.get(n.id);
-    if (x === undefined || x === n.position.x) return n;
-    return { ...n, position: { x, y: n.position.y } };
-  });
 }
 
 /**
@@ -724,7 +406,7 @@ export function relaxOverlapsByRank(
   const isCompact = nodeStyle === 'compact';
   const width = isCompact ? COMPACT_NODE_WIDTH : NODE_WIDTH;
   const partnerGap = isCompact ? COMPACT_PARTNER_GAP : PARTNER_GAP;
-  const minHorizontalGap = isCompact ? 50 : 80; // matches Dagre's `nodesep`
+  const minHorizontalGap = isCompact ? COMPACT_NODESEP : NODESEP; // matches Dagre's `nodesep`
 
   const Y_TOLERANCE = 5;
 
@@ -821,7 +503,7 @@ export function tightenRankSpacing(
   const isCompact = nodeStyle === 'compact';
   const width = isCompact ? COMPACT_NODE_WIDTH : NODE_WIDTH;
   const partnerGap = isCompact ? COMPACT_PARTNER_GAP : PARTNER_GAP;
-  const expectedSiblingGap = isCompact ? 50 : 80; // matches Dagre's `nodesep`
+  const expectedSiblingGap = isCompact ? COMPACT_NODESEP : NODESEP; // matches Dagre's `nodesep`
 
   const Y_TOLERANCE = 5;
 
@@ -937,7 +619,7 @@ export function rescaleSpacingByMode(
 
   const stride = (s: NodeStyle): number =>
     (s === 'compact' ? COMPACT_NODE_WIDTH : NODE_WIDTH) +
-    (s === 'compact' ? 50 : 80);
+    (s === 'compact' ? COMPACT_NODESEP : NODESEP);
   const factor = stride(toStyle) / stride(fromStyle);
 
   // Pivot: centroid of all person X positions. Robust to outliers via the
@@ -964,226 +646,13 @@ export function applyPositionMap(
   });
 }
 
-type PositionMap = Record<string, { x: number; y: number }>;
-
-/**
- * Put every node where it was saved. Auto layout only runs to find a spot for
- * people the saved layout has never seen; nobody with a saved position moves.
- *
- * A new person keeps the offset auto layout gives them relative to an
- * already-placed relative, then shifts right past any card in the way. With
- * nothing saved at all, this is plain auto layout.
- */
-export function positionNodes(
-  nodes: Node[],
-  edges: Edge[],
-  saved: PositionMap,
-  nodeHeight?: number,
-  nodeStyle: NodeStyle = 'wide',
-  opts?: LayoutOpts,
-): Node[] {
-  if (nodes.every((n) => saved[n.id])) return applyPositionMap(nodes, saved);
-
-  const laid = applyDagreLayout(nodes, edges, nodeHeight, nodeStyle, opts);
-  const laidPos = new Map(laid.map((n) => [n.id, n.position]));
-  const placed = new Map<string, { x: number; y: number }>();
-  for (const n of laid) if (saved[n.id]) placed.set(n.id, saved[n.id]);
-  if (placed.size === 0) return laid;
-
-  const isCompact = nodeStyle === 'compact';
-  const width = isCompact ? COMPACT_NODE_WIDTH : NODE_WIDTH;
-  const height = nodeHeight ?? (isCompact ? COMPACT_NODE_HEIGHT : NODE_HEIGHT);
-  const gap = isCompact ? 50 : 80; // matches Dagre's `nodesep`
-
-  const placeInFreeSpot = (id: string, x: number, y: number) => {
-    let blocker: { x: number; y: number } | undefined;
-    do {
-      blocker = [...placed.values()].find(
-        (p) => Math.abs(p.x - x) < width && Math.abs(p.y - y) < height,
-      );
-      if (blocker) x = blocker.x + width + gap;
-    } while (blocker);
-    placed.set(id, { x, y });
-  };
-
-  const relatives = new Map<string, string[]>();
-  const relate = (a: string, b: string) => {
-    relatives.set(a, [...(relatives.get(a) ?? []), b]);
-    relatives.set(b, [...(relatives.get(b) ?? []), a]);
-  };
-  const firstSibling = new Map<string, string>();
-  for (const e of edges) {
-    if (e.type !== 'sibling') relate(e.source, e.target);
-    else if (firstSibling.has(e.source)) relate(firstSibling.get(e.source)!, e.target);
-    else firstSibling.set(e.source, e.target);
-  }
-
-  // Breadth-first from the saved people outward, so a newly added branch
-  // hangs off the relative it is connected to.
-  const queue = [...placed.keys()];
-  for (let i = 0; i < queue.length; i += 1) {
-    const from = placed.get(queue[i])!;
-    const laidFrom = laidPos.get(queue[i])!;
-    for (const id of relatives.get(queue[i]) ?? []) {
-      const laidTo = laidPos.get(id);
-      if (!laidTo || placed.has(id)) continue;
-      placeInFreeSpot(id, from.x + laidTo.x - laidFrom.x, from.y + laidTo.y - laidFrom.y);
-      queue.push(id);
-    }
-  }
-  // Not connected to anyone with a saved position.
-  for (const n of laid) {
-    if (!placed.has(n.id)) placeInFreeSpot(n.id, n.position.x, n.position.y);
-  }
-
-  return laid.map((n) => ({ ...n, position: placed.get(n.id)! }));
-}
-
-/**
- * One marker node per group of two or more visible siblings whose parents are
- * unknown, centred above the group. Derived from where the siblings are on
- * every render, so it follows them and never gets into a saved layout.
- *
- * Some of them may have parents through another family (half-siblings). Those
- * come last in `siblingIds`, and the marker moves to a gap between two cards so
- * that it does not cover the line to a known parent.
- */
-export function unknownParentsNodes(nodes: Node[], edges: Edge[]): Node[] {
-  const byId = new Map(nodes.map((n) => [n.id, n]));
-  const groups = new Map<string, { familyId: string; siblings: Node[] }>();
-  for (const e of edges) {
-    if (e.type !== 'sibling') continue;
-    const sibling = byId.get(e.target);
-    if (!sibling || sibling.hidden) continue;
-    const group = groups.get(e.source) ?? { familyId: e.data?.familyId as string, siblings: [] };
-    group.siblings.push(sibling);
-    groups.set(e.source, group);
-  }
-
-  const hasParent = new Set(edges.filter((e) => e.type === 'parentChild').map((e) => e.target));
-
-  return [...groups].filter(([, g]) => g.siblings.length > 1).map(([id, group]) => {
-    const { familyId } = group;
-    const siblings = [...group.siblings].sort((a, b) => Number(hasParent.has(a.id)) - Number(hasParent.has(b.id)));
-    const someParentsKnown = siblings.some((n) => hasParent.has(n.id));
-    const centers = siblings.map((n) => n.position.x + (
-      n.measured?.width ?? ((n.data as PersonNodeData).nodeStyle === 'compact' ? COMPACT_NODE_WIDTH : NODE_WIDTH)
-    ) / 2).sort((a, b) => a - b);
-    const middle = Math.floor(centers.length / 2);
-    const centerX = someParentsKnown
-      ? (centers[middle - 1] + centers[middle]) / 2
-      : (centers[0] + centers[centers.length - 1]) / 2;
-    const size = { width: UNKNOWN_PARENTS_WIDTH, height: UNKNOWN_PARENTS_HEIGHT };
-    return {
-      id,
-      type: 'unknownParents',
-      position: {
-        x: centerX - size.width / 2,
-        y: Math.min(...siblings.map((n) => n.position.y)) - UNKNOWN_PARENTS_GAP - size.height,
-      },
-      data: {
-        familyId,
-        siblingIds: siblings.map((n) => n.id),
-        names: siblings.map((n) => (n.data as PersonNodeData).givenName),
-        someParentsKnown,
-        dimmed: siblings.every((n) => (n.data as PersonNodeData).dimmed),
-      },
-      ...size,
-      // The size is fixed, so edges need not wait for React Flow to measure it.
-      measured: size,
-      handles: [{ type: 'source', position: 'bottom', x: size.width / 2, y: size.height, width: 1, height: 1 }],
-      draggable: false,
-      selectable: false,
-      focusable: false,
-      connectable: false,
-      deletable: false,
-    } as Node;
-  });
-}
-
-/** How far below the cards in its way a spouse line runs. */
-const PARTNER_DETOUR_GAP = 16;
-/** Vertical distance between two detours that would otherwise coincide. */
-const PARTNER_DETOUR_STEP = 12;
-
-/**
- * Fit spouse lines to where the cards are now. A line leaves from the sides
- * that face each other, whichever spouse is on the left, and goes under any
- * card that stands between the two (`data.detourY`). Drawn straight, it would
- * pass behind that card and look like a relationship with it.
- */
-export function routePartnerEdges(edges: Edge[], nodes: Node[]): Edge[] {
-  const boxes = new Map(nodes.filter((n) => !n.hidden).map((n) => {
-    const compact = (n.data as PersonNodeData).nodeStyle === 'compact';
-    const width = n.measured?.width ?? (compact ? COMPACT_NODE_WIDTH : NODE_WIDTH);
-    const height = n.measured?.height ?? (compact ? COMPACT_NODE_HEIGHT : NODE_HEIGHT);
-    const { x, y } = n.position;
-    return [n.id, { left: x, right: x + width, top: y, bottom: y + height, midY: y + height / 2 }];
-  }));
-  const detours: { from: number; to: number; y: number }[] = [];
-
-  return edges.map((edge) => {
-    if (edge.type !== 'partner') return edge;
-    const a = boxes.get(edge.source);
-    const b = boxes.get(edge.target);
-    if (!a || !b) return edge;
-
-    const flipped = a.left + a.right > b.left + b.right;
-    const [start, end] = flipped ? [b, a] : [a, b];
-    const from = start.right;
-    const to = end.left;
-
-    let detourY: number | undefined;
-    if (to <= from) {
-      // One above the other: turn between the two rows.
-      detourY = (start.midY + end.midY) / 2;
-    } else if (to - from >= COMPACT_NODE_WIDTH) {
-      const lineY = (x: number) => start.midY + ((end.midY - start.midY) * (x - from)) / (to - from);
-      for (const box of boxes.values()) {
-        if (box === start || box === end || box.right <= from || box.left >= to) continue;
-        const y1 = lineY(Math.max(box.left, from));
-        const y2 = lineY(Math.min(box.right, to));
-        if (Math.max(y1, y2) < box.top || Math.min(y1, y2) > box.bottom) continue;
-        detourY = Math.max(detourY ?? -Infinity, box.bottom + PARTNER_DETOUR_GAP);
-      }
-      if (detourY !== undefined) {
-        while (detours.some((d) => d.from < to && d.to > from && Math.abs(d.y - detourY!) < PARTNER_DETOUR_STEP)) {
-          detourY += PARTNER_DETOUR_STEP;
-        }
-        detours.push({ from, to, y: detourY });
-      }
-    }
-
-    return {
-      ...edge,
-      ...(flipped && { source: edge.target, target: edge.source }),
-      data: { ...edge.data, detourY },
-    };
-  });
-}
-
-/**
- * Edges to show after fresh server data arrives. The server is authoritative;
- * the only local state kept is work it cannot know about yet: links still being
- * created, and deletions waiting out their undo window.
- */
-export function mergeServerEdges(
-  current: Edge[],
-  server: Edge[],
-  pendingDeleteIds: { has(id: string): boolean },
-): Edge[] {
-  return [
-    ...server.filter((e) => !pendingDeleteIds.has(e.id)),
-    ...current.filter((e) => e.data?.pending === true),
-  ];
-}
-
 export function extractPositions(
   nodes: Node[],
 ): Record<string, { x: number; y: number }> {
   const positions: Record<string, { x: number; y: number }> = {};
   for (const n of nodes) {
-    if (n.type === 'draftPerson') continue;
+    // Drafts are unsaved cards with temporary ids: not part of a layout.
+    if (n.type === 'draftPerson' || n.type === 'draftFactsheet') continue;
     positions[n.id] = { x: n.position.x, y: n.position.y };
   }
   return positions;
@@ -1192,6 +661,16 @@ export function extractPositions(
 export interface LayoutDataV2 {
   positions: Record<string, { x: number; y: number }>;
   nodeStyle?: NodeStyle;
+  /** Hub of the rings when the layout is arranged as a fan. */
+  fan?: { cx: number; cy: number };
+}
+
+function readFan(raw: unknown): LayoutDataV2['fan'] {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const { cx, cy } = raw as { cx?: unknown; cy?: unknown };
+  return typeof cx === 'number' && typeof cy === 'number' && Number.isFinite(cx) && Number.isFinite(cy)
+    ? { cx, cy }
+    : undefined;
 }
 
 /** Parse layoutData JSON — handles legacy flat positions and new v2 format */
@@ -1200,9 +679,11 @@ export function parseLayoutData(json: string): LayoutDataV2 {
 
   // New format: has a `positions` key that is an object of {x,y} values
   if (raw.positions && typeof raw.positions === 'object' && !Array.isArray(raw.positions)) {
+    const fan = readFan(raw.fan);
     return {
       positions: raw.positions,
       nodeStyle: raw.nodeStyle === 'compact' ? 'compact' : undefined,
+      ...(fan ? { fan } : {}),
     };
   }
 
@@ -1219,8 +700,9 @@ export function parseLayoutData(json: string): LayoutDataV2 {
  * migration on load. */
 export function serializeLayoutData(
   positions: Record<string, { x: number; y: number }>,
+  fan?: LayoutDataV2['fan'] | null,
 ): string {
-  const data: LayoutDataV2 = { positions };
+  const data: LayoutDataV2 = fan ? { positions, fan } : { positions };
   return JSON.stringify(data);
 }
 
@@ -1259,6 +741,19 @@ export function validateConnection(
       if ((fam.partner1Id === sourceId || fam.partner2Id === sourceId) && cl.personId === targetId) {
         return { valid: false, error: 'This parent-child relationship already exists' };
       }
+    }
+
+    // A child has at most two parents. The server enforces this too (409);
+    // checking here avoids a round-trip and a flicker of the pending edge.
+    const parents = new Set<string>();
+    for (const cl of childLinks) {
+      if (cl.personId !== targetId) continue;
+      const fam = families.find((f) => f.id === cl.familyId);
+      if (fam?.partner1Id) parents.add(fam.partner1Id);
+      if (fam?.partner2Id) parents.add(fam.partner2Id);
+    }
+    if (parents.size >= 2 && !parents.has(sourceId)) {
+      return { valid: false, error: 'This person already has two parents' };
     }
 
     // Build parent → child adjacency from existing child links so that a
@@ -1457,3 +952,69 @@ export function applyEdgeFilters(edges: Edge[], nodes: Node[]): Edge[] {
 }
 
 export { NODE_WIDTH, NODE_HEIGHT, COMPACT_NODE_WIDTH, COMPACT_NODE_HEIGHT };
+
+/** Card size and the smallest gap between two cards in a row (a couple's),
+ *  for placing people without overlapping anyone. */
+export function cardSpacing(style: NodeStyle): { width: number; height: number; gap: number } {
+  return style === 'compact'
+    ? { width: COMPACT_NODE_WIDTH, height: COMPACT_NODE_HEIGHT, gap: COMPACT_PARTNER_GAP }
+    : { width: NODE_WIDTH, height: NODE_HEIGHT, gap: PARTNER_GAP };
+}
+
+/** Side of a person card's connection handle (`!h-2 !w-2` in person-node). */
+const HANDLE_SIZE = 8;
+
+function personHandles(width: number, height: number): NonNullable<Node['handles']> {
+  const half = HANDLE_SIZE / 2;
+  const box = { width: HANDLE_SIZE, height: HANDLE_SIZE };
+  return [
+    { id: null, type: 'target', position: Position.Top, x: width / 2 - half, y: -half, ...box },
+    { id: null, type: 'source', position: Position.Bottom, x: width / 2 - half, y: height - half, ...box },
+    { id: 'right', type: 'source', position: Position.Right, x: width - half, y: height / 2 - half, ...box },
+    { id: 'left', type: 'target', position: Position.Left, x: -half, y: height / 2 - half, ...box },
+  ];
+}
+
+function geometry(width: number, height: number) {
+  return {
+    initialWidth: width,
+    initialHeight: height,
+    measured: { width, height },
+    handles: personHandles(width, height),
+  } satisfies Pick<Node, 'initialWidth' | 'initialHeight' | 'measured' | 'handles'>;
+}
+
+const PERSON_GEOMETRY: Record<NodeStyle, ReturnType<typeof geometry>> = {
+  wide: geometry(NODE_WIDTH, NODE_HEIGHT),
+  compact: geometry(COMPACT_NODE_WIDTH, COMPACT_NODE_HEIGHT),
+};
+
+/**
+ * Size and handle positions of a person card, declared up front. Without
+ * them React Flow mounts every node once to measure it, even with
+ * `onlyRenderVisibleElements`, so a 2,000-person tree rendered 2,000 cards
+ * before culling to the dozen on screen. `measured` is included because
+ * React Flow only treats a node as ready (and only runs fitView) once it
+ * has a measured size, and off-screen nodes are never measured. The numbers
+ * match person-node's fixed card sizes (`h-[70px] w-[240px]`,
+ * `h-[64px] w-[120px]`); nodes that do render are still measured by React
+ * Flow.
+ */
+export function personNodeGeometry(style: NodeStyle) {
+  return PERSON_GEOMETRY[style];
+}
+
+/** Spacing the group frames use for a card style, matching the layout's gaps. */
+export function groupFrameOptions(style: NodeStyle) {
+  const compact = style === 'compact';
+  const nodesep = compact ? COMPACT_NODESEP : NODESEP;
+  const height = compact ? COMPACT_NODE_HEIGHT : NODE_HEIGHT;
+  const ranksep = compact ? COMPACT_RANKSEP : RANKSEP;
+  return {
+    padding: compact ? 12 : 16,
+    // Siblings sit nodesep apart and cousins' families 2 × nodesep: one frame covers both.
+    nodeGap: nodesep * 2,
+    rowStep: height + ranksep,
+    insetStep: 6,
+  };
+}

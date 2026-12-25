@@ -1,8 +1,8 @@
 import fs from 'fs';
 import path from 'path';
-import os from 'os';
 import Database from 'better-sqlite3';
 import { createLogger } from '@ancstra/shared';
+import { getBackupsDir } from './local-paths';
 
 const log = createLogger('backup');
 const SQLITE_MAGIC = Buffer.from('SQLite format 3\0');
@@ -16,7 +16,7 @@ const SQLITE_MAGIC = Buffer.from('SQLite format 3\0');
  * @returns The absolute path of the newly created backup file
  */
 export async function backupDatabase(sourcePath: string, backupDir?: string): Promise<string> {
-  const dir = backupDir ?? path.join(os.homedir(), '.ancstra', 'backups');
+  const dir = backupDir ?? getBackupsDir();
   fs.mkdirSync(dir, { recursive: true });
 
   const baseName = path.basename(sourcePath, path.extname(sourcePath));

@@ -1,10 +1,10 @@
 'use client';
 
-import { useState, useEffect } from 'react';
-import { ChevronRight, ExternalLink, Sparkles, Trash2 } from 'lucide-react';
+import { useState } from 'react';
+import { ExternalLink, Sparkles, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useHeaderContent } from '@/lib/header-context';
+import { useSetHeaderLeaf } from '@/lib/header-context';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -54,30 +54,10 @@ export function ItemHeader({ item, onStatusChange: _onStatusChange, onDeleted }:
     }
   }
 
-  const { setHeaderContent } = useHeaderContent();
   const methodLabel = DISCOVERY_METHOD_LABELS[item.discoveryMethod] ?? item.discoveryMethod;
 
-  // Push breadcrumb into the app header bar
-  useEffect(() => {
-    setHeaderContent(
-      <nav aria-label="Breadcrumb">
-        <ol className="flex items-center gap-1 text-sm">
-          <li>
-            <Link href="/research" className="text-muted-foreground transition-colors hover:text-primary">
-              Research
-            </Link>
-          </li>
-          <li aria-hidden="true">
-            <ChevronRight className="size-3 text-muted-foreground" />
-          </li>
-          <li aria-current="page">
-            <span className="truncate font-medium text-foreground">{item.title}</span>
-          </li>
-        </ol>
-      </nav>
-    );
-    return () => setHeaderContent(null);
-  }, [item.title, setHeaderContent]);
+  // The app header reads Family / Research / <title>.
+  useSetHeaderLeaf(item.title);
 
   const askAiPrompt = `Tell me more about this record: "${item.title}"${
     item.providerId ? ` from ${item.providerId}` : ''

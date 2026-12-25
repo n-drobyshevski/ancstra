@@ -41,6 +41,8 @@ export function ResearchHub({ onAskAi, onOpenAiPanel, onSearchContextChange, aiP
     data: searchData,
     isLoading: searchLoading,
     error: searchError,
+    providers: searchProviders,
+    isComplete: searchComplete,
   } = useResearchSearch(query, !!query, providerParam);
 
   const {
@@ -151,7 +153,9 @@ export function ResearchHub({ onAskAi, onOpenAiPanel, onSearchContextChange, aiP
                     body: JSON.stringify({ threadId: created.id }),
                   });
                   toast.success('Thread started', { description: created.title });
-                  window.location.reload();
+                  // Re-render server components (the thread chip) without a
+                  // full reload that would throw away the search results.
+                  router.refresh();
                 }}
               >
                 <Notebook className="size-3 mr-1" />
@@ -170,6 +174,8 @@ export function ResearchHub({ onAskAi, onOpenAiPanel, onSearchContextChange, aiP
                 onBookmark={handleBookmark}
                 onAskAi={onAskAi}
                 bookmarkedUrls={bookmarkedUrls}
+                providers={searchProviders}
+                isComplete={searchComplete}
               />
               {!aiPanelOpen && (
                 <div className="hidden lg:block">

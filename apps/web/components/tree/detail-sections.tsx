@@ -1,13 +1,32 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
+import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import type { Person, Event as PersonEvent, PersonListItem, TreeData } from '@ancstra/shared';
 import { Skeleton } from '@/components/ui/skeleton';
-import { BookOpen, Link2, UserPlus, Pencil, Trash2 } from 'lucide-react';
+import { BookOpen, Link2, UserPlus, Pencil, Trash2, Plus } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { lifespanParts, yearLabel } from '@/lib/tree/lifespan';
+import { Linkified } from '@/lib/linkify';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { personDetailCache, type PersonDetailEntry } from '@/lib/tree/person-detail-cache';
 import type { RelationType } from '@/components/person-link-dialog';
 import { RoleGate } from '@/components/auth/role-gate';
@@ -171,17 +190,132 @@ export function formatEventType(type: string): string {
 }
 
 /* -------------------------------------------------------------------------- */
-/*  MiniAvatar                                                                 */
+/*  Shared visual primitives (match the tree cards)                            */
 /* -------------------------------------------------------------------------- */
 
-export function MiniAvatar({ person: p }: { person: PersonListItem }) {
-  const tokens = sexTokens[p.sex];
+const sexStripeColor = {
+  M: 'var(--sex-male)',
+  F: 'var(--sex-female)',
+  U: 'var(--sex-unknown)',
+} as const;
+
+/** Thin vertical sex mark, the same signal the tree cards use on their left edge. */
+export function SexMark({ sex, className }: { sex: 'M' | 'F' | 'U'; className?: string }) {
   return (
-    <div
-      className="size-[22px] shrink-0 rounded-full flex items-center justify-center text-[9px] font-semibold"
-      style={{ backgroundColor: tokens.bg, color: tokens.text }}
-    >
-      {getInitials(p.givenName, p.surname)}
+    <span
+      aria-hidden
+      className={cn('inline-block w-[3px] shrink-0 rounded-full', className ?? 'h-4')}
+      style={{ backgroundColor: sexStripeColor[sex] ?? sexStripeColor.U }}
+    />
+  );
+}
+
+/** Given name + surname in small caps, as on the tree cards. */
+export function PersonName({ givenName, surname }: { givenName: string; surname: string }) {
+  return (
+    <>
+      <span>{givenName}</span>
+      {surname && (
+        <>
+          {' '}
+          <span className="tracking-wide [font-variant-caps:all-small-caps]">{surname}</span>
+        </>
+      )}
+    </>
+  );
+}
+
+/** "1842–1907" / "1952–" / "b. 1842" — years only, for compact rows. */
+export function useYearsLabel(): (p: { birthDate?: string | null; deathDate?: string | null; isLiving: boolean }) => string {
+  const t = useTranslations('tree.detail.lifespan');
+  return (p) => {
+    const l = lifespanParts(p.birthDate, p.deathDate, p.isLiving);
+    switch (l.kind) {
+      case 'range': return `${l.birth}\u2013${l.death}`;
+      case 'living': return `${l.birth}\u2013`;
+      case 'born': return t('birthPrefix', { date: l.birth });
+      case 'died': return t('deathPrefix', { date: l.death });
+      default: return '';
+    }
+  };
+}
+
+export function SectionHeading({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="mb-2 flex h-6 items-center justify-between gap-2">
+      <h3 className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{children}</h3>
+      {action}
+    </div>
+  );
+}
+
+/**
+ * Header shared by the desktop panel and the mobile sheet: sex stripe, name,
+ * one lifespan line (years + age) and one meta line. Full dates and places
+ * live in the Vital section below, so nothing is shown twice.
+ */
+export function PersonHeader({
+  person, fullPerson, isLoading, size = 'default', trailing,
+}: {
+  person: PersonListItem;
+  fullPerson: Person | null;
+  isLoading: boolean;
+  size?: 'default' | 'compact';
+  trailing?: ReactNode;
+}) {
+  const tHeader = useTranslations('tree.detail.header');
+  const tLifespan = useTranslations('tree.detail.lifespan');
+  const sexLabel = useSexLabel();
+  const sex = (fullPerson?.sex ?? person.sex) as 'M' | 'F' | 'U';
+  const birthDate = fullPerson?.birthDate ?? person.birthDate;
+  const deathDate = fullPerson?.deathDate ?? person.deathDate;
+  const isLiving = fullPerson?.isLiving ?? person.isLiving;
+  const l = lifespanParts(birthDate, deathDate, isLiving);
+
+  let years = '';
+  let age: number | null = null;
+  const by = Number.parseInt(yearLabel(birthDate)?.replace(/[~<>]/, '') ?? '', 10);
+  const dy = Number.parseInt(yearLabel(deathDate)?.replace(/[~<>]/, '') ?? '', 10);
+  switch (l.kind) {
+    case 'range':
+      years = `${l.birth} \u2013 ${l.death}`;
+      if (!Number.isNaN(by) && !Number.isNaN(dy)) age = dy - by;
+      break;
+    case 'living':
+      years = tLifespan('birthPrefix', { date: l.birth });
+      if (!Number.isNaN(by)) age = new Date().getFullYear() - by;
+      break;
+    case 'born': years = tLifespan('birthPrefix', { date: l.birth }); break;
+    case 'died': years = tLifespan('deathPrefix', { date: l.death }); break;
+    default: years = tLifespan('noDates');
+  }
+
+  const meta = [sexLabel[sex], isLiving ? tHeader('livingBadge') : null].filter(Boolean).join(' \u00b7 ');
+  const compact = size === 'compact';
+
+  return (
+    <div className="flex min-w-0 items-start gap-3">
+      <SexMark sex={sex} className={compact ? 'mt-0.5 h-9' : 'mt-1 h-11'} />
+      <div className="min-w-0 flex-1">
+        <h2
+          className={cn('truncate font-semibold leading-tight', compact ? 'text-base' : 'text-[17px]')}
+          title={`${person.givenName} ${person.surname}`.trim()}
+        >
+          <PersonName givenName={person.givenName} surname={person.surname} />
+        </h2>
+        {isLoading && !fullPerson ? (
+          <Skeleton className="mt-1.5 h-3.5 w-36" />
+        ) : (
+          <p className="mt-0.5 truncate text-[13px] tabular-nums text-muted-foreground">
+            {years}
+            {age !== null && age >= 0 && (
+              <span>{' \u00b7 '}{tLifespan('ageSuffix', { count: age })}</span>
+            )}
+            <span className="text-muted-foreground/70">{' \u00b7 '}{meta}</span>
+          </p>
+        )}
+      </div>
+      {trailing}
     </div>
   );
 }
@@ -190,53 +324,6 @@ export function MiniAvatar({ person: p }: { person: PersonListItem }) {
 /*  DetailFamily                                                               */
 /* -------------------------------------------------------------------------- */
 
-function SectionHeader({ label }: { label: string }) {
-  return (
-    <div className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground">
-      {label}
-    </div>
-  );
-}
-
-interface AddButtonsProps {
-  relation: RelationType;
-  linkLabel: string;
-  newLabel: string;
-  editable: boolean;
-  onAddRelation?: (kind: 'create' | 'link', relation: RelationType) => void;
-}
-
-function AddButtons({
-  relation,
-  linkLabel,
-  newLabel,
-  editable,
-  onAddRelation,
-}: AddButtonsProps) {
-  if (!editable || !onAddRelation) return null;
-  return (
-    <div className="flex flex-wrap items-center gap-1 ml-14">
-      <RoleGate permission="family:create">
-        <button
-          type="button"
-          onClick={() => onAddRelation('link', relation)}
-          className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-        >
-          <Link2 className="size-3" /> {linkLabel}
-        </button>
-      </RoleGate>
-      <RoleGate permission="family:create">
-        <button
-          type="button"
-          onClick={() => onAddRelation('create', relation)}
-          className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-        >
-          <UserPlus className="size-3" /> {newLabel}
-        </button>
-      </RoleGate>
-    </div>
-  );
-}
 
 type SpouseRow = { kind: 'spouse'; person: PersonListItem; familyId: string };
 type ParentRow = { kind: 'parent'; person: PersonListItem; familyId: string; slot: 'partner1' | 'partner2' };
@@ -244,23 +331,72 @@ type ChildRow = { kind: 'child'; person: PersonListItem; familyId: string };
 type SiblingRow = { kind: 'sibling'; person: PersonListItem; familyId: string };
 type FamilyRow = SpouseRow | ParentRow | ChildRow | SiblingRow;
 
+function birthKey(p: PersonListItem): number {
+  const y = Number.parseInt(yearLabel(p.birthDate)?.replace(/[~<>]/, '') ?? '', 10);
+  return Number.isNaN(y) ? Number.POSITIVE_INFINITY : y;
+}
+const byBirth = (a: { person: PersonListItem }, b: { person: PersonListItem }) =>
+  birthKey(a.person) - birthKey(b.person);
+
+type AddItem = { kind: 'create' | 'link'; relation: RelationType; label: string };
+
+function AddMenu({ items, label, onAddRelation }: {
+  items: AddItem[];
+  label: string;
+  onAddRelation: (kind: 'create' | 'link', relation: RelationType) => void;
+}) {
+  if (items.length === 0) return null;
+  return (
+    <RoleGate permission="family:create">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+          >
+            <Plus className="size-3" aria-hidden />
+            {label}
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {items.map((it) => (
+            <DropdownMenuItem key={`${it.kind}-${it.relation}`} onSelect={() => onAddRelation(it.kind, it.relation)}>
+              {it.kind === 'link' ? <Link2 /> : <UserPlus />}
+              {it.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </RoleGate>
+  );
+}
+
 export function DetailFamily({
   person, treeData, onFocusNode, editMode = false, onAddRelation, onMutated,
 }: {
   person: PersonListItem;
   treeData: TreeData;
   onFocusNode: (personId: string) => void;
-  /** When true (and onAddRelation is provided), show inline Link/+ New + edit/remove icons. */
+  /** When true (and onAddRelation is provided), show add menus and remove buttons. */
   editMode?: boolean;
   onAddRelation?: (kind: 'create' | 'link', relation: RelationType) => void;
   /** Called after a remove succeeds — parent should refresh data (cache invalidate + router.refresh). */
   onMutated?: () => void;
 }) {
-  const router = useRouter();
   const { families, childLinks, persons } = treeData;
   const personMap = new Map(persons.map((p) => [p.id, p]));
 
-  // Spouses (with familyId)
+  const t = useTranslations('tree.detail.family');
+  const tLabels = useTranslations('tree.detail.family.labels');
+  const tAdd = useTranslations('tree.detail.family.addButtons');
+  const tRowActions = useTranslations('tree.detail.family.rowActions');
+  const tRemove = useTranslations('tree.detail.family.remove');
+  const tDialog = useTranslations('tree.detail.family.removeDialog');
+  const yearsOf = useYearsLabel();
+  const [pendingRemove, setPendingRemove] = useState<FamilyRow | null>(null);
+  const [removing, setRemoving] = useState(false);
+
+  // Partners (with familyId)
   const spouseRows: SpouseRow[] = [];
   for (const fam of families) {
     if (fam.partner1Id === person.id && fam.partner2Id) {
@@ -277,17 +413,18 @@ export function DetailFamily({
   for (const famId of childFamIds) {
     const fam = families.find((f) => f.id === famId);
     if (!fam) continue;
-    if (fam.partner1Id && !seenParentIds.has(fam.partner1Id)) {
-      const p = personMap.get(fam.partner1Id);
-      if (p) { parentRows.push({ kind: 'parent', person: p, familyId: fam.id, slot: 'partner1' }); seenParentIds.add(p.id); }
-    }
-    if (fam.partner2Id && !seenParentIds.has(fam.partner2Id)) {
-      const p = personMap.get(fam.partner2Id);
-      if (p) { parentRows.push({ kind: 'parent', person: p, familyId: fam.id, slot: 'partner2' }); seenParentIds.add(p.id); }
+    for (const slot of ['partner1', 'partner2'] as const) {
+      const pid = slot === 'partner1' ? fam.partner1Id : fam.partner2Id;
+      if (!pid || seenParentIds.has(pid)) continue;
+      const p = personMap.get(pid);
+      if (p) { parentRows.push({ kind: 'parent', person: p, familyId: fam.id, slot }); seenParentIds.add(p.id); }
     }
   }
+  // Mother first, then father, then unknown — the order the tree uses.
+  const parentRank = (p: PersonListItem) => (p.sex === 'F' ? 0 : p.sex === 'M' ? 1 : 2);
+  parentRows.sort((a, b) => parentRank(a.person) - parentRank(b.person));
 
-  // Children (deduped across partner families — keep the first family the link appears in)
+  // Children (deduped across partner families), eldest first
   const childRows: ChildRow[] = [];
   const seenChildIds = new Set<string>();
   const partnerFamIds = families.filter((f) => f.partner1Id === person.id || f.partner2Id === person.id).map((f) => f.id);
@@ -298,8 +435,9 @@ export function DetailFamily({
       if (c) { childRows.push({ kind: 'child', person: c, familyId: famId }); seenChildIds.add(c.id); }
     }
   }
+  childRows.sort(byBirth);
 
-  // Siblings — other children of any of person's parent families
+  // Siblings — other children of any of person's parent families, eldest first
   const siblingRows: SiblingRow[] = [];
   const seenSiblingIds = new Set<string>();
   for (const famId of childFamIds) {
@@ -309,16 +447,12 @@ export function DetailFamily({
       if (s) { siblingRows.push({ kind: 'sibling', person: s, familyId: famId }); seenSiblingIds.add(s.id); }
     }
   }
-
-  const t = useTranslations('tree.detail.family');
-  const tLabels = useTranslations('tree.detail.family.labels');
-  const tAdd = useTranslations('tree.detail.family.addButtons');
-  const tRowActions = useTranslations('tree.detail.family.rowActions');
-  const tRemove = useTranslations('tree.detail.family.remove');
+  siblingRows.sort(byBirth);
 
   const editable = editMode && !!onAddRelation;
   const hasFather = parentRows.some((r) => r.person.sex === 'M');
   const hasMother = parentRows.some((r) => r.person.sex === 'F');
+  const parentsFull = parentRows.length >= 2;
 
   if (
     !editable &&
@@ -328,25 +462,69 @@ export function DetailFamily({
     siblingRows.length === 0
   ) {
     return (
-      <div className="border-b p-4 text-sm text-muted-foreground">
-        {t('noRelationships')}
-      </div>
+      <section className="border-b px-4 py-4">
+        <SectionHeading>{t('heading')}</SectionHeading>
+        <p className="text-sm text-muted-foreground">{t('noRelationships')}</p>
+      </section>
     );
   }
 
-  async function handleRemove(row: FamilyRow) {
-    const personLabel = `${row.person.givenName} ${row.person.surname}`;
-    const action =
-      row.kind === 'spouse' ? tRemove('spouseConfirm', { name: personLabel })
-      : row.kind === 'parent' ? tRemove('parentConfirm', { name: personLabel })
-      : row.kind === 'child' ? tRemove('childConfirm', { name: personLabel })
-      : tRemove('siblingConfirm', { name: personLabel });
-    if (!confirm(action)) return;
+  const nameOf = (p: PersonListItem) => `${p.givenName} ${p.surname}`.trim();
+  const familyOf = (id: string) => families.find((f) => f.id === id);
+  const kidsOf = (familyId: string) => childLinks.filter((cl) => cl.familyId === familyId);
 
+  /** What removing this link actually changes, spelled out for the dialog. */
+  function describeRemoval(row: FamilyRow): { title: string; description: string } {
+    const name = nameOf(row.person);
+    const self = nameOf(person);
+    const fam = familyOf(row.familyId);
+    switch (row.kind) {
+      case 'spouse': {
+        const count = kidsOf(row.familyId).length;
+        return {
+          title: tDialog('spouseTitle', { name }),
+          description: tDialog('spouseDescription', { count }),
+        };
+      }
+      case 'parent': {
+        const siblings = kidsOf(row.familyId).filter((cl) => cl.personId !== person.id).length;
+        return {
+          title: tDialog('parentTitle', { name }),
+          description: tDialog('parentDescription', { name, self, count: siblings }),
+        };
+      }
+      case 'child': {
+        const coParentId = fam ? (fam.partner1Id === person.id ? fam.partner2Id : fam.partner1Id) : null;
+        const coParent = coParentId ? personMap.get(coParentId) : undefined;
+        return {
+          title: tDialog('childTitle', { name }),
+          description: coParent
+            ? tDialog('childDescriptionCouple', { name, self, other: nameOf(coParent) })
+            : tDialog('childDescription', { name, self }),
+        };
+      }
+      case 'sibling': {
+        const parents = [fam?.partner1Id, fam?.partner2Id]
+          .map((id) => (id ? personMap.get(id) : undefined))
+          .filter((p): p is PersonListItem => !!p)
+          .map(nameOf);
+        return {
+          title: tDialog('siblingTitle', { name }),
+          description: parents.length > 0
+            ? tDialog('siblingDescriptionParents', { name, parents: parents.join(' & ') })
+            : tDialog('siblingDescription', { name }),
+        };
+      }
+    }
+  }
+
+  async function performRemove(row: FamilyRow) {
+    setRemoving(true);
     let res: Response;
     try {
       if (row.kind === 'spouse') {
-        res = await fetch(`/api/families/${row.familyId}`, { method: 'DELETE' });
+        const hasKids = kidsOf(row.familyId).length > 0;
+        res = await fetch(`/api/families/${row.familyId}${hasKids ? '?withChildren=true' : ''}`, { method: 'DELETE' });
       } else if (row.kind === 'parent') {
         const body = row.slot === 'partner1' ? { partner1Id: null } : { partner2Id: null };
         res = await fetch(`/api/families/${row.familyId}`, {
@@ -359,174 +537,161 @@ export function DetailFamily({
         res = await fetch(`/api/families/${row.familyId}/children/${row.person.id}`, { method: 'DELETE' });
       }
     } catch {
+      setRemoving(false);
       toast.error(tRemove('networkError'));
       return;
     }
-
+    setRemoving(false);
+    setPendingRemove(null);
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       toast.error(data.error || tRemove('failed'));
       return;
     }
-    toast.success(tRemove('success', { name: personLabel }));
+    toast.success(tRemove('success', { name: nameOf(row.person) }));
     onMutated?.();
   }
 
-  function RowActions({ row }: { row: FamilyRow }) {
-    if (!editable) return null;
-    const fullName = `${row.person.givenName} ${row.person.surname}`;
-    return (
-      <div className="ml-auto flex items-center gap-0.5 shrink-0">
-        <button
-          type="button"
-          onClick={() => router.push(`/persons/${row.person.id}?view=record`)}
-          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-          title={tRowActions('editTitle', { name: row.person.givenName })}
-          aria-label={tRowActions('editAria', { fullName })}
-        >
-          <Pencil className="size-3" />
-        </button>
-        <button
-          type="button"
-          onClick={() => void handleRemove(row)}
-          className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-          title={tRowActions('removeTitle', { name: row.person.givenName })}
-          aria-label={tRowActions('removeAria', { fullName })}
-        >
-          <Trash2 className="size-3" />
-        </button>
-      </div>
-    );
-  }
+  const roleLabel = (row: FamilyRow): string | null => {
+    if (row.kind !== 'parent') return null;
+    if (row.person.sex === 'F') return tLabels('mother');
+    if (row.person.sex === 'M') return tLabels('father');
+    return tLabels('parent');
+  };
 
-  function PersonRow({ row, label }: { row: FamilyRow; label: string }) {
+  function PersonLine({ row }: { row: FamilyRow }) {
     const p = row.person;
+    const years = yearsOf(p);
+    const role = roleLabel(row);
     return (
-      <div className="flex items-center gap-2">
-        <span className="w-14 text-xs text-muted-foreground shrink-0">{label}</span>
-        <MiniAvatar person={p} />
+      <li className="group flex h-8 items-center gap-2.5">
+        <SexMark sex={p.sex} />
         <button
           type="button"
           onPointerEnter={() => { void personDetailCache.prefetch(p.id); }}
           onPointerDown={() => { void personDetailCache.prefetch(p.id); }}
           onFocus={() => { void personDetailCache.prefetch(p.id); }}
           onClick={() => onFocusNode(p.id)}
-          className="text-sm text-left text-primary underline-offset-4 hover:underline truncate min-w-0 flex-1"
+          className="min-w-0 flex-1 truncate text-left text-sm text-foreground underline-offset-4 hover:underline"
+          title={nameOf(p)}
         >
-          {p.givenName} {p.surname}
+          <PersonName givenName={p.givenName} surname={p.surname} />
         </button>
-        <RowActions row={row} />
-      </div>
+        {role && <span className="shrink-0 text-xs text-muted-foreground">{role}</span>}
+        {years && <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{years}</span>}
+        {editable && (
+          <RoleGate permission={row.kind === 'spouse' ? 'family:delete' : 'family:edit'}>
+            <button
+              type="button"
+              onClick={() => setPendingRemove(row)}
+              className="shrink-0 rounded p-1 text-muted-foreground opacity-60 hover:bg-destructive/10 hover:text-destructive hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100"
+              title={tRowActions('removeTitle', { name: p.givenName })}
+              aria-label={tRowActions('removeAria', { fullName: nameOf(p) })}
+            >
+              <Trash2 className="size-3.5" />
+            </button>
+          </RoleGate>
+        )}
+      </li>
     );
   }
 
+  const groups: { key: string; label: string; rows: FamilyRow[]; add: AddItem[] }[] = [
+    {
+      key: 'parents',
+      label: tLabels('parents'),
+      rows: parentRows,
+      add: parentsFull ? [] : [
+        ...(!hasMother ? [
+          { kind: 'link' as const, relation: 'mother' as const, label: tAdd('linkMother') },
+          { kind: 'create' as const, relation: 'mother' as const, label: tAdd('mother') },
+        ] : []),
+        ...(!hasFather ? [
+          { kind: 'link' as const, relation: 'father' as const, label: tAdd('linkFather') },
+          { kind: 'create' as const, relation: 'father' as const, label: tAdd('father') },
+        ] : []),
+      ],
+    },
+    {
+      key: 'spouses',
+      label: tLabels('spouses'),
+      rows: spouseRows,
+      add: [
+        { kind: 'link', relation: 'spouse', label: tAdd('linkExisting') },
+        { kind: 'create', relation: 'spouse', label: tAdd('new') },
+      ],
+    },
+    {
+      key: 'children',
+      label: tLabels('children'),
+      rows: childRows,
+      add: [
+        { kind: 'link', relation: 'child', label: tAdd('linkExisting') },
+        { kind: 'create', relation: 'child', label: tAdd('new') },
+      ],
+    },
+    {
+      key: 'siblings',
+      label: tLabels('siblings'),
+      rows: siblingRows,
+      add: [
+        { kind: 'link', relation: 'sibling', label: tAdd('linkExisting') },
+        { kind: 'create', relation: 'sibling', label: tAdd('new') },
+      ],
+    },
+  ];
+
+  const removal = pendingRemove ? describeRemoval(pendingRemove) : null;
+
   return (
-    <div className="border-b p-4 space-y-3">
-      <div className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground mb-1">{t('heading')}</div>
-
-      {/* Spouses */}
-      {(spouseRows.length > 0 || editable) && (
-        <div className="space-y-1">
-          {spouseRows.length > 0 ? (
-            spouseRows.map((row, i) => (
-              <PersonRow key={row.person.id} row={row} label={i === 0 ? tLabels('spouse') : ''} />
-            ))
-          ) : (
-            <SectionHeader label={tLabels('spouse')} />
-          )}
-          <AddButtons relation="spouse" linkLabel={tAdd('linkExisting')} newLabel={tAdd('new')} editable={editable} onAddRelation={onAddRelation} />
-        </div>
-      )}
-
-      {/* Parents — split add buttons into father/mother slots like RecordTab */}
-      {(parentRows.length > 0 || editable) && (
-        <div className="space-y-1">
-          {parentRows.length > 0 ? (
-            parentRows.map((row) => (
-              <PersonRow key={row.person.id} row={row} label={row.person.sex === 'F' ? tLabels('mother') : tLabels('father')} />
-            ))
-          ) : (
-            <SectionHeader label={tLabels('parents')} />
-          )}
-          {editable && (!hasFather || !hasMother) && (
-            <div className="flex flex-wrap items-center gap-1 ml-14">
-              {!hasFather && (
-                <>
-                  <RoleGate permission="family:create">
-                    <button
-                      type="button"
-                      onClick={() => onAddRelation!('link', 'father')}
-                      className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-                    >
-                      <Link2 className="size-3" /> {tAdd('linkFather')}
-                    </button>
-                  </RoleGate>
-                  <RoleGate permission="family:create">
-                    <button
-                      type="button"
-                      onClick={() => onAddRelation!('create', 'father')}
-                      className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-                    >
-                      <UserPlus className="size-3" /> {tAdd('father')}
-                    </button>
-                  </RoleGate>
-                </>
-              )}
-              {!hasMother && (
-                <>
-                  <RoleGate permission="family:create">
-                    <button
-                      type="button"
-                      onClick={() => onAddRelation!('link', 'mother')}
-                      className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-                    >
-                      <Link2 className="size-3" /> {tAdd('linkMother')}
-                    </button>
-                  </RoleGate>
-                  <RoleGate permission="family:create">
-                    <button
-                      type="button"
-                      onClick={() => onAddRelation!('create', 'mother')}
-                      className="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-                    >
-                      <UserPlus className="size-3" /> {tAdd('mother')}
-                    </button>
-                  </RoleGate>
-                </>
+    <section className="border-b px-4 py-4">
+      <SectionHeading>{t('heading')}</SectionHeading>
+      <div className="space-y-3">
+        {groups.map((g) => {
+          if (g.rows.length === 0 && !editable) return null;
+          return (
+            <div key={g.key}>
+              <div className="flex h-6 items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">
+                  {g.label}
+                  {g.rows.length > 1 && <span className="ml-1 tabular-nums opacity-70">{g.rows.length}</span>}
+                </span>
+                {editable && (
+                  <AddMenu items={g.add} label={tAdd('add')} onAddRelation={onAddRelation!} />
+                )}
+              </div>
+              {g.rows.length > 0 ? (
+                <ul>{g.rows.map((row) => <PersonLine key={`${row.kind}-${row.person.id}`} row={row} />)}</ul>
+              ) : (
+                <p className="py-1 text-xs text-muted-foreground/70">{t('none')}</p>
               )}
             </div>
-          )}
-        </div>
-      )}
+          );
+        })}
+      </div>
 
-      {/* Children */}
-      {(childRows.length > 0 || editable) && (
-        <div className="space-y-1">
-          {childRows.length > 0 ? (
-            childRows.map((row, i) => (
-              <PersonRow key={row.person.id} row={row} label={i === 0 ? tLabels('children') : ''} />
-            ))
-          ) : (
-            <SectionHeader label={tLabels('children')} />
-          )}
-          <AddButtons relation="child" linkLabel={tAdd('linkExisting')} newLabel={tAdd('new')} editable={editable} onAddRelation={onAddRelation} />
-        </div>
-      )}
-
-      {/* Siblings */}
-      {(siblingRows.length > 0 || editable) && (
-        <div className="space-y-1">
-          {siblingRows.length > 0 ? (
-            siblingRows.map((row, i) => (
-              <PersonRow key={row.person.id} row={row} label={i === 0 ? tLabels('siblings') : ''} />
-            ))
-          ) : (
-            <SectionHeader label={tLabels('siblings')} />
-          )}
-          <AddButtons relation="sibling" linkLabel={tAdd('linkExisting')} newLabel={tAdd('new')} editable={editable} onAddRelation={onAddRelation} />
-        </div>
-      )}
-    </div>
+      <AlertDialog open={pendingRemove !== null} onOpenChange={(o) => { if (!o && !removing) setPendingRemove(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{removal?.title}</AlertDialogTitle>
+            <AlertDialogDescription>{removal?.description}</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={removing}>{tDialog('cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={removing}
+              variant="destructive"
+              onClick={(e) => {
+                e.preventDefault();
+                if (pendingRemove) void performRemove(pendingRemove);
+              }}
+            >
+              {tDialog('confirm')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
   );
 }
 
@@ -558,7 +723,15 @@ export function DetailTimeline({
   onMutated?: () => void;
 }) {
   const t = useTranslations('tree.detail.timeline');
+  const tTypes = useTranslations('tree.detail.timeline.types');
+  const locale = useLocale();
   const [expanded, setExpanded] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<PersonEvent | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const typeLabel = (type: string) => {
+    const key = type.toLowerCase() as Parameters<typeof tTypes>[0];
+    return tTypes.has(key) ? tTypes(key) : formatEventType(type);
+  };
 
   if (isLoading) {
     return (
@@ -580,7 +753,7 @@ export function DetailTimeline({
     const evType = ev.eventType.toLowerCase();
     if (evType === 'birth' || evType === 'death') continue;
     items.push({
-      type: formatEventType(ev.eventType),
+      type: typeLabel(ev.eventType),
       date: ev.dateOriginal,
       place: ev.placeText,
       isPrimary: false,
@@ -604,8 +777,7 @@ export function DetailTimeline({
   const hasMore = items.length > 6 && !expanded;
 
   async function handleDeleteEvent(ev: PersonEvent) {
-    const label = formatEventType(ev.eventType);
-    if (!confirm(t('deleteConfirm', { type: label.toLowerCase() }))) return;
+    setDeleting(true);
     try {
       const res = await fetch(`/api/events/${ev.id}`, { method: 'DELETE' });
       if (!res.ok) {
@@ -614,93 +786,121 @@ export function DetailTimeline({
         return;
       }
       toast.success(t('deleteSuccess'));
+      setPendingDelete(null);
       onMutated?.();
     } catch {
       toast.error(t('networkError'));
+    } finally {
+      setDeleting(false);
     }
   }
 
   return (
-    <div className="border-b p-4">
-      <div className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground mb-2">{t('heading')}</div>
+    <section className="border-b px-4 py-4">
+      <SectionHeading
+        action={editable ? (
+          <RoleGate permission="event:create">
+            <button
+              type="button"
+              onClick={onAddEvent}
+              className="inline-flex h-6 items-center gap-1 rounded px-1.5 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+            >
+              <Plus className="size-3" aria-hidden /> {t('addEvent')}
+            </button>
+          </RoleGate>
+        ) : undefined}
+      >
+        {t('heading')}
+      </SectionHeading>
       {items.length > 0 ? (
-        <div className="relative pl-4">
-          {/* Vertical line */}
-          <div className="absolute left-[4px] top-1 bottom-1 w-px bg-border" />
-
-          <ol className="space-y-3">
-            {visible.map((item, i) => (
-              <li key={i} className="relative flex items-start gap-2">
-                {/* Dot */}
-                <div
-                  className={`absolute left-[-13px] top-[3px] size-[9px] rounded-full border-2 border-card ${
-                    item.isPrimary ? 'bg-primary' : 'bg-muted-foreground'
-                  }`}
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="text-[11px] font-medium">{item.type}</div>
-                  <div className="text-[10px] text-muted-foreground">
-                    {[item.date, item.place].filter(Boolean).join(' \u00b7 ') || t('noDetails')}
+        <>
+          <ol>
+            {visible.map((item, i) => {
+              const year = yearLabel(item.date);
+              return (
+                <li key={item.event?.id ?? `${item.type}-${i}`} className="group grid grid-cols-[3rem_1fr_auto] items-baseline gap-x-3 py-1.5">
+                  <span className="text-xs tabular-nums text-muted-foreground">{year ?? '\u2014'}</span>
+                  <div className="min-w-0">
+                    <div className={cn('text-sm', item.isPrimary && 'font-medium')}>{item.type}</div>
+                    {(item.date || item.place) ? (
+                      <div className="truncate text-xs text-muted-foreground" title={[item.date, item.place].filter(Boolean).join(' \u00b7 ')}>
+                        {[item.date && item.date !== year ? formatGenealogicalDate(item.date, locale) : null, item.place].filter(Boolean).join(' \u00b7 ')}
+                      </div>
+                    ) : (
+                      <div className="text-xs text-muted-foreground/70">{t('noDetails')}</div>
+                    )}
                   </div>
-                </div>
-                {/* Edit/Delete only for real (non-primary) event rows in edit mode.
-                    Birth/Death are derived from vital info and are edited via the
-                    Vital Information section. */}
-                {canEditRow && item.event && (
-                  <div className="ml-auto flex items-center gap-0.5 shrink-0">
-                    <RoleGate permission="event:edit">
-                      <button
-                        type="button"
-                        onClick={() => onEditEvent!(item.event!)}
-                        className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
-                        title={t('editTitle')}
-                        aria-label={t('editAria', { type: item.type })}
-                      >
-                        <Pencil className="size-3" />
-                      </button>
-                    </RoleGate>
-                    <RoleGate permission="event:delete">
-                      <button
-                        type="button"
-                        onClick={() => void handleDeleteEvent(item.event!)}
-                        className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
-                        title={t('deleteTitle')}
-                        aria-label={t('deleteAria', { type: item.type })}
-                      >
-                        <Trash2 className="size-3" />
-                      </button>
-                    </RoleGate>
-                  </div>
-                )}
-              </li>
-            ))}
+                  {/* Edit/Delete only for real (non-primary) event rows in edit mode.
+                      Birth/Death are derived from vital info and are edited there. */}
+                  {canEditRow && item.event ? (
+                    <div className="flex items-center gap-0.5 opacity-60 group-hover:opacity-100 focus-within:opacity-100">
+                      <RoleGate permission="event:edit">
+                        <button
+                          type="button"
+                          onClick={() => onEditEvent!(item.event!)}
+                          className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"
+                          title={t('editTitle')}
+                          aria-label={t('editAria', { type: item.type })}
+                        >
+                          <Pencil className="size-3.5" />
+                        </button>
+                      </RoleGate>
+                      <RoleGate permission="event:delete">
+                        <button
+                          type="button"
+                          onClick={() => setPendingDelete(item.event!)}
+                          className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                          title={t('deleteTitle')}
+                          aria-label={t('deleteAria', { type: item.type })}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </RoleGate>
+                    </div>
+                  ) : <span />}
+                </li>
+              );
+            })}
           </ol>
-
           {hasMore && (
             <button
-              className="text-[10px] text-primary mt-2 ml-0 hover:underline"
+              className="mt-1 text-xs text-primary hover:underline"
               onClick={() => setExpanded(true)}
             >
               {t('showAll', { count: items.length })}
             </button>
           )}
-        </div>
+        </>
       ) : (
-        <div className="text-xs text-muted-foreground">{t('noEvents')}</div>
+        <p className="text-sm text-muted-foreground">{t('noEvents')}</p>
       )}
 
-      {editable && (
-        <RoleGate permission="event:create">
-          <button
-            type="button"
-            onClick={onAddEvent}
-            className="mt-3 inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[11px] text-muted-foreground hover:bg-accent hover:text-foreground"
-          >
-            <span aria-hidden>+</span> {t('addEvent')}
-          </button>
-        </RoleGate>
-      )}
-    </div>
+      <AlertDialog open={pendingDelete !== null} onOpenChange={(o) => { if (!o && !deleting) setPendingDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingDelete ? t('deleteConfirm', { type: typeLabel(pendingDelete.eventType).toLowerCase() }) : ''}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingDelete ? [pendingDelete.dateOriginal, pendingDelete.placeText].filter(Boolean).join(' \u00b7 ') || t('noDetails') : ''}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deleting}>{t('cancel')}</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={deleting}
+              variant="destructive"
+              onClick={(e) => {
+                e.preventDefault();
+                if (pendingDelete) void handleDeleteEvent(pendingDelete);
+              }}
+            >
+              {t('deleteTitle')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </section>
   );
 }
 
@@ -725,24 +925,50 @@ export function DetailSources({
   }
 
   return (
-    <div className="p-4 flex items-center justify-between text-sm text-muted-foreground">
-      <div className="flex items-center gap-1.5">
-        <BookOpen className="size-3.5" />
-        <span>{t('count', { count: citationCount })}</span>
+    <section className="px-4 py-4">
+      <SectionHeading>{t('heading')}</SectionHeading>
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <span className={cn('inline-flex items-center gap-1.5', citationCount === 0 ? 'text-muted-foreground' : '')}>
+          <BookOpen className="size-3.5 text-muted-foreground" aria-hidden />
+          {t('count', { count: citationCount })}
+        </span>
+        <Link
+          href={`/persons/${personId}?view=record`}
+          className="shrink-0 text-xs text-primary hover:underline"
+        >
+          {citationCount === 0 ? t('addSource') : t('viewAll')}
+        </Link>
       </div>
-      <Link
-        href={`/persons/${personId}`}
-        className="text-xs text-primary hover:underline"
-      >
-        {t('viewAll')}
-      </Link>
-    </div>
+    </section>
   );
 }
 
 /* -------------------------------------------------------------------------- */
 /*  DetailVitalInfoReadOnly  (mobile / read-only variant)                     */
 /* -------------------------------------------------------------------------- */
+
+/** One fact row: label column, then a value line and an optional place line. */
+export function VitalRow({ label, value, place }: { label: string; value: ReactNode; place?: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[4rem_1fr] items-baseline gap-x-3 py-1">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 space-y-0.5">
+        <div className="text-sm font-medium">{value}</div>
+        {place && <div className="text-sm text-muted-foreground">{place}</div>}
+      </dd>
+    </div>
+  );
+}
+
+export function VitalSkeleton() {
+  return (
+    <section className="border-b px-4 py-4 space-y-3">
+      <Skeleton className="h-3 w-20" />
+      <Skeleton className="h-4 w-40" />
+      <Skeleton className="h-3 w-32" />
+    </section>
+  );
+}
 
 export function DetailVitalInfoReadOnly({
   fullPerson, isLoading,
@@ -751,108 +977,22 @@ export function DetailVitalInfoReadOnly({
   isLoading: boolean;
 }) {
   const t = useTranslations('tree.detail.vital');
-  if (isLoading) {
-    return (
-      <div className="border-b p-4 space-y-3">
-        <Skeleton className="h-3 w-20" />
-        <Skeleton className="h-4 w-40" />
-        <Skeleton className="h-3 w-32" />
-      </div>
-    );
-  }
-
+  const locale = useLocale();
+  if (isLoading) return <VitalSkeleton />;
   if (!fullPerson) return null;
 
-  const showDeath = !fullPerson.isLiving;
+  const unknown = <span className="font-normal text-muted-foreground/70">{t('unknown')}</span>;
 
   return (
-    <div className="border-b p-4 space-y-2 text-sm">
-      <div className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground mb-2">{t('heading')}</div>
-      {/* Birth */}
-      <div className="flex items-baseline gap-2">
-        <span className="w-10 text-xs text-muted-foreground shrink-0">{t('born')}</span>
-        <span className="font-medium">
-          {fullPerson.birthDate ? <span className="text-sm">{fullPerson.birthDate}</span> : null}
-        </span>
-      </div>
-      {fullPerson.birthPlace && (
-        <div className="ml-12">
-          <span className="text-sm">{fullPerson.birthPlace}</span>
-        </div>
-      )}
-
-      {/* Death */}
-      {showDeath && (
-        <>
-          <div className="flex items-baseline gap-2 mt-2">
-            <span className="w-10 text-xs text-muted-foreground shrink-0">{t('died')}</span>
-            <span className="font-medium">
-              {fullPerson.deathDate ? <span className="text-sm">{fullPerson.deathDate}</span> : null}
-            </span>
-          </div>
-          {fullPerson.deathPlace && (
-            <div className="ml-12">
-              <span className="text-sm">{fullPerson.deathPlace}</span>
-            </div>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/*  DetailHeaderCompact  (mobile peek state)                                  */
-/* -------------------------------------------------------------------------- */
-
-export function DetailHeaderCompact({
-  person, fullPerson, isLoading,
-}: {
-  person: PersonListItem;
-  fullPerson: Person | null;
-  isLoading: boolean;
-}) {
-  const tLifespan = useTranslations('tree.detail.lifespan');
-  const formatLifespan = useComputeLifespan();
-  const sex = fullPerson?.sex ?? person.sex;
-  const tokens = sexTokens[sex];
-  const birthDate = fullPerson?.birthDate ?? person.birthDate;
-  const deathDate = fullPerson?.deathDate ?? person.deathDate;
-  const birthPlace = fullPerson?.birthPlace;
-  const deathPlace = fullPerson?.deathPlace;
-
-  const compactPlaceLine = [
-    birthDate && `${tLifespan('birthPrefix', { date: birthDate })}${birthPlace ? `, ${birthPlace}` : ''}`,
-    deathDate && `${tLifespan('deathPrefix', { date: deathDate })}${deathPlace ? `, ${deathPlace}` : ''}`,
-  ].filter(Boolean).join(' \u00b7 ');
-
-  return (
-    <div className="flex items-center gap-2 min-w-0">
-      {/* 28px avatar */}
-      <div
-        className="size-7 shrink-0 rounded-full flex items-center justify-center text-[10px] font-semibold"
-        style={{ backgroundColor: tokens.bg, color: tokens.text }}
-      >
-        {getInitials(person.givenName, person.surname)}
-      </div>
-      <div className="min-w-0">
-        <span className="text-sm font-semibold truncate">
-          {person.givenName} {person.surname}
-        </span>
-        {isLoading ? (
-          <Skeleton className="h-3 w-28 mt-0.5" />
-        ) : (
-          <span className="text-[11px] text-muted-foreground ml-1.5">
-            {formatLifespan(birthDate, deathDate)}
-          </span>
+    <section className="border-b px-4 py-4">
+      <SectionHeading>{t('heading')}</SectionHeading>
+      <dl>
+        <VitalRow label={t('born')} value={fullPerson.birthDate ? formatGenealogicalDate(fullPerson.birthDate, locale) : unknown} place={fullPerson.birthPlace} />
+        {!fullPerson.isLiving && (
+          <VitalRow label={t('died')} value={fullPerson.deathDate ? formatGenealogicalDate(fullPerson.deathDate, locale) : unknown} place={fullPerson.deathPlace} />
         )}
-        {!isLoading && fullPerson && (birthPlace || deathPlace) && (
-          <div className="truncate text-[10px] text-muted-foreground">
-            {compactPlaceLine}
-          </div>
-        )}
-      </div>
-    </div>
+      </dl>
+    </section>
   );
 }
 
@@ -885,9 +1025,9 @@ export function DetailNotesReadOnly({
 
   return (
     <div className="border-b p-4">
-      <div className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground mb-2">{t('heading')}</div>
-      <div className={`text-sm text-muted-foreground ${!showFull && isLong ? 'line-clamp-3' : ''}`}>
-        {text}
+      <SectionHeading>{t('heading')}</SectionHeading>
+      <div className={`whitespace-pre-wrap break-words text-sm text-muted-foreground ${!showFull && isLong ? 'line-clamp-3' : ''}`}>
+        <Linkified text={text} />
       </div>
       {isLong && !showFull && (
         <button

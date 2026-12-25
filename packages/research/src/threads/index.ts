@@ -12,9 +12,13 @@ export type {
 
 // Implementations added in Tasks 4-9
 export { createThread } from './create';
-export { addEvent, getThreadTimeline, getThreadTimelinePage } from './events';
+export { addEvent, recordEvent, getThreadTimeline, getThreadTimelinePage } from './events';
 export { listThreads, getThread, getPersonsTouchedByThread, getThreadsForPerson } from './queries';
 export type { ThreadTouchSummary } from './queries';
+export { listCandidates, planCandidateChanges, applyCandidateChanges, compareCandidates, datesFromFacts, threadExists } from './candidates';
+export type { CandidateItem, CandidateRow, PlannedCandidateChange, CandidateComparison, TargetData, FactLike } from './candidates';
+export { checkParentChild, checkSpouses, checkLifespan } from './candidate-checks';
+export type { DateCheck, PersonDates } from './candidate-checks';
 export { pauseThread, resolveThread, abandonThread, resumeThread } from './lifecycle';
 export { updateThread } from './update';
 export { cascade } from './cascade';

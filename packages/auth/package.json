@@ -33,6 +33,10 @@
     "./experimental": {
       "types": "./src/experimental.ts",
       "default": "./src/experimental.ts"
+    },
+    "./experimental-keys": {
+      "types": "./src/experimental-keys.ts",
+      "default": "./src/experimental-keys.ts"
     }
   },
   "scripts": {
@@ -43,14 +47,14 @@
   },
   "dependencies": {
     "@ancstra/db": "workspace:*",
-    "drizzle-orm": "^0.45.1"
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.13",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.0.0",
-    "better-sqlite3": "^12.8.0",
-    "next-auth": "5.0.0-beta.30",
+    "better-sqlite3": "^13.2.0",
+    "next-auth": "5.0.0-beta.32",
     "typescript": "^5",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.7"
   }
 }

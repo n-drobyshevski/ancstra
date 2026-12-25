@@ -1,13 +1,13 @@
-import { eq, sql } from 'drizzle-orm';
-import { factsheets, factsheetLinks, researchThreadEvents, researchThreads } from '@ancstra/db';
-import type { Database } from '@ancstra/db';
+import { eq } from 'drizzle-orm';
+import { factsheets, factsheetLinks, researchThreadEvents, researchThreads, withFamilyTransaction } from '@ancstra/db';
+import type { Database, FamilyDatabase, RelationshipType } from '@ancstra/db';
 
 export interface CascadeInput {
   threadId: string | null;
   sourceFactsheetId: string;
   sourceFactId: string;
   newFactsheetTitle: string;
-  relationshipType: 'parent_child' | 'spouse' | 'sibling';
+  relationshipType: RelationshipType;
   reason: string;
   actorId: string;
   confidence?: 'high' | 'medium' | 'low';
@@ -23,8 +23,7 @@ export interface CascadeResult {
  * Atomic transactional cascade — creates a new factsheet linked to an existing one,
  * with optional thread event emission.
  *
- * Per project memory `feedback_drizzle_transactions.md`, uses raw BEGIN/COMMIT/ROLLBACK
- * (Drizzle's db.transaction(async tx) breaks on better-sqlite3).
+ * Runs in withFamilyTransaction (atomic on libsql and better-sqlite3).
  */
 export async function cascade(db: Database, input: CascadeInput): Promise<CascadeResult> {
   // Application-level FK prechecks
@@ -46,9 +45,9 @@ export async function cascade(db: Database, input: CascadeInput): Promise<Cascad
   const newLinkId = crypto.randomUUID();
   const now = new Date().toISOString();
 
-  await db.run(sql`BEGIN`);
-  try {
-    await db.insert(factsheets).values({
+  return withFamilyTransaction(db as unknown as FamilyDatabase, async (txDb) => {
+    const tx = txDb as unknown as Database;
+    await tx.insert(factsheets).values({
       id: newFactsheetId,
       title: input.newFactsheetTitle,
       entityType: 'person',
@@ -59,7 +58,7 @@ export async function cascade(db: Database, input: CascadeInput): Promise<Cascad
       updatedAt: now,
     }).run();
 
-    await db.insert(factsheetLinks).values({
+    await tx.insert(factsheetLinks).values({
       id: newLinkId,
       fromFactsheetId: input.sourceFactsheetId,
       toFactsheetId: newFactsheetId,
@@ -82,7 +81,7 @@ export async function cascade(db: Database, input: CascadeInput): Promise<Cascad
         { eventType: 'mention_followed',  factsheetId: newFactsheetId, researchFactId: input.sourceFactId, linkId: newLinkId },
       ];
       for (const e of eventConfigs) {
-        await db.insert(researchThreadEvents).values({
+        await tx.insert(researchThreadEvents).values({
           id: crypto.randomUUID(),
           threadId: input.threadId,
           eventType: e.eventType,
@@ -96,16 +95,12 @@ export async function cascade(db: Database, input: CascadeInput): Promise<Cascad
         }).run();
         eventsEmitted += 1;
       }
-      await db.update(researchThreads)
+      await tx.update(researchThreads)
         .set({ updatedAt: now })
         .where(eq(researchThreads.id, input.threadId))
         .run();
     }
 
-    await db.run(sql`COMMIT`);
     return { factsheetId: newFactsheetId, linkId: newLinkId, eventsEmitted };
-  } catch (err) {
-    await db.run(sql`ROLLBACK`);
-    throw err;
-  }
+  });
 }

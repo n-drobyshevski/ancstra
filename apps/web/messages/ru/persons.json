@@ -1,7 +1,7 @@
 {
   "page": {
     "title": "Люди",
-    "addNewPerson": "Добавить нового человека",
+    "addNewPerson": "Добавить человека",
     "metadataPerson": "Человек",
     "metadataNotFound": "Человек не найден"
   },
@@ -193,5 +193,398 @@
       "death": "Дата смерти",
       "source": "Источник"
     }
+  },
+  "researchLog": {
+    "providers": {
+      "familysearch": "FamilySearch",
+      "ancestry": "Ancestry",
+      "myheritage": "MyHeritage",
+      "findmypast": "Findmypast",
+      "geni": "Geni",
+      "wikitree": "WikiTree",
+      "archive": "Архив",
+      "library": "Библиотека",
+      "family": "Семейные источники",
+      "other": "Другое"
+    },
+    "outcomes": {
+      "found": "Найдено",
+      "negative": "Не найдено",
+      "inconclusive": "Неоднозначно"
+    },
+    "tabLabel": "Журнал поиска",
+    "tabDescription": "Попытки поиска и отрицательные результаты",
+    "emptyTitle": "Поисков ещё не зарегистрировано.",
+    "emptyCta": "Нажмите «Добавить поиск», чтобы внести запись.",
+    "addButton": "Добавить поиск",
+    "loading": "Загрузка…",
+    "editAction": "Редактировать",
+    "deleteAction": "Удалить",
+    "deleteConfirmTitle": "Удалить попытку поиска?",
+    "deleteConfirmBody": "Запись будет удалена без возможности восстановления. Журнал аудита не ведётся.",
+    "filters": {
+      "outcome": "Результат",
+      "providerKind": "Источник",
+      "allOutcomes": "Все результаты",
+      "allProviders": "Все источники"
+    },
+    "form": {
+      "providerKindLabel": "Источник",
+      "providerLabelLabel": "Название источника",
+      "providerLabelPlaceholder": "напр. Государственный архив, Львов",
+      "queryLabel": "Запрос",
+      "queryPlaceholder": "напр. «Анна Петрова» 1900–1930",
+      "searchedAtLabel": "Дата поиска",
+      "outcomeLabel": "Результат",
+      "notesLabel": "Примечания",
+      "notesRequiredHint": "Примечания обязательны при отрицательном или неоднозначном результате.",
+      "threadLabel": "Исследовательская нить",
+      "submitLabel": "Сохранить",
+      "cancelLabel": "Отмена"
+    },
+    "errors": {
+      "notesRequired": "Примечания обязательны, если результат поиска — «Не найдено» или «Неоднозначно»."
+    },
+    "toasts": {
+      "created": "Попытка поиска зарегистрирована.",
+      "updated": "Попытка поиска обновлена.",
+      "deleted": "Попытка поиска удалена."
+    }
+  },
+  "list": {
+    "count": "{count, plural, =0 {Нет людей} one {# человек} few {# человека} many {# человек} other {# человека}}",
+    "select": "Выбрать",
+    "done": "Готово",
+    "born": "р.",
+    "died": "ум.",
+    "noDates": "Без дат",
+    "sources": "{count, plural, =0 {Нет источников} one {# источник} few {# источника} many {# источников} other {# источника}}"
+  },
+  "editor": {
+    "titleNew": "Новый человек",
+    "titleEdit": "Изменить: {name}",
+    "subtitleNew": "Обязательно только имя. События, источники и родственников можно добавить позже.",
+    "titleRelation": {
+      "father": "Добавить отца",
+      "mother": "Добавить мать",
+      "spouse": "Добавить супруга или супругу",
+      "child": "Добавить ребёнка",
+      "sibling": "Добавить брата или сестру"
+    },
+    "subtitleRelation": "Связь с: {name}",
+    "back": "Назад",
+    "sections": {
+      "name": "Имя",
+      "birth": "Рождение",
+      "death": "Смерть",
+      "notes": "Заметки"
+    },
+    "givenName": "Имя и отчество",
+    "surname": "Фамилия при рождении",
+    "surnameHint": "Для замужних женщин укажите девичью фамилию.",
+    "required": "обязательно",
+    "sex": "Пол",
+    "sexValues": {
+      "M": "Мужской",
+      "F": "Женский",
+      "U": "Неизвестно"
+    },
+    "living": "Жив(а)",
+    "livingHint": "Выключите, чтобы указать дату и место смерти.",
+    "livingAuto": "Выключено: дата рождения больше 100 лет назад.",
+    "date": "Дата",
+    "place": "Место",
+    "placePlaceholder": "например, Полтава",
+    "countryPlaceholder": "Страна (необязательно)",
+    "countrySearch": "Поиск страны",
+    "countryEmpty": "Страна не найдена. Впишите её в поле места.",
+    "countryClear": "Убрать страну",
+    "countryModern": "Современные",
+    "countryHistorical": "Исторические",
+    "datePlaceholder": "например, 1872, март 1872, ок. 1850",
+    "dateHelp": "Достаточно года. Не уверены? Пишите «ок. 1850», «до 1900» или «1850-1855».",
+    "dateReadsAs": "Сохранится как: {date}",
+    "dateUnreadable": "Дату не удалось распознать, поэтому на хронологии она не встанет на место. Сохранится как написано.",
+    "dateFuture": "Эта дата в будущем.",
+    "deathBeforeBirth": "Это раньше даты рождения.",
+    "notesPlaceholder": "Всё, что не вошло выше: прозвища, профессия, семейные истории.",
+    "duplicates": {
+      "title": "Уже есть в древе?",
+      "body": "{count, plural, one {# человек с похожим именем} few {# человека с похожим именем} many {# человек с похожим именем} other {# человека с похожим именем}}. Откройте запись и проверьте, прежде чем добавлять новую.",
+      "open": "Открыть",
+      "lifespanUnknown": "даты неизвестны"
+    },
+    "save": "Сохранить",
+    "saveEdit": "Сохранить изменения",
+    "saving": "Сохраняем…",
+    "cancel": "Отмена",
+    "created": "Добавлен(а): {name}",
+    "updated": "Изменения сохранены",
+    "createFailed": "Не удалось добавить человека",
+    "updateFailed": "Не удалось сохранить изменения",
+    "draftRestored": "Восстановлен черновик, начатый {time}.",
+    "draftDiscard": "Начать заново",
+    "draftKeep": "Оставить",
+    "leaveTitle": "Не сохранять человека?",
+    "leaveBody": "Введённые данные не сохранятся.",
+    "leaveKeep": "Продолжить",
+    "leaveDiscard": "Не сохранять"
+  },
+  "detail": {
+    "back": "Люди",
+    "breadcrumb": "Навигация",
+    "born": "р. {date}",
+    "died": "ум. {date}",
+    "actions": "Действия",
+    "edit": "Изменить",
+    "searchSources": "Искать источники",
+    "askAi": "Спросить ИИ",
+    "tabs": {
+      "ariaLabel": "Разделы человека",
+      "more": "Ещё",
+      "allViews": "Все разделы",
+      "selectView": "Выберите раздел",
+      "groups": {
+        "core": "Человек",
+        "research": "Исследование",
+        "output": "Итоги"
+      },
+      "record": {
+        "label": "Запись",
+        "description": "Основные сведения и семья"
+      },
+      "timeline": {
+        "label": "Хронология",
+        "description": "События по порядку"
+      },
+      "conflicts": {
+        "label": "Противоречия",
+        "description": "Несовпадающие факты"
+      },
+      "research-log": {
+        "label": "Журнал поиска",
+        "description": "Поиски и отрицательные результаты"
+      },
+      "board": {
+        "label": "Доска",
+        "description": "Источники и извлечение фактов"
+      },
+      "matrix": {
+        "label": "Матрица",
+        "description": "Факты против источников"
+      },
+      "factsheets": {
+        "label": "Сводки",
+        "description": "Сгруппированные факты"
+      },
+      "hints": {
+        "label": "Подсказки",
+        "description": "Возможные совпадения"
+      },
+      "canvas": {
+        "label": "Холст",
+        "description": "Карта доказательств"
+      },
+      "proof": {
+        "label": "Доказательство",
+        "description": "Обоснование вывода"
+      },
+      "biography": {
+        "label": "Биография",
+        "description": "Жизнеописание"
+      }
+    },
+    "record": {
+      "vitals": "Основные сведения",
+      "born": "{sex, select, F {Родилась} other {Родился}}",
+      "died": "{sex, select, F {Умерла} other {Умер}}",
+      "sex": "Пол",
+      "status": "Статус",
+      "living": "{sex, select, F {Жива} other {Жив}}",
+      "deceased": "{sex, select, F {Умерла} other {Умер}}",
+      "notes": "Заметки",
+      "sexValues": {
+        "M": "Мужской",
+        "F": "Женский",
+        "U": "Неизвестен"
+      },
+      "emptyTitle": "Рождение, смерть и заметки ещё не указаны.",
+      "emptyHint": "Добавьте их через «Изменить».",
+      "saved": "Изменения сохранены",
+      "saveFailed": "Не удалось сохранить изменения",
+      "form": {
+        "name": "Имя",
+        "givenName": "Имя",
+        "surname": "Фамилия",
+        "birth": "Рождение",
+        "death": "Смерть",
+        "date": "Дата",
+        "place": "Место",
+        "birthDatePlaceholder": "15 мар 1880",
+        "birthPlacePlaceholder": "Москва, Россия",
+        "deathDatePlaceholder": "22 ноя 1945",
+        "deathPlacePlaceholder": "Минск, Беларусь",
+        "isLiving": "Человек жив",
+        "notesPlaceholder": "Подробности жизни, откуда известны факты…",
+        "save": "Сохранить",
+        "saving": "Сохранение…",
+        "cancel": "Отмена",
+        "notes": "Заметки"
+      },
+      "family": "Семья",
+      "add": "Добавить",
+      "addTo": "Добавить: {section}",
+      "linkExisting": "Связать с человеком из древа",
+      "createNew": "Добавить нового человека",
+      "sections": {
+        "spouses": "Супруги",
+        "parents": "Родители",
+        "children": "Дети",
+        "siblings": "Братья и сёстры"
+      },
+      "empty": {
+        "spouses": "Супругов пока нет",
+        "parents": "Родителей пока нет",
+        "children": "Детей пока нет",
+        "siblings": "Братьев и сестёр пока нет"
+      },
+      "relation": {
+        "husband": "Муж",
+        "wife": "Жена",
+        "spouse": "Супруг(а)",
+        "father": "Отец",
+        "mother": "Мать",
+        "parent": "Родитель",
+        "son": "Сын",
+        "daughter": "Дочь",
+        "child": "Ребёнок",
+        "brother": "Брат",
+        "sister": "Сестра",
+        "sibling": "Брат или сестра"
+      },
+      "deleteHint": "Удалить человека вместе с событиями, цитатами и семейными связями.",
+      "delete": "Удалить",
+      "deleting": "Удаление…",
+      "deleteTitle": "Удалить {name}?",
+      "deleteBody": "События, цитаты и семейные связи тоже будут удалены. Это нельзя отменить.",
+      "deleted": "Человек удалён",
+      "deleteFailed": "Не удалось удалить человека",
+      "cancel": "Отмена",
+      "addSheet": {
+        "title": "{section, select, spouses {Добавить супруга} parents {Добавить родителя} children {Добавить ребёнка} other {Добавить брата или сестру}}",
+        "description": "Связать с человеком из древа или добавить нового.",
+        "linkHint": "Найти среди людей, уже внесённых в древо",
+        "newHint": "Ввести имя — связь появится сразу",
+        "cancel": "Отмена"
+      }
+    },
+    "loading": "Загрузка",
+    "timeline": {
+      "addEvent": "Добавить событие",
+      "emptyTitle": "Событий пока нет",
+      "emptyHint": "Добавьте событие или извлеките факты из источников на вкладке «Доска».",
+      "gap": "{years, plural, one {около # года} few {около # лет} many {около # лет} other {около # года}} без записей",
+      "undated": "Без даты",
+      "eventBadge": "Событие",
+      "disputed": "Оспорено",
+      "edit": "Изменить: {type}",
+      "delete": "Удалить: {type}",
+      "dispute": "Оспорить: {type}",
+      "deleteTitle": "Удалить событие «{type}»?",
+      "deleteBody": "Оно исчезнет из хронологии человека. Это нельзя отменить.",
+      "deleteAction": "Удалить",
+      "cancel": "Отмена",
+      "deleted": "Событие удалено",
+      "deleteFailed": "Не удалось удалить событие",
+      "disputeTitle": "Оспорить событие",
+      "disputeBody": "Событие останется в хронологии с пометкой «оспорено», чтобы вернуться к нему позже.",
+      "disputeAction": "Оспорить",
+      "disputePlaceholder": "Что здесь не сходится?",
+      "disputedToast": "Событие помечено как оспоренное",
+      "disputeFailed": "Не удалось оспорить событие"
+    },
+    "eventForm": {
+      "type": "Событие",
+      "modifier": "Дата",
+      "date": "Дата",
+      "place": "Место",
+      "description": "Описание",
+      "datePlaceholder": "15 мар 1845",
+      "placePlaceholder": "Гомель, Беларусь",
+      "modifiers": {
+        "exact": "Точная",
+        "about": "Около",
+        "estimated": "Оценочная",
+        "before": "До",
+        "after": "После",
+        "between": "Между"
+      },
+      "add": "Добавить событие",
+      "update": "Сохранить",
+      "saving": "Сохранение…",
+      "cancel": "Отмена",
+      "saveFailed": "Не удалось сохранить событие",
+      "networkError": "Нет соединения. Попробуйте ещё раз."
+    }
+  },
+  "relatives": {
+    "linkTitle": "{relation, select, spouse {Связать супруга или супругу} father {Связать отца} mother {Связать мать} child {Связать ребёнка} other {Связать брата или сестру}}",
+    "linkDescription": "Выберите человека, который уже есть в древе.",
+    "searchPlaceholder": "Поиск по имени",
+    "searchMen": "Поиск среди мужчин",
+    "searchWomen": "Поиск среди женщин",
+    "searching": "Поиск…",
+    "noMatches": "Никого с таким именем",
+    "addNew": "Добавить нового человека",
+    "prompt": "Начните вводить имя",
+    "filteredMen": "Показаны мужчины и люди с неизвестным полом",
+    "filteredWomen": "Показаны женщины и люди с неизвестным полом",
+    "confirm": "Подтвердите связь",
+    "thisPerson": "Этот человек",
+    "back": "Назад",
+    "link": "Связать",
+    "linking": "Связывание…",
+    "linked": "Связано: {name}, {relation, select, spouse {супруг(а)} father {отец} mother {мать} child {ребёнок} other {брат или сестра}}",
+    "linkFailed": "Не удалось связать. Попробуйте ещё раз.",
+    "networkError": "Нет соединения. Попробуйте ещё раз.",
+    "newTitle": "{relation, select, spouse {Новый супруг или супруга} father {Новый отец} mother {Новая мать} child {Новый ребёнок} other {Новый брат или сестра}}",
+    "newDescription": "Добавьте человека, которого ещё нет в древе, и сразу свяжите.",
+    "context": "<b>{name}</b> — {relation, select, spouse {новый супруг или супруга} father {новый отец} mother {новая мать} child {новый ребёнок} other {новый брат или сестра}}",
+    "givenName": "Имя",
+    "surname": "Фамилия",
+    "required": "обязательно",
+    "givenPlaceholder": "Иван",
+    "surnamePlaceholder": "Петров",
+    "sex": "Пол",
+    "sexLocked": "задан связью",
+    "cancel": "Отмена",
+    "add": "Добавить",
+    "adding": "Добавление…",
+    "namesRequired": "Укажите имя и фамилию",
+    "createFailed": "Не удалось добавить человека",
+    "addedNotLinked": "Человек добавлен, но не связан. Свяжите его в разделе «Семья».",
+    "added": "Добавлено: {name}, {relation, select, spouse {супруг(а)} father {отец} mother {мать} child {ребёнок} other {брат или сестра}}",
+    "discardTitle": "Не сохранять человека?",
+    "discardBody": "Введённое будет потеряно.",
+    "keepEditing": "Продолжить",
+    "discard": "Не сохранять",
+    "tooManyParents": "У этого человека уже указаны оба родителя.",
+    "addedTooManyParents": "Человек добавлен, но не связан: у этого человека уже указаны оба родителя.",
+    "loneChildren": "{parent}: {count, plural, one {# ребёнок} few {# ребёнка} many {# детей} other {# ребёнка}} без второго родителя. {partner} — тоже их родитель?",
+    "loneChildrenAction": "Да, связать",
+    "loneChildrenDone": "{partner} теперь родитель: {count, plural, one {# ребёнок} few {# ребёнка} many {# детей} other {# ребёнка}}",
+    "loneChildrenFailed": "Не удалось связать детей. Свяжите их в разделе «Семья»."
+  },
+  "preview": {
+    "title": "Просмотр человека",
+    "description": "Краткие сведения о человеке",
+    "loadFailed": "Не удалось загрузить сведения.",
+    "parents": "{count, plural, one {# родитель} few {# родителя} many {# родителей} other {# родителя}}",
+    "spouses": "{count, plural, one {# супруг} few {# супруга} many {# супругов} other {# супруга}}",
+    "children": "{count, plural, one {# ребёнок} few {# ребёнка} many {# детей} other {# ребёнка}}",
+    "events": "{count, plural, one {# событие} few {# события} many {# событий} other {# события}}",
+    "showMore": "Показать больше",
+    "showLess": "Свернуть",
+    "open": "Открыть полностью"
   }
 }

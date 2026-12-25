@@ -3,7 +3,14 @@
 import * as React from 'react';
 import { useTranslations } from 'next-intl';
 import { ErrorShell, type ErrorShellAction } from './error-shell';
-import { SealedScroll } from './illustrations';
+import dynamic from 'next/dynamic';
+
+// Every error and not-found boundary on a route is downloaded with the page,
+// each with its own copy of this drawing. Loading the drawing only when the
+// screen shows keeps it out of every normal page load.
+const SealedScroll = dynamic(() => import('./illustrations/sealed-scroll').then((m) => m.SealedScroll), {
+  loading: () => <div className="size-32 sm:size-40" />,
+});
 
 export type ForbiddenStateProps = {
   title?: React.ReactNode;

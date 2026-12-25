@@ -19,14 +19,14 @@ import { families, children } from '@ancstra/db';
  *      this test fails.
  *   2. **Call site** — the GEDCOM router still passes the literal
  *      `validationStatus: 'confirmed' as const` at the two insert sites
- *      (apps/web/server/api/routers/gedcom.ts:174, :187). Anchored by a
+ *      (the shared write path, apps/web/lib/gedcom/commit.ts). Anchored by a
  *      source-text scan so a refactor that drops the explicit literal still
  *      surfaces here as a test failure (and forces the author to re-justify
  *      relying purely on the DB default).
  *
- * External / AI-sourced relationships live in the separate
- * `proposed_relationships` table — see
- * `packages/db/__tests__/proposed-relationships-lifecycle.test.ts`.
+ * External / AI-sourced relationships materialise as draft factsheets
+ * (entity_type='family_unit') with `research_facts` carrying the assertion
+ * (Bundle A 2026-05-23). The legacy `proposed_relationships` table is retired.
  */
 
 function createFamiliesAndChildrenTestDb() {
@@ -129,7 +129,7 @@ describe('GEDCOM auto-trust — schema-default half', () => {
 
 describe('GEDCOM auto-trust — call-site half', () => {
   const gedcomRouterSrc = readFileSync(
-    join(__dirname, '..', '..', 'server', 'api', 'routers', 'gedcom.ts'),
+    join(__dirname, '..', '..', 'lib', 'gedcom', 'commit.ts'),
     'utf8',
   );
 
@@ -139,7 +139,7 @@ describe('GEDCOM auto-trust — call-site half', () => {
     // decision at the insert call. A drop to the default-only form should
     // force a deliberate code change + this test update.
     const matches = gedcomRouterSrc.match(/validationStatus:\s*'confirmed'\s*as\s*const/g);
-    expect(matches, `expected two explicit 'confirmed' literals in gedcom.ts, got ${matches?.length ?? 0}`).not.toBeNull();
+    expect(matches, `expected two explicit 'confirmed' literals in lib/gedcom/commit.ts, got ${matches?.length ?? 0}`).not.toBeNull();
     expect(matches).toHaveLength(2);
   });
 

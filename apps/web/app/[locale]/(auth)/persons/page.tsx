@@ -13,6 +13,8 @@ import { PersonsTableClient } from '@/components/persons/persons-table-client';
 import { PersonsSidebarSkeleton } from '@/components/skeletons/persons-sidebar-skeleton';
 import { PersonsTableSkeleton } from '@/components/skeletons/persons-table-skeleton';
 import { RoleGate } from '@/components/auth/role-gate';
+import { getFormFactorHint } from '@/lib/device/form-factor-server';
+import { FormFactorProvider } from '@/lib/device/form-factor';
 
 // Lightweight async shell — awaits locale + setRequestLocale before any
 // `getTranslations` so the call resolves against the request locale rather
@@ -31,11 +33,13 @@ export default async function PersonsPage({
   const t = await getTranslations('persons.page');
   return (
     <PagePadding>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
+      <div className="space-y-4 md:space-y-6">
+        {/* Phones: the header already says "People" and the + button adds
+            a person, so this row is desktop only (the h1 stays for readers). */}
+        <div className="flex items-center justify-between max-md:sr-only">
           <h1 className="text-xl font-semibold">{t('title')}</h1>
           <RoleGate permission="person:create">
-            <Button asChild>
+            <Button asChild size="sm">
               <Link href="/persons/new">{t('addNewPerson')}</Link>
             </Button>
           </RoleGate>
@@ -56,8 +60,15 @@ export default async function PersonsPage({
 async function PersonsSidebarServer() {
   const authContext = await getAuthContext();
   if (!authContext) return null;
-  const yearBounds = await getCachedTreeYearBounds(authContext.dbFilename);
-  return <PersonsSidebarClient yearBounds={yearBounds} />;
+  const [yearBounds, hint] = await Promise.all([
+    getCachedTreeYearBounds(authContext.dbFilename),
+    getFormFactorHint(),
+  ]);
+  return (
+    <FormFactorProvider hint={hint}>
+      <PersonsSidebarClient yearBounds={yearBounds} />
+    </FormFactorProvider>
+  );
 }
 
 async function PersonsTableServer({
@@ -71,15 +82,19 @@ async function PersonsTableServer({
   // yearBounds is cached — second call is essentially free, but the table
   // subtree needs its own copy because the mobile filter drawer (rendered
   // inside the toolbar) shows the same sidebar facets.
-  const [data, yearBounds] = await Promise.all([
+  const [data, yearBounds, hint] = await Promise.all([
     getCachedPersonsList(authContext.dbFilename, filters),
     getCachedTreeYearBounds(authContext.dbFilename),
+    getFormFactorHint(),
   ]);
+  // Phones render only the card list, desktops only the table.
   return (
-    <PersonsTableClient
-      initialPersons={data.items}
-      initialTotal={data.total}
-      yearBounds={yearBounds}
-    />
+    <FormFactorProvider hint={hint}>
+      <PersonsTableClient
+        initialPersons={data.items}
+        initialTotal={data.total}
+        yearBounds={yearBounds}
+      />
+    </FormFactorProvider>
   );
 }

@@ -2,6 +2,16 @@
 
 This is the operational runbook for our two deployed environments. Code lives in one branch tree; what differs is the **values** of environment variables and which **backing services** the deploy talks to.
 
+> **Current hosting (2026-12-18): Railway, not Vercel.** The Vercel account
+> is blocked and both Vercel projects were disconnected from GitHub, so the
+> branch model, URLs and `vercel env` commands below are historical. Today a
+> single Railway environment (`production`) runs `ancstra-web` from the `dev`
+> branch at `https://ancstra-web-production.up.railway.app`, next to
+> `ancstra-worker`, `ancstra-gotenberg` and `searxng`. Set env vars on the
+> Railway service (dashboard or `railway variables`). `TURSO_AUTH_TOKEN` must
+> be the org-level token: the code opens every family DB with it, and a token
+> scoped to the central DB fails on family DBs with 401.
+
 ## Branch model
 
 | Branch | Vercel scope | URL | Backing services |

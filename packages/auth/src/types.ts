@@ -26,17 +26,18 @@ export type Permission =
   | 'activity:view';
 
 export type ActivityAction =
-  | 'person_added' | 'person_edited' | 'person_deleted' | 'persons_bulk_deleted'
+  | 'person_added' | 'person_edited' | 'person_deleted' | 'persons_bulk_deleted' | 'persons_merged'
   | 'relationship_added'
   | 'media_uploaded'
-  | 'gedcom_imported'
+  | 'gedcom_imported' | 'batch_undone'
   | 'invite_sent' | 'invite_accepted' | 'invite_revoked'
   | 'role_changed' | 'member_added' | 'member_removed'
   | 'contribution_submitted' | 'contribution_approved' | 'contribution_rejected'
   | 'owner_transferred'
   | 'family_settings_updated'
   | 'family_editor_defaults_updated'
-  | 'family_created';
+  | 'family_created'
+  | 'tree_group_created' | 'tree_group_updated' | 'tree_group_deleted';
 
 export type ContributionOperation = 'create' | 'update' | 'delete';
 export type ContributionStatus = 'pending' | 'approved' | 'rejected' | 'revision_requested';

@@ -3,23 +3,15 @@ import { userPreferences, platformSettings } from '@ancstra/db/central-schema';
 import type { CentralDatabase } from '@ancstra/db';
 import { ForbiddenError } from './types';
 
-export type ExperimentalFeatureKey =
-  | 'biography'
-  | 'researchChat'
-  | 'historicalContext';
+import {
+  EXPERIMENTAL_FEATURE_KEYS,
+  parsePreviewFlags,
+  type ExperimentalFeatureKey,
+  type PreviewFeatureKey,
+  type ResolvedExperimentalState,
+} from './experimental-keys';
 
-export const EXPERIMENTAL_FEATURE_KEYS = [
-  'biography',
-  'researchChat',
-  'historicalContext',
-] as const satisfies readonly ExperimentalFeatureKey[];
-
-export interface ResolvedExperimentalState {
-  policyAllowsUsers: boolean;
-  masterEnabled: boolean;
-  perFeature: Record<ExperimentalFeatureKey, boolean>;
-  isEnabled: (key: ExperimentalFeatureKey) => boolean;
-}
+export * from './experimental-keys';
 
 export class ExperimentalFeatureDisabledError extends ForbiddenError {
   public readonly featureKey: ExperimentalFeatureKey;
@@ -100,7 +92,23 @@ export async function resolveExperimentalState(
     masterEnabled,
     perFeature,
     isEnabled: (key) => perFeature[key],
+    preview: parsePreviewFlags(prefsRow?.experimentalFeatures),
   };
+}
+
+/** Whether the user has turned on a preview area (default off). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function isPreviewFeatureEnabled(
+  centralDb: CentralDatabase | any,
+  userId: string,
+  key: PreviewFeatureKey,
+): Promise<boolean> {
+  const row = await centralDb
+    .select({ experimentalFeatures: userPreferences.experimentalFeatures })
+    .from(userPreferences)
+    .where(eq(userPreferences.userId, userId))
+    .get();
+  return parsePreviewFlags(row?.experimentalFeatures)[key];
 }
 
 /**

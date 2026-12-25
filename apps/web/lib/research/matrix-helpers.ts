@@ -48,6 +48,7 @@ const CANONICAL_ORDER = [
   'name',
   'given_name',
   'surname',
+  'sex',
   'birth_date',
   'birth_place',
   'death_date',
@@ -62,6 +63,7 @@ const MULTI_VALUE_TYPES = new Set([
   'residence',
   'occupation',
   'child_name',
+  'sibling_name',
   'other',
 ]);
 
@@ -100,9 +102,9 @@ export function buildMatrix(
   facts: FactInput[],
   items: ResearchItemInput[],
 ): MatrixData {
-  // Build sources from research items (exclude dismissed)
+  // Build sources from research items (exclude discarded — spec §3.3)
   const sources: MatrixSource[] = items
-    .filter((it) => it.status !== 'dismissed')
+    .filter((it) => it.status !== 'discarded')
     .map((it) => ({
       id: it.id,
       title: it.title,

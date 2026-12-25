@@ -1,9 +1,11 @@
 import { memo, type CSSProperties } from 'react';
 import { Handle, Position, useConnection, type Node, type NodeProps } from '@xyflow/react';
-import { Quote } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { Home, Quote } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { cn } from '@/lib/utils';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
+import { lifespanParts } from '@/lib/tree/lifespan';
 import type { PersonNodeData } from './tree-utils';
 import {
   Tooltip,
@@ -14,24 +16,20 @@ import {
 
 type PersonNodeType = Node<PersonNodeData, 'person'>;
 
-const sexColors = {
-  M: { border: 'var(--sex-male)', bg: 'var(--sex-male-bg)', text: 'var(--sex-male)' },
-  F: { border: 'var(--sex-female)', bg: 'var(--sex-female-bg)', text: 'var(--sex-female)' },
-  U: { border: 'var(--sex-unknown)', bg: 'var(--sex-unknown-bg)', text: 'var(--sex-unknown)' },
+/** Sex is shown as a thin stripe on the card's left edge, not a filled
+ *  pink/blue avatar: it stays readable without dominating the card. */
+const sexStripe = {
+  M: 'var(--sex-male)',
+  F: 'var(--sex-female)',
+  U: 'var(--sex-unknown)',
 } as const;
 
 const GAP_FIELD_KEYS = ['name', 'birthDate', 'birthPlace', 'deathDate', 'source'] as const;
 type GapFieldKey = (typeof GAP_FIELD_KEYS)[number];
 
-function scoreColor(score: number): string {
-  if (score >= 70) return 'var(--completion-high)';
-  if (score >= 40) return 'var(--completion-medium)';
-  return 'var(--completion-low)';
-}
-
 function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) {
   const tNode = useTranslations('tree.node');
-  const tHandles = useTranslations('tree.node.handles');
+  const locale = useLocale();
   const tFields = useTranslations('tree.node.fields');
   // Surname highlight axis composes with the existing dim path used by
   // sex/living filter mismatches:
@@ -45,11 +43,9 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
   // highlighting; both can stack. See tree-utils.ts:PersonNodeData for the
   // shape contract.
   const threadOverlay = data.threadOverlay;
-  const colors = sexColors[data.sex] ?? sexColors.U;
-  const initials = `${data.givenName[0] ?? ''}${data.surname[0] ?? ''}`.toUpperCase();
+  const stripe = sexStripe[data.sex] ?? sexStripe.U;
   const showGaps = !!data.showGaps;
   const missingSet = new Set(data.missingFields ?? []);
-  const score = data.qualityScore ?? 0;
   const isLiving = data.isLiving;
   const isCompact = data.nodeStyle === 'compact';
   const showDates = data.showDates ?? true;
@@ -57,21 +53,19 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
   const showCitations = !!data.showCitations;
   const sourcesCount = data.sourcesCount ?? 0;
   const renderCitationBadge = showCitations && sourcesCount > 0;
+  const isHome = !!data.isHome;
 
   // Apply the active coloring tone. 'fill' overrides the card background;
   // 'border' tints the existing 1px border slot in place (no layout shift,
   // no conflict with Tailwind's ring-2 selection state which lives in
-  // box-shadow). Vivid border tokens (L≈0.6 light / 0.7 dark) keep the
-  // 1px stroke readable against the card surface.
+  // box-shadow).
   const baseTonedStyle: CSSProperties | undefined = data.coloringTone
     ? data.coloringStyle === 'border'
       ? { borderColor: data.coloringTone.border }
       : { backgroundColor: data.coloringTone.bg }
     : undefined;
-  // Surname-match accent ring. Stacked into box-shadow so it composes with
-  // both the 1px border tone (no layout shift) and the selection ring (which
-  // lives at ring-2 ring-primary via Tailwind utilities — that ring keeps
-  // priority because it's applied as a class, on top of inline styles).
+  // Surname-match accent ring, stacked into box-shadow so it composes with
+  // both the border tone and the selection ring.
   const tonedCardStyle: CSSProperties | undefined =
     surnameHighlight === 'match'
       ? {
@@ -80,9 +74,9 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
         }
       : baseTonedStyle;
 
-  // Drag-connection visual hint: when the user is dragging from another node's
-  // handle, light up only the handles on this node where a drop will succeed,
-  // and dim the rest. Mirrors isValidConnection in tree-canvas.tsx.
+  // Drag-connection hint: while the user drags from another node's handle,
+  // show only the handles on this node where a drop will succeed. Mirrors
+  // isValidConnection in tree-canvas.tsx.
   const connection = useConnection();
   const dragInProgress = !!connection.inProgress;
   const isDragSource = dragInProgress && connection.fromNode?.id === id;
@@ -101,152 +95,133 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
     if (fromHandleId === null && fromHandleType === 'source') {
       return myHandleId === 'top' ? 'valid' : 'invalid';
     }
-    // Drag started from a target-type handle: no valid drops under current rules.
     return 'invalid';
   }
 
+  // Handles are hidden until the card is hovered (see .tree-handle in
+  // globals.css) so a resting tree shows people and lines, not connectors.
   function handleClass(myHandleId: 'top' | 'bottom' | 'right' | 'left') {
-    const base = '!border !border-background transition-all';
     const state = targetState(myHandleId);
-    if (state === 'valid') {
-      return cn(base, '!w-3 !h-3 !bg-primary !ring-2 !ring-primary/40 animate-pulse');
-    }
-    if (state === 'invalid') {
-      return cn(base, '!w-2 !h-2 !bg-muted-foreground/20 !opacity-30');
-    }
-    return cn(base, '!w-2 !h-2 !bg-muted-foreground/40');
-  }
-
-  // Shared: lifespan string for compact layout
-  const lifespan = (() => {
-    if (data.birthDate && data.deathDate) return `${data.birthDate} \u2013 ${data.deathDate}`;
-    if (data.birthDate) return tNode('birthPrefix', { date: data.birthDate });
-    if (data.deathDate) return tNode('deathPrefix', { date: data.deathDate });
-    return null;
-  })();
-
-  // Shared: 4 connection handles
-  const handles = (
-    <>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Handle type="target" position={Position.Top} className={handleClass('top')} />
-        </TooltipTrigger>
-        <TooltipContent side="top" className="text-xs">{tHandles('parents')}</TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Handle type="source" position={Position.Bottom} className={handleClass('bottom')} />
-        </TooltipTrigger>
-        <TooltipContent side="bottom" className="text-xs">{tHandles('children')}</TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Handle type="source" position={Position.Right} id="right" className={handleClass('right')} />
-        </TooltipTrigger>
-        <TooltipContent side="right" className="text-xs">{tHandles('spouse')}</TooltipContent>
-      </Tooltip>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Handle type="target" position={Position.Left} id="left" className={handleClass('left')} />
-        </TooltipTrigger>
-        <TooltipContent side="left" className="text-xs">{tHandles('spouse')}</TooltipContent>
-      </Tooltip>
-    </>
-  );
-
-  // Shared: quality gap dots helper
-  function gapDots(dotSize: string) {
-    return (
-      <div className="flex justify-center mt-0.5 -mx-1">
-        {GAP_FIELD_KEYS.map((key: GapFieldKey) => {
-          const isNotApplicable = key === 'deathDate' && isLiving;
-          const isMissing = missingSet.has(key);
-          const dotColor = isNotApplicable
-            ? 'var(--border)'
-            : isMissing
-              ? 'var(--completion-low)'
-              : 'var(--completion-high)';
-          const label = tFields(key);
-          const tooltipText = isNotApplicable
-            ? tNode('tooltipNotApplicable', { label })
-            : isMissing
-              ? tNode('tooltipMissing', { label })
-              : tNode('tooltipPresent', { label });
-          return (
-            <Tooltip key={key}>
-              <TooltipTrigger asChild>
-                <span className="inline-flex items-center justify-center p-1 cursor-default">
-                  <span
-                    className={`block ${dotSize} rounded-full`}
-                    style={{ backgroundColor: dotColor }}
-                  />
-                </span>
-              </TooltipTrigger>
-              <TooltipContent side="bottom" className="text-xs">
-                {tooltipText}
-              </TooltipContent>
-            </Tooltip>
-          );
-        })}
-      </div>
+    return cn(
+      'tree-handle !h-2 !w-2 !border !border-background !bg-muted-foreground/50',
+      state === 'valid' && 'tree-handle-valid !h-2.5 !w-2.5 !bg-primary',
+      state === 'invalid' && 'tree-handle-invalid',
     );
   }
 
-  // Shared: quality bar
-  const qualityBar = (
-    <div className="h-[3px]" style={{ backgroundColor: 'var(--border)' }}>
-      <div
-        className="h-full transition-all duration-300"
-        style={{
-          width: `${score}%`,
-          backgroundColor: scoreColor(score),
-          borderRadius: '0 2px 0 0',
-        }}
-      />
-    </div>
+  const birthFull = data.birthDate ? formatGenealogicalDate(data.birthDate, locale) : null;
+  const deathFull = data.deathDate ? formatGenealogicalDate(data.deathDate, locale) : null;
+  const life = lifespanParts(data.birthDate, data.deathDate, isLiving);
+  // Full dates live in the title so the card can show years only.
+  const datesTitle = [
+    birthFull && tNode('birthPrefix', { date: birthFull }),
+    deathFull && tNode('deathPrefix', { date: deathFull }),
+  ].filter(Boolean).join(' · ') || undefined;
+
+  const fullName = `${data.givenName} ${data.surname}`.trim();
+  const longName = fullName.length > 24;
+
+  const livingMark = showLivingIndicator && isLiving ? (
+    <span className="ml-1 text-completion-high">{tNode('livingShort')}</span>
+  ) : null;
+
+  const lifespan = (() => {
+    switch (life.kind) {
+      case 'range':
+        return <>{life.birth}{' – '}{life.death}</>;
+      case 'living':
+        return <>{life.birth}{' –'}{livingMark}</>;
+      case 'born':
+        return <>{tNode('birthPrefix', { date: life.birth })}</>;
+      case 'died':
+        return <>{tNode('deathPrefix', { date: life.death })}</>;
+      default:
+        return livingMark
+          ? <>{livingMark}</>
+          : <span className="italic">{tNode('noDates')}</span>;
+    }
+  })();
+
+  const handles = (
+    <>
+      <Handle type="target" position={Position.Top} className={handleClass('top')} />
+      <Handle type="source" position={Position.Bottom} className={handleClass('bottom')} />
+      <Handle type="source" position={Position.Right} id="right" className={handleClass('right')} />
+      <Handle type="target" position={Position.Left} id="left" className={handleClass('left')} />
+    </>
   );
 
-  // Shared: card base classes
-  // - dimmed (filter mismatch / overlay+replace surname non-match): hard fade
-  //   to opacity 0.3 + block clicks.
-  // - fadedOut (fadeOut mode surname non-match): grayscale + soft opacity 0.5
-  //   with clicks preserved so the user can still click through to inspect.
-  // - threadOverlay='dimmed': active research thread is set but didn't touch
-  //   this person — soft opacity 0.4, clicks preserved (deliberately weaker
-  //   than dimmed so the canvas stays scannable).
-  // - threadOverlay='highlighted': active thread touched this person — amber
-  //   ring so they read at a glance.
-  const cardBase = `relative rounded-lg bg-card shadow-sm border transition-all${
-    selected ? ' ring-2 ring-primary shadow-md' : ''
-  }${dimmed ? ' opacity-30 pointer-events-none' : ''}${
-    fadedOut ? ' opacity-50 grayscale' : ''
-  }${threadOverlay === 'dimmed' ? ' opacity-40' : ''}${
-    threadOverlay === 'highlighted' ? ' ring-2 ring-amber-400/70' : ''
-  }${showGaps ? ' overflow-hidden' : ''}`;
+  // Data quality: one segmented hairline along the bottom edge, one segment
+  // per tracked field, with a single tooltip naming what is missing.
+  const qualityBar = (() => {
+    if (!showGaps) return null;
+    const missing = GAP_FIELD_KEYS.filter(
+      (k) => missingSet.has(k) && !(k === 'deathDate' && isLiving),
+    );
+    const label = missing.length === 0
+      ? tNode('qualityComplete')
+      : tNode('qualityMissing', { fields: missing.map((k) => tFields(k)).join(', ') });
+    return (
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div
+            role="img"
+            aria-label={label}
+            className="absolute inset-x-0 bottom-0 flex h-[3px] gap-px pl-[3px]"
+          >
+            {GAP_FIELD_KEYS.map((key: GapFieldKey) => {
+              const na = key === 'deathDate' && isLiving;
+              const color = na
+                ? 'var(--border)'
+                : missingSet.has(key)
+                  ? 'var(--completion-low)'
+                  : 'var(--completion-high)';
+              return <span key={key} className="flex-1" style={{ backgroundColor: color }} />;
+            })}
+          </div>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="text-xs">{label}</TooltipContent>
+      </Tooltip>
+    );
+  })();
 
-  // Shared: citation indicator badge (top-right corner, inside card bounds so
-  // it survives `overflow-hidden` when the quality bar is on).
+  // - dimmed (filter mismatch / surname non-match): hard fade + block clicks.
+  // - fadedOut (fadeOut surname mode): grayscale + soft fade, clickable.
+  // - threadOverlay 'dimmed' / 'highlighted': research-thread overlay.
+  const cardBase = cn(
+    'relative overflow-hidden rounded-md border border-border bg-card text-left transition-[box-shadow,opacity,border-color] duration-150',
+    'hover:border-foreground/25',
+    selected && 'ring-2 ring-primary',
+    dimmed && 'pointer-events-none opacity-30',
+    fadedOut && 'opacity-50 grayscale',
+    threadOverlay === 'dimmed' && 'opacity-40',
+    threadOverlay === 'highlighted' && 'ring-2 ring-amber-400/70',
+  );
+
   const sourcesLabel = tNode('sources', { count: sourcesCount });
   const citationBadge = renderCitationBadge ? (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
           aria-label={sourcesLabel}
-          className="absolute right-1 top-1 inline-flex items-center gap-0.5 rounded-full bg-background px-1 py-0.5 ring-1 ring-border shadow-sm"
+          className="absolute right-1.5 top-1.5 inline-flex items-center gap-0.5 text-muted-foreground"
         >
-          <Quote className="size-2.5 text-muted-foreground" aria-hidden />
+          <Quote className="size-2.5" aria-hidden />
           {sourcesCount > 1 && (
-            <span className="text-[9px] font-medium tabular-nums text-muted-foreground leading-none">
-              {sourcesCount}
-            </span>
+            <span className="text-[10px] font-medium tabular-nums leading-none">{sourcesCount}</span>
           )}
         </span>
       </TooltipTrigger>
-      <TooltipContent side="top" className="text-xs">
-        {sourcesLabel}
-      </TooltipContent>
+      <TooltipContent side="top" className="text-xs">{sourcesLabel}</TooltipContent>
     </Tooltip>
+  ) : null;
+
+  const homeMark = isHome ? (
+    <Home
+      role="img"
+      aria-label={tNode('homePerson')}
+      className="mr-1 inline size-3 -translate-y-px text-primary"
+    />
   ) : null;
 
   const prefetchHandlers = {
@@ -255,87 +230,82 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
     onFocus:        () => { void personDetailCache.prefetch(id); },
   };
 
+  const stripeEl = (
+    <span
+      aria-hidden
+      className="absolute inset-y-0 left-0 w-[3px]"
+      style={{ backgroundColor: stripe }}
+    />
+  );
+
+  // Surname set in small caps: the convention of printed pedigrees, and it
+  // separates the family name from given names at a glance.
+  const surnameEl = data.surname ? (
+    <span className="font-medium tracking-wide [font-variant-caps:all-small-caps]">{data.surname}</span>
+  ) : null;
+
   return (
     <TooltipProvider delayDuration={300}>
       {handles}
       {isCompact ? (
         <div
-          className={`w-[120px] ${cardBase}`}
+          className={cn('h-[64px] w-[120px]', cardBase)}
           style={tonedCardStyle}
           tabIndex={-1}
           {...prefetchHandlers}
         >
+          {stripeEl}
           {citationBadge}
-          <div className="flex flex-col items-center gap-1 p-2">
-            <div className="relative shrink-0">
-              <div
-                className="flex h-8 w-8 items-center justify-center rounded-full text-[11px] font-semibold"
-                style={{ backgroundColor: colors.bg, color: colors.text }}
-              >
-                {initials}
+          <div className="flex h-full flex-col items-center justify-center gap-px py-1.5 pl-[9px] pr-1.5 text-center" title={fullName}>
+            <div className="w-full truncate text-xs font-semibold leading-tight text-foreground">
+              {homeMark}{data.givenName}
+            </div>
+            <div className="w-full truncate text-[11px] leading-tight text-foreground/80">{surnameEl}</div>
+            {showDates && (
+              <div className="mt-0.5 text-[10px] tabular-nums leading-tight text-muted-foreground" title={datesTitle}>
+                {/* An open range already says "living"; the word doesn't fit. */}
+                {life.kind === 'living' ? <>{life.birth}{' –'}</> : lifespan}
               </div>
-              {showLivingIndicator && isLiving && (
-                <span
-                  role="img"
-                  aria-label={tNode('living')}
-                  className="absolute bottom-0 right-0 block h-2 w-2 rounded-full bg-completion-high ring-1 ring-background"
-                />
-              )}
-            </div>
-            <div className="w-full text-center leading-tight">
-              <div className="truncate text-[11px] font-semibold text-foreground">{data.givenName}</div>
-              <div className="truncate text-[9px] text-muted-foreground">{data.surname}</div>
-            </div>
-            {showDates && (lifespan ? (
-              <div className="text-[9px] text-muted-foreground">{lifespan}</div>
-            ) : (
-              <div className="text-[9px] text-muted-foreground italic">{tNode('noDates')}</div>
-            ))}
-            {showGaps && gapDots('size-1')}
+            )}
           </div>
-          {showGaps && qualityBar}
+          {qualityBar}
         </div>
       ) : (
         <div
-          className={`w-[240px] ${cardBase}`}
+          className={cn('h-[70px] w-[240px]', cardBase)}
           style={tonedCardStyle}
           tabIndex={-1}
           {...prefetchHandlers}
         >
+          {stripeEl}
           {citationBadge}
-          <div className="flex items-center gap-2.5 p-2.5">
-            <div className="relative shrink-0">
-              <div
-                className="flex h-9 w-9 items-center justify-center rounded-full text-[13px] font-semibold"
-                style={{ backgroundColor: colors.bg, color: colors.text }}
-              >
-                {initials}
-              </div>
-              {showLivingIndicator && isLiving && (
-                <span
-                  role="img"
-                  aria-label={tNode('living')}
-                  className="absolute bottom-0 right-0 block h-2.5 w-2.5 rounded-full bg-completion-high ring-1 ring-background"
-                />
+          <div className="flex h-full flex-col justify-center gap-0.5 py-2 pl-[13px] pr-6">
+            {/* The node height is fixed by the layout (NODE_HEIGHT in tree-utils).
+                Long names wrap to two lines one size smaller and the place
+                line drops so everything stays inside it. */}
+            <div
+              title={fullName}
+              className={cn(
+                'line-clamp-2 break-words leading-tight text-foreground',
+                longName ? 'text-xs' : 'text-[13px]',
               )}
+            >
+              {homeMark}
+              <span className="font-semibold">{data.givenName}</span>{' '}
+              {surnameEl}
             </div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[13px] font-semibold text-foreground">
-                {data.givenName} {data.surname}
+            {showDates && (
+              <div className="text-[11px] tabular-nums leading-tight text-muted-foreground" title={datesTitle}>
+                {lifespan}
               </div>
-              {showDates && data.birthDate && (
-                <div className="text-[11px] text-muted-foreground">{tNode('birthPrefix', { date: data.birthDate })}</div>
-              )}
-              {showDates && data.deathDate && (
-                <div className="text-[11px] text-muted-foreground">{tNode('deathPrefix', { date: data.deathDate })}</div>
-              )}
-              {showDates && !data.birthDate && !data.deathDate && (
-                <div className="text-[11px] text-muted-foreground italic">{tNode('noDates')}</div>
-              )}
-              {showGaps && gapDots('size-1.5')}
-            </div>
+            )}
+            {!longName && data.birthPlace && (
+              <div className="truncate text-[11px] leading-tight text-muted-foreground/80" title={data.birthPlace}>
+                {data.birthPlace}
+              </div>
+            )}
           </div>
-          {showGaps && qualityBar}
+          {qualityBar}
         </div>
       )}
     </TooltipProvider>

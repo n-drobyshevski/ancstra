@@ -7,6 +7,7 @@ import { createCallerFactory } from '@/server/api/trpc';
 import type { BaseContext } from '@/server/api/init';
 
 vi.mock('@/auth', () => ({ auth: vi.fn(async () => null) }));
+vi.mock('@/lib/gedcom/load-notes', () => ({ loadPersonNotes: vi.fn(async () => new Map()) }));
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
 vi.mock('@ancstra/db', async (importOriginal) => {
   const original = await importOriginal<typeof import('@ancstra/db')>();
@@ -15,6 +16,8 @@ vi.mock('@ancstra/db', async (importOriginal) => {
     createCentralDb: vi.fn(() => ({} as never)),
     createFamilyDb: vi.fn(() => ({} as never)),
     ensureFamilySchema: vi.fn(async () => undefined),
+    rebuildClosureTable: vi.fn(async () => undefined),
+    rebuildAllSummaries: vi.fn(async () => undefined),
   };
 });
 vi.mock('@ancstra/auth', async (importOriginal) => {
@@ -55,6 +58,7 @@ function familyDbStub(captured: CapturedRows) {
     }),
     transaction: vi.fn(async (fn: (tx: unknown) => Promise<void>) => {
       const tx = {
+        run: vi.fn(async () => undefined),
         insert: vi.fn((table: unknown) => ({
           values: vi.fn((rows: unknown) => {
             // Use Drizzle's getTableName helper so we capture only the

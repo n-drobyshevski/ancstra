@@ -4,6 +4,7 @@ import { createCallerFactory } from '@/server/api/trpc';
 import type { BaseContext } from '@/server/api/init';
 
 vi.mock('@/auth', () => ({ auth: vi.fn(async () => null) }));
+vi.mock('@/lib/gedcom/load-notes', () => ({ loadPersonNotes: vi.fn(async () => new Map()) }));
 
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
 
@@ -14,6 +15,8 @@ vi.mock('@ancstra/db', async (importOriginal) => {
     createCentralDb: vi.fn(() => ({} as never)),
     createFamilyDb: vi.fn(() => ({} as never)),
     ensureFamilySchema: vi.fn(async () => undefined),
+    rebuildClosureTable: vi.fn(async () => undefined),
+    rebuildAllSummaries: vi.fn(async () => undefined),
   };
 });
 
@@ -73,6 +76,7 @@ function makeTransactionStub() {
   return vi.fn(async (fn: (tx: unknown) => Promise<void>) => {
     // Provide a stub tx with .insert().values().run()
     const tx = {
+      run: vi.fn(async () => undefined),
       insert: vi.fn(() => ({
         values: vi.fn(() => ({
           run: vi.fn(async () => undefined),

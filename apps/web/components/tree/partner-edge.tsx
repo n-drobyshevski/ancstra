@@ -1,60 +1,83 @@
 import { memo } from 'react';
-import { type Edge, type EdgeProps, getStraightPath, BaseEdge } from '@xyflow/react';
-import type { EdgeStyle } from '@/lib/tree/view-prefs-storage';
+import { type Edge, type EdgeProps, getStraightPath, BaseEdge, useInternalNode } from '@xyflow/react';
+import { useFanHub } from '@/lib/tree/fan-context';
+
+type RelationshipType = 'married' | 'civil_union' | 'domestic_partner' | 'unmarried' | 'unknown';
 
 type PartnerEdgeType = Edge<{
   familyId: string;
+  relationshipType?: RelationshipType;
+  validationStatus?: 'confirmed' | 'proposed' | 'disputed';
   pending?: boolean;
-  /** Height at which the line passes the cards in its way. */
-  detourY?: number;
-  pathStyle?: EdgeStyle;
 }, 'partner'>;
 
-/** Distance from a card to the turn of a detour. */
-const DETOUR_STUB = 16;
+const STROKE = 'var(--tree-edge, var(--color-muted-foreground))';
 
-/** Path through right-angled `points` with rounded corners. */
-function orthogonalPath(points: [number, number][], radius: number): string {
-  return points.map(([x, y], i) => {
-    const prev = points[i - 1];
-    const next = points[i + 1];
-    if (!prev) return `M${x} ${y}`;
-    if (!next) return `L${x} ${y}`;
-    const toward = ([px, py]: [number, number]) => {
-      const length = Math.hypot(px - x, py - y) || 1;
-      const r = Math.min(radius, length / 2);
-      return `${x + ((px - x) / length) * r} ${y + ((py - y) / length) * r}`;
-    };
-    return `L${toward(prev)}Q${x} ${y} ${toward(next)}`;
-  }).join('');
+/** Formal unions get the conventional double line; other partnerships a single one. */
+export function isFormalUnion(t: RelationshipType | undefined): boolean {
+  return t === 'married' || t === 'civil_union';
 }
 
-/** Spouses: a double line, the usual sign for a marriage in family trees. It
- *  cannot be mistaken for the single lines between parents and children. */
-function PartnerEdgeComponent({
-  id, sourceX, sourceY, targetX, targetY, data,
-}: EdgeProps<PartnerEdgeType>) {
-  const y = data?.detourY;
-  const path = y === undefined
-    ? getStraightPath({ sourceX, sourceY, targetX, targetY })[0]
-    : orthogonalPath([
-        [sourceX, sourceY],
-        [sourceX + DETOUR_STUB, sourceY],
-        [sourceX + DETOUR_STUB, y],
-        [targetX - DETOUR_STUB, y],
-        [targetX - DETOUR_STUB, targetY],
-        [targetX, targetY],
-      ], data?.pathStyle === 'stepped' ? 0 : 8);
-
-  if (data?.pending) {
-    return <BaseEdge id={id} path={path} style={{ stroke: 'var(--color-muted-foreground)', strokeWidth: 2, strokeDasharray: '6,4', animation: 'edge-dash-flow 0.5s linear infinite' }} />;
-  }
+/** Two parallel lines `gap` px apart, offset perpendicular to the segment. */
+export function getDoubleLinePath(
+  sx: number, sy: number, tx: number, ty: number, gap = 3,
+): string {
+  const len = Math.hypot(tx - sx, ty - sy) || 1;
+  const ox = (-(ty - sy) / len) * (gap / 2);
+  const oy = ((tx - sx) / len) * (gap / 2);
+  const f = (n: number) => Math.round(n * 100) / 100;
   return (
-    <>
-      <BaseEdge id={id} path={path} style={{ stroke: 'var(--color-muted-foreground)', strokeWidth: 6 }} />
-      <path d={path} fill="none" pointerEvents="none" style={{ stroke: 'var(--color-background)', strokeWidth: 2.5 }} />
-    </>
+    `M ${f(sx + ox)},${f(sy + oy)} L ${f(tx + ox)},${f(ty + oy)} ` +
+    `M ${f(sx - ox)},${f(sy - oy)} L ${f(tx - ox)},${f(ty - oy)}`
   );
+}
+
+function centre(n: ReturnType<typeof useInternalNode>) {
+  const w = n?.measured?.width ?? n?.width;
+  const h = n?.measured?.height ?? n?.height;
+  if (!n || !w || !h) return null;
+  const { x, y } = n.internals.positionAbsolute;
+  return { x: x + w / 2, y: y + h / 2 };
+}
+
+function PartnerEdgeComponent({
+  id, source, target, data, ...props
+}: EdgeProps<PartnerEdgeType>) {
+  let { sourceX, sourceY, targetX, targetY } = props;
+  // In the fan, partners side by side on a ring are not level, so the line
+  // joins the two cards' centres; the cards cover all but the gap.
+  const fan = useFanHub();
+  const a = centre(useInternalNode(source));
+  const b = centre(useInternalNode(target));
+  if (fan && a && b) {
+    [sourceX, sourceY, targetX, targetY] = [a.x, a.y, b.x, b.y];
+  }
+  if (data?.pending) {
+    const [edgePath] = getStraightPath({ sourceX, sourceY, targetX, targetY });
+    return (
+      <BaseEdge
+        id={id}
+        path={edgePath}
+        style={{ stroke: STROKE, strokeWidth: 1.5, strokeDasharray: '6,4', animation: 'edge-dash-flow 0.5s linear infinite' }}
+      />
+    );
+  }
+
+  const dashed = data?.validationStatus === 'proposed' || data?.validationStatus === 'disputed';
+  const strokeDasharray = dashed ? '5,4' : undefined;
+
+  if (isFormalUnion(data?.relationshipType)) {
+    return (
+      <BaseEdge
+        id={id}
+        path={getDoubleLinePath(sourceX, sourceY, targetX, targetY)}
+        style={{ stroke: STROKE, strokeWidth: 1.25, strokeDasharray }}
+      />
+    );
+  }
+
+  const [edgePath] = getStraightPath({ sourceX, sourceY, targetX, targetY });
+  return <BaseEdge id={id} path={edgePath} style={{ stroke: STROKE, strokeWidth: 1.5, strokeDasharray }} />;
 }
 
 export const PartnerEdge = memo(PartnerEdgeComponent);

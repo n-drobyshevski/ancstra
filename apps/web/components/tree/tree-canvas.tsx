@@ -1,10 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition } from 'react';
+import { useResearchPreview } from '@/hooks/use-experimental-features';
+import { useLongPressMenu } from '@/lib/tree/use-long-press-menu';
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import {
   ReactFlow,
   MiniMap,
+  MiniMapNode,
   Controls,
+  ControlButton,
   Background,
   BackgroundVariant,
   useNodesState,
@@ -24,8 +28,19 @@ import { cn } from '@/lib/utils';
 import { PersonNode } from './person-node';
 import { PartnerEdge } from './partner-edge';
 import { ParentChildEdge } from './parent-child-edge';
+import { BusLanesContext, useBusLanes } from '@/lib/tree/use-bus-lanes';
+import { FanHubContext } from '@/lib/tree/fan-context';
+import { bendIntoFan, type FanHub } from '@/lib/tree/fan-layout';
 import { ProposedEdge } from './proposed-edge';
 import { TreeToolbar } from './tree-toolbar';
+import { computeGroupFrames } from './group-frames';
+import { GroupChipNode, GroupFrameNode, frameNodes } from './groups/group-frame-node';
+import { useTreeGroups } from './groups/use-tree-groups';
+import { useGroupsUi } from './groups/use-groups-ui';
+import { TreeGroupsEntry, TreeGroupsSheet } from './groups/tree-groups-entry';
+import { TreeGroupsDialogs } from './groups/tree-groups-dialogs';
+import { TreeJumpSearch } from './tree-jump-search';
+import { Home as HomeIcon } from 'lucide-react';
 import { TreeFiltersPanel } from './tree-filters-panel';
 import { TreeContextMenu, type ContextMenuTrigger } from './tree-context-menu';
 import {
@@ -48,12 +63,11 @@ import { useTreeOverlay } from '@/lib/research/tree-overlay';
 import { PersonThreadsModal } from '@/components/research/threads/person-threads-modal';
 import {
   treeDataToFlow,
+  personNodeGeometry,
   applyDagreLayout,
+  applyPositionMap,
+  cardSpacing,
   extractPositions,
-  mergeServerEdges,
-  positionNodes,
-  routePartnerEdges,
-  unknownParentsNodes,
   relaxOverlapsByRank,
   rescaleSpacingByMode,
   validateConnection,
@@ -62,18 +76,16 @@ import {
   type NodeStyle,
   applyFilters,
   applyEdgeFilters,
-  deriveLegacyFilterState,
+  groupFrameOptions,
 } from './tree-utils';
-import {
-  useTreeTableFilters,
-  useTreeFilterUpdate,
-} from './use-tree-table-filters';
-import type {
-  TreeSexValue,
-  TreeLivingValue,
-} from '@/lib/tree/search-params';
+import type { Point } from '@/lib/tree/tween-positions';
+import { useLatest, useNodeTween, usePendingPositions } from './use-node-tween';
+import { withSavedPositions } from '@/lib/tree/place-new-nodes';
+import { useTreeTableFilters } from './use-tree-table-filters';
 import { trpc } from '@/lib/trpc/client';
 import { useRouter } from 'next/navigation';
+import { offerLoneChildren, type LoneChildren } from '@/lib/persons/link-relatives';
+import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { useQualityData } from '@/lib/tree/use-quality-data';
 import { useConnectionLock } from '@/lib/graph/use-connection-lock';
@@ -84,23 +96,25 @@ import {
 } from '@/lib/tree/node-style-storage';
 import { readShowDates, readShowLivingIndicator, readShowCitations } from '@/lib/tree/view-prefs-storage';
 import type { DefaultTreeLayout } from '@/lib/cache/tree';
+import { applyPhoneTreeLayout, type PhoneTreeLayout } from '@/lib/tree/phone-layout';
 import type { ProposedRelationshipForCanvas } from '@/lib/queries';
 import { useTreeViewPrefs } from '@/lib/tree/use-tree-view-prefs';
 import { useTreeExport } from '@/lib/tree/use-tree-export';
-import { useLayoutAutosave, type SavedLayout } from '@/lib/tree/use-layout-autosave';
-import { unfinishedDeletes } from '@/lib/tree/unfinished-deletes';
-import { useRefresh } from '@/lib/tree/use-refresh';
-import { familyAwaitingParent } from '@/lib/family/parent-slot';
-import { UnknownParentsNode } from './unknown-parents-node';
-import { SiblingEdge } from './sibling-edge';
-import { ParentSiblingsDialog } from './parent-siblings-dialog';
-import { useHasPermission } from '@/lib/auth/use-has-permission';
 import { computeColoringMap, SURNAME_TONE } from '@/lib/tree/coloring';
 import { computeSurnameHighlightSet } from '@/lib/tree/surname-highlight';
 import type { SurnameHighlightStyle } from '@/lib/tree/view-prefs-storage';
+import { useTreeNavigation } from '@/lib/tree/use-tree-navigation';
+import { computeGenerations } from '@/lib/tree/generations';
+import { TreeGenerationRail } from './tree-generation-rail';
+import { TreeTrail } from './tree-trail';
 
-const nodeTypes = { person: PersonNode, unknownParents: UnknownParentsNode, draftPerson: DraftPersonNode, draftFactsheet: DraftFactsheetNode };
-const edgeTypes = { partner: PartnerEdge, parentChild: ParentChildEdge, sibling: SiblingEdge, proposed: ProposedEdge };
+const nodeTypes = { person: PersonNode, draftPerson: DraftPersonNode, draftFactsheet: DraftFactsheetNode, groupFrame: GroupFrameNode, groupChip: GroupChipNode };
+const edgeTypes = { partner: PartnerEdge, parentChild: ParentChildEdge, proposed: ProposedEdge };
+const NO_EDGES: Edge[] = [];
+/** Fit on phones: stop zooming out at a scale where card text is still legible. */
+const MOBILE_FIT = { padding: 0.1, minZoom: 0.75 } as const;
+/** The detail sheet's first snap point, as a share of the screen height (see mobile-detail-sheet). */
+const MOBILE_SHEET_PEEK = 0.35;
 
 /**
  * Tailwind class for the React Flow Controls margin, keyed off the active
@@ -123,6 +137,10 @@ interface TreeCanvasProps {
    *  its saved positions instead of fresh dagre — eliminates the post-mount
    *  flash that would otherwise reorder all nodes ~300ms after mount. */
   defaultLayout?: DefaultTreeLayout | null;
+  /** Phones only: positions computed on the server for this exact tree.
+   *  Replaces the first auto-layout run, which costs a slow phone a few
+   *  hundred ms on a large tree. Ignored when it doesn't fit the current nodes or options. */
+  phoneLayout?: PhoneTreeLayout | null;
   /** Pending proposed relationships. Rendered as ghost edges only when
    *  `prefs.showProposals` is true. Empty array if none. */
   proposedRelationships?: ProposedRelationshipForCanvas[];
@@ -133,6 +151,8 @@ interface TreeCanvasProps {
   onSelectPerson: (person: PersonListItem | null) => void;
   view: 'canvas' | 'table';
   onSetView: (v: 'canvas' | 'table') => void;
+  /** Desktop toolbar: switch between the tree and the ancestor fan. */
+  onSetChart?: (c: 'tree' | 'fan') => void;
   isMobile?: boolean;
   /** Active Vaul snap of the mobile detail sheet, or undefined when the
    *  sheet is closed. Drives the React Flow Controls offset so the zoom +
@@ -148,6 +168,10 @@ interface TreeCanvasProps {
     onExportPng: () => void;
     onExportSvg: () => void;
     onExportPdf: () => void;
+    /** The person search, styled for the phone bar. */
+    search: React.ReactNode;
+    /** Open the tree-groups sheet. */
+    onOpenGroups: () => void;
   }) => React.ReactNode;
   /** Imperative focus callback — used by the context menu's "Switch to person" toast action. */
   onFocusPerson?: (personId: string) => void;
@@ -177,12 +201,18 @@ interface TreeCanvasProps {
   onHighlightStyleChange?: (s: SurnameHighlightStyle) => void;
 }
 
-function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focusPersonId, focusKey, paletteOpen, onTogglePalette, onSelectPerson, view, onSetView, isMobile, detailSnap, showGaps: externalShowGaps, onShowGapsChange: _onShowGapsChange, mobileToolbarSlot, onFocusPerson, onSetTopologyAnchor, topologyVisibleIds, activeHighlightSurname = null, onHighlightSurnameChange, highlightStyle = 'overlay', onHighlightStyleChange }: TreeCanvasProps) {
+function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelationships, focusPersonId, focusKey, paletteOpen, onTogglePalette, onSelectPerson, view, onSetView, onSetChart, isMobile, detailSnap, showGaps: externalShowGaps, onShowGapsChange: _onShowGapsChange, mobileToolbarSlot, onFocusPerson, onSetTopologyAnchor, topologyVisibleIds, activeHighlightSurname = null, onHighlightSurnameChange, highlightStyle = 'overlay', onHighlightStyleChange }: TreeCanvasProps) {
   void _onShowGapsChange;
   const reactFlow = useReactFlow();
   const { fitView, screenToFlowPosition, getNodes } = reactFlow;
   const router = useRouter();
-  const refresh = useRefresh();
+  const tRelatives = useTranslations('persons.relatives');
+  const tPartnerDelete = useTranslations('tree.partnerDelete');
+  const tMobile = useTranslations('tree.mobile');
+  const canvasBoxRef = useRef<HTMLDivElement>(null);
+  const researchOn = useResearchPreview();
+  // Touch: press and hold a card or line for its menu (iOS sends no contextmenu).
+  useLongPressMenu(canvasBoxRef, true);
   const connectionLock = useConnectionLock<'spouse' | 'parentChild'>({
     symmetricTypes: ['spouse'],
   });
@@ -218,36 +248,54 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     }
     return 'wide';
   });
-  // First render: everyone goes where the saved layout put them. Auto layout
-  // only finds a spot for people that layout has never seen; those spots are
-  // then saved too (see the layouts effect), so nothing moves on later loads.
-  const [initialNodes] = useState(() => {
-    const viewData = {
-      nodeStyle: initStyle,
-      showDates: readShowDates() ?? true,
-      showLivingIndicator: readShowLivingIndicator() ?? true,
-      showCitations: readShowCitations() ?? false,
-    };
-    return positionNodes(
-      rawNodes,
-      rawEdges,
-      defaultLayout ? parseLayoutData(defaultLayout.layoutData).positions : {},
-      undefined,
-      initStyle,
-      { genealogicalOrdering },
-    ).map((n) => ({ ...n, data: { ...n.data, ...viewData } }));
-  });
+  // First render: dagre auto-layout for sane defaults, then overlay any saved
+  // positions on top. Persons present in the tree but not in the saved layout
+  // (e.g. recently added) keep their dagre-computed positions instead of
+  // collapsing to (0,0).
+  const initialNodes = useMemo(() => {
+    const initShowDates = readShowDates() ?? true;
+    const initShowLivingIndicator = readShowLivingIndicator() ?? true;
+    const initShowCitations = readShowCitations() ?? false;
+    const precomputed =
+      isMobile && phoneLayout && genealogicalOrdering && initStyle === 'compact'
+        ? applyPhoneTreeLayout(rawNodes, phoneLayout)
+        : null;
+    const laid = (
+      precomputed ??
+      applyDagreLayout(rawNodes, rawEdges, undefined, initStyle, { genealogicalOrdering })
+    ).map((n) =>
+      n.type === 'person'
+        ? {
+            ...n,
+            data: {
+              ...n.data,
+              nodeStyle: initStyle,
+              showDates: initShowDates,
+              showLivingIndicator: initShowLivingIndicator,
+              showCitations: initShowCitations,
+            },
+          }
+        : n,
+    );
+    // Saved layouts are arranged on desktop for wide cards. Phones draw
+    // compact cards, so they use their own tight auto-layout instead of
+    // inheriting desktop spacing (which left a card-width gap between cards).
+    if (!defaultLayout || isMobile) return laid;
+    // People the saved layout doesn't know yet go where auto layout would
+    // put them beside their relatives, instead of on top of someone.
+    const { positions } = parseLayoutData(defaultLayout.layoutData);
+    return withSavedPositions(laid, positions, rawEdges, cardSpacing(initStyle));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isMobile is fixed per mount
+  }, [rawNodes, rawEdges, initStyle, defaultLayout, genealogicalOrdering, phoneLayout]);
 
-  const [nodes, setNodes, onNodesChange] = useNodesState<Node>(initialNodes);
-  // Latest committed nodes, for code that runs outside render (layout saves).
-  const nodesRef = useRef(nodes);
-  useLayoutEffect(() => { nodesRef.current = nodes; }, [nodes]);
+  const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(rawEdges);
-  // Relationships removed on screen but not yet confirmed by the server:
-  // waiting out the undo window, or with the request in flight.
-  const pendingDeletesRef = useRef(
-    new Map<string, { edge: Edge; sent: boolean; timer?: ReturnType<typeof setTimeout>; toastId?: string | number }>(),
+  // Set while the canvas is arranged as a fan: the hub the lines bend
+  // around. Saved with the layout. Phones always use their own row layout.
+  const [fanHub, setFanHub] = useState<FanHub | null>(() =>
+    !isMobile && defaultLayout ? (parseLayoutData(defaultLayout.layoutData).fan ?? null) : null,
   );
+  const getFanHub = useLatest(fanHub);
 
   // Active research thread overlay: when a thread is set, persons it has
   // touched get a `threadOverlay: 'highlighted'`, others get `'dimmed'`.
@@ -299,34 +347,23 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     kind: 'create' | 'link';
     relation: RelationType;
     target: { id: string; name: string; sex: 'M' | 'F' | 'U' };
-    familyId?: string;
-  } | null>(null);
-  // A parent was dragged onto someone with siblings: ask who else gets them.
-  const [parentPrompt, setParentPrompt] = useState<{
-    parent: PersonListItem;
-    child: PersonListItem;
-    familyId: string;
   } | null>(null);
 
   // Layout management state
-  const [layouts, setLayouts] = useState<(SavedLayout & { isDefault: boolean })[]>([]);
-  const [activeLayoutId, setActiveLayoutId] = useState<string | null>(defaultLayout?.id ?? null);
-  const [activeLayoutName, setActiveLayoutName] = useState<string | null>(defaultLayout?.name ?? null);
-  // `updatedAt` of the layout on screen, to notice a newer saved copy.
-  const layoutVersionRef = useRef(defaultLayout?.updatedAt);
+  const [layouts, setLayouts] = useState<{ id: string; name: string; isDefault: boolean }[]>([]);
+  const [activeLayoutId, setActiveLayoutId] = useState<string | null>(null);
+  const [activeLayoutName, setActiveLayoutName] = useState<string | null>(null);
 
   // URL-driven filter state (single source of truth; shared with table view).
-  // The legacy nested-boolean shape is derived for the toolbar's inline
-  // sex/living toggle buttons; the canvas's dim pipeline uses the URL filters
-  // directly via applyFilters().
+  // The canvas's dim pipeline uses the URL filters directly via applyFilters().
+  // Sex/living toggles live in the filters panel.
   const { filters } = useTreeTableFilters();
-  const updateFilters = useTreeFilterUpdate();
-  const filterState = useMemo(
-    () => deriveLegacyFilterState(filters),
-    [filters],
-  );
   const prefs = useTreeViewPrefs();
   const { showMinimap } = prefs;
+  // Tree groups: tinted frames behind people, computed from the layout below.
+  const groupsApi = useTreeGroups();
+  const groupsUi = useGroupsUi();
+  const tGroups = useTranslations('tree.groups');
   // Canvas reads showGaps directly from prefs (localStorage). Parent's showGaps
   // prop is accepted (legacy) but ignored on canvas. Table view manages its own
   // showGaps via the parent state. v1 limitation: canvas/table toggles do not
@@ -342,26 +379,8 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
   const { qualityData } = useQualityData(showGaps, treeData.persons);
   const [, startTransition] = useTransition();
 
-  const refreshLayouts = useCallback(async () => {
-    const data: { layouts?: (SavedLayout & { isDefault: boolean })[] } =
-      await fetch('/api/layouts').then((r) => r.json());
-    const list = data.layouts ?? [];
-    setLayouts(list);
-    return list;
-  }, []);
-
-  const canEditLayout = useHasPermission('person:edit');
-  const { scheduleSave: scheduleLayoutSave, flushSave: flushLayoutSave } = useLayoutAutosave({
-    layoutId: activeLayoutId,
-    canSave: canEditLayout,
-    getLayoutData: () => serializeLayoutData(extractPositions(nodesRef.current)),
-    onSaved: (layout) => {
-      layoutVersionRef.current = layout.updatedAt;
-      setActiveLayoutId(layout.id);
-      setActiveLayoutName(layout.name);
-      if (layout.id !== activeLayoutId) void refreshLayouts();
-    },
-  });
+  // Where dropped draft cards were, for the people they become.
+  const { pin: pinPendingPosition, take: takePendingPositions } = usePendingPositions();
 
   // Sync nodes/edges when treeData changes (after router.refresh)
   const treeDataRef = useRef(treeData);
@@ -369,178 +388,162 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     if (treeDataRef.current === treeData) return;
     treeDataRef.current = treeData;
 
-    const onScreen = new Set(nodesRef.current.map((n) => n.id));
-    // Keep a new person where they first appear.
-    if (!isMobile && rawNodes.some((n) => !onScreen.has(n.id))) scheduleLayoutSave();
+    // Everyone already on the canvas stays where they are. People new to
+    // it (just added, or added elsewhere) go where auto layout would put
+    // them next to their relatives, or where their draft card was dropped.
+    const prev = getNodes();
+    const existing = new Map(
+      prev.filter((n) => n.type === 'person').map((n) => [n.id, n.position] as const),
+    );
+    const laid = withSavedPositions(
+      applyDagreLayout(
+        rawNodes,
+        rawEdges,
+        showGaps ? 82 : undefined,
+        effectiveNodeStyle,
+        { genealogicalOrdering },
+      ),
+      existing,
+      rawEdges,
+      cardSpacing(effectiveNodeStyle),
+      takePendingPositions(),
+    );
+    const next = [
+      ...laid.map((n) => ({
+        ...n,
+        data: {
+          ...n.data,
+          nodeStyle: effectiveNodeStyle,
+          showDates: prefs.showDates,
+          showLivingIndicator: prefs.showLivingIndicator,
+          showCitations: prefs.showCitations,
+        },
+      })),
+      // Drafts still being filled in stay on the canvas.
+      ...prev.filter((n) => n.type === 'draftPerson' || n.type === 'draftFactsheet'),
+    ];
+    // Keep the new people's places in the saved layout, as a drag would.
+    if (!isMobile && activeLayoutId && laid.some((n) => !existing.has(n.id))) {
+      void fetch(`/api/layouts/${activeLayoutId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ layoutData: serializeLayoutData(extractPositions(laid), getFanHub()) }),
+      });
+    }
 
     startTransition(() => {
-      setNodes((prev) =>
-        positionNodes(
-          rawNodes,
-          rawEdges,
-          extractPositions(prev),
-          showGaps ? 82 : undefined,
-          effectiveNodeStyle,
-          { genealogicalOrdering },
-        ).map((n) => ({
-          ...n,
-          data: {
-            ...n.data,
-            nodeStyle: effectiveNodeStyle,
-            showDates: prefs.showDates,
-            showLivingIndicator: prefs.showLivingIndicator,
-            showCitations: prefs.showCitations,
-          },
-        })),
-      );
-      setEdges((prev) => mergeServerEdges(prev, rawEdges, pendingDeletesRef.current));
+      setNodes(next);
+      // Replace with server edges, keeping any optimistic edges not yet in server data
+      setEdges((prev) => {
+        const serverIds = new Set(rawEdges.map(e => e.id));
+        const optimistic = prev.filter(e => !serverIds.has(e.id));
+        return [...rawEdges, ...optimistic];
+      });
     });
-  }, [treeData, rawNodes, rawEdges, setNodes, setEdges, showGaps, effectiveNodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering, isMobile, scheduleLayoutSave]);
+  }, [treeData, rawNodes, rawEdges, getNodes, setNodes, setEdges, showGaps, effectiveNodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering, takePendingPositions, isMobile, activeLayoutId, getFanHub]);
 
-  // Toggle one key in either the sex or living facet, mirroring the URL-array
-  // semantics from tree-layout's mobile bar: empty array OR full array means
-  // "all selected" (no filter active).
-  const handleToggleFilter = useCallback(
-    (category: 'sex' | 'living', key: string) => {
-      if (category === 'sex') {
-        const all: TreeSexValue[] = ['M', 'F', 'U'];
-        const k = key as TreeSexValue;
-        const baseVisible = filters.sex.length === 0 ? all : filters.sex;
-        const isVisible = baseVisible.includes(k);
-        const nextVisible = isVisible
-          ? baseVisible.filter((v) => v !== k)
-          : [...baseVisible, k];
-        updateFilters({
-          sex: nextVisible.length === all.length ? [] : nextVisible,
-        });
-      } else {
-        const all: TreeLivingValue[] = ['living', 'deceased'];
-        const k = key as TreeLivingValue;
-        const baseVisible =
-          filters.living.length === 0 ? all : filters.living;
-        const isVisible = baseVisible.includes(k);
-        const nextVisible = isVisible
-          ? baseVisible.filter((v) => v !== k)
-          : [...baseVisible, k];
-        updateFilters({
-          living: nextVisible.length === all.length ? [] : nextVisible,
-        });
-      }
-    },
-    [filters.sex, filters.living, updateFilters],
-  );
+  const autoSaveRef = useRef<ReturnType<typeof setTimeout>>(undefined);
 
-  const applyPositions = useCallback(
-    (positions: Record<string, { x: number; y: number }>) => {
-      // Applying a saved layout does NOT change the user's node-style
-      // preference: style is per browser, not part of the layout snapshot.
-      setNodes(
-        positionNodes(rawNodes, rawEdges, positions, showGaps ? 82 : undefined, effectiveNodeStyle, { genealogicalOrdering })
-          .map((n) => ({ ...n, data: { ...n.data, nodeStyle: effectiveNodeStyle, showDates: prefs.showDates, showLivingIndicator: prefs.showLivingIndicator, showCitations: prefs.showCitations } })),
-      );
-    },
-    [rawNodes, rawEdges, setNodes, showGaps, effectiveNodeStyle, genealogicalOrdering, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations],
-  );
-
-  const handleLoadLayout = useCallback(
-    async (id: string) => {
-      await flushLayoutSave();
-      const layout: SavedLayout & { layoutData: string } =
-        await fetch(`/api/layouts/${id}`).then((r) => r.json());
-      const { positions } = parseLayoutData(layout.layoutData);
-      applyPositions(positions);
-      layoutVersionRef.current = layout.updatedAt;
-      setActiveLayoutId(layout.id);
-      setActiveLayoutName(layout.name);
-      return positions;
-    },
-    [applyPositions, flushLayoutSave],
-  );
-
-  // Fetch the layouts list for the menu, and make sure every position on
-  // screen is a saved one. Both canvases (desktop, mobile) are mounted at
-  // once, so only the desktop one writes.
+  // Fetch the layouts LIST for the dropdown menu. The default layout's
+  // positions are already applied via the server-preloaded `defaultLayout`
+  // prop (see `initialNodes`) so there is no async re-positioning here.
   useEffect(() => {
-    const syncLayouts = async () => {
-      const current = (await refreshLayouts()).find((l) => l.isDefault);
-
-      if (!current) {
-        if (isMobile || !canEditLayout) return;
-        // Migrate a layout stored in this browser before the API existed.
-        const legacy = localStorage.getItem('ancstra-tree-layout');
-        if (legacy) {
-          applyPositions(parseLayoutData(legacy).positions);
-          localStorage.removeItem('ancstra-tree-layout');
+    fetch('/api/layouts')
+      .then((r) => r.json())
+      .then((data) => {
+        const list = data.layouts ?? [];
+        setLayouts(list);
+        if (defaultLayout) {
+          setActiveLayoutId(defaultLayout.id);
+          setActiveLayoutName(defaultLayout.name);
+          return;
         }
-        scheduleLayoutSave();
-        return;
-      }
+        // No DB layout. Migrate any pre-API localStorage layout into the API.
+        if (typeof window !== 'undefined' && localStorage.getItem('ancstra-tree-layout')) {
+          const stored = localStorage.getItem('ancstra-tree-layout');
+          if (stored) {
+            const { positions } = parseLayoutData(stored);
+            const positioned = applyPositionMap(rawNodes, positions);
+            setNodes(positioned.map(n => n.type === 'person' ? { ...n, data: { ...n.data, nodeStyle: effectiveNodeStyle, showDates: prefs.showDates, showLivingIndicator: prefs.showLivingIndicator, showCitations: prefs.showCitations } } : n));
+            fetch('/api/layouts', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name: 'Default', layoutData: stored, isDefault: true }),
+            })
+              .then((r) => r.json())
+              .then((layout) => {
+                setActiveLayoutId(layout.id);
+                setActiveLayoutName('Default');
+                setLayouts([{ id: layout.id, name: 'Default', isDefault: true }]);
+              });
+            localStorage.removeItem('ancstra-tree-layout');
+          }
+        }
+      });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-      // Browsing a different saved layout: leave it alone.
-      if (activeLayoutId && activeLayoutId !== current.id) return;
-      // The page payload can be older than the last save (router cache).
-      const positions =
-        current.id === activeLayoutId && current.updatedAt === layoutVersionRef.current
-          ? extractPositions(nodesRef.current)
-          : await handleLoadLayout(current.id);
-      const saved = defaultLayout && current.updatedAt === defaultLayout.updatedAt
-        ? parseLayoutData(defaultLayout.layoutData).positions
-        : positions;
-      if (!isMobile && rawNodes.some((n) => !saved[n.id])) scheduleLayoutSave();
-    };
-    syncLayouts().catch(() => {
-      // Offline or signed out: the canvas keeps the positions it has.
-    });
-  }, [canEditLayout]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Helper to refresh the layouts list
+  const refreshLayouts = useCallback(() => {
+    fetch('/api/layouts')
+      .then((r) => r.json())
+      .then((data) => setLayouts(data.layouts ?? []));
+  }, []);
 
-  // Auto-save after a drag (or keyboard move) ends.
+  // Debounced auto-save on drag
   const handleNodesChange: OnNodesChange = useCallback(
     (changes) => {
       onNodesChange(changes);
-      if (changes.some((c) => c.type === 'position' && !c.dragging)) scheduleLayoutSave();
+      if (
+        activeLayoutId &&
+        changes.some(
+          (c) => c.type === 'position' && !('dragging' in c && c.dragging),
+        )
+      ) {
+        clearTimeout(autoSaveRef.current);
+        autoSaveRef.current = setTimeout(() => {
+          setNodes((currentNodes) => {
+            const positions = extractPositions(currentNodes);
+            fetch(`/api/layouts/${activeLayoutId}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ layoutData: serializeLayoutData(positions, getFanHub()) }),
+            });
+            return currentNodes;
+          });
+        }, 2000);
+      }
     },
-    [onNodesChange, scheduleLayoutSave],
+    [onNodesChange, setNodes, activeLayoutId, getFanHub],
   );
-
-  const canAddParents = useHasPermission('family:create');
-  const openSiblingsMenu = useCallback((event: React.MouseEvent, node: Node) => {
-    if (!canAddParents) return;
-    // Anchor to the marker: a click from the keyboard has no pointer position.
-    const marker = (event.target as Element).closest('.react-flow__node') ?? event.currentTarget;
-    const rect = (marker.querySelector('button') ?? marker).getBoundingClientRect();
-    const { familyId, siblingIds, someParentsKnown } = node.data as {
-      familyId: string; siblingIds: string[]; someParentsKnown: boolean;
-    };
-    setContextMenu({
-      x: rect.left,
-      y: rect.bottom,
-      surface: { kind: 'siblings', familyId, siblingIds, someParentsKnown },
-      selectionIds: [],
-    });
-  }, [canAddParents]);
 
   const onNodeClick = useCallback(
     (event: React.MouseEvent, node: Node) => {
-      if (node.type === 'unknownParents') {
-        openSiblingsMenu(event, node);
-        return;
-      }
-      setContextMenu(null);
-      // Shift+click only adds to / removes from the selection.
-      if (event.shiftKey) return;
       const person = treeData.persons.find((p) => p.id === node.id);
       if (person) onSelectPerson(person);
+      setContextMenu(null);
+      // Phones: the detail sheet rises over the lower part of the screen at
+      // its peek height, so move the tapped card into the middle of what is
+      // still visible above it, keeping the current zoom.
+      if (isMobile) {
+        const pane = (event.currentTarget as HTMLElement | null)?.closest('.react-flow');
+        if (!pane) return;
+        const rect = pane.getBoundingClientRect();
+        const sheetTop = window.innerHeight * (1 - MOBILE_SHEET_PEEK);
+        const visibleBottom = Math.min(rect.bottom, sheetTop);
+        const targetY = (rect.top + visibleBottom) / 2;
+        const { zoom } = reactFlow.getViewport();
+        const shift = (rect.top + rect.height / 2 - targetY) / zoom;
+        const w = node.measured?.width ?? node.width ?? 0;
+        const h = node.measured?.height ?? node.height ?? 0;
+        reactFlow.setCenter(node.position.x + w / 2, node.position.y + h / 2 + shift, { zoom, duration: 250 });
+      }
     },
-    [treeData, onSelectPerson, openSiblingsMenu],
+    [treeData, onSelectPerson, isMobile, reactFlow],
   );
 
   const onNodeContextMenu = useCallback(
     (event: React.MouseEvent, node: Node) => {
       event.preventDefault();
-      if (node.type === 'unknownParents') {
-        openSiblingsMenu(event, node);
-        return;
-      }
       // If the right-clicked node is part of a multi-selection, preserve the
       // whole selection so the multi-select menu surfaces. Otherwise reset
       // selection to just this node — the standard OS pattern, and ensures
@@ -563,7 +566,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
         selectionIds,
       });
     },
-    [reactFlow, setNodes, openSiblingsMenu],
+    [reactFlow, setNodes],
   );
 
   const onEdgeContextMenu = useCallback(
@@ -578,6 +581,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           edgeType: edge.type as string,
           edgeFamilyId: (edge.data as { familyId?: string })?.familyId,
           edgeChildId: edge.type === 'parentChild' ? edge.target : undefined,
+          edgeValidationStatus: (edge.data as { validationStatus?: string })?.validationStatus,
         },
         selectionIds: [],
       });
@@ -600,20 +604,95 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
 
   const onPaneClick = useCallback(() => setContextMenu(null), []);
 
-  const handleAutoLayout = useCallback(() => {
-    const laid = applyDagreLayout(
+  // ── Auto layout ──────────────────────────────────────────────────────
+  // Moves the cards to a fresh family layout. Only positions change: drafts,
+  // filter dimming, data-quality badges and selection stay as they are.
+  // Cards glide to their new place, the view refits, and a toast offers
+  // Undo, because the run replaces the user's own arrangement.
+  const tAutoLayout = useTranslations('tree.autoLayout');
+  const moveNodesTo = useNodeTween(getNodes, setNodes);
+  // Read when a save runs: the first auto layout creates the layout, and
+  // an Undo after it must update that one.
+  const getActiveLayoutId = useLatest(activeLayoutId);
+
+  // Saves positions to the active layout, or creates the default layout
+  // when there is none yet. Phones never save: they lay the tree out on
+  // every load with compact cards, and their positions would break the
+  // desktop layout everyone else loads.
+  const saveLayoutPositions = useCallback(
+    async (positions: Record<string, Point>, fan: FanHub | null) => {
+      if (isMobile) return;
+      const layoutData = serializeLayoutData(positions, fan);
+      const id = getActiveLayoutId();
+      try {
+        const res = id
+          ? await fetch(`/api/layouts/${id}`, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ layoutData }),
+            })
+          : await fetch('/api/layouts', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ name: 'Default', layoutData, isDefault: true }),
+            });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        if (!id) {
+          const layout = (await res.json()) as { id: string };
+          setActiveLayoutId(layout.id);
+          setActiveLayoutName('Default');
+          refreshLayouts();
+        }
+      } catch {
+        toast.error(tAutoLayout('saveFailed'));
+      }
+    },
+    [isMobile, getActiveLayoutId, refreshLayouts, tAutoLayout],
+  );
+
+  // Rows (the family layout) or the same rows bent into a fan. Both glide
+  // the cards, refit the view, save, and offer Undo, which also brings back
+  // the arrangement's shape.
+  const arrange = useCallback((shape: 'rows' | 'fan', { announce = true, style = effectiveNodeStyle }: { announce?: boolean; style?: NodeStyle } = {}) => {
+    let laid = applyDagreLayout(
       rawNodes,
       rawEdges,
       showGaps ? 82 : undefined,
-      effectiveNodeStyle,
+      style,
       { genealogicalOrdering },
     );
-    const newNodes = laid.map(n =>
-      n.type === 'person' ? { ...n, data: { ...n.data, nodeStyle: effectiveNodeStyle, showDates: prefs.showDates, showLivingIndicator: prefs.showLivingIndicator, showCitations: prefs.showCitations } } : n,
-    );
-    setNodes(newNodes);
-    scheduleLayoutSave();
-  }, [rawNodes, rawEdges, setNodes, showGaps, effectiveNodeStyle, scheduleLayoutSave, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering]);
+    let hub: FanHub | null = null;
+    if (shape === 'fan') {
+      const bent = bendIntoFan(laid, cardSpacing(style));
+      laid = bent.nodes;
+      hub = bent.hub;
+    }
+    const target = new Map(laid.map((n) => [n.id, n.position] as const));
+    const before = getNodes().filter((n) => target.has(n.id));
+    const previous = new Map(before.map((n) => [n.id, n.position] as const));
+    const previousHub = getFanHub();
+    const fit = () =>
+      fitView(isMobile ? { ...MOBILE_FIT, duration: 300 } : { padding: 0.2, duration: 300 });
+
+    setFanHub(hub);
+    moveNodesTo(target, fit);
+    void saveLayoutPositions(extractPositions(laid), hub);
+    if (!announce) return;
+    toast(tAutoLayout(shape === 'fan' ? 'doneFan' : 'done'), {
+      id: 'tree-auto-layout',
+      action: {
+        label: tAutoLayout('undo'),
+        onClick: () => {
+          setFanHub(previousHub);
+          moveNodesTo(previous, fit);
+          void saveLayoutPositions(extractPositions(before), previousHub);
+        },
+      },
+    });
+  }, [rawNodes, rawEdges, showGaps, effectiveNodeStyle, genealogicalOrdering, getNodes, getFanHub, fitView, isMobile, moveNodesTo, saveLayoutPositions, tAutoLayout]);
+
+  const handleAutoLayout = useCallback(() => arrange('rows'), [arrange]);
+  const handleFanLayout = useCallback(() => arrange('fan'), [arrange]);
 
   const handleNodeStyleChange = useCallback((style: NodeStyle) => {
     // Capture the current mode BEFORE setNodeStyle commits — rescaling
@@ -622,7 +701,15 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     const prevStyle: NodeStyle = effectiveNodeStyle;
     setNodeStyle(style);
     writeNodeStylePreference(style);
+    // A fan is laid out again for the new card size: the spacing fixes
+    // below work on rows.
+    if (getFanHub() && !isMobile) {
+      setNodes((nds) => nds.map((n) => n.type === 'person' ? { ...n, data: { ...n.data, nodeStyle: style } } : n));
+      arrange('fan', { announce: false, style });
+      return;
+    }
     const autoSpreadEnabled = userPrefs?.treeAutoSpread ?? true;
+    let nudgedNodes: Node[] = [];
     setNodes(nds => {
       const restyled = nds.map(n =>
         n.type === 'person'
@@ -640,8 +727,8 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
       );
       // Two-pass spacing on mode switch:
       //   1. rescale — uniform scale around the global centroid by the
-      //      ratio of expected sibling strides (170/320 going wide→compact,
-      //      320/170 going compact→wide). Preserves the relative offset
+      //      ratio of expected sibling strides (144/320 going wide→compact,
+      //      320/144 going compact→wide). Preserves the relative offset
       //      between every pair of nodes, so a parent stays aligned with
       //      its child and a singleton grandparent stays above its
       //      descendant.
@@ -653,30 +740,65 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
       //      than ideal which is visually imperceptible — no tighten pass
       //      needed (a tighten with re-centering would re-introduce the
       //      cross-rank misalignment we just spent rescale to avoid).
-      return autoSpreadEnabled
+      const next = autoSpreadEnabled
         ? relaxOverlapsByRank(
             rescaleSpacingByMode(restyled, prevStyle, style),
             edges,
             style,
           )
         : restyled;
+      nudgedNodes = next;
+      return next;
     });
-    // setNodes doesn't fire React Flow's `position` change (only drags do), so
-    // handleNodesChange would miss the new spacing.
-    if (autoSpreadEnabled) scheduleLayoutSave();
-    setTimeout(() => fitView({ padding: 0.2, duration: 300 }), 50);
-  }, [setNodes, fitView, edges, scheduleLayoutSave, userPrefs?.treeAutoSpread, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, effectiveNodeStyle]);
+    // Persist the spread to the active saved layout so it survives reload.
+    // Position-change events from setNodes don't fire React Flow's
+    // `position` change type (it only fires on user drag), so the
+    // debounced auto-save in handleNodesChange would miss this update.
+    if (autoSpreadEnabled && activeLayoutId && nudgedNodes.length > 0) {
+      const positions = extractPositions(nudgedNodes);
+      void fetch(`/api/layouts/${activeLayoutId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ layoutData: serializeLayoutData(positions, getFanHub()) }),
+      });
+    }
+    setTimeout(() => fitView(isMobile ? { ...MOBILE_FIT, duration: 300 } : { padding: 0.2, duration: 300 }), 50);
+  }, [isMobile, setNodes, fitView, edges, activeLayoutId, userPrefs?.treeAutoSpread, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, effectiveNodeStyle, getFanHub, arrange]);
+
+  const handleLoadLayout = useCallback(
+    (id: string) => {
+      fetch(`/api/layouts/${id}`)
+        .then((r) => r.json())
+        .then((layout) => {
+          const { positions, fan } = parseLayoutData(layout.layoutData);
+          if (!isMobile) setFanHub(fan ?? null);
+          // Loading a saved layout moves the cards only: filters, drafts and
+          // the node-style preference (a per-browser setting, not part of
+          // the snapshot) stay as they are. People the layout doesn't know
+          // go beside their relatives by the auto-layout rules.
+          const style = isMobile ? 'compact' : nodeStyle;
+          const laid = applyDagreLayout(rawNodes, rawEdges, showGaps ? 82 : undefined, style, { genealogicalOrdering });
+          // Phones keep their compact auto-layout (see initialNodes).
+          const target = isMobile ? laid : withSavedPositions(laid, positions, rawEdges, cardSpacing(style));
+          moveNodesTo(new Map(target.map((n) => [n.id, n.position] as const)), () =>
+            fitView(isMobile ? { ...MOBILE_FIT, duration: 300 } : { padding: 0.2, duration: 300 }),
+          );
+          setActiveLayoutId(layout.id);
+          setActiveLayoutName(layout.name);
+        });
+    },
+    [rawNodes, rawEdges, genealogicalOrdering, showGaps, isMobile, nodeStyle, moveNodesTo, fitView],
+  );
 
   const handleSaveAsNew = useCallback(() => {
     const name = prompt('Layout name:');
     if (!name) return;
-    void flushLayoutSave(); // unsaved moves belong to the layout being left
     setNodes((currentNodes) => {
       const positions = extractPositions(currentNodes);
       fetch('/api/layouts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, layoutData: serializeLayoutData(positions) }),
+        body: JSON.stringify({ name, layoutData: serializeLayoutData(positions, getFanHub()) }),
       })
         .then((r) => r.json())
         .then((layout) => {
@@ -687,7 +809,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
         });
       return currentNodes;
     });
-  }, [setNodes, refreshLayouts, flushLayoutSave]);
+  }, [setNodes, refreshLayouts, getFanHub]);
 
   const handleUpdateLayout = useCallback(() => {
     if (!activeLayoutId) {
@@ -699,13 +821,13 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
       fetch(`/api/layouts/${activeLayoutId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ layoutData: serializeLayoutData(positions) }),
+        body: JSON.stringify({ layoutData: serializeLayoutData(positions, getFanHub()) }),
       }).then(() => {
         toast.success('Layout updated');
       });
       return currentNodes;
     });
-  }, [activeLayoutId, setNodes]);
+  }, [activeLayoutId, setNodes, getFanHub]);
 
   const handleSetDefault = useCallback(() => {
     if (!activeLayoutId) return;
@@ -730,19 +852,16 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     });
   }, [activeLayoutId, activeLayoutName, refreshLayouts]);
 
-  const handleDeleteLayout = useCallback(async () => {
+  const handleDeleteLayout = useCallback(() => {
     if (!activeLayoutId) return;
     if (!confirm('Delete this layout?')) return;
-    await flushLayoutSave();
-    await fetch(`/api/layouts/${activeLayoutId}`, { method: 'DELETE' });
-    setActiveLayoutId(null);
-    setActiveLayoutName(null);
-    toast.success('Layout deleted');
-    // Go back to the default layout. Staying on the deleted positions would
-    // write them over the default with the next move.
-    const fallback = (await refreshLayouts()).find((l) => l.isDefault);
-    if (fallback) await handleLoadLayout(fallback.id);
-  }, [activeLayoutId, refreshLayouts, flushLayoutSave, handleLoadLayout]);
+    fetch(`/api/layouts/${activeLayoutId}`, { method: 'DELETE' }).then(() => {
+      setActiveLayoutId(null);
+      setActiveLayoutName(null);
+      refreshLayouts();
+      toast.success('Layout deleted');
+    });
+  }, [activeLayoutId, refreshLayouts]);
 
   const onDragOver = useCallback((event: React.DragEvent) => {
     event.preventDefault();
@@ -765,9 +884,12 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           type: 'draftPerson',
           position,
           data: {
-            onSave: () => {
+            onSave: (personId: string) => {
+              // The new person appears where the draft card was left.
+              const at = getNodes().find((node) => node.id === draftId)?.position ?? position;
+              pinPendingPosition(personId, at);
               setNodes((n) => n.filter((node) => node.id !== draftId));
-              refresh();
+              router.refresh();
             },
             onCancel: () => {
               setNodes((n) => n.filter((node) => node.id !== draftId));
@@ -787,7 +909,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
             factsheetId,
             onPromoted: () => {
               setNodes((n) => n.filter((node) => node.id !== draftId));
-              refresh();
+              router.refresh();
             },
             onCancel: () => {
               setNodes((n) => n.filter((node) => node.id !== draftId));
@@ -798,7 +920,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     }
 
     if (paletteOpen) onTogglePalette();
-  }, [screenToFlowPosition, setNodes, refresh, paletteOpen, onTogglePalette]);
+  }, [screenToFlowPosition, getNodes, setNodes, router, paletteOpen, onTogglePalette, pinPendingPosition]);
 
   // Restrict handle pairing: bottom→top (parent-child), right→left (spouse)
   const isValidConnection = useCallback((connection: Edge | Connection) => {
@@ -811,12 +933,11 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     return false;
   }, []);
 
-  const linkPersons = useCallback(async (
-    source: string,
-    target: string,
-    isSpouse: boolean,
-    siblings?: { familyId: string; siblingIds: string[] },
-  ) => {
+  const onConnect = useCallback(async (connection: Connection) => {
+    const { source, target, sourceHandle, targetHandle } = connection;
+    if (!source || !target) return;
+
+    const isSpouse = sourceHandle === 'right' && targetHandle === 'left';
     const type = isSpouse ? 'spouse' as const : 'parentChild' as const;
 
     if (connectionLock.isLocked(source, target, type)) {
@@ -825,6 +946,12 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     }
 
     const currentTreeData = treeDataRef.current;
+    const validation = validateConnection(currentTreeData, source, target, type);
+    if (!validation.valid) {
+      toast.error(validation.error ?? 'Invalid connection');
+      return;
+    }
+
     const sourcePerson = currentTreeData.persons.find((p) => p.id === source);
     const targetPerson = currentTreeData.persons.find((p) => p.id === target);
     const sourceName = sourcePerson ? `${sourcePerson.givenName} ${sourcePerson.surname}` : 'Person';
@@ -841,6 +968,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
       : { id: pendingId, type: 'parentChild', source, target, data: { validationStatus: 'confirmed', familyId: '', pending: true } };
     setEdges(eds => [...eds, pendingEdge]);
 
+    let lone: LoneChildren[] = [];
     try {
       if (isSpouse) {
         const res = await fetch('/api/families', {
@@ -853,7 +981,8 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           toast.error(classifyApiError(res), { id: toastId });
           return;
         }
-        const family = await res.json();
+        const family = await res.json() as { id: string; loneChildren?: LoneChildren[] };
+        lone = family.loneChildren ?? [];
         // Replace pending edge with confirmed edge
         setEdges(eds => eds.filter(e => e.id !== pendingId).concat({
           id: `partner-${family.id}`,
@@ -868,12 +997,14 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
         const res = await fetch('/api/families/with-child', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ parentId: source, childId: target, ...siblings }),
+          body: JSON.stringify({ parentId: source, childId: target }),
         });
         if (!res.ok) {
           setEdges(eds => eds.filter(e => e.id !== pendingId));
-          const { error } = await res.json().catch(() => ({}));
-          toast.error(typeof error === 'string' ? error : classifyApiError(res), { id: toastId });
+          const body = res.status === 409
+            ? await res.json().catch(() => null) as { error?: string } | null
+            : null;
+          toast.error(body?.error ?? classifyApiError(res), { id: toastId });
           return;
         }
         const { familyId } = await res.json();
@@ -887,150 +1018,158 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
         }));
       }
       toast.success(isSpouse ? 'Spouse linked' : 'Parent-child linked', { id: toastId });
-      refresh();
+      offerLoneChildren(
+        lone,
+        (id) => (id === source ? sourceName : targetName),
+        {
+          question: (v) => tRelatives('loneChildren', v),
+          action: tRelatives('loneChildrenAction'),
+          done: (v) => tRelatives('loneChildrenDone', v),
+          failed: tRelatives('loneChildrenFailed'),
+        },
+        () => router.refresh(),
+      );
+      router.refresh();
     } catch {
       setEdges(eds => eds.filter(e => e.id !== pendingId));
       toast.error('Network error — check your connection', { id: toastId });
     }
     finally { connectionLock.unlock(source, target, type); }
-  }, [setEdges, connectionLock, refresh]);
+  }, [setEdges, connectionLock, router, tRelatives]);
 
-  const onConnect = useCallback((connection: Connection) => {
-    const { source, target, sourceHandle, targetHandle } = connection;
-    if (!source || !target) return;
-    const isSpouse = sourceHandle === 'right' && targetHandle === 'left';
+  // Relationship deletes wait 5 s for Undo. While waiting, the edge is
+  // hidden through `deletionState` rather than removed from `edges`, so a
+  // router.refresh in the meantime can't bring it back. After the server
+  // confirms, it stays hidden until fresh tree data arrives (value = the
+  // treeData it was deleted against). Leaving the page sends pending
+  // deletes immediately instead of dropping them.
+  type PendingDelete = {
+    timeoutId: ReturnType<typeof setTimeout>;
+    run: (keepalive: boolean) => Promise<void>;
+  };
+  const pendingDeletesRef = useRef(new Map<string, PendingDelete>());
+  const [deletionState, setDeletionState] = useState<ReadonlyMap<string, TreeData | null>>(
+    () => new Map(),
+  );
+  const [partnerDeleteConfirm, setPartnerDeleteConfirm] = useState<{
+    edge: Edge;
+    childCount: number;
+  } | null>(null);
 
-    const { persons, families, childLinks } = treeDataRef.current;
-    const validation = validateConnection(treeDataRef.current, source, target, isSpouse ? 'spouse' : 'parentChild');
-    if (!validation.valid) {
-      toast.error(validation.error ?? 'Invalid connection');
-      return;
-    }
-
-    if (!isSpouse) {
-      const byId = new Map(persons.map((p) => [p.id, p]));
-      const ifVisible = (id: string | null) => (id && byId.has(id) ? id : null);
-      const family = familyAwaitingParent(
-        families.map((f) => ({
-          id: f.id,
-          partner1Id: ifVisible(f.partner1Id),
-          partner2Id: ifVisible(f.partner2Id),
-          childIds: childLinks.filter((l) => l.familyId === f.id && byId.has(l.personId)).map((l) => l.personId),
-        })),
-        target,
-      );
-      const parent = byId.get(source);
-      const child = byId.get(target);
-      if (family && family.childIds.length > 1 && parent && child) {
-        setParentPrompt({ parent, child, familyId: family.id });
-        return;
+  const setDeletion = useCallback((ids: readonly string[], value: TreeData | null | undefined) => {
+    setDeletionState((prev) => {
+      const next = new Map(prev);
+      for (const id of ids) {
+        if (value === undefined) next.delete(id);
+        else next.set(id, value);
       }
-    }
-    void linkPersons(source, target, isSpouse);
-  }, [linkPersons]);
+      return next;
+    });
+  }, []);
 
-  // Delete with an undo window: the line goes at once, the request waits 5 s.
-  const commitDelete = useCallback(async (edge: Edge) => {
-    const pending = pendingDeletesRef.current;
-    const entry = pending.get(edge.id);
-    if (!entry || entry.sent) return;
-    entry.sent = true;
-    clearTimeout(entry.timer);
-    if (entry.toastId !== undefined) toast.dismiss(entry.toastId); // too late to undo
+  const scheduleDelete = useCallback((edge: Edge, url: string, alsoHide: readonly string[] = []) => {
+    const ids = [edge.id, ...alsoHide];
+    setDeletion(ids, null);
 
-    const { familyId } = edge.data as { familyId: string };
-    let error: string | null = null;
-    try {
-      const res = await fetch(
-        edge.type === 'partner'
-          ? `/api/families/${familyId}`
-          : `/api/families/${familyId}/children/${edge.target}`,
-        { method: 'DELETE', keepalive: true },
-      );
-      if (!res.ok && res.status !== 404) error = classifyApiError(res);
-    } catch {
-      error = 'Network error — check your connection';
-    }
-    pending.delete(edge.id);
-    unfinishedDeletes.remove(edge.id);
-    if (error) {
-      toast.error(error);
-      setEdges(eds => [...eds, edge]);
-    } else {
-      refresh();
-    }
-  }, [setEdges, refresh]);
+    const run = async (keepalive: boolean) => {
+      pendingDeletesRef.current.delete(edge.id);
+      try {
+        const res = await fetch(url, { method: 'DELETE', keepalive });
+        if (keepalive) return;
+        if (!res.ok && res.status !== 404) {
+          toast.error(classifyApiError(res));
+          setDeletion(ids, undefined);
+        } else {
+          setDeletion(ids, treeDataRef.current);
+          router.refresh();
+        }
+      } catch {
+        if (keepalive) return;
+        toast.error('Network error — check your connection');
+        setDeletion(ids, undefined);
+      }
+    };
 
-  const deleteRelationship = useCallback((edge: Edge) => {
-    const familyId = (edge.data as { familyId?: string })?.familyId;
-    if (!familyId || !['partner', 'parentChild', 'sibling'].includes(edge.type ?? '')) return;
-    if (edge.type === 'partner') {
-      // The server deletes the whole family record, child links included.
-      const childCount = treeDataRef.current.childLinks.filter((l) => l.familyId === familyId).length;
-      if (childCount > 0 && !confirm(
-        `This also disconnects ${childCount === 1 ? '1 child' : `${childCount} children`} from both parents. Delete the relationship?`,
-      )) return;
-    }
+    const timeoutId = setTimeout(() => { void run(false); }, 5000);
+    pendingDeletesRef.current.set(edge.id, { timeoutId, run });
 
-    setEdges(eds => eds.filter(e => e.id !== edge.id));
-    const toastId = toast('Relationship removed', {
+    toast('Relationship removed', {
       duration: 5000,
       action: {
         label: 'Undo',
         onClick: () => {
-          const entry = pendingDeletesRef.current.get(edge.id);
-          if (!entry || entry.sent) return;
-          clearTimeout(entry.timer);
+          const pending = pendingDeletesRef.current.get(edge.id);
+          if (!pending) return;
+          clearTimeout(pending.timeoutId);
           pendingDeletesRef.current.delete(edge.id);
-          unfinishedDeletes.remove(edge.id);
-          setEdges(eds => [...eds, edge]);
+          setDeletion(ids, undefined);
         },
       },
     });
-    unfinishedDeletes.add(edge, isMobile ? 'mobile' : 'desktop');
-    pendingDeletesRef.current.set(edge.id, {
-      edge,
-      sent: false,
-      timer: setTimeout(() => { void commitDelete(edge); }, 5000),
-      toastId,
-    });
-  }, [setEdges, commitDelete, isMobile]);
+  }, [setDeletion, router]);
 
-  // Leaving the page ends the undo window: send the delete, don't drop it.
-  // After a reload, finish whatever the previous page could not.
+  const deleteRelationship = useCallback((edge: Edge) => {
+    const familyId = (edge.data as { familyId?: string })?.familyId;
+    if (!familyId) return;
+    if (edge.type === 'partner') {
+      // Removing a couple with children also removes the children's links to
+      // both parents, so ask first.
+      const childCount = treeDataRef.current.childLinks
+        .filter((cl) => cl.familyId === familyId).length;
+      if (childCount > 0) {
+        setPartnerDeleteConfirm({ edge, childCount });
+        return;
+      }
+      scheduleDelete(edge, `/api/families/${familyId}`);
+    } else if (edge.type === 'parentChild') {
+      scheduleDelete(edge, `/api/families/${familyId}/children/${edge.target}`);
+    }
+  }, [scheduleDelete]);
+
+  const confirmPartnerDelete = useCallback(() => {
+    if (!partnerDeleteConfirm) return;
+    const { edge } = partnerDeleteConfirm;
+    const familyId = (edge.data as { familyId?: string })?.familyId;
+    setPartnerDeleteConfirm(null);
+    if (!familyId) return;
+    const childEdgeIds = edges
+      .filter((e) => e.type === 'parentChild' && (e.data as { familyId?: string })?.familyId === familyId)
+      .map((e) => e.id);
+    scheduleDelete(edge, `/api/families/${familyId}?withChildren=true`, childEdgeIds);
+  }, [partnerDeleteConfirm, edges, scheduleDelete]);
+
+  // Send pending deletes when the page goes away (tab close, navigation)
+  // rather than cancelling them: the toast already told the user it's done.
   useEffect(() => {
     const pending = pendingDeletesRef.current;
-    for (const edge of unfinishedDeletes.list(isMobile ? 'mobile' : 'desktop')) {
-      if (pending.has(edge.id)) continue;
-      pending.set(edge.id, { edge, sent: false });
-      setEdges(eds => eds.filter(e => e.id !== edge.id));
-      void commitDelete(edge);
-    }
-    const commitAll = () => {
-      for (const { edge } of [...pending.values()]) void commitDelete(edge);
+    const flush = () => {
+      for (const p of [...pending.values()]) {
+        clearTimeout(p.timeoutId);
+        void p.run(true);
+      }
     };
-    window.addEventListener('pagehide', commitAll);
+    window.addEventListener('pagehide', flush);
     return () => {
-      window.removeEventListener('pagehide', commitAll);
-      commitAll();
+      window.removeEventListener('pagehide', flush);
+      flush();
     };
-  }, [commitDelete, setEdges, isMobile]);
-
-  // Edge disconnect-by-drag: drag an edge endpoint to empty canvas to delete it
-  const edgeReconnectSuccessful = useRef(true);
-
-  const onReconnectStart = useCallback(() => {
-    edgeReconnectSuccessful.current = false;
   }, []);
 
-  const onReconnect = useCallback(() => {
-    edgeReconnectSuccessful.current = true;
-  }, []);
-
-  const onReconnectEnd = useCallback((_event: MouseEvent | TouchEvent, edge: Edge) => {
-    if (edgeReconnectSuccessful.current) return;
-    deleteRelationship(edge);
-  }, [deleteRelationship]);
+  // "Where am I": persisted home person + session trail of jumped-to people.
+  const personIdSet = useMemo(
+    () => new Set(treeData.persons.map((p) => p.id)),
+    [treeData],
+  );
+  const personsById = useMemo(
+    () => new Map(treeData.persons.map((p) => [p.id, p] as const)),
+    [treeData],
+  );
+  const nav = useTreeNavigation(personIdSet);
+  const { recordVisit, homePersonId, setHomePerson } = nav;
+  const [jumpOpen, setJumpOpen] = useState(false);
+  // Set when a trail crumb is clicked so revisiting from the trail doesn't
+  // reorder it (the focus effect below would otherwise record the visit).
+  const skipTrailRecordRef = useRef<string | null>(null);
 
   // Focus on person when focusPersonId is provided (e.g. from /tree?focus=...)
   // focusKey allows re-triggering the effect for the same person (e.g. tapping same family member)
@@ -1039,6 +1178,11 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     // Small delay to let React Flow render nodes first
     const timer = setTimeout(() => {
       fitView({ nodes: [{ id: focusPersonId }], duration: 500, padding: 0.5 });
+      if (skipTrailRecordRef.current === focusPersonId) {
+        skipTrailRecordRef.current = null;
+      } else {
+        recordVisit(focusPersonId);
+      }
       // On mobile, the parent already set selectedPerson via handleFocusNode
       if (!isMobile) {
         const person = treeData.persons.find((p) => p.id === focusPersonId);
@@ -1046,7 +1190,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
       }
     }, 200);
     return () => clearTimeout(timer);
-  }, [focusPersonId, focusKey, fitView, treeData, isMobile]);
+  }, [focusPersonId, focusKey, fitView, treeData, isMobile, recordVisit]);
 
   // Branch-coloring root tracks the *last* single-person selection on the
   // canvas — sticky semantics. Once the user has clicked a person, that
@@ -1136,6 +1280,13 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
   // shouldn't disappear when the user pins a topology anchor. This keeps
   // tones + style stable across auto-layout, drag, and other state
   // mutations (mirrors the pattern used by `filteredEdges` below).
+  const handleInit = useCallback(
+    (instance: { fitView: typeof fitView }) => {
+      void instance.fitView(isMobile ? MOBILE_FIT : undefined);
+    },
+    [isMobile],
+  );
+  const personGeometry = personNodeGeometry(effectiveNodeStyle);
   const decoratedNodes = useMemo(
     () => nodes.map((n) => {
       if (n.type !== 'person') return n;
@@ -1198,6 +1349,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
       }
       return {
         ...n,
+        ...personGeometry,
         hidden: hiddenByTopology,
         data: {
           ...n.data,
@@ -1205,11 +1357,14 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           coloringStyle: prefs.coloringStyle,
           surnameHighlight,
           threadOverlay,
+          isHome: n.id === homePersonId,
         },
       };
     }),
     [
+      homePersonId,
       nodes,
+      personGeometry,
       coloringMap,
       prefs.coloringStyle,
       topologyVisibleIds,
@@ -1222,38 +1377,74 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     ],
   );
 
-  // "Parents unknown" markers follow their siblings, so they are derived here
-  // and never enter the node state that gets saved, filtered or selected.
-  const unknownParents = useMemo(
-    () => unknownParentsNodes(decoratedNodes, edges).map((n) => ({
-      ...n,
-      data: { ...n.data, editable: canAddParents },
-    })),
-    [decoratedNodes, edges, canAddParents],
+  // Group frames. Computed from the nodes as they are drawn, so they follow
+  // the layout tween and every filter/collapse change, and never touch the
+  // node state (positions, saved layouts). They go first in the array and
+  // sit at a negative zIndex: under cards and lines.
+  const frameStyleOptions = useMemo(() => groupFrameOptions(effectiveNodeStyle), [effectiveNodeStyle]);
+  const groupsById = useMemo(() => new Map(groupsApi.groups.map((g) => [g.id, g])), [groupsApi.groups]);
+  const visiblePersonIds = useMemo(
+    () => new Set(decoratedNodes.filter((n) => n.type === 'person' && !n.hidden).map((n) => n.id)),
+    [decoratedNodes],
   );
-  const canvasNodes = useMemo(
-    () => (unknownParents.length > 0 ? [...decoratedNodes, ...unknownParents] : decoratedNodes),
-    [decoratedNodes, unknownParents],
+  const flowNodes = useMemo(() => {
+    if (!prefs.showGroupFrames) return decoratedNodes;
+    const shown = groupsApi.groups.filter((g) => g.visible && g.memberIds.length > 0);
+    if (shown.length === 0) return decoratedNodes;
+    const rects = decoratedNodes
+      .filter((n) => n.type === 'person' && !n.hidden)
+      .map((n) => ({
+        id: n.id,
+        x: n.position.x,
+        y: n.position.y,
+        width: n.width ?? n.measured?.width ?? n.initialWidth ?? 240,
+        height: n.height ?? n.measured?.height ?? n.initialHeight ?? 70,
+      }));
+    const frames = computeGroupFrames(
+      rects,
+      shown.map((g) => ({ id: g.id, memberIds: g.memberIds })),
+      frameStyleOptions,
+    );
+    if (frames.length === 0) return decoratedNodes;
+    return [...frameNodes(frames, groupsById, groupsUi.openGroup), ...decoratedNodes];
+  }, [decoratedNodes, groupsApi.groups, groupsById, prefs.showGroupFrames, frameStyleOptions, groupsUi.openGroup]);
+
+  const handleZoomToGroup = useCallback(
+    (g: { memberIds: string[] }) => {
+      const ids = g.memberIds.filter((id) => visiblePersonIds.has(id));
+      if (ids.length === 0) return;
+      void fitView({ nodes: ids.map((id) => ({ id })), duration: 500, padding: 0.3 });
+      if (isMobile) groupsUi.setPanelOpen(false);
+    },
+    [fitView, visiblePersonIds, isMobile, groupsUi],
   );
+  const groupsEntryProps = {
+    api: groupsApi,
+    ui: groupsUi,
+    showFrames: prefs.showGroupFrames,
+    onShowFramesChange: prefs.setShowGroupFrames,
+    onZoomToGroup: handleZoomToGroup,
+    visiblePersonIds,
+  };
 
   // Compute filtered edges (dimmed based on node dimmed status), inject the
-  // user's edge-path preference, route spouse lines around cards, hide edges that
+  // user's edge-path preference into parent-child edges, hide edges that
   // touch a topology-hidden endpoint, and append synthetic ghost edges for
   // pending proposals when the toggle is on.
   const filteredEdges = useMemo(() => {
-    const dimmed = applyEdgeFilters(routePartnerEdges(edges, decoratedNodes), nodes);
+    const visibleEdges = edges.filter((e) => {
+      if (!deletionState.has(e.id)) return true;
+      const v = deletionState.get(e.id);
+      return !(v === null || v === treeData);
+    });
+    const dimmed = applyEdgeFilters(visibleEdges, nodes);
     const isTopologyHidden = (id: string) =>
       topologyVisibleIds != null && !topologyVisibleIds.has(id);
-    const markerIds = new Set(unknownParents.map((n) => n.id));
     const styled: Edge[] = dimmed.map((edge) => {
       const base =
-        edge.type !== 'proposed'
+        edge.type === 'parentChild'
           ? { ...edge, data: { ...edge.data, pathStyle: prefs.edges } }
           : edge;
-      if (edge.type === 'sibling') {
-        // Fewer than two siblings in view: no marker, so no bar either.
-        return { ...base, hidden: !markerIds.has(edge.source) || isTopologyHidden(edge.target) };
-      }
       if (isTopologyHidden(edge.source) || isTopologyHidden(edge.target)) {
         return { ...base, hidden: true };
       }
@@ -1279,7 +1470,11 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
       });
     }
     return styled;
-  }, [edges, nodes, decoratedNodes, unknownParents, prefs.edges, prefs.showProposals, proposedRelationships, topologyVisibleIds]);
+  }, [edges, nodes, prefs.edges, prefs.showProposals, proposedRelationships, topologyVisibleIds, deletionState, treeData]);
+  // Families side by side on one row get their child lines at different
+  // heights, so nobody's children seem to hang from the wrong parents.
+  // The fan bends its lines along the rings instead.
+  const busLanes = useBusLanes(fanHub ? NO_EDGES : filteredEdges);
 
   // Export helpers (mobile toolbar slot consumes these; desktop uses
   // `<TreeExportMenu />` which calls the same hook).
@@ -1309,6 +1504,33 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     [treeData, onSelectPerson, reactFlow, onFocusPerson],
   );
 
+
+  /** Jump from search, home, or the context menu: centre and remember. */
+  const handleJumpTo = useCallback(
+    (personId: string) => {
+      handleFocusOnPerson(personId);
+      recordVisit(personId);
+    },
+    [handleFocusOnPerson, recordVisit],
+  );
+
+  const handleTrailJump = useCallback(
+    (personId: string) => {
+      skipTrailRecordRef.current = personId;
+      handleFocusOnPerson(personId);
+    },
+    [handleFocusOnPerson],
+  );
+
+  const handleGoHome = useCallback(() => {
+    if (homePersonId) handleJumpTo(homePersonId);
+  }, [homePersonId, handleJumpTo]);
+
+  const generations = useMemo(
+    () => (homePersonId ? computeGenerations(treeData, homePersonId) : null),
+    [treeData, homePersonId],
+  );
+
   // Single-person delete — runs after the AlertDialog confirm. Mirrors the
   // pre-rework behavior (DELETE /api/persons/{id}, invalidate detail cache,
   // refresh) but no longer calls window.confirm().
@@ -1321,7 +1543,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
         if (res.ok) {
           personDetailCache.invalidate(personId);
           toast.success('Person deleted');
-          refresh();
+          router.refresh();
         } else {
           toast.error(classifyApiError(res));
         }
@@ -1329,7 +1551,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
         toast.error('Network error — check your connection');
       }
     },
-    [refresh],
+    [router],
   );
 
   // Bulk delete — fires DELETE /api/persons/{id} for each selected id in
@@ -1356,9 +1578,9 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
       } else {
         toast.warning(`Deleted ${ok}; ${failed} failed`);
       }
-      refresh();
+      router.refresh();
     },
-    [refresh],
+    [router],
   );
 
   const handleBulkExport = useCallback(
@@ -1391,6 +1613,23 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
   }, [prefs]);
 
   // Camera commands
+  // Phones open on the home person, at reading size, when one is set and no
+  // other person was asked for in the URL — the "you are here" start the
+  // big genealogy apps use, instead of the whole tree at thumbnail scale.
+  const openedOnHomeRef = useRef(false);
+  useEffect(() => {
+    if (!isMobile || openedOnHomeRef.current || focusPersonId || !homePersonId) return;
+    openedOnHomeRef.current = true;
+    const timer = setTimeout(() => {
+      const n = reactFlow.getNode(homePersonId);
+      if (!n) return;
+      const w = n.measured?.width ?? n.width ?? 0;
+      const h = n.measured?.height ?? n.height ?? 0;
+      reactFlow.setCenter(n.position.x + w / 2, n.position.y + h / 2, { zoom: 1, duration: 0 });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [isMobile, focusPersonId, homePersonId, reactFlow]);
+
   const handleFitToScreen = useCallback(() => {
     reactFlow.fitView({ padding: 0.2, duration: 250 });
   }, [reactFlow]);
@@ -1449,6 +1688,18 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           target.tagName === 'TEXTAREA' ||
           target.isContentEditable);
       if (inEditableField) return;
+
+      // J — jump to a person; H — go to the home person.
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        setJumpOpen(true);
+        return;
+      }
+      if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'h') {
+        e.preventDefault();
+        handleGoHome();
+        return;
+      }
 
       // Delete / Backspace — route to the AlertDialog confirm flow so the
       // server-side DELETE actually fires. xyflow's built-in deleteKeyCode
@@ -1566,6 +1817,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
     reactFlow,
     treeData,
     setDeleteDialog,
+    handleGoHome,
   ]);
 
   const hasSelection = reactFlow.getNodes().some((n) => n.selected);
@@ -1646,13 +1898,30 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
         onExportPng: exportPng,
         onExportSvg: exportSvg,
         onExportPdf: exportPdf,
+        onOpenGroups: () => groupsUi.setPanelOpen(true),
+        search: (
+          <TreeJumpSearch
+            variant="mobile"
+            persons={treeData.persons}
+            open={jumpOpen}
+            onOpenChange={setJumpOpen}
+            onJump={handleJumpTo}
+            homePersonId={homePersonId}
+            recentIds={[...nav.trail].reverse()}
+          />
+        ),
       }) : (<TreeToolbar
         onTogglePalette={onTogglePalette}
         paletteOpen={paletteOpen}
         view={view}
         onSetView={onSetView}
-        filterState={filterState}
-        onToggleFilter={handleToggleFilter}
+        onSetChart={onSetChart}
+        persons={treeData.persons}
+        jumpOpen={jumpOpen}
+        onJumpOpenChange={setJumpOpen}
+        onJump={handleJumpTo}
+        homePersonId={homePersonId}
+        recentIds={[...nav.trail].reverse()}
         filtersOpen={filtersOpen}
         onFiltersOpenChange={setFiltersOpen}
         treeData={treeData}
@@ -1660,6 +1929,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
         onHighlightSurnameChange={onHighlightSurnameChange ?? (() => {})}
         surnameHighlightStyle={highlightStyle}
         onSurnameHighlightStyleChange={onHighlightStyleChange ?? (() => {})}
+        groupsEntry={<TreeGroupsEntry {...groupsEntryProps} />}
         layouts={layouts}
         activeLayoutId={activeLayoutId}
         activeLayoutName={activeLayoutName}
@@ -1670,6 +1940,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
         onDeleteLayout={handleDeleteLayout}
         onRenameLayout={handleRenameLayout}
         onAutoLayout={handleAutoLayout}
+        onFanLayout={handleFanLayout}
         nodeStyle={nodeStyle}
         onNodeStyleChange={handleNodeStyleChange}
         showDates={prefs.showDates}
@@ -1704,19 +1975,13 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           the top of the tree. `touch-none` would also work but it disables
           native scroll on the wrapper itself; React Flow handles its own
           touch interaction so we leave it browser-default. */}
-      <div
-        className="flex-1 relative overflow-hidden overscroll-contain"
-        onPointerDownCapture={(e) => {
-          // Shift does two things in React Flow: click adds to the selection,
-          // drag draws a selection box. Without this, a click on a person that
-          // slips by a pixel starts a box and clears the selection.
-          if (e.shiftKey && (e.target as Element).closest('.react-flow__node')) e.stopPropagation();
-        }}
-      >
+      <div ref={canvasBoxRef} className="flex-1 relative overflow-hidden overscroll-contain [-webkit-touch-callout:none]">
+        <FanHubContext value={fanHub}>
+        <BusLanesContext value={busLanes}>
         <ReactFlow
           aria-label="Family tree"
           proOptions={{ hideAttribution: true }}
-          nodes={canvasNodes}
+          nodes={flowNodes}
           edges={filteredEdges}
           onNodesChange={handleNodesChange}
           onEdgesChange={isMobile ? undefined : onEdgesChange}
@@ -1730,16 +1995,23 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           edgeTypes={edgeTypes}
           isValidConnection={isMobile ? undefined : isValidConnection}
           onConnect={isMobile ? undefined : onConnect}
-          onReconnectStart={isMobile ? undefined : onReconnectStart}
-          onReconnect={isMobile ? undefined : onReconnect}
-          onReconnectEnd={isMobile ? undefined : onReconnectEnd}
-          edgesReconnectable={!isMobile}
-          reconnectRadius={20}
+          // Dragging an edge end to change or delete a link is off: it saved
+          // nothing on reconnect and deleted on a stray drag. Links are
+          // removed from the right-click menu instead.
+          edgesReconnectable={false}
           onDragOver={isMobile ? undefined : onDragOver}
           onDrop={isMobile ? undefined : onDrop}
-          fitView
+          // Fit once React Flow's pan/zoom is ready. The `fitView` prop
+          // doesn't work here: person nodes declare their size up front
+          // (see personNodeGeometry), so React Flow tries the fit as soon
+          // as it receives the nodes, before pan/zoom exists, and drops it.
+          // Phones: never open so far out that names can't be read. A tree
+          // wider than the screen is panned, as a map is.
+          onInit={handleInit}
           onlyRenderVisibleElements
-          minZoom={0.1}
+          // A fan of a wide tree is much larger than its rows; let the view
+          // zoom out far enough to show the whole fan.
+          minZoom={fanHub ? 0.02 : 0.1}
           maxZoom={2}
           deleteKeyCode={null}
           selectionOnDrag={!isMobile}
@@ -1749,13 +2021,14 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           nodesConnectable={!isMobile}
           zoomOnScroll={!isMobile}
           zoomOnDoubleClick={!isMobile}
-          panOnDrag={!isMobile}
+          panOnDrag
           panOnScroll={isMobile}
           zoomOnPinch
         >
           <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
-          {(isMobile || showMinimap) && (
+          {!isMobile && showMinimap && (
             <MiniMap
+              nodeComponent={(p) => (p.id.startsWith('group-') ? null : <MiniMapNode {...p} />)}
               position="top-right"
               zoomable={!isMobile}
               pannable
@@ -1764,7 +2037,8 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
             />
           )}
           <Controls
-            position="bottom-right"
+            // Phones: bottom-left, clear of the floating add button.
+            position={isMobile ? 'bottom-left' : 'bottom-right'}
             showZoom
             showFitView
             showInteractive={!isMobile}
@@ -1776,17 +2050,63 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
               // floats just above the sheet edge, and hide it entirely at
               // the deepest snap where the sheet IS the interaction. String
               // snaps and unknown values fall back to the peek offset.
-              isMobile && controlsOffsetClass(detailSnap)
+              isMobile && controlsOffsetClass(detailSnap),
+              // Thumb-sized buttons on phones (the library default is 26px).
+              isMobile && '[&_button]:!size-11 [&_button_svg]:!max-h-4 [&_button_svg]:!max-w-4'
             )}
-          />
+          >
+            {/* Phones have no H shortcut and no trail bar: one tap back home. */}
+            {isMobile && homePersonId && (
+              <ControlButton onClick={handleGoHome} title={tMobile('goHome')} aria-label={tMobile('goHome')}>
+                <HomeIcon aria-hidden />
+              </ControlButton>
+            )}
+          </Controls>
+          {!isMobile && generations && homePersonId && (
+            <TreeGenerationRail
+              nodes={decoratedNodes}
+              generations={generations}
+              homeName={personsById.get(homePersonId)?.givenName ?? ''}
+            />
+          )}
         </ReactFlow>
+        </BusLanesContext>
+        </FanHubContext>
+
+        {!isMobile && !filtersOpen && (
+          <TreeTrail
+            personsById={personsById}
+            homePersonId={homePersonId}
+            trail={nav.trail}
+            onJump={handleTrailJump}
+          />
+        )}
+
+        <TreeGroupsDialogs api={groupsApi} ui={groupsUi} persons={treeData.persons} />
+        {isMobile && <TreeGroupsSheet {...groupsEntryProps} />}
 
         <TreeContextMenu
           trigger={contextMenu}
+          groupMenu={groupsApi.canEdit ? {
+            groups: groupsApi.groups,
+            onAdd: async (group, personIds) => {
+              try {
+                await groupsApi.addMembers(group.id, personIds);
+                toast.success(tGroups('toasts.added', { name: group.name }));
+              } catch { /* toasted by the mutation */ }
+            },
+            onRemove: async (group, personIds) => {
+              try {
+                await groupsApi.removeMembers(group.id, personIds);
+                toast.success(tGroups('toasts.removed', { name: group.name }));
+              } catch { /* toasted by the mutation */ }
+            },
+            onNew: (personIds) => groupsUi.openNew(personIds),
+          } : undefined}
           persons={treeData.persons}
           onClose={() => setContextMenu(null)}
-          onAddRelation={(kind, relation, target, familyId) => {
-            setRelationDialog({ kind, relation, target, familyId });
+          onAddRelation={(kind, relation, target) => {
+            setRelationDialog({ kind, relation, target });
           }}
           onDeleteRelationship={(edgeId) => {
             const edge = edges.find((e) => e.id === edgeId);
@@ -1804,7 +2124,9 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
             setDeleteDialog({ kind: 'bulk', personIds });
             setContextMenu(null);
           }}
-          onFocusOnPerson={handleFocusOnPerson}
+          onFocusOnPerson={handleJumpTo}
+          homePersonId={homePersonId}
+          onSetHomePerson={setHomePerson}
           onSetTopologyAnchor={handleSetTopologyAnchorFromMenu}
           onFitView={handleFitToScreen}
           onResetZoom={handleResetZoom}
@@ -1813,11 +2135,11 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           onExportSelection={handleBulkExport}
           activeHighlightSurname={activeHighlightSurname}
           onHighlightSurnameChange={onHighlightSurnameChange}
-          onShowThreadsTouching={(personId) => {
+          onShowThreadsTouching={researchOn ? (personId) => {
             setPersonThreadsModalId(personId);
             setContextMenu(null);
-          }}
-          onStartResearchThread={async (personId, personName) => {
+          } : undefined}
+          onStartResearchThread={researchOn ? async (personId, personName) => {
             try {
               const created = await fetch('/api/research/threads', {
                 method: 'POST',
@@ -1840,7 +2162,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
             } catch (err) {
               console.error('Start research thread failed:', err);
             }
-          }}
+          } : undefined}
         />
 
         <PersonThreadsModal
@@ -1886,6 +2208,29 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
           </AlertDialogContent>
         </AlertDialog>
 
+        <AlertDialog
+          open={partnerDeleteConfirm !== null}
+          onOpenChange={(o) => { if (!o) setPartnerDeleteConfirm(null); }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{tPartnerDelete('title')}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {tPartnerDelete('description', { count: partnerDeleteConfirm?.childCount ?? 0 })}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{tPartnerDelete('cancel')}</AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                onClick={confirmPartnerDelete}
+              >
+                {tPartnerDelete('confirm', { count: partnerDeleteConfirm?.childCount ?? 0 })}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+
         {relationDialog?.kind === 'create' && (
           <PersonCreateDialog
             open
@@ -1894,10 +2239,9 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
             personName={relationDialog.target.name}
             personSex={relationDialog.target.sex}
             relationType={relationDialog.relation}
-            familyId={relationDialog.familyId}
             onCreated={() => {
               personDetailCache.invalidate(relationDialog.target.id);
-              refresh();
+              router.refresh();
               setRelationDialog(null);
             }}
             successAction={
@@ -1915,10 +2259,9 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
             personName={relationDialog.target.name}
             personSex={relationDialog.target.sex}
             relationType={relationDialog.relation}
-            familyId={relationDialog.familyId}
             onLinked={() => {
               personDetailCache.invalidate(relationDialog.target.id);
-              refresh();
+              router.refresh();
               setRelationDialog(null);
             }}
             successAction={
@@ -1926,19 +2269,6 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
                 ? { label: 'Switch to person', onClick: (linkedId) => onFocusPerson(linkedId) }
                 : undefined
             }
-          />
-        )}
-
-        {parentPrompt && (
-          <ParentSiblingsDialog
-            {...parentPrompt}
-            onClose={() => setParentPrompt(null)}
-            onConfirm={(siblingIds) => {
-              const { parent, child, familyId } = parentPrompt;
-              setParentPrompt(null);
-              [child.id, ...siblingIds].forEach((id) => personDetailCache.invalidate(id));
-              void linkPersons(parent.id, child.id, false, { familyId, siblingIds });
-            }}
           />
         )}
 

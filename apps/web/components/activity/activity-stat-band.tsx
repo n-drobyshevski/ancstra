@@ -74,8 +74,8 @@ interface StatCardProps {
 function StatCard({ label, value, hint, icon }: StatCardProps) {
   return (
     <Card size="sm" className="ring-foreground/5">
-      <CardContent className="flex items-center gap-3 px-4">
-        <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+      <CardContent className="flex items-center gap-3 px-3 sm:px-4">
+        <div className="hidden size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground sm:flex">
           {icon}
         </div>
         <div className="min-w-0 flex-1">
@@ -116,7 +116,7 @@ export async function ActivityStatBand({
   return (
     <section
       aria-label={t('summaryAriaLabel')}
-      className="grid grid-cols-2 gap-3 lg:grid-cols-4"
+      className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4"
     >
       <StatCard
         label={t('today')}
@@ -132,8 +132,8 @@ export async function ActivityStatBand({
       />
       {top ? (
         <Card size="sm" className="ring-foreground/5">
-          <CardContent className="flex items-center gap-3 px-4">
-            <Avatar className="size-9 shrink-0">
+          <CardContent className="flex items-center gap-3 px-3 sm:px-4">
+            <Avatar className="hidden size-9 shrink-0 sm:flex">
               <AvatarFallback className="text-xs">
                 {getInitials(top.name)}
               </AvatarFallback>

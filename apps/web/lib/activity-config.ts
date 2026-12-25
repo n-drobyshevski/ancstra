@@ -5,13 +5,16 @@ import {
   FileDown,
   FileText,
   ImagePlus,
+  Layers,
   Link2,
   Mail,
+  Merge,
   MailX,
   Pencil,
   Settings,
   Shield,
   Trash2,
+  Undo2,
   UserCheck,
   UserMinus,
   UserPlus,
@@ -43,6 +46,11 @@ export const ACTIVITY_ACTION_CONFIG: Record<string, ActivityActionConfig> = {
     color: 'text-status-info-text',
     badgeBgClass: 'bg-status-info-bg',
   },
+  persons_merged: {
+    icon: Merge,
+    color: 'text-status-merged-text',
+    badgeBgClass: 'bg-status-merged-bg',
+  },
   person_deleted: {
     icon: Trash2,
     color: 'text-status-error-text',
@@ -62,6 +70,11 @@ export const ACTIVITY_ACTION_CONFIG: Record<string, ActivityActionConfig> = {
     icon: FileDown,
     color: 'text-status-merged-text',
     badgeBgClass: 'bg-status-merged-bg',
+  },
+  batch_undone: {
+    icon: Undo2,
+    color: 'text-status-warning-text',
+    badgeBgClass: 'bg-status-warning-bg',
   },
   invite_sent: {
     icon: Mail,
@@ -113,6 +126,9 @@ export const ACTIVITY_ACTION_CONFIG: Record<string, ActivityActionConfig> = {
     color: 'text-status-neutral-text',
     badgeBgClass: 'bg-status-neutral-bg',
   },
+  tree_group_created: { icon: Layers, color: 'text-status-info-text', badgeBgClass: 'bg-status-info-bg' },
+  tree_group_updated: { icon: Layers, color: 'text-status-neutral-text', badgeBgClass: 'bg-status-neutral-bg' },
+  tree_group_deleted: { icon: Layers, color: 'text-status-warning-text', badgeBgClass: 'bg-status-warning-bg' },
 };
 
 export type ActivityCategoryKey =
@@ -133,7 +149,7 @@ export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
   { key: 'all', actions: null },
   {
     key: 'people',
-    actions: ['person_added', 'person_edited', 'person_deleted', 'relationship_added'],
+    actions: ['person_added', 'person_edited', 'persons_merged', 'person_deleted', 'relationship_added'],
   },
   {
     key: 'media',
@@ -145,11 +161,11 @@ export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
   },
   {
     key: 'settings',
-    actions: ['family_settings_updated'],
+    actions: ['family_settings_updated', 'tree_group_created', 'tree_group_updated', 'tree_group_deleted'],
   },
   {
     key: 'import',
-    actions: ['gedcom_imported'],
+    actions: ['gedcom_imported', 'batch_undone'],
   },
   {
     key: 'contrib',

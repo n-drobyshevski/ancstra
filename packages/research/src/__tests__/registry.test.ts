@@ -121,3 +121,62 @@ describe('ProviderRegistry', () => {
     expect(results[0].providerId).toBe('good');
   });
 });
+
+class SlowProvider extends FakeProvider {
+  constructor(id: string, private readonly delayMs: number, results: SearchResult[]) {
+    super(id, results);
+  }
+  override async search(query: SearchRequest): Promise<SearchResult[]> {
+    await new Promise((r) => setTimeout(r, this.delayMs));
+    return super.search(query);
+  }
+}
+
+describe('ProviderRegistry.searchEach', () => {
+  it('reports each provider as it settles, fastest first', async () => {
+    const registry = new ProviderRegistry();
+    registry.register(new SlowProvider('slow', 40, [makeResult('slow', '1')]));
+    registry.register(new FakeProvider('fast', [makeResult('fast', '2')]));
+
+    const order: string[] = [];
+    const outcomes = await registry.searchEach({ freeText: 'x' }, (o) => order.push(o.providerId));
+
+    expect(order).toEqual(['fast', 'slow']);
+    expect(outcomes.every((o) => o.status === 'ok')).toBe(true);
+  });
+
+  it('reports a slow provider as timed out without waiting for it', async () => {
+    const registry = new ProviderRegistry();
+    registry.register(new SlowProvider('slow', 500, [makeResult('slow', '1')]));
+    registry.register(new FakeProvider('fast', [makeResult('fast', '2')]));
+
+    const started = Date.now();
+    const outcomes = await registry.searchEach({ freeText: 'x' }, () => {}, { timeoutMs: 30 });
+
+    expect(Date.now() - started).toBeLessThan(400);
+    const slow = outcomes.find((o) => o.providerId === 'slow')!;
+    expect(slow.status).toBe('timeout');
+    expect(slow.results).toEqual([]);
+    expect(outcomes.find((o) => o.providerId === 'fast')!.results).toHaveLength(1);
+  });
+
+  it('reports a throwing provider as an error', async () => {
+    const registry = new ProviderRegistry();
+    registry.register(new FakeProvider('bad', [], true));
+
+    const [outcome] = await registry.searchEach({ freeText: 'x' }, () => {});
+
+    expect(outcome.status).toBe('error');
+    expect(outcome.error).toContain('bad');
+  });
+
+  it('searchAll drops timed-out providers', async () => {
+    const registry = new ProviderRegistry();
+    registry.register(new SlowProvider('slow', 500, [makeResult('slow', '1')]));
+    registry.register(new FakeProvider('fast', [makeResult('fast', '2')]));
+
+    const results = await registry.searchAll({ freeText: 'x' }, { timeoutMs: 30 });
+
+    expect(results.map((r) => r.providerId)).toEqual(['fast']);
+  });
+});

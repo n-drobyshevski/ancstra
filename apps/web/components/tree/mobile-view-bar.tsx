@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,12 +14,17 @@ import {
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu';
 import type { TopologyMode } from './topology-toggle';
-import { EllipsisVertical, BarChart3 } from 'lucide-react';
+import { EllipsisVertical, BarChart3, ChevronDown, List, Network, Rainbow } from 'lucide-react';
 import { TreeViewToggle } from './tree-view-toggle';
+import { TreePendingTabContext } from './tree-view-switch';
 import { TreeMobileFiltersDrawer } from './tree-mobile-filters-drawer';
 import type { FilterState } from './tree-utils';
 import type { TreeDensity } from '@/lib/tree/search-params';
 import type { TreeYearBounds } from '@/lib/persons/year-bounds';
+
+const VIEW_KEYS = ['tree', 'fan', 'list'] as const;
+type ViewKey = (typeof VIEW_KEYS)[number];
+const VIEW_ICONS: Record<ViewKey, typeof List> = { tree: Network, fan: Rainbow, list: List };
 
 interface MobileViewBarProps {
   view: 'canvas' | 'table';
@@ -38,6 +43,13 @@ interface MobileViewBarProps {
   yearBounds?: TreeYearBounds;
   /** Render prop for view-specific overflow items (auto layout, export, etc.) */
   extraMenuItems?: ReactNode;
+  /** Person search (canvas view). Replaces the page title, which the
+   *  bottom navigation already states. */
+  search?: ReactNode;
+  /** Phones: which chart the canvas view shows. When given, the bar offers
+   *  Tree / Fan / List from one current-view menu instead of Canvas / Table. */
+  chart?: 'tree' | 'fan';
+  onSetChart?: (chart: 'tree' | 'fan') => void;
 }
 
 export function MobileViewBar({
@@ -54,7 +66,11 @@ export function MobileViewBar({
   onDensityChange,
   yearBounds,
   extraMenuItems,
+  search,
+  chart,
+  onSetChart,
 }: MobileViewBarProps) {
+  const tViews = useTranslations('tree.mobileViews');
   const tMobile = useTranslations('tree.mobile');
   const tMenu = useTranslations('tree.mobile.viewBarMenu');
   const tToolbarMenu = useTranslations('tree.mobile.toolbarMenu');
@@ -69,11 +85,54 @@ export function MobileViewBar({
     showGaps ||
     topologyMode !== 'all';
 
-  return (
-    <div className="flex h-11 items-center gap-1 border-b bg-background px-2 shrink-0">
-      <span className="flex-1 truncate text-sm font-semibold px-1">{tMobile('title')}</span>
+  // While a switch is loading, mark the picked view, not the one on screen.
+  const pendingTab = useContext(TreePendingTabContext);
+  // Phones show the current view in one button and the others in its menu,
+  // which leaves the search field room for long labels ("Древо", "Список").
+  const currentView: ViewKey = pendingTab ?? (view === 'table' ? 'list' : (chart ?? 'tree'));
+  const CurrentIcon = VIEW_ICONS[currentView];
 
-      <TreeViewToggle view={view} onSetView={onSetView} />
+  return (
+    <div className="flex h-12 items-center gap-1.5 border-b bg-background px-2 shrink-0">
+      {search ?? <span className="flex-1 truncate text-sm font-semibold px-1">{tMobile('title')}</span>}
+
+      {onSetChart ? (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              className="h-10 shrink-0 gap-1.5 rounded-lg bg-muted px-2.5 text-xs font-medium"
+              aria-label={`${tViews('label')}: ${tViews(currentView)}`}
+            >
+              <CurrentIcon className="size-4" aria-hidden />
+              {tViews(currentView)}
+              <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-40">
+            <DropdownMenuRadioGroup
+              value={currentView}
+              onValueChange={(v) => {
+                if (v === currentView) return;
+                if (v === 'list') onSetView('table');
+                else onSetChart(v as 'tree' | 'fan');
+              }}
+            >
+              {VIEW_KEYS.map((k) => {
+                const Icon = VIEW_ICONS[k];
+                return (
+                  <DropdownMenuRadioItem key={k} value={k} className="min-h-11">
+                    <Icon className="mr-2 size-4" aria-hidden />
+                    {tViews(k)}
+                  </DropdownMenuRadioItem>
+                );
+              })}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      ) : (
+        <TreeViewToggle view={view} onSetView={onSetView} />
+      )}
 
       {view === 'table' && yearBounds && (
         <TreeMobileFiltersDrawer yearBounds={yearBounds} />
@@ -84,7 +143,7 @@ export function MobileViewBar({
           <Button
             variant="ghost"
             size="icon"
-            className="size-8 relative"
+            className="size-10 relative"
             aria-label={tMobile('moreOptions')}
           >
             <EllipsisVertical className="size-4" />

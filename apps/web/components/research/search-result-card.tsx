@@ -99,7 +99,7 @@ export function SearchResultCard({ result, onBookmark, onAskAi, isBookmarked }: 
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0 space-y-1">
                   <ProviderBadge providerId={result.providerId} />
-                  <h3 className="text-sm font-medium leading-snug">{result.title}</h3>
+                  <h3 className="line-clamp-3 break-words text-sm font-medium leading-snug">{result.title}</h3>
                 </div>
                 {result.relevanceScore != null && (
                   <RelevanceBadge score={result.relevanceScore} />
@@ -107,7 +107,7 @@ export function SearchResultCard({ result, onBookmark, onAskAi, isBookmarked }: 
               </div>
             </CardHeader>
             <CardContent>
-              <p className="text-sm leading-relaxed text-muted-foreground transition-all duration-150">
+              <p className="break-words text-sm leading-relaxed text-muted-foreground transition-all duration-150">
                 {displaySnippet}
                 {isLongSnippet && (
                   <>
@@ -117,7 +117,7 @@ export function SearchResultCard({ result, onBookmark, onAskAi, isBookmarked }: 
                       tabIndex={0}
                       onClick={(e) => { e.preventDefault(); e.stopPropagation(); setSnippetExpanded(!snippetExpanded); }}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); setSnippetExpanded(!snippetExpanded); } }}
-                      className="text-xs text-primary cursor-pointer hover:underline"
+                      className="inline-block py-1 text-xs text-primary cursor-pointer hover:underline"
                     >
                       {snippetExpanded ? 'Show less' : 'Show more'}
                     </span>
@@ -149,7 +149,7 @@ export function SearchResultCard({ result, onBookmark, onAskAi, isBookmarked }: 
                 </div>
               )}
             </CardContent>
-            <CardFooter className="flex gap-2">
+            <CardFooter className="flex flex-wrap gap-2 max-sm:[&_button]:h-9">
               {saved ? (
                 <Tooltip>
                   <TooltipTrigger asChild>

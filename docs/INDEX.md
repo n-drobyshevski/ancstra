@@ -10,6 +10,8 @@
 - [Environments](architecture/environments.md) — `main` vs `dev` branches, Vercel scopes, Turso forks, env var matrix
 - [RBAC & Family Spaces](architecture/rbac-and-family-spaces.md) — narrative guide to roles, family-space isolation, and enforcement layers
 - [Information Architecture](design/information-architecture.md)
+- [Claude skill: ancstra-genealogy](../skills/ancstra-genealogy/README.md) — research skill for the Ancstra connector (install guide)
+- [Claude skills](../skills/README.md) — research-question, factsheet-builder, evidence-review, record-list-extraction, archive-request (each with install guide and test prompts)
 - [RBAC Roadmap](RBAC_ROADMAP.md) — cross-cutting RBAC work, sub-specs B + A shipped, D/C/E pending
 
 ## System Specs
@@ -71,8 +73,12 @@
 - [ADR-013: tRPC as action substrate](architecture/decisions/013-trpc-as-action-substrate.md) (sub-spec B)
 - [ADR-014: RBAC enforcement hardening](architecture/decisions/014-rbac-enforcement-hardening.md) (sub-spec A)
 - [ADR-015: RBAC client-side enforcement foundation](architecture/decisions/015-rbac-client-foundation.md) (sub-spec D1)
+- [ADR-019: MCP server with personal access tokens](architecture/decisions/019-mcp-server-personal-tokens.md)
+- [ADR-020: OAuth for the Claude app connector](architecture/decisions/020-mcp-oauth-connector.md)
+- [ADR-021: `tree:edit` scope for the Claude connector](architecture/decisions/021-mcp-tree-edit-scope.md)
 
 ## Reference
 
 - [Original research](research/first_research.md)
+- [Research links catalogue](research/sources.md) (external genealogy sites; mirrors `packages/research/src/links/catalog.ts`)
 - [Archived full spec](archive/2026-03-21-original-full-spec.md)

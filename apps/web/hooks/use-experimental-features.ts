@@ -4,14 +4,17 @@ import { useMemo } from 'react';
 import {
   EXPERIMENTAL_FEATURE_KEYS,
   type ExperimentalFeatureKey,
+  type PreviewFeatureKey,
   type ResolvedExperimentalState,
-} from '@ancstra/auth/experimental';
+} from '@ancstra/auth/experimental-keys';
 import { trpc } from '@/lib/trpc/client';
+import { useServerNavState } from '@/lib/nav/server-nav-state';
 
 const ALL_OFF: Record<ExperimentalFeatureKey, boolean> = {
   biography: false,
   researchChat: false,
   historicalContext: false,
+  claudeConnector: false,
 };
 
 export interface UseExperimentalFeaturesResult {
@@ -24,6 +27,8 @@ export interface UseExperimentalFeaturesResult {
   policyAllowsUsers: boolean;
   masterEnabled: boolean;
   perFeature: Record<ExperimentalFeatureKey, boolean>;
+  /** Preview areas (research…): false while loading and until turned on. */
+  isPreviewEnabled: (key: PreviewFeatureKey) => boolean;
 }
 
 /**
@@ -55,6 +60,21 @@ export function useExperimentalFeatures(): UseExperimentalFeaturesResult {
       policyAllowsUsers: state?.policyAllowsUsers ?? false,
       masterEnabled: state?.masterEnabled ?? false,
       perFeature,
+      isPreviewEnabled: (key: PreviewFeatureKey) => state?.preview?.[key] === true,
     };
   }, [query.data, query.isLoading]);
+}
+
+/**
+ * Shorthand for the research preview gate used by nav and entry points.
+ * Inside the navigation (ServerNavStateProvider) the server's answer stands
+ * in while the query loads, so the Research entries don't appear late.
+ */
+export function useResearchPreview(): boolean {
+  const features = useExperimentalFeatures();
+  const server = useServerNavState();
+  // `state` (not `isLoading`): isLoading is false during SSR, where queries
+  // don't fetch, but true on the first client render, which would mismatch.
+  if (features.state === null && server) return server.researchOn;
+  return features.isPreviewEnabled('research');
 }

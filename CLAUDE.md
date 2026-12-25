@@ -22,17 +22,30 @@
 - Living-person filter: born within 100yr + no death = presumed living
 - All relationships from external sources go through validation pipeline
 - RBAC roles: owner, admin, editor, viewer
+- MCP (`/api/mcp`, ADR-019): Claude writes only to the research layer; `promote_factsheet` needs a token created with the `promote` scope
+- MCP OAuth (ADR-020): the Claude app connects via `/oauth/authorize` + `/api/oauth/*`; grants are `mcp_tokens` rows with 1h access tokens and rotating refresh tokens
+- MCP tree edits (ADR-021): tools that change the tree itself (create trees, import GEDCOM, edit/merge people, undo) need a token with the `tree:edit` scope, off by default and never added to old tokens or on refresh; the family role still applies; revoke the token or the connector in Settings → Labs
 
 ## Branch & Release Workflow
 
 - **All day-to-day work happens on `dev`.** Never commit to `main` directly —
   it's branch-protected and only accepts release PRs.
-- `dev` auto-deploys to `dev.ancstra.com` (staging). `main` auto-deploys to
-  `ancstra.com` (production).
+- **Hosting is Railway** (project `ancstra`, environment `production`).
+  `ancstra-web` builds from `dev` and serves
+  `https://ancstra-web-production.up.railway.app`; `ancstra-worker`,
+  `ancstra-gotenberg` and `searxng` run next to it. Nothing deploys from
+  `main` today. Vercel is no longer used for deploys: the account is blocked
+  and both Vercel projects (`ancstra`, `ancstra-docs`) were disconnected from
+  GitHub on 2026-12-18, so PRs no longer get Vercel checks. The Vercel
+  projects are kept only for their stored env vars.
 - The canonical prod version lives in root `package.json` (`version` field) and
-  is propagated to `apps/web/package.json` automatically by release-please's
-  `node-workspace` plugin. Internal `@ancstra/*` packages stay at `0.0.1` —
-  they're private and don't ship.
+  is propagated to `apps/web/package.json` via release-please's `extra-files`
+  hook (see `release-please-config.json` — `$.version` on `apps/web/package.json`
+  is patched whenever the root version bumps). `next.config.ts` reads
+  `process.env.npm_package_version` at build, which pnpm sets from the
+  *executing* package — so `apps/web/package.json` MUST stay in lockstep with
+  root or the version badge and `/api/health` drift. Internal `@ancstra/*`
+  packages stay at `0.0.1` — they're private and don't ship.
 - **Commit style is conventional-commits** (already in use). Bump rules
   (pre-1.0 — set by `bump-minor-pre-major: true` + `bump-patch-for-minor-pre-major: true`):
   - `feat:` → patch (becomes minor once we cut 1.0.0)
@@ -50,8 +63,7 @@
   (no version bump in this PR — it's just the merge of dev's work into main).
   After merge, `release-please-action` on `main` opens its own PR titled
   `chore(main): release X.Y.Z` with the actual `package.json` bumps + CHANGELOG
-  entries. Merging that PR creates the `vX.Y.Z` tag + GitHub Release and
-  triggers the Vercel production deploy.
+  entries. Merging that PR creates the `vX.Y.Z` tag + GitHub Release.
 - **Release config**: `release-please-config.json` + `.release-please-manifest.json`
   at repo root. Workflow: `.github/workflows/release-please.yml`.
 - **Tagging invariant on `main`**: every commit on `main` MUST be reachable from

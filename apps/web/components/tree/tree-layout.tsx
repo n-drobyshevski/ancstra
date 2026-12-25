@@ -1,15 +1,42 @@
 'use client';
 
+import { TreeListSearch } from './tree-list-search';
+import { TreeFanChart } from './tree-fan-chart';
+import { TreeJumpSearch } from './tree-jump-search';
+import { TreeViewToggle } from './tree-view-toggle';
+import { defaultFanRoot } from '@/lib/tree/fan';
+import { readHomePerson } from '@/lib/tree/view-prefs-storage';
+import { useHasPermission } from '@/lib/auth/use-has-permission';
+import { useTranslations } from 'next-intl';
+import { TreeCanvasSkeleton } from '@/components/skeletons/tree-canvas-skeleton';
+import { TreeFanSkeleton } from '@/components/skeletons/tree-fan-skeleton';
+import { TreeTableBodySkeleton } from '@/components/skeletons/tree-table-skeleton';
+import type { PhoneTreeLayout } from '@/lib/tree/phone-layout';
 import {
+  Suspense,
+  ViewTransition,
+  addTransitionType,
+  use,
   useState,
   useCallback,
   useEffect,
   useMemo,
+  useOptimistic,
   useRef,
   useTransition,
+  useSyncExternalStore,
+  type ComponentProps,
+  type ReactNode,
 } from 'react';
+import {
+  LazyTreeCanvas,
+  LazyTreeTable,
+  TREE_VIEW_TRANSITION,
+  TreePendingTabContext,
+  preloadTreeView,
+  type TreeTab,
+} from './tree-view-switch';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
-import dynamic from 'next/dynamic';
 import { useQueryStates } from 'nuqs';
 import type { PersonListItem, TreeData } from '@ancstra/shared';
 // Note: buildRelationships is no longer needed — table view receives
@@ -27,7 +54,7 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from '@/components/ui/dropdown-menu';
-import { LayoutGrid, Download } from 'lucide-react';
+import { LayoutGrid, Download, Layers } from 'lucide-react';
 import { deriveLegacyFilterState } from './tree-utils';
 import { computeAncestors, computeDescendants } from '@/lib/tree/topology';
 import {
@@ -61,15 +88,55 @@ function readStoredDensity(): TreeDensity | null {
   return v === 'compact' || v === 'comfortable' || v === 'spacious' ? v : null;
 }
 
-const TreeCanvas = dynamic(
-  () => import('./tree-canvas').then((m) => ({ default: m.TreeCanvas })),
-  { ssr: false },
-);
+// Both carry their own skeleton while the chunk loads; without one the page
+// went blank between the server skeleton and the first canvas paint. The
+// canvas renders its toolbar itself, so its skeleton includes the toolbar;
+// the table's toolbar is already on screen, so only the body is drawn.
+// Once a chunk is loaded neither suspends (see tree-view-switch.tsx).
+function TreeCanvas(props: ComponentProps<typeof LazyTreeCanvas>) {
+  return (
+    <Suspense fallback={<TreeCanvasSkeleton />}>
+      <LazyTreeCanvas {...props} />
+    </Suspense>
+  );
+}
 
-const TreeTable = dynamic(
-  () => import('./tree-table').then((m) => ({ default: m.TreeTable })),
-  { ssr: false },
-);
+function TreeTable(props: ComponentProps<typeof LazyTreeTable>) {
+  return (
+    <Suspense fallback={<TreeTableBodySkeleton inset={false} />}>
+      <LazyTreeTable {...props} />
+    </Suspense>
+  );
+}
+
+// The pane crossfades only on view switches (transitions tagged
+// TREE_VIEW_TRANSITION). Classes are styled in globals.css.
+const PANE_ENTER = { [TREE_VIEW_TRANSITION]: 'tree-pane-in', default: 'none' };
+const PANE_EXIT = { [TREE_VIEW_TRANSITION]: 'tree-pane-out', default: 'none' };
+
+type PhoneLayoutSource = {
+  treeData: TreeData;
+  promise: Promise<PhoneTreeLayout | null>;
+};
+
+/**
+ * Waits for the server-computed phone layout, then hands it to the canvas.
+ * Only the layout made for this exact `treeData` object is used: after a
+ * refresh brings new tree data, the canvas lays the new tree out itself
+ * instead of suspending again.
+ */
+function PhoneLayoutGate({
+  source,
+  treeData,
+  children,
+}: {
+  source: PhoneLayoutSource | null;
+  treeData: TreeData;
+  children: (layout: PhoneTreeLayout | null) => ReactNode;
+}) {
+  const layout = source && source.treeData === treeData ? use(source.promise) : null;
+  return children(layout);
+}
 
 export type TreeViewData =
   | {
@@ -81,6 +148,9 @@ export type TreeViewData =
       /** Pending proposed relationships rendered as a toggleable overlay
        *  when `prefs.showProposals` is true. */
       proposedRelationships: ProposedRelationshipForCanvas[];
+      /** Phones only: canvas positions computed on the server, streamed
+       *  after the tree data. null when the server didn't compute one. */
+      phoneLayout?: Promise<PhoneTreeLayout | null> | null;
     }
   | {
       kind: 'table';
@@ -96,7 +166,32 @@ interface TreeLayoutProps {
   focusPersonId?: string;
 }
 
+const DESKTOP_QUERY = '(min-width: 768px)';
+function subscribeDesktop(onChange: () => void) {
+  const mql = window.matchMedia(DESKTOP_QUERY);
+  mql.addEventListener('change', onChange);
+  return () => mql.removeEventListener('change', onChange);
+}
+const getDesktop = () => window.matchMedia(DESKTOP_QUERY).matches;
+const getDesktopServer = (): boolean | null => null;
+
 export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
+  const tMobileMenu = useTranslations('tree.mobile.toolbarMenu');
+  const tGroups = useTranslations('tree.groups');
+  // Desktop and phone layouts both live in the markup (CSS picks one), but
+  // only the visible one mounts a canvas: each instance runs its own layout
+  // and React Flow store. null until the viewport is known (server render,
+  // hydration) — a skeleton stands in until then.
+  // The table follows the same rule: a hidden instance measures as fully
+  // visible, so its infinite scroll kept asking for the next page.
+  const isDesktop = useSyncExternalStore(subscribeDesktop, getDesktop, getDesktopServer);
+  // The first page load's phone layout, pinned to the tree it was made for.
+  // Later refreshes send a new promise; the mounted canvas doesn't need it.
+  const [phoneLayoutSource] = useState<PhoneLayoutSource | null>(() =>
+    viewData.kind === 'canvas' && viewData.phoneLayout
+      ? { treeData: viewData.treeData, promise: viewData.phoneLayout }
+      : null,
+  );
   const searchParams = useSearchParams();
   const router = useRouter();
   const pathname = usePathname();
@@ -271,14 +366,95 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     }
   }, [viewData, topologyMode, topologyReferenceId, setFilters]);
 
-  const setView = useCallback(
-    (v: 'canvas' | 'table') => {
+  // The canvas view can draw the tree or a circular ancestor fan. The server
+  // sends the same data for both, so the chart is client state mirrored into
+  // the URL; it follows the URL again on back/forward.
+  const urlChart: 'tree' | 'fan' = searchParams.get('chart') === 'fan' ? 'fan' : 'tree';
+  const [chart, setChartState] = useState(urlChart);
+  const [prevUrlChart, setPrevUrlChart] = useState(urlChart);
+  if (urlChart !== prevUrlChart) {
+    setPrevUrlChart(urlChart);
+    setChartState(urlChart);
+  }
+
+  // Switching views. Tree ↔ Fan swaps on the client; List ↔ either chart
+  // needs the other view's data, so it navigates. Both run as one transition
+  // tagged TREE_VIEW_TRANSITION, which the panes below crossfade on.
+  // `shownTab` moves to the picked tab at once and falls back to the real
+  // one when the transition ends, so the toggles never lag the click.
+  const currentTab: TreeTab = viewData.kind === 'table' ? 'list' : chart;
+  const [shownTab, setShownTab] = useOptimistic(currentTab);
+  const [isViewPending, startViewSwitch] = useTransition();
+  // Radix tabs report one click twice (mousedown, then focus) before the
+  // first switch re-renders; without this guard each click added two
+  // history entries and Back seemed to do nothing.
+  const requestedTab = useRef<TreeTab | null>(null);
+  useEffect(() => {
+    if (!isViewPending) requestedTab.current = null;
+  }, [isViewPending, currentTab]);
+  const switchTab = useCallback(
+    (tab: TreeTab) => {
+      if (tab === (requestedTab.current ?? shownTab)) return;
+      requestedTab.current = tab;
       const params = new URLSearchParams(searchParams.toString());
-      params.set('view', v);
-      router.push(`${pathname}?${params.toString()}`);
+      if (tab === 'list') {
+        params.set('view', 'table');
+      } else {
+        params.set('view', 'canvas');
+        if (tab === 'fan') params.set('chart', 'fan');
+        else params.delete('chart');
+      }
+      const url = `${pathname}?${params.toString()}`;
+      startViewSwitch(() => {
+        setShownTab(tab);
+        if (tab !== 'list') setChartState(tab);
+        if (tab !== 'list' && viewData.kind === 'canvas') {
+          addTransitionType(TREE_VIEW_TRANSITION);
+          // Next keeps useSearchParams in step with pushState, without a
+          // server request.
+          window.history.pushState(null, '', url);
+        } else {
+          router.push(url, { scroll: false, transitionTypes: [TREE_VIEW_TRANSITION] });
+        }
+      });
     },
-    [searchParams, router, pathname],
+    [shownTab, setShownTab, searchParams, pathname, viewData.kind, router],
   );
+  const setView = useCallback(
+    (v: 'canvas' | 'table') => switchTab(v === 'table' ? 'list' : chart),
+    [switchTab, chart],
+  );
+  const setChart = useCallback((c: 'tree' | 'fan') => switchTab(c), [switchTab]);
+  const pendingTab = shownTab !== currentTab ? shownTab : null;
+
+  // Fetch the other view's code while the browser is idle, so the first
+  // switch to it doesn't wait on a chunk and flash its skeleton.
+  useEffect(() => {
+    const other: TreeTab = viewData.kind === 'table' ? 'tree' : 'list';
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(() => preloadTreeView(other), { timeout: 4000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(() => preloadTreeView(other), 1500);
+    return () => window.clearTimeout(id);
+  }, [viewData.kind]);
+  const [fanRootId, setFanRootId] = useState<string | null>(null);
+  const [fanSearchOpen, setFanSearchOpen] = useState(false);
+  const canAddRelatives = useHasPermission('family:create');
+  // Who the fan is centred on: the person last recentred, else the one
+  // selected, else the home person, else whoever has the most ancestors.
+  // Only computed while the fan is open: the fallback walks every ancestor
+  // line, which a phone would otherwise pay for on every tree load.
+  const fanRoot = useMemo(() => {
+    if (viewData.kind !== 'canvas' || chart !== 'fan') return null;
+    const ids = new Set(viewData.treeData.persons.map((p) => p.id));
+    for (const id of [fanRootId, selectedPerson?.id, readHomePerson()]) {
+      if (id && ids.has(id)) return id;
+    }
+    return defaultFanRoot(viewData.treeData)?.id ?? null;
+    // Selection only seeds the first root; later taps must not recentre.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewData, fanRootId, chart]);
 
   const seeOnTree = useSeeOnTree();
 
@@ -397,13 +573,18 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
   // topology anchor so the focused person is guaranteed visible.
   const handleSeeOnTree = useCallback(
     (personId: string) => {
-      if (viewData.kind === 'canvas') {
+      if (viewData.kind === 'canvas' && chart === 'fan') {
+        // From the fan: switch to the tree, opened on this person.
+        setRuntimeFocusId(personId);
+        setFocusKey((k) => k + 1);
+        setChart('tree');
+      } else if (viewData.kind === 'canvas') {
         handleFocusNode(personId);
       } else {
         seeOnTree(personId);
       }
     },
-    [viewData.kind, handleFocusNode, seeOnTree],
+    [viewData.kind, handleFocusNode, seeOnTree, chart, setChart],
   );
 
   const clearSelection = useCallback(() => {
@@ -499,10 +680,17 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     }));
   }, [viewData, filterSignature, filters.page]);
 
+  // One "load more" per server response. The table's scroll effects re-run
+  // on every render, and can call this again before the next page's rows
+  // (or even the pending flag) arrive; each call used to queue another page
+  // and React stopped the loop with "maximum update depth exceeded".
+  const loadMoreRequestedFor = useRef<TreeViewData | null>(null);
   const handleLoadMore = useCallback(() => {
     if (viewData.kind !== 'table') return;
     if (!viewData.hasMore) return;
     if (isFilterPending) return;
+    if (loadMoreRequestedFor.current === viewData) return;
+    loadMoreRequestedFor.current = viewData;
     void setFilters({ page: filters.page + 1 });
   }, [viewData, filters.page, isFilterPending, setFilters]);
 
@@ -521,13 +709,55 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
   const showPalette = paletteOpen && view === 'canvas' && viewData.kind === 'canvas';
 
   return (
-    <div className="h-full min-w-0 overflow-hidden">
+    // contain-size: the page's height comes from the layout (viewport minus
+    // header and dock), never from its content. Without it the List view's
+    // rows stretched the page, the table's scroll box grew to fit them all,
+    // and the virtualizer saw every row as visible and kept loading pages.
+    <TreePendingTabContext value={pendingTab}>
+    <div
+      // Set while the next view loads. The page dims only if that takes
+      // longer than 200ms, so a quick switch doesn't flicker; it brightens
+      // without a transition so the incoming view isn't captured dimmed.
+      className="h-full min-w-0 overflow-hidden contain-size data-[pending]:cursor-progress data-[pending]:opacity-70 data-[pending]:transition-opacity data-[pending]:delay-200 data-[pending]:duration-200"
+      data-pending={isViewPending ? '' : undefined}
+      aria-busy={isViewPending || undefined}
+    >
       {/* Desktop layout */}
       <div className="hidden h-full min-w-0 md:flex" onClick={dismissSidebar}>
         {showPalette && <PersonPalette onClose={() => setPaletteOpen(false)} />}
 
-        {viewData.kind === 'canvas' ? (
-          <TreeCanvas
+        <ViewTransition key={currentTab} enter={PANE_ENTER} exit={PANE_EXIT} default="none">
+        {viewData.kind === 'canvas' && chart === 'fan' ? (
+          isDesktop ? (
+            <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+              {/* Same 45px strip as the tree toolbar, so switching charts
+                  doesn't move the page. */}
+              <div className="flex h-[45px] shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-4">
+                <TreeViewToggle view={view} onSetView={setView} chart={chart} onSetChart={setChart} />
+                <TreeJumpSearch
+                  persons={viewData.treeData.persons}
+                  open={fanSearchOpen}
+                  onOpenChange={setFanSearchOpen}
+                  onJump={(id) => { setFanRootId(id); handleSelectPersonById(id); }}
+                  homePersonId={null}
+                  recentIds={[]}
+                />
+              </div>
+              {fanRoot && (
+                <TreeFanChart
+                  desktop
+                  treeData={viewData.treeData}
+                  rootId={fanRoot}
+                  onRootChange={setFanRootId}
+                  selectedId={selectedPerson?.id ?? null}
+                  onSelect={handleSelectPersonById}
+                  canEdit={canAddRelatives}
+                />
+              )}
+            </div>
+          ) : isDesktop === null ? <TreeFanSkeleton /> : null
+        ) : viewData.kind === 'canvas' ? (
+          isDesktop ? (<TreeCanvas
             treeData={viewData.treeData}
             defaultLayout={viewData.defaultLayout}
             proposedRelationships={viewData.proposedRelationships}
@@ -538,6 +768,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             onSelectPerson={handleSelectPerson}
             view={view}
             onSetView={setView}
+            onSetChart={setChart}
             isMobile={false}
             showGaps={showGaps}
             onShowGapsChange={setShowGaps}
@@ -548,12 +779,13 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             onHighlightSurnameChange={handleHighlightSurnameChange}
             highlightStyle={surnameHighlightStyle}
             onHighlightStyleChange={handleSurnameHighlightStyleChange}
-          />
+          />) : isDesktop === null ? <TreeCanvasSkeleton /> : null
         ) : (
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             <TreeTableToolbar
               view={view}
               onSetView={setView}
+              onSetChart={setChart}
               showGaps={showGaps}
               onToggleGaps={handleToggleGaps}
               topologyMode={topologyMode}
@@ -575,45 +807,48 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
                 >
                   <TreeActiveFilters topologyReferenceName={topologyReferenceName} />
                   <div className="flex-1 min-h-0">
-                    <TreeTable
-                      rows={accumulatedRows}
-                      total={viewData.total}
-                      relationships={accumulatedRels}
-                      onSelectPerson={handleSelectPersonById}
-                      onSetTopologyAnchor={handleSetTopologyAnchor}
-                      onSeeOnTree={handleSeeOnTree}
-                      sort={filters.sort}
-                      dir={filters.dir}
-                      onSortChange={handleSortChange}
-                      density={density}
-                      hiddenColumns={filters.hide}
-                      onClearFilters={handleClearFilters}
-                      isFiltered={
-                        !!filters.q ||
-                        filters.sex.length > 0 ||
-                        filters.living.length > 0 ||
-                        filters.topologyMode !== 'all' ||
-                        filters.validation.length > 0 ||
-                        filters.bornFrom !== null ||
-                        filters.bornTo !== null ||
-                        filters.diedFrom !== null ||
-                        filters.diedTo !== null ||
-                        filters.place.trim() !== '' ||
-                        filters.citations !== 'any' ||
-                        filters.hasProposals ||
-                        filters.complGte !== null
-                      }
-                      selectedPersonId={selectedPerson?.id ?? null}
-                      onLoadMore={handleLoadMore}
-                      hasMore={viewData.hasMore}
-                      isAppending={isFilterPending && filters.page > 1}
-                    />
+                    {isDesktop ? (
+                      <TreeTable
+                        rows={accumulatedRows}
+                        total={viewData.total}
+                        relationships={accumulatedRels}
+                        onSelectPerson={handleSelectPersonById}
+                        onSetTopologyAnchor={handleSetTopologyAnchor}
+                        onSeeOnTree={handleSeeOnTree}
+                        sort={filters.sort}
+                        dir={filters.dir}
+                        onSortChange={handleSortChange}
+                        density={density}
+                        hiddenColumns={filters.hide}
+                        onClearFilters={handleClearFilters}
+                        isFiltered={
+                          !!filters.q ||
+                          filters.sex.length > 0 ||
+                          filters.living.length > 0 ||
+                          filters.topologyMode !== 'all' ||
+                          filters.validation.length > 0 ||
+                          filters.bornFrom !== null ||
+                          filters.bornTo !== null ||
+                          filters.diedFrom !== null ||
+                          filters.diedTo !== null ||
+                          filters.place.trim() !== '' ||
+                          filters.citations !== 'any' ||
+                          filters.hasProposals ||
+                          filters.complGte !== null
+                        }
+                        selectedPersonId={selectedPerson?.id ?? null}
+                        onLoadMore={handleLoadMore}
+                        hasMore={viewData.hasMore}
+                        isAppending={isFilterPending && filters.page > 1}
+                      />
+                    ) : isDesktop === null ? <TreeTableBodySkeleton inset={false} /> : null}
                   </div>
                 </div>
               </div>
             </div>
           </div>
         )}
+        </ViewTransition>
 
         {selectedPerson && (
           <TreeDetailPanel
@@ -628,74 +863,129 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
 
       {/* Mobile layout */}
       <div className="flex h-full flex-col md:hidden">
+        <ViewTransition key={currentTab} enter={PANE_ENTER} exit={PANE_EXIT} default="none">
         {viewData.kind === 'canvas' ? (
-          <>
-            <TreeCanvas
-              treeData={viewData.treeData}
-              defaultLayout={viewData.defaultLayout}
-              proposedRelationships={viewData.proposedRelationships}
-              focusPersonId={runtimeFocusId ?? focusPersonId}
-              focusKey={focusKey}
-              paletteOpen={false}
-              onTogglePalette={handleTogglePalette}
-              onSelectPerson={handleSelectPerson}
-              view={view}
-              onSetView={setView}
-              isMobile
-              detailSnap={selectedPerson ? detailSnap : null}
-              showGaps={showGaps}
-              onShowGapsChange={setShowGaps}
-              onFocusPerson={handleFocusNode}
-              onSetTopologyAnchor={handleSetTopologyAnchor}
-              topologyVisibleIds={topologyVisibleIds}
-              activeHighlightSurname={activeHighlightSurname}
-              onHighlightSurnameChange={handleHighlightSurnameChange}
-              highlightStyle={surnameHighlightStyle}
-              onHighlightStyleChange={handleSurnameHighlightStyleChange}
-              mobileToolbarSlot={(canvasActions) => (
-                <MobileViewBar
-                  view={view}
-                  onSetView={setView}
-                  filterState={filterState}
-                  onToggleFilter={handleToggleFilter}
-                  showGaps={showGaps}
-                  onToggleGaps={handleToggleGaps}
-                  topologyMode={topologyMode}
-                  onTopologyModeChange={setTopologyMode}
-                  topologyReferenceName={topologyReferenceName}
-                  density={density}
-                  onDensityChange={handleDensityChange}
-                  extraMenuItems={
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={canvasActions.onAutoLayout}>
-                        <LayoutGrid className="mr-2 size-4" />
-                        Auto Layout
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={canvasActions.onExportPng}>
-                        <Download className="mr-2 size-4" />
-                        Export PNG
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={canvasActions.onExportSvg}>
-                        <Download className="mr-2 size-4" />
-                        Export SVG
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={canvasActions.onExportPdf}>
-                        <Download className="mr-2 size-4" />
-                        Export PDF
-                      </DropdownMenuItem>
-                    </>
-                  }
+          chart === 'fan' && isDesktop === null ? <TreeFanSkeleton /> : isDesktop === false && chart === 'fan' ? (
+            <div className="flex min-h-0 flex-1 flex-col">
+              <MobileViewBar
+                view={view}
+                onSetView={setView}
+                chart={chart}
+                onSetChart={setChart}
+                search={
+                  <TreeJumpSearch
+                    variant="mobile"
+                    persons={viewData.treeData.persons}
+                    open={fanSearchOpen}
+                    onOpenChange={setFanSearchOpen}
+                    onJump={(id) => { setFanRootId(id); handleSelectPersonById(id); }}
+                    homePersonId={null}
+                    recentIds={[]}
+                  />
+                }
+                filterState={filterState}
+                onToggleFilter={handleToggleFilter}
+                showGaps={showGaps}
+                onToggleGaps={handleToggleGaps}
+                topologyMode={topologyMode}
+                onTopologyModeChange={setTopologyMode}
+                topologyReferenceName={topologyReferenceName}
+              />
+              {fanRoot && (
+                <TreeFanChart
+                  treeData={viewData.treeData}
+                  rootId={fanRoot}
+                  onRootChange={setFanRootId}
+                  selectedId={selectedPerson?.id ?? null}
+                  onSelect={handleSelectPersonById}
+                  canEdit={canAddRelatives}
                 />
               )}
-            />
-          </>
+            </div>
+          ) : isDesktop === false ? (
+            <Suspense fallback={<TreeCanvasSkeleton />}>
+              <PhoneLayoutGate source={phoneLayoutSource} treeData={viewData.treeData}>
+                {(phoneLayout) => (
+                  <TreeCanvas
+                    treeData={viewData.treeData}
+                    defaultLayout={viewData.defaultLayout}
+                    phoneLayout={phoneLayout}
+                    proposedRelationships={viewData.proposedRelationships}
+                    focusPersonId={runtimeFocusId ?? focusPersonId}
+                    focusKey={focusKey}
+                    paletteOpen={false}
+                    onTogglePalette={handleTogglePalette}
+                    onSelectPerson={handleSelectPerson}
+                    view={view}
+                    onSetView={setView}
+                    isMobile
+                    detailSnap={selectedPerson ? detailSnap : null}
+                    showGaps={showGaps}
+                    onShowGapsChange={setShowGaps}
+                    onFocusPerson={handleFocusNode}
+                    onSetTopologyAnchor={handleSetTopologyAnchor}
+                    topologyVisibleIds={topologyVisibleIds}
+                    activeHighlightSurname={activeHighlightSurname}
+                    onHighlightSurnameChange={handleHighlightSurnameChange}
+                    highlightStyle={surnameHighlightStyle}
+                    onHighlightStyleChange={handleSurnameHighlightStyleChange}
+                    mobileToolbarSlot={(canvasActions) => (
+                      <MobileViewBar
+                        view={view}
+                        onSetView={setView}
+                        chart={chart}
+                        onSetChart={setChart}
+                        search={canvasActions.search}
+                        filterState={filterState}
+                        onToggleFilter={handleToggleFilter}
+                        showGaps={showGaps}
+                        onToggleGaps={handleToggleGaps}
+                        topologyMode={topologyMode}
+                        onTopologyModeChange={setTopologyMode}
+                        topologyReferenceName={topologyReferenceName}
+                        density={density}
+                        onDensityChange={handleDensityChange}
+                        extraMenuItems={
+                          <>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={canvasActions.onOpenGroups}>
+                              <Layers className="mr-2 size-4" />
+                              {tGroups('title')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={canvasActions.onAutoLayout}>
+                              <LayoutGrid className="mr-2 size-4" />
+                              {tMobileMenu('autoLayout')}
+                            </DropdownMenuItem>
+                            <DropdownMenuSeparator />
+                            <DropdownMenuItem onSelect={canvasActions.onExportPng}>
+                              <Download className="mr-2 size-4" />
+                              {tMobileMenu('exportPng')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={canvasActions.onExportSvg}>
+                              <Download className="mr-2 size-4" />
+                              {tMobileMenu('exportSvg')}
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onSelect={canvasActions.onExportPdf}>
+                              <Download className="mr-2 size-4" />
+                              {tMobileMenu('exportPdf')}
+                            </DropdownMenuItem>
+                          </>
+                        }
+                      />
+                    )}
+                  />
+                )}
+              </PhoneLayoutGate>
+            </Suspense>
+          ) : isDesktop === null ? <TreeCanvasSkeleton /> : null
         ) : (
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             <MobileViewBar
               view={view}
               onSetView={setView}
+              chart={chart}
+              onSetChart={setChart}
+              search={<TreeListSearch />}
               filterState={filterState}
               onToggleFilter={handleToggleFilter}
               showGaps={showGaps}
@@ -715,43 +1005,46 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             >
               <TreeActiveFilters topologyReferenceName={topologyReferenceName} />
               <div className="flex-1 min-h-0">
-                <TreeTable
-                  rows={accumulatedRows}
-                  total={viewData.total}
-                  relationships={accumulatedRels}
-                  onSelectPerson={handleSelectPersonById}
-                  onSetTopologyAnchor={handleSetTopologyAnchor}
-                  onSeeOnTree={handleSeeOnTree}
-                  sort={filters.sort}
-                  dir={filters.dir}
-                  onSortChange={handleSortChange}
-                  density={density}
-                  hiddenColumns={filters.hide}
-                  onClearFilters={handleClearFilters}
-                  isFiltered={
-                    !!filters.q ||
-                    filters.sex.length > 0 ||
-                    filters.living.length > 0 ||
-                    filters.topologyMode !== 'all' ||
-                    filters.validation.length > 0 ||
-                    filters.bornFrom !== null ||
-                    filters.bornTo !== null ||
-                    filters.diedFrom !== null ||
-                    filters.diedTo !== null ||
-                    filters.place.trim() !== '' ||
-                    filters.citations !== 'any' ||
-                    filters.hasProposals ||
-                    filters.complGte !== null
-                  }
-                  selectedPersonId={selectedPerson?.id ?? null}
-                  onLoadMore={handleLoadMore}
-                  hasMore={viewData.hasMore}
-                  isAppending={isFilterPending && filters.page > 1}
-                />
+                {isDesktop === false ? (
+                  <TreeTable
+                    rows={accumulatedRows}
+                    total={viewData.total}
+                    relationships={accumulatedRels}
+                    onSelectPerson={handleSelectPersonById}
+                    onSetTopologyAnchor={handleSetTopologyAnchor}
+                    onSeeOnTree={handleSeeOnTree}
+                    sort={filters.sort}
+                    dir={filters.dir}
+                    onSortChange={handleSortChange}
+                    density={density}
+                    hiddenColumns={filters.hide}
+                    onClearFilters={handleClearFilters}
+                    isFiltered={
+                      !!filters.q ||
+                      filters.sex.length > 0 ||
+                      filters.living.length > 0 ||
+                      filters.topologyMode !== 'all' ||
+                      filters.validation.length > 0 ||
+                      filters.bornFrom !== null ||
+                      filters.bornTo !== null ||
+                      filters.diedFrom !== null ||
+                      filters.diedTo !== null ||
+                      filters.place.trim() !== '' ||
+                      filters.citations !== 'any' ||
+                      filters.hasProposals ||
+                      filters.complGte !== null
+                    }
+                    selectedPersonId={selectedPerson?.id ?? null}
+                    onLoadMore={handleLoadMore}
+                    hasMore={viewData.hasMore}
+                    isAppending={isFilterPending && filters.page > 1}
+                  />
+                ) : isDesktop === null ? <TreeTableBodySkeleton inset={false} /> : null}
               </div>
             </div>
           </div>
         )}
+        </ViewTransition>
         <MobileDetailSheet
           person={sidebarMobile ? selectedPerson : null}
           treeData={detailPanelTreeData}
@@ -760,9 +1053,11 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
           onSeeOnTree={handleSeeOnTree}
           snap={detailSnap}
           setSnap={setDetailSnap}
+          onCentreFan={chart === 'fan' && viewData.kind === 'canvas' ? (id) => { setFanRootId(id); setDetailSnap(0.35); } : undefined}
         />
       </div>
 
     </div>
+    </TreePendingTabContext>
   );
 }

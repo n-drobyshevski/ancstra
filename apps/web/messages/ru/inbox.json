@@ -1,0 +1,11 @@
+{
+  "row": {
+    "clusterMember": "Член кластера"
+  },
+  "reverseDialog": {
+    "reason": "Причина (обязательно)",
+    "placeholder": "Почему вы это отменяете?",
+    "cancel": "Отмена",
+    "working": "Выполняется…"
+  }
+}

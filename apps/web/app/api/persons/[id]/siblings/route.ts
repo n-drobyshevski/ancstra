@@ -1,48 +1,14 @@
 import { NextResponse } from 'next/server';
+import { revalidateTag } from 'next/cache';
 import { z } from 'zod/v3';
 import { persons, addChildToFamily, refreshRelatedSummaries } from '@ancstra/db';
 import { and, eq, isNull } from 'drizzle-orm';
-import { addSibling, getPersonListItemsBatch } from '@/lib/queries';
-import { findFamilyAwaitingParent, withParentsElsewhere } from '@/lib/family/attach-parent';
+import { addSibling } from '@/lib/queries';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
-import { expireTags } from '@/lib/cache/expire-tags';
 
 const addSiblingSchema = z.object({
   siblingId: z.string().min(1, 'siblingId is required'),
 });
-
-/**
- * Siblings who would get the same parent if one were added to this person:
- * `{ familyId, siblings }`, with `familyId: null` when there is no family with a
- * parent missing. `?familyId=` asks about one specific family. A sibling with
- * `hasParent` already has a known parent in another family.
- */
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { familyDb } = await withAuth('tree:view', request);
-    const { id: personId } = await params;
-    const requested = new URL(request.url).searchParams.get('familyId') ?? undefined;
-
-    const family = await findFamilyAwaitingParent(familyDb, personId, requested);
-    const siblingIds = family?.childIds.filter((id) => id !== personId) ?? [];
-    const [people, elsewhere] = await Promise.all([
-      getPersonListItemsBatch(familyDb, siblingIds),
-      family ? withParentsElsewhere(familyDb, family.id, siblingIds) : new Set<string>(),
-    ]);
-    return NextResponse.json({
-      familyId: family?.id ?? null,
-      siblings: siblingIds
-        .map((id) => people.get(id))
-        .filter((p) => p !== undefined)
-        .map((p) => ({ ...p, hasParent: elsewhere.has(p.id) })),
-    });
-  } catch (error) {
-    return handleAuthError(error);
-  }
-}
 
 export async function POST(
   request: Request,
@@ -103,7 +69,8 @@ export async function POST(
     await refreshRelatedSummaries(familyDb, siblingId);
     await refreshRelatedSummaries(familyDb, personId);
 
-    expireTags('tree-data', 'persons');
+    revalidateTag('tree-data', { expire: 0 });
+    revalidateTag('persons', { expire: 0 });
     await logAndInvalidate(centralDb, ctx, {
       action: 'relationship_added',
       entityType: 'family',

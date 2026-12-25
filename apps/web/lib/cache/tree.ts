@@ -1,8 +1,15 @@
+import { createHash } from 'node:crypto';
 import { cacheLife, cacheTag } from 'next/cache';
 import { eq } from 'drizzle-orm';
 import { treeLayouts } from '@ancstra/db';
 import { getFamilyDb } from '../db';
+import type { TreeData } from '@ancstra/shared';
 import { getTreeData, getProposedRelationshipsForTree } from '../queries';
+import {
+  computePhoneTreeLayout,
+  PHONE_LAYOUT_MIN_PERSONS,
+  type PhoneTreeLayout,
+} from '../tree/phone-layout';
 
 // ---------------------------------------------------------------------------
 // Cached: full tree data (tree profile — 30min revalidate, remote cache)
@@ -28,7 +35,6 @@ export type DefaultTreeLayout = {
   id: string;
   name: string;
   layoutData: string;
-  updatedAt: string;
 };
 
 export async function getCachedDefaultLayout(
@@ -44,7 +50,6 @@ export async function getCachedDefaultLayout(
       id: treeLayouts.id,
       name: treeLayouts.name,
       layoutData: treeLayouts.layoutData,
-      updatedAt: treeLayouts.updatedAt,
     })
     .from(treeLayouts)
     .where(eq(treeLayouts.isDefault, true))
@@ -65,4 +70,30 @@ export async function getCachedProposedRelationships(dbFilename: string) {
 
   const db = await getFamilyDb(dbFilename);
   return getProposedRelationshipsForTree(db);
+}
+
+// ---------------------------------------------------------------------------
+// Cached: phone canvas layout (tree profile, remote cache)
+//
+// Laying out a few thousand people costs a slow phone a few hundred ms of
+// main-thread time. Phones always use the same compact, genealogically ordered layout,
+// so the server computes it once per tree version and the page streams it to
+// phones. Same tags as tree-data, so edits invalidate both together; the
+// fingerprint guards the window where one entry has refreshed and the other
+// hasn't.
+// ---------------------------------------------------------------------------
+export function treeLayoutFingerprint(data: TreeData): string {
+  return createHash('sha1').update(JSON.stringify(data)).digest('base64url');
+}
+
+export async function getCachedPhoneTreeLayout(
+  dbFilename: string,
+): Promise<PhoneTreeLayout | null> {
+  'use cache: remote';
+  cacheLife('tree');
+  cacheTag('tree-data', 'persons');
+
+  const data = await getCachedTreeData(dbFilename);
+  if (data.persons.length < PHONE_LAYOUT_MIN_PERSONS) return null;
+  return computePhoneTreeLayout(data, treeLayoutFingerprint(data));
 }

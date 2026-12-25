@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -26,6 +27,8 @@ interface EventFormProps {
 }
 
 export function EventForm({ personId, event, onSave, onCancel }: EventFormProps) {
+  const t = useTranslations('persons.detail.eventForm');
+  const tTypes = useTranslations('tree.detail.timeline.types');
   const isEdit = !!event;
   const submitPermission = isEdit ? 'event:edit' : 'event:create';
 
@@ -63,76 +66,76 @@ export function EventForm({ personId, event, onSave, onCancel }: EventFormProps)
 
       if (!res.ok) {
         const data = await res.json();
-        setError(data.error || 'Failed to save event');
+        setError(data.error || t('saveFailed'));
         setLoading(false);
         return;
       }
 
       onSave?.();
     } catch {
-      setError('Network error');
+      setError(t('networkError'));
       setLoading(false);
     }
   }
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3 rounded-lg border bg-card p-4">
-      <div className="grid grid-cols-2 gap-3">
+    <form onSubmit={handleSubmit} className="space-y-3 rounded-lg border bg-card p-4 [&_input]:h-11 md:[&_input]:h-9">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <Label htmlFor="ef-type" className="text-xs">Event Type</Label>
+          <Label htmlFor="ef-type" className="text-xs">{t('type')}</Label>
           <select
             id="ef-type"
             value={eventType}
             onChange={(e) => setEventType(e.target.value)}
-            className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="flex h-11 w-full rounded-lg md:h-8 border border-input bg-transparent px-2.5 py-1 text-sm focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           >
-            {EVENT_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t.charAt(0).toUpperCase() + t.slice(1)}
+            {EVENT_TYPES.map((type) => (
+              <option key={type} value={type}>
+                {tTypes(type)}
               </option>
             ))}
           </select>
         </div>
         <div className="space-y-1">
-          <Label htmlFor="ef-modifier" className="text-xs">Date Modifier</Label>
+          <Label htmlFor="ef-modifier" className="text-xs">{t('modifier')}</Label>
           <select
             id="ef-modifier"
             value={dateModifier}
             onChange={(e) => setDateModifier(e.target.value)}
-            className="flex h-8 w-full rounded-lg border border-input bg-transparent px-2.5 py-1 text-sm focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+            className="flex h-11 w-full rounded-lg md:h-8 border border-input bg-transparent px-2.5 py-1 text-sm focus-visible:outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
           >
             {DATE_MODIFIERS.map((m) => (
               <option key={m} value={m}>
-                {m.charAt(0).toUpperCase() + m.slice(1)}
+                {t(`modifiers.${m}`)}
               </option>
             ))}
           </select>
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1">
-          <Label htmlFor="ef-date" className="text-xs">Date</Label>
+          <Label htmlFor="ef-date" className="text-xs">{t('date')}</Label>
           <Input
             id="ef-date"
             value={dateOriginal}
             onChange={(e) => setDateOriginal(e.target.value)}
-            placeholder="15 Mar 1845"
+            placeholder={t('datePlaceholder')}
           />
         </div>
         <div className="space-y-1">
-          <Label htmlFor="ef-place" className="text-xs">Place</Label>
+          <Label htmlFor="ef-place" className="text-xs">{t('place')}</Label>
           <Input
             id="ef-place"
             value={placeText}
             onChange={(e) => setPlaceText(e.target.value)}
-            placeholder="Springfield, IL"
+            placeholder={t('placePlaceholder')}
           />
         </div>
       </div>
 
       <div className="space-y-1">
-        <Label htmlFor="ef-desc" className="text-xs">Description</Label>
+        <Label htmlFor="ef-desc" className="text-xs">{t('description')}</Label>
         <Textarea
           id="ef-desc"
           value={description}
@@ -145,13 +148,13 @@ export function EventForm({ personId, event, onSave, onCancel }: EventFormProps)
 
       <div className="flex gap-2">
         <RoleGate permission={submitPermission}>
-          <Button type="submit" size="sm" disabled={loading}>
-            {loading ? 'Saving...' : isEdit ? 'Update' : 'Add Event'}
+          <Button type="submit" size="sm" className="h-11 flex-1 md:h-8 md:flex-none" disabled={loading}>
+            {loading ? t('saving') : isEdit ? t('update') : t('add')}
           </Button>
         </RoleGate>
         {onCancel && (
-          <Button type="button" variant="outline" size="sm" onClick={onCancel}>
-            Cancel
+          <Button type="button" variant="outline" size="sm" className="h-11 flex-1 md:h-8 md:flex-none" onClick={onCancel}>
+            {t('cancel')}
           </Button>
         )}
       </div>

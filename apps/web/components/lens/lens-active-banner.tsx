@@ -27,26 +27,30 @@ export function LensActiveBanner() {
   const role = tRoles(lens);
 
   return (
-    <div
-      role="status"
-      aria-live="polite"
-      className={cn(
-        'sticky top-0 z-50 flex h-7 w-full items-center justify-center gap-3 px-3 text-xs font-medium',
-        theme.bannerClass,
-      )}
-    >
-      <span className="truncate">
-        {tBanner('message', { role, roleLower: role.toLowerCase() })}
-      </span>
-      <button
-        type="button"
-        onClick={() => setLens(null)}
-        aria-label={tBanner('exitAriaLabel')}
-        className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide hover:bg-black/10 dark:hover:bg-white/10"
+    // The tint is translucent, so an opaque base keeps scrolled content from
+    // showing through while the banner sticks above the header.
+    <div data-lens-banner className="sticky top-0 z-50 w-full bg-background">
+      <div
+        role="status"
+        aria-live="polite"
+        className={cn(
+          'flex h-7 w-full items-center justify-center gap-3 px-3 text-xs font-medium',
+          theme.bannerClass,
+        )}
       >
-        <X className="size-3" aria-hidden />
-        <span>{tBanner('exit')}</span>
-      </button>
+        <span className="truncate">
+          {tBanner('message', { role, roleLower: role.toLowerCase() })}
+        </span>
+        <button
+          type="button"
+          onClick={() => setLens(null)}
+          aria-label={tBanner('exitAriaLabel')}
+          className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide hover:bg-black/10 dark:hover:bg-white/10"
+        >
+          <X className="size-3" aria-hidden />
+          <span>{tBanner('exit')}</span>
+        </button>
+      </div>
     </div>
   );
 }

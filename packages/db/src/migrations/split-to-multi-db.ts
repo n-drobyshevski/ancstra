@@ -1,19 +1,16 @@
 import Database from 'better-sqlite3';
 import path from 'path';
-import os from 'os';
 import fs from 'fs';
 import crypto from 'crypto';
+import { getCentralDbPath, getFamiliesDir } from '../local-paths';
 
-const ANCSTRA_DIR = path.join(os.homedir(), '.ancstra');
-const CENTRAL_DB_PATH = path.join(ANCSTRA_DIR, 'ancstra.sqlite');
-const FAMILIES_DIR = path.join(ANCSTRA_DIR, 'families');
 
 /**
  * Check if migration is needed.
  * Returns true if the old single-DB exists but central DB does not.
  */
 export function needsMigration(oldDbPath: string): boolean {
-  return fs.existsSync(oldDbPath) && !fs.existsSync(CENTRAL_DB_PATH);
+  return fs.existsSync(oldDbPath) && !fs.existsSync(getCentralDbPath());
 }
 
 /**
@@ -39,8 +36,8 @@ export function migrateToMultiDb(
   familyDbPath: string;
   familyId: string;
 } {
-  const centralDbPath = options?.centralDbPath ?? CENTRAL_DB_PATH;
-  const familiesDir = options?.familiesDir ?? FAMILIES_DIR;
+  const centralDbPath = options?.centralDbPath ?? getCentralDbPath();
+  const familiesDir = options?.familiesDir ?? getFamiliesDir();
   const ancstraDir = path.dirname(centralDbPath);
 
   // 1. Create directories

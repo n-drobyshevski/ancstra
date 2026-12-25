@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import Link from 'next/link';
+import { Link } from '@/i18n/navigation';
 import { eq } from 'drizzle-orm';
 import { ArrowRight } from 'lucide-react';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
@@ -9,24 +9,31 @@ import type { Locale } from '@/i18n/routing';
 import { LivingThresholdSection } from '@/components/settings/living-threshold-section';
 import { SettingsMobileHeader } from '@/components/settings/settings-mobile-header';
 import { requirePagePermission } from '@/lib/auth/page-guard';
+import { SettingsBlockSkeleton } from '@/components/skeletons/settings-page-skeleton';
 
 interface PrivacyPageProps {
   params: Promise<{ locale: Locale }>;
 }
 
-async function PrivacyContent({ params }: PrivacyPageProps) {
-  const { locale } = await params;
-  setRequestLocale(locale);
+async function LivingThreshold() {
   // Family-wide privacy controls are owner-only (settings:manage).
   const ctx = await requirePagePermission('settings:manage');
   const db = await getCentralDb();
-  const t = await getTranslations('settings.privacy.page');
-  const tNav = await getTranslations('settings.nav.items');
   const row = await db
     .select({ livingThresholdYears: centralSchema.familyRegistry.livingThresholdYears })
     .from(centralSchema.familyRegistry)
     .where(eq(centralSchema.familyRegistry.id, ctx.familyId))
     .get();
+  return <LivingThresholdSection initialThreshold={row?.livingThresholdYears ?? 100} />;
+}
+
+// Heading and the editor-defaults link need no data and render in the static
+// shell; only the threshold control waits.
+export default async function PrivacyPage({ params }: PrivacyPageProps) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const t = await getTranslations('settings.privacy.page');
+  const tNav = await getTranslations('settings.nav.items');
 
   return (
     <div className="space-y-8">
@@ -37,7 +44,9 @@ async function PrivacyContent({ params }: PrivacyPageProps) {
           {t('tagline')}
         </p>
       </div>
-      <LivingThresholdSection initialThreshold={row?.livingThresholdYears ?? 100} />
+      <Suspense fallback={<SettingsBlockSkeleton className="h-[204px] md:h-[116px]" />}>
+        <LivingThreshold />
+      </Suspense>
       <Link
         href="/settings/editor-defaults"
         className="group flex items-center justify-between gap-4 rounded-lg border p-4 transition-colors hover:bg-muted/50"
@@ -51,13 +60,5 @@ async function PrivacyContent({ params }: PrivacyPageProps) {
         <ArrowRight className="size-4 text-muted-foreground group-hover:translate-x-0.5 transition-transform" />
       </Link>
     </div>
-  );
-}
-
-export default function PrivacyPage({ params }: PrivacyPageProps) {
-  return (
-    <Suspense fallback={null}>
-      <PrivacyContent params={params} />
-    </Suspense>
   );
 }

@@ -41,7 +41,7 @@ beforeEach(() => {
     );
     CREATE TABLE research_items (
       id TEXT PRIMARY KEY, title TEXT NOT NULL, url TEXT, snippet TEXT,
-      full_text TEXT, notes TEXT, archived_html_path TEXT, screenshot_path TEXT,
+      full_text TEXT, excerpt_hash TEXT, locator TEXT, source_kind TEXT, derived_from_item_id TEXT, notes TEXT, archived_html_path TEXT, screenshot_path TEXT,
       archived_at TEXT, provider_id TEXT, provider_record_id TEXT,
       discovery_method TEXT NOT NULL, search_query TEXT,
       status TEXT NOT NULL DEFAULT 'draft', promoted_source_id TEXT,
@@ -56,15 +56,18 @@ beforeEach(() => {
       entity_type TEXT NOT NULL DEFAULT 'person',
       status TEXT NOT NULL DEFAULT 'draft',
       notes TEXT, promoted_person_id TEXT, promoted_at TEXT,
+      cluster_promotion_id TEXT,
       created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
     );
     CREATE TABLE research_facts (
       id TEXT PRIMARY KEY, person_id TEXT,
       fact_type TEXT NOT NULL, fact_value TEXT NOT NULL,
       fact_date_sort INTEGER, research_item_id TEXT,
-      source_citation_id TEXT, factsheet_id TEXT,
+      source_citation_id TEXT, quote TEXT, factsheet_id TEXT,
       accepted INTEGER,
       confidence TEXT NOT NULL DEFAULT 'medium',
+      contested INTEGER NOT NULL DEFAULT 0,
+      provenance TEXT NOT NULL DEFAULT 'derived',
       extraction_method TEXT NOT NULL DEFAULT 'manual',
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL
     );
@@ -95,15 +98,15 @@ beforeEach(() => {
     .run();
 
   // Conflicting birth dates
-  createFact(db as any, { personId: 'person-123', factType: 'birth_date', factValue: '1850', researchItemId: 'item-a', confidence: 'high' });
-  createFact(db as any, { personId: 'person-123', factType: 'birth_date', factValue: '1852', researchItemId: 'item-b', confidence: 'medium' });
+  createFact(db as any, { personId: 'person-123', factType: 'birth_date', factValue: '1850', researchItemId: 'item-a', confidence: 'high', provenance: 'derived' });
+  createFact(db as any, { personId: 'person-123', factType: 'birth_date', factValue: '1852', researchItemId: 'item-b', confidence: 'medium', provenance: 'derived' });
 
   // Non-conflicting
-  createFact(db as any, { personId: 'person-no-conflicts', factType: 'birth_date', factValue: '1860', researchItemId: 'item-a' });
+  createFact(db as any, { personId: 'person-no-conflicts', factType: 'birth_date', factValue: '1860', researchItemId: 'item-a', provenance: 'derived' });
 
   // Multi-valued (not conflicts)
-  createFact(db as any, { personId: 'person-456', factType: 'residence', factValue: 'New York, NY', researchItemId: 'item-a' });
-  createFact(db as any, { personId: 'person-456', factType: 'residence', factValue: 'Boston, MA', researchItemId: 'item-b' });
+  createFact(db as any, { personId: 'person-456', factType: 'residence', factValue: 'New York, NY', researchItemId: 'item-a', provenance: 'derived' });
+  createFact(db as any, { personId: 'person-456', factType: 'residence', factValue: 'Boston, MA', researchItemId: 'item-b', provenance: 'derived' });
 });
 
 afterEach(() => {

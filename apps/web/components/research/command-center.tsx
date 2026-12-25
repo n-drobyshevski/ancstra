@@ -8,6 +8,7 @@ import { useClientHydratedState } from '@/hooks/use-client-hydrated-state';
 import { ActivityFeed } from './activity-feed';
 import { QuickActions } from './quick-actions';
 import { BookmarksPanel } from './bookmarks-panel';
+import { ResearchLinksPanel } from './research-links-panel';
 
 interface CommandCenterProps {
   onSearch: (query: string) => void;
@@ -68,6 +69,9 @@ export function CommandCenter({
       </div>
       <div className="rounded-xl border border-border bg-card p-4 order-3 md:col-span-2 lg:col-span-1">
         <BookmarksPanel mode="landing" refreshKey={bookmarkRefreshKey} />
+      </div>
+      <div className="rounded-xl border border-border bg-card p-4 order-4 md:col-span-2 lg:col-span-full">
+        <ResearchLinksPanel />
       </div>
       </div>
     </div>

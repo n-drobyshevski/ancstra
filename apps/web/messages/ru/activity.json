@@ -4,7 +4,10 @@
     "noActivityHere": "Здесь нет активности",
     "tryClearingFilters": "Попробуйте очистить фильтры или вернитесь, когда ваше семейное древо изменится.",
     "loadFailed": "Не удалось загрузить активность",
-    "loadMoreFailed": "Не удалось загрузить ещё"
+    "loadMoreFailed": "Не удалось загрузить ещё",
+    "clearFilters": "Сбросить фильтры",
+    "loadMore": "Загрузить ещё",
+    "updating": "Обновление…"
   },
   "welcome": {
     "owner": "Всё, что происходит в вашем семейном древе, в одном месте.",
@@ -15,10 +18,12 @@
   "actions": {
     "person_added": "Человек добавлен",
     "person_edited": "Человек изменён",
+    "persons_merged": "Люди объединены",
     "person_deleted": "Человек удалён",
     "relationship_added": "Связь добавлена",
     "media_uploaded": "Медиа загружено",
     "gedcom_imported": "GEDCOM импортирован",
+    "batch_undone": "Изменения отменены",
     "invite_sent": "Приглашение отправлено",
     "invite_accepted": "Приглашение принято",
     "role_changed": "Роль изменена",
@@ -70,7 +75,9 @@
     "sheetTitle": "Фильтры",
     "chipQuoted": "«{value}»",
     "removeFilterAriaLabel": "Убрать фильтр {label}",
-    "memberFallback": "член"
+    "memberFallback": "член",
+    "clearAll": "Сбросить всё",
+    "done": "Показать результаты"
   },
   "metadata": {
     "showDetails": "Показать детали",
@@ -103,10 +110,12 @@
   "summaries": {
     "person_added": "Добавлен человек",
     "person_edited": "Изменён человек",
+    "persons_merged": "Два дубликата объединены в одного человека",
     "person_deleted": "Удалён человек",
     "relationship_added": "Добавлена связь",
     "media_uploaded": "Загружено медиа",
     "gedcom_imported": "Импортирован GEDCOM ({persons, plural, =0 {нет людей} one {# человек} few {# человека} many {# человек} other {# человека}}, {families, plural, =0 {нет семей} one {# семья} few {# семьи} many {# семей} other {# семьи}})",
+    "batch_undone": "Отменена пачка изменений, сделанных через коннектор Claude (удалено: {persons, plural, =0 {нет людей} one {# человек} few {# человека} many {# человек} other {# человека}}, {families, plural, =0 {нет семей} one {# семья} few {# семьи} many {# семей} other {# семьи}})",
     "invite_sent": "Отправлено приглашение на {email} как {role}",
     "invite_sent_no_email": "Отправлено приглашение как {role}",
     "invite_accepted": "Присоединение к семье",
@@ -121,6 +130,9 @@
     "family_settings_updated": "Настройки семьи обновлены",
     "family_editor_defaults_updated": "Умолчания редактора обновлены",
     "family_created": "Семья создана",
+    "tree_group_created": "Создана группа на дереве «{name}»",
+    "tree_group_updated": "Изменена группа на дереве «{name}»",
+    "tree_group_deleted": "Удалена группа на дереве «{name}»",
     "redacted": "Зафиксирована активность одного из участников семьи"
   }
 }

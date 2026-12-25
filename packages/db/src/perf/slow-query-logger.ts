@@ -36,7 +36,7 @@ function countParams(args: InArgs | undefined): number {
  */
 export function wrapWithSlowQueryLogger(client: Client): Client {
   return new Proxy(client, {
-    get(target, prop) {
+    get(target, prop, receiver) {
       // Intercept execute
       if (prop === 'execute') {
         return async function execute(
@@ -92,8 +92,11 @@ export function wrapWithSlowQueryLogger(client: Client): Client {
       }
 
       // All other properties (transaction, migrate, close, closed, protocol, …)
-      // pass through. Methods are bound to the real client: libsql clients keep
-      // state in private fields, which throw when `this` is the Proxy.
+      // pass through, read and called on the real client. The libsql client
+      // keeps state in private class fields (`#promiseLimitFunction`), which
+      // throw "Cannot read private member" when `this` is the Proxy, so
+      // getters run against `target` and methods are bound to it.
+      void receiver;
       const value = Reflect.get(target, prop, target);
       return typeof value === 'function' ? value.bind(target) : value;
     },

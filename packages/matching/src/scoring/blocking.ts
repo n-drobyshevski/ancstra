@@ -1,13 +1,18 @@
+import { normalizeName } from '@ancstra/shared/name-normalize';
+
 /**
- * Normalise a surname for blocking keys: lowercase, strip non-alpha
- * characters, remove diacritics.
+ * Normalise a surname for blocking keys: shared name normalisation
+ * (Unicode lower-case, ё → е, Latin diacritics folded), then keep only
+ * letters of any script. "Дробышёвский" and "ДРОБЫШЕВСКИЙ" both give
+ * "дробышевский"; Latin names give the same key as before
+ * ("Van Der Berg" → "vanderberg").
+ *
+ * No transliteration: "Дробышевский" and "Drobyshevski" land in different
+ * blocks. A second, transliterated key (e.g. BGN/PCGN or a phonetic code)
+ * would be added here and searched alongside this one.
  */
 function normaliseSurname(surname: string): string {
-  return surname
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '') // strip diacritics
-    .toLowerCase()
-    .replace(/[^a-z]/g, ''); // keep only alpha
+  return normalizeName(surname).replace(/\P{L}/gu, ''); // keep letters of any script
 }
 
 /**

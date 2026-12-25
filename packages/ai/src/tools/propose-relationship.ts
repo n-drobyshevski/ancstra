@@ -1,21 +1,36 @@
 import { tool } from 'ai';
 import { z } from 'zod/v3';
-import { sql, eq, and } from 'drizzle-orm';
-import { proposedRelationships, persons } from '@ancstra/db';
+import { sql } from 'drizzle-orm';
+import { factsheets, researchFacts, bandConfidence, relationshipToFactType } from '@ancstra/db';
 import type { Database } from '@ancstra/db';
 import { addEvent } from '@ancstra/research';
+import { nameOrId } from '@ancstra/shared';
 
-interface ProposalResult {
-  proposalId: string;
-  status: 'pending';
+interface FactsheetResult {
+  factsheetId: string;
+  status: 'draft';
   message: string;
 }
 
+async function loadPerson(db: Database, id: string) {
+  const rows = await db.all<{ id: string; given_name: string | null; surname: string | null; is_living: number }>(sql`
+    SELECT p.id, pn.given_name, pn.surname, p.is_living
+    FROM persons p
+    LEFT JOIN person_names pn ON pn.person_id = p.id AND pn.is_primary = 1
+    WHERE p.id = ${id} AND p.deleted_at IS NULL
+  `);
+  const row = rows[0];
+  return row ? { id: row.id, givenName: row.given_name, surname: row.surname, isLiving: Boolean(row.is_living) } : null;
+}
+
 /**
- * Execute the propose relationship operation.
- * Creates a pending proposal in the proposed_relationships table.
- * Optionally emits a thread event when threadId is provided (fire-and-forget;
- * emission failure never rolls back the proposal).
+ * Bundle A 2026-05-23 — was: INSERT into proposed_relationships.
+ * Now: materialise a draft factsheet (entityType='family_unit') with one
+ * research_fact carrying the relationship assertion. The user reviews this
+ * factsheet in the standard factsheet UI; on promotion it becomes a
+ * families/children row.
+ *
+ * See: docs/superpowers/specs/2026-05-23-research-flow-unification-bundle-a-design.md §2.2
  */
 export async function executeProposeRelationship(
   db: Database,
@@ -28,89 +43,95 @@ export async function executeProposeRelationship(
     sourceRecordId?: string;
     threadId?: string | null;
     actorId?: string;
-  }
-): Promise<ProposalResult> {
+  },
+): Promise<FactsheetResult> {
   const { person1Id, person2Id, relationshipType, evidence, confidence, sourceRecordId } = params;
+  const actorId = params.actorId ?? 'ai';
 
-  // Validate both persons exist
-  const p1Rows = await db.all<{ id: string }>(sql`
-    SELECT id FROM persons WHERE id = ${person1Id} AND deleted_at IS NULL
-  `);
-  if (p1Rows.length === 0) {
-    return { proposalId: '', status: 'pending', message: `Person ${person1Id} not found` };
-  }
+  const [p1, p2] = await Promise.all([loadPerson(db, person1Id), loadPerson(db, person2Id)]);
+  if (!p1) return { factsheetId: '', status: 'draft', message: `Person ${person1Id} not found` };
+  if (!p2) return { factsheetId: '', status: 'draft', message: `Person ${person2Id} not found` };
 
-  const p2Rows = await db.all<{ id: string }>(sql`
-    SELECT id FROM persons WHERE id = ${person2Id} AND deleted_at IS NULL
-  `);
-  if (p2Rows.length === 0) {
-    return { proposalId: '', status: 'pending', message: `Person ${person2Id} not found` };
-  }
+  // Titles and thread reasons are stored and read back through list_research,
+  // get_factsheet and the thread timeline, so a living person appears as an id.
+  const name1 = nameOrId(p1);
+  const name2 = nameOrId(p2);
+  const factType = relationshipToFactType(relationshipType);
+  // Bundle A: factValue is person2Id (stable ID-keyed key for duplicate
+  // detection across renames). Human-readable rendering happens at the
+  // factsheet title/notes level; downstream rendering of this fact joins
+  // back to persons via this ID.
+  const factValue = person2Id;
 
-  // Check for duplicate proposal
-  const existing = await db.all<{ id: string }>(sql`
-    SELECT id FROM proposed_relationships
-    WHERE person1_id = ${person1Id}
-      AND person2_id = ${person2Id}
-      AND relationship_type = ${relationshipType}
-      AND status = 'pending'
+  // Duplicate detection — same (person1, factType, factValue) on a draft factsheet.
+  const existing = await db.all<{ factsheet_id: string }>(sql`
+    SELECT DISTINCT factsheet_id FROM research_facts
+    WHERE person_id = ${person1Id}
+      AND fact_type = ${factType}
+      AND fact_value = ${factValue}
+      AND factsheet_id IN (SELECT id FROM factsheets WHERE status = 'draft')
   `);
-  if (existing.length > 0) {
+  if (existing.length > 0 && existing[0].factsheet_id) {
     return {
-      proposalId: existing[0].id,
-      status: 'pending',
-      message: 'A pending proposal for this relationship already exists',
+      factsheetId: existing[0].factsheet_id,
+      status: 'draft',
+      message: 'A draft factsheet for this relationship already exists',
     };
   }
 
-  // Build source detail
-  const sourceDetail = sourceRecordId
-    ? `${evidence} (source: ${sourceRecordId})`
-    : evidence;
-
   const now = new Date().toISOString();
-  const id = crypto.randomUUID();
+  const fsId = crypto.randomUUID();
+  const factId = crypto.randomUUID();
 
-  await db.insert(proposedRelationships)
-    .values({
-      id,
-      relationshipType,
-      person1Id,
-      person2Id,
-      sourceType: 'ai_suggestion',
-      sourceDetail,
-      confidence,
-      status: 'pending',
-      createdAt: now,
-      updatedAt: now,
-    })
-    .run();
+  await db.insert(factsheets).values({
+    id: fsId,
+    title: `${name1} <-> ${name2}: ${relationshipType}`,
+    entityType: 'family_unit',
+    status: 'draft',
+    notes: sourceRecordId ? `${evidence} (source: ${sourceRecordId})` : evidence,
+    createdBy: actorId,
+    createdAt: now,
+    updatedAt: now,
+    createdThreadId: params.threadId ?? null,
+  }).run();
+
+  const provenance: 'derived' | 'user_inference' = sourceRecordId ? 'derived' : 'user_inference';
+
+  await db.insert(researchFacts).values({
+    id: factId,
+    personId: person1Id,
+    factType,
+    factValue,
+    researchItemId: sourceRecordId ?? null,
+    factsheetId: fsId,
+    confidence: bandConfidence(confidence),
+    contested: false,
+    provenance,
+    extractionMethod: 'ai_extracted',
+    createdAt: now,
+    updatedAt: now,
+  }).run();
 
   if (params.threadId) {
     try {
       await addEvent(db, {
         threadId: params.threadId,
-        eventType: 'relationship_proposed',
-        actorId: params.actorId ?? 'ai',
-        personId: params.person1Id,
-        reason: `AI proposed ${relationshipType} between ${params.person1Id} and ${params.person2Id}: ${evidence}`,
-        payload: {
-          proposalId: id,
-          person2Id: params.person2Id,
-          confidence,
-          sourceRecordId: params.sourceRecordId ?? null,
-        },
+        eventType: 'factsheet_created',
+        actorId,
+        factsheetId: fsId,
+        personId: person1Id,
+        reason: `AI proposed ${relationshipType} between ${name1} and ${name2}: ${evidence}`,
+        payload: { factsheetId: fsId, person2Id, confidence: bandConfidence(confidence), sourceRecordId: sourceRecordId ?? null },
       });
     } catch (err) {
-      // Don't fail the proposal if event emission fails — log only.
       console.warn('[propose-relationship] thread event emission failed:', err);
     }
   }
 
   return {
-    proposalId: id,
-    status: 'pending',
-    message: `Relationship proposal created. An editor will review this ${relationshipType} connection.`,
+    factsheetId: fsId,
+    status: 'draft',
+    message: `Draft factsheet created. Review it to confirm the ${relationshipType} connection.`,
   };
 }
 
@@ -119,9 +140,9 @@ export async function executeProposeRelationship(
  *
  * @param db - Family database instance.
  * @param opts.threadId - Optional active research thread id. When set, a
- *   `relationship_proposed` event is emitted after each successful proposal so
+ *   `factsheet_created` event is emitted after each successful proposal so
  *   the timeline reflects the AI's activity. Emission failure never blocks the
- *   proposal.
+ *   factsheet creation.
  * @param opts.actorId - Actor id recorded on the event (default: 'ai').
  */
 export function createProposeRelationshipTool(
@@ -129,7 +150,8 @@ export function createProposeRelationshipTool(
   opts?: { threadId?: string | null; actorId?: string },
 ) {
   return tool({
-    description: 'Propose a relationship between two people based on discovered evidence. Creates a pending proposal for editor validation — does NOT directly modify the family tree.',
+    description:
+      'Propose a relationship between two people based on discovered evidence. Creates a draft factsheet that the user reviews — does NOT directly modify the family tree.',
     inputSchema: z.object({
       person1Id: z.string().describe('First person ID (parent for parent-child)'),
       person2Id: z.string().describe('Second person ID (child for parent-child)'),
@@ -137,7 +159,7 @@ export function createProposeRelationshipTool(
         .describe('Type of relationship discovered'),
       evidence: z.string().describe('Summary of evidence supporting this relationship'),
       confidence: z.number().min(0).max(1).describe('Confidence level 0-1'),
-      sourceRecordId: z.string().optional().describe('ID of the source record that supports this'),
+      sourceRecordId: z.string().optional().describe('ID of the source record (research_item id) that supports this'),
     }),
     execute: async (params) =>
       executeProposeRelationship(db, {

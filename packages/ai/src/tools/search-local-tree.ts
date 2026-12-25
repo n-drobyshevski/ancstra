@@ -2,10 +2,13 @@ import { tool } from 'ai';
 import { z } from 'zod/v3';
 import { sql } from 'drizzle-orm';
 import type { Database } from '@ancstra/db';
+import { normalizeName } from '@ancstra/shared/name-normalize';
 
 interface LocalTreeResult {
   id: string;
   name: string;
+  /** True for a living person: name and every detail are already withheld. */
+  isLiving: boolean;
   sex: string;
   birthDate: string | null;
   birthPlace: string | null;
@@ -48,7 +51,9 @@ export async function executeSearchLocalTree(
   }>;
 
   if (ftsTerms.length > 0) {
-    const ftsQuery = ftsTerms.join(' ');
+    // The persons_fts index stores folded text (lower-case, ё → е), so the
+    // query must go through the same normaliser or «Пётр» would not match.
+    const ftsQuery = normalizeName(ftsTerms.join(' '));
     rows = await db.all(sql`
       SELECT
         p.id,
@@ -105,6 +110,7 @@ export async function executeSearchLocalTree(
 
   return rows.map(row => ({
     id: row.id,
+    isLiving: Boolean(row.is_living),
     name: row.is_living
       ? 'Living Person'
       : `${row.given_name} ${row.surname}`,

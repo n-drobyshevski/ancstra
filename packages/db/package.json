@@ -8,10 +8,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./turso": "./src/turso.ts",
+    "./local-paths": "./src/local-paths.ts",
     "./central-schema": "./src/central-schema.ts",
     "./family-schema": "./src/family-schema.ts",
     "./schema": "./src/schema.ts",
     "./completeness-sql": "./src/completeness-sql.ts",
+    "./vocab": "./src/vocab.ts",
     "./test-fixtures": {
       "types": "./src/test-fixtures/index.ts",
       "default": "./src/test-fixtures/index.ts"
@@ -20,6 +22,7 @@
   "scripts": {
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
+    "db:init:local": "tsx scripts/init-local.ts",
     "db:seed": "tsx src/seed.ts",
     "bench": "vitest bench",
     "test": "vitest run",
@@ -31,17 +34,16 @@
     "@ancstra/shared": "workspace:^",
     "@libsql/client": "^0.17.2",
     "bcryptjs": "^3.0.3",
-    "better-sqlite3": "^12.8.0",
-    "dotenv": "^17.3.1",
-    "drizzle-orm": "^0.45.1"
+    "better-sqlite3": "^13.2.0",
+    "dotenv": "^18.0.10",
+    "drizzle-orm": "^0.45.4"
   },
   "devDependencies": {
-    "@types/bcryptjs": "^3.0.0",
-    "@types/better-sqlite3": "^7.6.13",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.0.0",
-    "drizzle-kit": "^0.31.10",
-    "tsx": "^4.21.0",
+    "drizzle-kit": "^0.31.11",
+    "tsx": "^4.23.16",
     "typescript": "^5",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.7"
   }
 }

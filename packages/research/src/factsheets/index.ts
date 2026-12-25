@@ -23,18 +23,72 @@ export { listAllFactsheetLinks } from './links-queries';
 
 export {
   detectFactsheetConflicts,
+  analyzeFactsheet,
   resolveFactsheetConflict,
   isFactsheetPromotable,
 } from './validation';
-export type { FactsheetConflict, PromotabilityResult } from './validation';
+export type { FactsheetConflict, FactsheetAnalysis, CompatibleFactPair, PromotabilityResult } from './validation';
 
-export { checkDuplicates } from './duplicate-check';
-export type { DuplicateMatch } from './duplicate-check';
+export { checkDuplicates, scoreFactsheetAgainstPerson, LIKELY_DUPLICATE_SCORE, STRONG_DUPLICATE_SCORE } from './duplicate-check';
+export type { DuplicateMatch, DuplicateScore, PersonRecord, Relatives } from './duplicate-check';
 
 export {
   promoteSingleFactsheet,
   promoteFactsheetCluster,
+  _promoteSingleFactsheetInTransaction,
 } from './promote';
 export type { PromoteSingleInput, PromoteSingleResult, PromoteClusterResult } from './promote';
 
 export { batchDismissFactsheets, batchLinkFactsheets } from './batch';
+
+export {
+  unmergeFactsheet,
+  _unmergeFactsheetInTransaction,
+  isPersonDirtySincePromote,
+  FactsheetNotPromotedError,
+  PersonDirtyError,
+} from './unmerge';
+export type { UnmergeFactsheetInput, UnmergeFactsheetResult } from './unmerge';
+
+export {
+  computePatchDiff,
+  applyPatchDiff,
+  hashPatchDiff,
+  LegacyPromotionNotPatchableError,
+  computePendingEdgeChanges,
+} from './patch';
+export type { PatchDiff, FieldDelta, AddedEvent, ModifiedEvent, AddedCitation, PendingEdgeChanges, PendingEdgeChange } from './patch';
+
+export { softDetachFactsheet } from './detach';
+export type { SoftDetachInput, SoftDetachResult } from './detach';
+
+export {
+  getClusterMembership,
+  getClusterMemberFactsheetIds,
+  getClusterMembers,
+  getClusterEdgeCount,
+  ClusterDetachNotSupportedError,
+  ClusterMemberUseClusterUnmergeError,
+  LegacyClusterNotSupportedError,
+} from './cluster';
+export type { ClusterMembership, ClusterMember } from './cluster';
+
+export {
+  unmergeFactsheetCluster,
+  FactsheetNotPromotedAsClusterError,
+} from './unmerge-cluster';
+export type {
+  UnmergeFactsheetClusterInput,
+  UnmergeFactsheetClusterResult,
+} from './unmerge-cluster';
+
+export {
+  _forceRepromoteClusterMemberInTransaction,
+} from './repromote-force';
+export type {
+  ForceRepromoteClusterMemberInput,
+  ForceRepromoteClusterMemberResult,
+} from './repromote-force';
+
+export { reviewFactsheet, livingPersonsOfFactsheets, describeBlocking } from './review';
+export type { Issue, IssueSeverity, FactsheetReview } from './review';

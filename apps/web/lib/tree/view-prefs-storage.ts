@@ -31,6 +31,7 @@ const KEY_SHOW_MINIMAP = 'ancstra-tree-show-minimap';
 const KEY_SHOW_DATA_QUALITY = 'ancstra-tree-show-data-quality';
 const KEY_SHOW_PROPOSALS = 'ancstra-tree-show-proposals';
 const KEY_SHOW_CITATIONS = 'ancstra-tree-show-citations';
+const KEY_SHOW_GROUP_FRAMES = 'ancstra-tree-show-group-frames';
 const KEY_COLORING = 'ancstra-tree-coloring';
 const KEY_COLORING_STYLE = 'ancstra-tree-coloring-style';
 const KEY_EDGES = 'ancstra-tree-edges';
@@ -77,6 +78,9 @@ export const writeShowProposals = (v: boolean) => writeBool(KEY_SHOW_PROPOSALS, 
 export const readShowCitations = () => readBool(KEY_SHOW_CITATIONS);
 export const writeShowCitations = (v: boolean) =>
   writeBool(KEY_SHOW_CITATIONS, v);
+
+export const readShowGroupFrames = () => readBool(KEY_SHOW_GROUP_FRAMES);
+export const writeShowGroupFrames = (v: boolean) => writeBool(KEY_SHOW_GROUP_FRAMES, v);
 
 export function readColoring(): Coloring | null {
   if (typeof window === 'undefined') return null;
@@ -151,6 +155,30 @@ export function writeSurnameHighlightStyle(value: SurnameHighlightStyle): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(KEY_SURNAME_HIGHLIGHT_STYLE, value);
+  } catch {
+    // Silent.
+  }
+}
+
+const KEY_HOME_PERSON = 'ancstra-tree-home-person';
+
+/** The person the tree treats as "you are here". Stored per browser; an id
+ *  that is not in the current tree is ignored by the caller. */
+export function readHomePerson(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const v = window.localStorage.getItem(KEY_HOME_PERSON);
+    return v && v.length > 0 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeHomePerson(value: string | null): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (value) window.localStorage.setItem(KEY_HOME_PERSON, value);
+    else window.localStorage.removeItem(KEY_HOME_PERSON);
   } catch {
     // Silent.
   }

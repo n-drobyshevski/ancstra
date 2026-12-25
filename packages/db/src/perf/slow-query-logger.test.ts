@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createClient, type Client, type ResultSet } from '@libsql/client';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import type { Client, ResultSet } from '@libsql/client';
 
 // --- Mock logger so we can assert on warn calls --------------------
 const warnMock = vi.fn();
@@ -25,20 +25,10 @@ function fakeResultSet(): ResultSet {
   };
 }
 
-function makeClient(executeDelay = 0, batchDelay = 0): Client {
+function makeClient(): Client {
   return {
-    execute: vi.fn(async (_stmt: unknown) => {
-      if (executeDelay > 0) {
-        await new Promise(r => setTimeout(r, executeDelay));
-      }
-      return fakeResultSet();
-    }),
-    batch: vi.fn(async (_stmts: unknown, _mode?: unknown) => {
-      if (batchDelay > 0) {
-        await new Promise(r => setTimeout(r, batchDelay));
-      }
-      return [fakeResultSet()];
-    }),
+    execute: vi.fn(async (_stmt: unknown) => fakeResultSet()),
+    batch: vi.fn(async (_stmts: unknown, _mode?: unknown) => [fakeResultSet()]),
     transaction: vi.fn(),
     migrate: vi.fn(),
     executeMultiple: vi.fn(),
@@ -50,13 +40,32 @@ function makeClient(executeDelay = 0, batchDelay = 0): Client {
   } as unknown as Client;
 }
 
+/**
+ * Make `performance.now()` deterministic for tests. The wrapped client calls
+ * `performance.now()` twice per execute/batch (start + end); this spy returns
+ * 0 then `elapsedMs`, so the measured duration is exactly `elapsedMs`.
+ *
+ * Replaces wall-clock-dependent timing (which flaked on CI under load when
+ * the no-delay path took ~12ms vs the 10ms threshold).
+ */
+function mockElapsed(elapsedMs: number) {
+  return vi.spyOn(performance, 'now')
+    .mockReturnValueOnce(0)
+    .mockReturnValueOnce(elapsedMs);
+}
+
 beforeEach(() => {
-  vi.resetAllMocks();
+  warnMock.mockClear();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 describe('wrapWithSlowQueryLogger – execute', () => {
   it('does NOT call logger.warn when execute completes faster than threshold', async () => {
-    const client = makeClient(0); // 0ms delay → below 10ms threshold
+    mockElapsed(5); // 5ms < 10ms threshold
+    const client = makeClient();
     const wrapped = wrapWithSlowQueryLogger(client);
     const result = await wrapped.execute('SELECT 1');
     expect(result.columns).toEqual([]);
@@ -65,20 +74,21 @@ describe('wrapWithSlowQueryLogger – execute', () => {
   });
 
   it('calls logger.warn with db.slow_query category when execute exceeds threshold', async () => {
-    const client = makeClient(30); // 30ms delay → above 10ms threshold
+    mockElapsed(30); // 30ms > 10ms threshold
+    const client = makeClient();
     const wrapped = wrapWithSlowQueryLogger(client);
     await wrapped.execute('SELECT * FROM persons WHERE id = ?');
     expect(warnMock).toHaveBeenCalledOnce();
     const [meta, message] = warnMock.mock.calls[0];
     expect(meta.category).toBe('db.slow_query');
-    expect(typeof meta.ms).toBe('number');
-    expect(meta.ms).toBeGreaterThan(0);
+    expect(meta.ms).toBe(30); // deterministic now — was `> 0` because of wall-clock variance
     expect(message).toBe('slow query');
   });
 
   it('truncates SQL to 500 chars in the log', async () => {
+    mockElapsed(30);
     const longSql = 'SELECT ' + 'x'.repeat(600);
-    const client = makeClient(30);
+    const client = makeClient();
     const wrapped = wrapWithSlowQueryLogger(client);
     await wrapped.execute(longSql);
     const [meta] = warnMock.mock.calls[0];
@@ -86,7 +96,8 @@ describe('wrapWithSlowQueryLogger – execute', () => {
   });
 
   it('propagates the underlying result on success', async () => {
-    const client = makeClient(0);
+    mockElapsed(5);
+    const client = makeClient();
     const wrapped = wrapWithSlowQueryLogger(client);
     const result = await wrapped.execute({ sql: 'SELECT 1' });
     expect(result).toBeDefined();
@@ -94,8 +105,9 @@ describe('wrapWithSlowQueryLogger – execute', () => {
   });
 
   it('propagates thrown errors from execute', async () => {
+    // No mockElapsed — the throw happens before the second performance.now() is reached.
     const baseClient = {
-      ...makeClient(0),
+      ...makeClient(),
       execute: vi.fn().mockRejectedValue(new Error('db error')),
     } as unknown as Client;
     const wrapped = wrapWithSlowQueryLogger(baseClient);
@@ -105,7 +117,8 @@ describe('wrapWithSlowQueryLogger – execute', () => {
 
 describe('wrapWithSlowQueryLogger – batch', () => {
   it('calls logger.warn when batch exceeds threshold', async () => {
-    const client = makeClient(0, 30);
+    mockElapsed(30);
+    const client = makeClient();
     const wrapped = wrapWithSlowQueryLogger(client);
     await wrapped.batch(['INSERT INTO t VALUES (1)', 'INSERT INTO t VALUES (2)']);
     expect(warnMock).toHaveBeenCalledOnce();
@@ -114,7 +127,8 @@ describe('wrapWithSlowQueryLogger – batch', () => {
   });
 
   it('does NOT warn when batch is fast', async () => {
-    const client = makeClient(0, 0);
+    mockElapsed(5);
+    const client = makeClient();
     const wrapped = wrapWithSlowQueryLogger(client);
     await wrapped.batch(['SELECT 1']);
     expect(warnMock).not.toHaveBeenCalled();
@@ -122,28 +136,37 @@ describe('wrapWithSlowQueryLogger – batch', () => {
 });
 
 describe('wrapWithSlowQueryLogger – pass-through', () => {
-  it('passes non-intercepted members through', () => {
-    const client = makeClient(0);
+  it('passes non-intercepted methods through unchanged', () => {
+    const client = makeClient();
     const wrapped = wrapWithSlowQueryLogger(client);
+    // `close` is forwarded to the real client, with the client as `this`.
     wrapped.close();
-    expect(client.close).toHaveBeenCalledOnce();
+    expect(client.close).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(client.close).mock.contexts[0]).toBe(client);
     expect(wrapped.closed).toBe(false);
     expect(wrapped.protocol).toBe('file');
   });
+});
 
-  it('runs transactions on a real client', async () => {
-    const wrapped = wrapWithSlowQueryLogger(createClient({ url: 'file::memory:' }));
-    const tx = await wrapped.transaction('write');
-    await tx.execute('CREATE TABLE t (n INTEGER)');
-    await tx.execute('INSERT INTO t VALUES (7)');
-    const { rows } = await tx.execute('SELECT n FROM t');
-    await tx.commit();
-    expect(rows[0].n).toBe(7);
-  });
+describe('pass-through on clients with private fields', () => {
+  // libsql's HttpClient keeps `#promiseLimitFunction` as a private class
+  // field; calling its methods with the Proxy as `this` threw
+  // "Cannot read private member … from an object whose class did not
+  // declare it" (person creation 500'd in production).
+  class PrivateFieldClient {
+    #limit = (fn: () => unknown) => fn();
+    #closed = false;
+    async transaction(mode?: string) {
+      return this.#limit(() => `tx:${mode}`);
+    }
+    get closed() {
+      return this.#closed;
+    }
+  }
 
-  it('starts transactions on the hosted (HTTP) client', async () => {
-    // Connects lazily, so nothing is sent here.
-    const wrapped = wrapWithSlowQueryLogger(createClient({ url: 'http://127.0.0.1:1' }));
-    await expect(wrapped.transaction('write')).resolves.toBeDefined();
+  it('calls methods and getters on the real client', async () => {
+    const wrapped = wrapWithSlowQueryLogger(new PrivateFieldClient() as unknown as Client);
+    await expect(wrapped.transaction('write')).resolves.toBe('tx:write');
+    expect(wrapped.closed).toBe(false);
   });
 });

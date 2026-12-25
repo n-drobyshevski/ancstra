@@ -6,6 +6,10 @@ import {
   events,
   families,
   children,
+  addChildToFamily,
+  removeChildFromFamily,
+  refreshRelatedSummaries,
+  refreshSummary,
 } from '@ancstra/db';
 import type {
   PersonDetail,
@@ -15,6 +19,8 @@ import type {
   FamilyRecord,
   ChildLink,
 } from '@ancstra/shared';
+import { normalizeName, sqlNameFoldExpr } from '@ancstra/shared/name-normalize';
+import { RELATIVE_FACT_TYPES_SQL } from './research/relative-fact-types-sql';
 // ---------------------------------------------------------------------------
 // Exported: Full-text search for persons (FTS5 with LIKE fallback)
 // ---------------------------------------------------------------------------
@@ -23,15 +29,19 @@ export async function searchPersonsFts(
   query: string,
   limit: number = 10,
 ): Promise<PersonListItem[]> {
-  const sanitized = query.replace(/['"*()]/g, '').trim();
+  // Same normaliser as the index side (persons_fts in @ancstra/db): lower-case,
+  // ё → е, Latin diacritics folded, whitespace collapsed.
+  const sanitized = normalizeName(query.replace(/['"*()]/g, ''));
   if (!sanitized) return [];
 
   // Try FTS5 first, fall back to LIKE if the virtual table doesn't exist
   try {
+    // Each word becomes a quoted prefix term ("петр"*), so hyphens, colons or
+    // other punctuation in a name cannot break the MATCH syntax.
     const matchExpr = sanitized
-      .split(/\s+/)
+      .split(' ')
       .filter(Boolean)
-      .map((w) => `${w}*`)
+      .map((w) => `"${w}"*`)
       .join(' ');
 
     if (!matchExpr) return [];
@@ -87,7 +97,26 @@ async function searchPersonsLike(
   query: string,
   limit: number,
 ): Promise<PersonListItem[]> {
-  const pattern = `%${query}%`;
+  // SQLite LIKE only ignores case for ASCII, so for Cyrillic try the
+  // normalised query in lower, Title and UPPER case against columns with the
+  // shared character folds (ё → е, ...) applied. Latin diacritics are not
+  // folded on this path (José needs "jos" or "José").
+  const variants = Array.from(
+    new Set([
+      query,
+      query.replace(/(^|\s)(\S)/gu, (_m, sp: string, ch: string) => sp + ch.toUpperCase()),
+      query.toUpperCase(),
+    ]),
+  );
+  const givenCol = sql.raw(sqlNameFoldExpr('pn.given_name'));
+  const surnameCol = sql.raw(sqlNameFoldExpr('pn.surname'));
+  const matchAny = sql.join(
+    variants.flatMap((v) => {
+      const pattern = `%${v}%`;
+      return [sql`${givenCol} LIKE ${pattern}`, sql`${surnameCol} LIKE ${pattern}`];
+    }),
+    sql` OR `,
+  );
 
   const rows = await db.all<{
     id: string;
@@ -104,7 +133,7 @@ async function searchPersonsLike(
     FROM person_names pn
     JOIN persons p ON p.id = pn.person_id
     LEFT JOIN person_summary ps ON ps.person_id = p.id
-    WHERE (pn.given_name LIKE ${pattern} OR pn.surname LIKE ${pattern})
+    WHERE (${matchAny})
       AND p.deleted_at IS NULL
       AND pn.is_primary = 1
     ORDER BY pn.surname, pn.given_name
@@ -123,9 +152,9 @@ async function searchPersonsLike(
 }
 
 // ---------------------------------------------------------------------------
-// Exported: batch-fetch PersonListItems from person_summary
+// Private helper: batch-fetch PersonListItems from person_summary
 // ---------------------------------------------------------------------------
-export async function getPersonListItemsBatch(
+async function getPersonListItemsBatch(
   db: Database,
   personIds: string[],
 ): Promise<Map<string, PersonListItem>> {
@@ -182,8 +211,6 @@ export async function findFamiliesAsChild(
 export async function findFamiliesAsPartner(
   db: Database,
   personId: string,
-  /** Only families without a second partner. */
-  alone = false,
 ): Promise<string[]> {
   const rows = await db
     .select({ id: families.id })
@@ -195,7 +222,6 @@ export async function findFamiliesAsPartner(
           eq(families.partner2Id, personId),
         ),
         isNull(families.deletedAt),
-        alone ? or(isNull(families.partner1Id), isNull(families.partner2Id)) : undefined,
       ),
     )
     .all();
@@ -207,7 +233,7 @@ export async function findFamiliesAsPartner(
 // Exported: find or create a family record where `parentId` is a partner.
 // Returns the existing family if one already lists `parentId` as partner1 or
 // partner2 (regardless of the other slot). Otherwise creates a new
-// single-parent family with `parentId` in the given slot.
+// single-parent family with `parentId` in partner1.
 //
 // Used by parent-child write paths to prevent each "add child" call from
 // minting a new families row for the same parent.
@@ -215,16 +241,13 @@ export async function findFamiliesAsPartner(
 export async function findOrCreateFamilyForParent(
   db: Database,
   parentId: string,
-  slot: 'partner1Id' | 'partner2Id' = 'partner1Id',
-  /** Don't reuse a family with a spouse: they would become a parent as well. */
-  alone = false,
 ): Promise<string> {
-  const existing = await findFamiliesAsPartner(db, parentId, alone);
+  const existing = await findFamiliesAsPartner(db, parentId);
   if (existing.length > 0) return existing[0];
 
   const familyId = crypto.randomUUID();
   await db.insert(families)
-    .values({ id: familyId, [slot]: parentId })
+    .values({ id: familyId, partner1Id: parentId })
     .run();
   return familyId;
 }
@@ -342,14 +365,165 @@ export async function softDeleteFamilyIfEmpty(
 // Returns `childLinked: true` only when the children row was actually
 // inserted, so the caller can run closure-table updates conditionally.
 // ---------------------------------------------------------------------------
+export interface LinkChildResult {
+  familyId: string;
+  /** True when a children row was inserted or moved (closure work needed). */
+  childLinked: boolean;
+  /** Family the child was moved out of, if any. Its closure paths must be
+   *  re-walked and the family soft-deleted when it is left empty. */
+  movedFromFamilyId?: string;
+  /** Children whose family gained `parentId` as a partner (slot filled).
+   *  Each needs closure paths from the new parent. */
+  slotFilledChildIds?: string[];
+}
+
+export class TooManyParentsError extends Error {
+  constructor() {
+    super('This person already has two parents');
+    this.name = 'TooManyParentsError';
+  }
+}
+
+interface ActiveFamilyRow {
+  id: string;
+  partner1Id: string | null;
+  partner2Id: string | null;
+}
+
+async function activeFamiliesOfChild(db: Database, childId: string): Promise<ActiveFamilyRow[]> {
+  return db
+    .select({ id: families.id, partner1Id: families.partner1Id, partner2Id: families.partner2Id })
+    .from(children)
+    .innerJoin(families, eq(families.id, children.familyId))
+    .where(and(eq(children.personId, childId), isNull(families.deletedAt)))
+    .all();
+}
+
+async function findCoupleFamily(db: Database, a: string, b: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: families.id })
+    .from(families)
+    .where(
+      and(
+        isNull(families.deletedAt),
+        or(
+          and(eq(families.partner1Id, a), eq(families.partner2Id, b)),
+          and(eq(families.partner1Id, b), eq(families.partner2Id, a)),
+        ),
+      ),
+    )
+    .all();
+  return row?.id ?? null;
+}
+
+/** Move one child link between families, keeping its review status and
+ *  sibling order. No-op insert if the target already holds the child. */
+async function moveChildLink(
+  db: Database,
+  fromFamilyId: string,
+  toFamilyId: string,
+  childId: string,
+): Promise<void> {
+  const [row] = await db
+    .select({ validationStatus: children.validationStatus, childOrder: children.childOrder })
+    .from(children)
+    .where(and(eq(children.familyId, fromFamilyId), eq(children.personId, childId)))
+    .all();
+  await db.delete(children)
+    .where(and(eq(children.familyId, fromFamilyId), eq(children.personId, childId)))
+    .run();
+  await db.insert(children)
+    .values({
+      familyId: toFamilyId,
+      personId: childId,
+      ...(row ? { validationStatus: row.validationStatus, childOrder: row.childOrder } : {}),
+    })
+    .onConflictDoNothing()
+    .run();
+}
+
+async function childIdsOf(db: Database, familyId: string): Promise<string[]> {
+  const rows = await db
+    .select({ personId: children.personId })
+    .from(children)
+    .where(eq(children.familyId, familyId))
+    .all();
+  return rows.map((r) => r.personId);
+}
+
+// ---------------------------------------------------------------------------
+// Exported: link a child to a parent.
+//
+// The child's existing parent families decide where the link goes, so that
+// linking a mother and a father one at a time yields ONE couple family
+// instead of two single-parent families:
+//   - parent already a partner of one of the child's families → no-op;
+//   - child already has two parents → TooManyParentsError;
+//   - child has one parent P (in family F with an open slot):
+//       · a couple family (P, parent) exists → move the child into it;
+//       · F holds only this child → fill F's open slot with `parent`;
+//       · F holds siblings too → create the couple family (P, parent) and
+//         move only this child, so siblings never gain a parent silently;
+//   - child's family has no partners (sibling-only family) → fill a slot:
+//     siblings share parents by definition;
+//   - child has no family → reuse the parent's family (legacy behaviour).
+//
+// Idempotent. Callers run closure-table updates from the returned fields.
+// ---------------------------------------------------------------------------
 export async function linkChildToParent(
   db: Database,
   parentId: string,
   childId: string,
-  slot?: 'partner1Id' | 'partner2Id',
-  alone?: boolean,
-): Promise<{ familyId: string; childLinked: boolean }> {
-  const familyId = await findOrCreateFamilyForParent(db, parentId, slot, alone);
+): Promise<LinkChildResult> {
+  const childFams = await activeFamiliesOfChild(db, childId);
+
+  const already = childFams.find((f) => f.partner1Id === parentId || f.partner2Id === parentId);
+  if (already) return { familyId: already.id, childLinked: false };
+
+  const existingParents = new Set<string>();
+  for (const f of childFams) {
+    if (f.partner1Id) existingParents.add(f.partner1Id);
+    if (f.partner2Id) existingParents.add(f.partner2Id);
+  }
+  if (existingParents.size >= 2) throw new TooManyParentsError();
+
+  const openFamily = childFams.find((f) => !f.partner1Id || !f.partner2Id);
+
+  if (openFamily) {
+    const otherParent = openFamily.partner1Id ?? openFamily.partner2Id;
+    const fillSlot = async () => {
+      const slot = openFamily.partner1Id ? { partner2Id: parentId } : { partner1Id: parentId };
+      await db.update(families)
+        .set({ ...slot, updatedAt: new Date().toISOString() })
+        .where(eq(families.id, openFamily.id))
+        .run();
+      return {
+        familyId: openFamily.id,
+        childLinked: true,
+        slotFilledChildIds: await childIdsOf(db, openFamily.id),
+      };
+    };
+
+    // Family with no partners: everyone in it is a sibling, so they share
+    // the new parent.
+    if (!otherParent) return fillSlot();
+
+    const couple = await findCoupleFamily(db, otherParent, parentId);
+    const siblings = (await childIdsOf(db, openFamily.id)).filter((id) => id !== childId);
+    if (!couple && siblings.length === 0) return fillSlot();
+
+    let targetFamilyId = couple;
+    if (!targetFamilyId) {
+      targetFamilyId = crypto.randomUUID();
+      await db.insert(families)
+        .values({ id: targetFamilyId, partner1Id: otherParent, partner2Id: parentId })
+        .run();
+    }
+    await moveChildLink(db, openFamily.id, targetFamilyId, childId);
+    return { familyId: targetFamilyId, childLinked: true, movedFromFamilyId: openFamily.id };
+  }
+
+  const familyId = await findOrCreateFamilyForParent(db, parentId);
 
   const [existing] = await db
     .select({ id: children.id })
@@ -364,6 +538,113 @@ export async function linkChildToParent(
     .run();
 
   return { familyId, childLinked: true };
+}
+
+/**
+ * Closure-table and summary work after `linkChildToParent`: everything a
+ * caller needs once the families rows have changed. A no-op when nothing was
+ * linked.
+ */
+export async function applyChildLink(
+  db: Database,
+  result: LinkChildResult,
+  parentId: string,
+  childId: string,
+): Promise<void> {
+  if (!result.childLinked) return;
+  if (result.movedFromFamilyId) {
+    // The old children row is gone and the new one exists; the re-walk
+    // rebuilds the child's ancestor paths through the new family.
+    await removeChildFromFamily(db, result.movedFromFamilyId, childId);
+    await softDeleteFamilyIfEmpty(db, result.movedFromFamilyId);
+  }
+  for (const id of result.slotFilledChildIds ?? [childId]) {
+    await addChildToFamily(db, result.familyId, id);
+    await refreshRelatedSummaries(db, id);
+  }
+  await refreshSummary(db, parentId);
+}
+
+// ---------------------------------------------------------------------------
+// Exported: after two people are linked as partners, move the children they
+// were each linked to separately (one single-parent family per parent) into
+// their couple family. Only children present in BOTH partners' single-parent
+// families move: a child known to only one partner may be a step-child and
+// is left alone.
+// ---------------------------------------------------------------------------
+export async function mergeSharedChildrenIntoCouple(
+  db: Database,
+  coupleFamilyId: string,
+): Promise<{ movedChildIds: string[]; sourceFamilyIds: string[] }> {
+  const [couple] = await db
+    .select({ partner1Id: families.partner1Id, partner2Id: families.partner2Id })
+    .from(families)
+    .where(and(eq(families.id, coupleFamilyId), isNull(families.deletedAt)))
+    .all();
+  if (!couple?.partner1Id || !couple.partner2Id) return { movedChildIds: [], sourceFamilyIds: [] };
+
+  const singleFamiliesOf = async (personId: string) =>
+    db
+      .select({ id: families.id })
+      .from(families)
+      .where(
+        and(
+          isNull(families.deletedAt),
+          or(
+            and(eq(families.partner1Id, personId), isNull(families.partner2Id)),
+            and(eq(families.partner2Id, personId), isNull(families.partner1Id)),
+          ),
+        ),
+      )
+      .all();
+
+  const famsA = (await singleFamiliesOf(couple.partner1Id)).map((f) => f.id);
+  const famsB = (await singleFamiliesOf(couple.partner2Id)).map((f) => f.id);
+  if (famsA.length === 0 || famsB.length === 0) return { movedChildIds: [], sourceFamilyIds: [] };
+
+  const kidsIn = async (familyIds: string[]) => {
+    const rows = await db
+      .select({ personId: children.personId, familyId: children.familyId })
+      .from(children)
+      .where(inArray(children.familyId, familyIds))
+      .all();
+    return rows;
+  };
+  const rowsA = await kidsIn(famsA);
+  const rowsB = await kidsIn(famsB);
+  const inB = new Set(rowsB.map((r) => r.personId));
+  const shared = [...new Set(rowsA.map((r) => r.personId).filter((id) => inB.has(id)))];
+  if (shared.length === 0) return { movedChildIds: [], sourceFamilyIds: [] };
+
+  const sourceFamilyIds = new Set<string>();
+  for (const r of [...rowsA, ...rowsB]) {
+    if (!shared.includes(r.personId)) continue;
+    sourceFamilyIds.add(r.familyId);
+    await moveChildLink(db, r.familyId, coupleFamilyId, r.personId);
+  }
+  return { movedChildIds: shared, sourceFamilyIds: [...sourceFamilyIds] };
+}
+
+// ---------------------------------------------------------------------------
+// Exported: children of `parentId` who have no other parent in the tree —
+// the ones in `parentId`'s single-parent families with no second parent
+// family. After two people are linked as partners, the UI offers to make the
+// new partner their parent too (it can't assume it: they may be step-children).
+// ---------------------------------------------------------------------------
+export async function childrenWithOnlyParent(db: Database, parentId: string): Promise<string[]> {
+  const rows = await db.all<{ person_id: string }>(sql`
+    SELECT DISTINCT c.person_id FROM children c
+    JOIN families f ON f.id = c.family_id AND f.deleted_at IS NULL
+    JOIN persons p ON p.id = c.person_id AND p.deleted_at IS NULL
+    WHERE ((f.partner1_id = ${parentId} AND f.partner2_id IS NULL)
+        OR (f.partner2_id = ${parentId} AND f.partner1_id IS NULL))
+      AND NOT EXISTS (
+        SELECT 1 FROM children c2
+        JOIN families f2 ON f2.id = c2.family_id AND f2.deleted_at IS NULL
+        WHERE c2.person_id = c.person_id AND f2.id <> f.id
+      )
+  `);
+  return rows.map((r) => r.person_id);
 }
 
 // ---------------------------------------------------------------------------
@@ -569,6 +850,7 @@ export async function assemblePersonDetail(
     notes: person.notes,
     createdAt: person.createdAt,
     updatedAt: person.updatedAt,
+    version: person.version,
     givenName: primaryName?.givenName ?? '',
     surname: primaryName?.surname ?? '',
     prefix: primaryName?.prefix ?? null,
@@ -675,11 +957,16 @@ export async function getTreeData(db: Database): Promise<TreeData> {
 // ---------------------------------------------------------------------------
 // Exported: pending proposed relationships (canvas overlay)
 //
-// Per CLAUDE.md, AI/API discoveries land in `proposed_relationships` and are
-// kept off the canonical tree until validated. The web app stores each user's
-// tree in its own SQLite DB (see authContext.dbFilename), so there is no
-// treeId scoping — every row belongs to this user's tree. The JOIN against
-// `persons` skips proposals whose endpoints have been soft-deleted.
+// Bundle A 2026-05-23: reads from factsheets + research_facts instead of the
+// retired proposed_relationships table. AI proposeRelationship now materialises
+// a draft factsheet (entityType='family_unit', status='draft') with one
+// research_fact carrying the assertion (person_id = person1Id, fact_value =
+// person2Id, extraction_method='ai_extracted'). The function name and the
+// `ProposedRelationshipForCanvas` shape are preserved so the canvas overlay
+// component needs no changes — a rename can land as a separate noise-only PR.
+//
+// The JOIN against `persons` skips assertions whose endpoints have been
+// soft-deleted.
 // ---------------------------------------------------------------------------
 export interface ProposedRelationshipForCanvas {
   id: string;
@@ -700,28 +987,60 @@ export async function getProposedRelationshipsForTree(
   db: Database,
 ): Promise<ProposedRelationshipForCanvas[]> {
   const rows = await db.all<{
-    id: string;
+    factsheet_id: string;
     person1_id: string;
     person2_id: string;
-    relationship_type: ProposedRelationshipForCanvas['relationshipType'];
-    source_type: ProposedRelationshipForCanvas['sourceType'];
-    confidence: number | null;
+    fact_type: 'parent_name' | 'spouse_name' | 'sibling_name';
+    confidence_band: 'high' | 'medium' | 'low' | 'unknown';
   }>(sql`
-    SELECT pr.id, pr.person1_id, pr.person2_id, pr.relationship_type,
-           pr.source_type, pr.confidence
-    FROM proposed_relationships pr
-    JOIN persons p1 ON p1.id = pr.person1_id
-    JOIN persons p2 ON p2.id = pr.person2_id
-    WHERE pr.status = 'pending'
+    SELECT rf.factsheet_id   AS factsheet_id,
+           rf.person_id      AS person1_id,
+           rf.fact_value     AS person2_id,
+           rf.fact_type      AS fact_type,
+           rf.confidence     AS confidence_band
+    FROM research_facts rf
+    JOIN factsheets fs ON fs.id = rf.factsheet_id
+    JOIN persons p1 ON p1.id = rf.person_id
+    JOIN persons p2 ON p2.id = rf.fact_value
+    WHERE fs.status = 'draft'
+      AND fs.entity_type = 'family_unit'
+      AND rf.extraction_method = 'ai_extracted'
+      AND rf.fact_type IN (${RELATIVE_FACT_TYPES_SQL})
       AND p1.deleted_at IS NULL
       AND p2.deleted_at IS NULL
   `);
+
   return rows.map((r) => ({
-    id: r.id,
+    id: r.factsheet_id,
     person1Id: r.person1_id,
     person2Id: r.person2_id,
-    relationshipType: r.relationship_type,
-    sourceType: r.source_type,
-    confidence: r.confidence,
+    relationshipType: factTypeToRelationship(r.fact_type),
+    sourceType: 'ai_suggestion' as const,
+    confidence: confidenceBandToNumeric(r.confidence_band),
   }));
+}
+
+// Helpers — kept local to where they're used. The factType → relationship
+// mapping is the inverse of relationshipToFactType() in @ancstra/db/vocab,
+// with one nuance: 'spouse_name' maps to 'partner' (not 'spouse') because
+// that's the AI tool's input enum's default (spec §3.1 — 3-value enum; users
+// upgrade to 'spouse' during factsheet review).
+function factTypeToRelationship(
+  factType: 'parent_name' | 'spouse_name' | 'sibling_name',
+): 'parent_child' | 'partner' | 'sibling' {
+  if (factType === 'parent_name') return 'parent_child';
+  if (factType === 'sibling_name') return 'sibling';
+  return 'partner';
+}
+
+// Inverse of bandConfidence() in packages/db/src/vocab.ts: midpoint of each
+// band. Preserves enough signal for the canvas overlay's visual treatment
+// (currently uniform amber for all proposals — see proposed-edge.tsx).
+function confidenceBandToNumeric(
+  band: 'high' | 'medium' | 'low' | 'unknown',
+): number | null {
+  if (band === 'high') return 0.925;
+  if (band === 'medium') return 0.70;
+  if (band === 'low') return 0.375;
+  return null;
 }

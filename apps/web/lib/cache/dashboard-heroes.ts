@@ -136,3 +136,18 @@ export async function getCachedModerationSummary(
     byEntityType,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Family display name — uncached on purpose: renaming a family does not
+// revalidate any tag, and this is a single primary-key lookup.
+// ---------------------------------------------------------------------------
+export async function getFamilyName(familyId: string): Promise<string | null> {
+  const centralDb = await getCentralDb();
+  const [row] = await centralDb
+    .select({ name: centralSchema.familyRegistry.name })
+    .from(centralSchema.familyRegistry)
+    .where(eq(centralSchema.familyRegistry.id, familyId))
+    .limit(1)
+    .all();
+  return row?.name ?? null;
+}

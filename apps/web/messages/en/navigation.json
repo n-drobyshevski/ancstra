@@ -3,14 +3,15 @@
   "brand": "Ancstra",
   "header": {
     "search": "Search",
-    "defaultTitle": "Ancstra",
-    "familyPickerFallback": "Select Family"
+    "breadcrumb": "Location",
+    "toggleSidebar": "Show or hide the sidebar"
   },
   "items": {
     "dashboard": "Dashboard",
     "people": "People",
     "tree": "Tree",
     "research": "Research",
+    "inbox": "Inbox",
     "factsheets": "Factsheets",
     "threads": "Threads",
     "importExport": "Import / Export",
@@ -36,7 +37,8 @@
   },
   "mobileDock": {
     "ariaLabel": "Primary navigation",
-    "more": "More"
+    "more": "More",
+    "moreDescription": "Research, data, settings and help"
   },
   "fab": {
     "actions": {
@@ -51,5 +53,15 @@
       "dismiss": "Not now",
       "dismissAriaLabel": "Dismiss install prompt"
     }
+  },
+  "familySwitcher": {
+    "triggerLabel": "Family tree: {name}. Switch family",
+    "switching": "Opening {name}…",
+    "search": "Find a family…",
+    "empty": "No family matches.",
+    "heading": "Your families",
+    "current": "Current family",
+    "settings": "Family settings",
+    "create": "New family tree"
   }
 }

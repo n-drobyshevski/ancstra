@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import type { SearchResult } from '@ancstra/research';
 
 interface SearchResponse {
@@ -24,21 +24,58 @@ interface ResearchItemsResponse {
 
 // ── Module-level caches (survive component unmount/remount) ──
 
-const searchCache = new Map<string, SearchResponse>();
+const searchCache = new Map<string, SearchState>();
 const itemsCache = { data: null as ResearchItemsResponse | null };
 
 function searchCacheKey(query: string, providers?: string) {
   return `${query}||${providers ?? ''}`;
 }
 
+export type ProviderSearchStatus = 'pending' | 'ok' | 'error' | 'timeout';
+
+export interface ProviderProgress {
+  id: string;
+  name: string;
+  status: ProviderSearchStatus;
+  count: number;
+  durationMs?: number;
+}
+
+interface SearchState {
+  data: SearchResponse | null;
+  providers: ProviderProgress[];
+  isComplete: boolean;
+}
+
+const EMPTY_STATE: SearchState = { data: null, providers: [], isComplete: false };
+
+type StreamLine =
+  | { type: 'start'; providers: { id: string; name: string }[] }
+  | {
+      type: 'provider';
+      providerId: string;
+      providerName: string;
+      status: Exclude<ProviderSearchStatus, 'pending'>;
+      results: SearchResult[];
+      durationMs: number;
+    }
+  | { type: 'done' };
+
+/**
+ * Federated search that fills in as each source answers. The API streams one
+ * NDJSON line per provider, so a fast archive shows up immediately instead of
+ * waiting for the slowest source (the server times slow ones out).
+ *
+ * `isLoading` is true only until the first provider answers; `isComplete`
+ * flips when every provider has settled.
+ */
 export function useResearchSearch(query: string, enabled = true, providers?: string) {
   const key = searchCacheKey(query, providers);
-  const cached = enabled && query ? searchCache.get(key) : null;
+  const cached = enabled && query ? searchCache.get(key) : undefined;
 
-  const [data, setData] = useState<SearchResponse | null>(cached ?? null);
+  const [state, setState] = useState<SearchState>(cached ?? EMPTY_STATE);
   const [error, setError] = useState<Error | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
 
   // The setState branches here synchronize local query state with the
   // upstream query/enabled props (an external "store"). eslint-disabled per
@@ -46,55 +83,96 @@ export function useResearchSearch(query: string, enabled = true, providers?: str
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (!enabled || !query) {
-      setData(null);
+      setState(EMPTY_STATE);
       setError(null);
       setIsLoading(false);
       return;
     }
 
-    // If we have a cache hit, use it and skip fetching
     const cachedResult = searchCache.get(key);
     if (cachedResult) {
-      setData(cachedResult);
+      setState(cachedResult);
       setError(null);
       setIsLoading(false);
       return;
     }
 
-    // Abort any in-flight request
-    abortRef.current?.abort();
     const controller = new AbortController();
-    abortRef.current = controller;
-
+    setState(EMPTY_STATE);
     setIsLoading(true);
     setError(null);
 
-    const params = new URLSearchParams({ q: query });
+    const params = new URLSearchParams({ q: query, stream: '1' });
     if (providers) params.set('providers', providers);
 
-    fetch(`/api/research/search?${params}`, {
-      signal: controller.signal,
-    })
-      .then((res) => {
-        if (!res.ok) throw new Error(`Search failed (${res.status})`);
-        return res.json();
-      })
-      .then((json: SearchResponse) => {
-        searchCache.set(key, json);
-        setData(json);
+    let current: SearchState = { data: { results: [], count: 0 }, providers: [], isComplete: false };
+    const apply = (line: StreamLine) => {
+      if (line.type === 'start') {
+        current = {
+          ...current,
+          providers: line.providers.map((p) => ({ id: p.id, name: p.name, status: 'pending', count: 0 })),
+        };
+      } else if (line.type === 'provider') {
+        const results = [...(current.data?.results ?? []), ...line.results];
+        current = {
+          data: { results, count: results.length },
+          providers: current.providers.map((p) =>
+            p.id === line.providerId
+              ? { ...p, status: line.status, count: line.results.length, durationMs: line.durationMs }
+              : p,
+          ),
+          isComplete: false,
+        };
         setIsLoading(false);
-      })
-      .catch((err) => {
-        if (err instanceof Error && err.name === 'AbortError') return;
+      } else {
+        current = { ...current, isComplete: true };
+        setIsLoading(false);
+      }
+      setState(current);
+    };
+
+    (async () => {
+      const res = await fetch(`/api/research/search?${params}`, { signal: controller.signal });
+      if (!res.ok || !res.body) throw new Error(`Search failed (${res.status})`);
+      const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = '';
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += value;
+        let nl: number;
+        while ((nl = buffer.indexOf('\n')) >= 0) {
+          const raw = buffer.slice(0, nl).trim();
+          buffer = buffer.slice(nl + 1);
+          if (raw) apply(JSON.parse(raw) as StreamLine);
+        }
+      }
+      if (!current.isComplete) apply({ type: 'done' });
+      // Don't pin a partial answer: a source that failed or timed out gets
+      // another chance next time this query runs.
+      if (current.providers.every((p) => p.status === 'ok')) searchCache.set(key, current);
+    })().catch((err) => {
+      if (controller.signal.aborted) return;
+      // Keep whatever already arrived; only surface the error when nothing did.
+      if ((current.data?.results.length ?? 0) > 0) {
+        setState({ ...current, isComplete: true });
+      } else {
         setError(err instanceof Error ? err : new Error('Search failed'));
-        setIsLoading(false);
-      });
+      }
+      setIsLoading(false);
+    });
 
     return () => controller.abort();
   }, [query, enabled, providers, key]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
-  return { data, error, isLoading };
+  return {
+    data: state.data,
+    providers: state.providers,
+    isComplete: state.isComplete,
+    error,
+    isLoading,
+  };
 }
 
 export function useResearchItems(status?: string) {

@@ -20,11 +20,19 @@ interface Invitation {
 
 interface PendingInvitesProps {
   familyId: string;
+  /** Rendered on the server; a `router.refresh()` (after a new invite)
+   *  passes a fresh list, which replaces the local one. */
+  initialInvitations?: Invitation[];
 }
 
-export function PendingInvites({ familyId }: PendingInvitesProps) {
-  const [invitations, setInvitations] = useState<Invitation[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+export function PendingInvites({ familyId, initialInvitations }: PendingInvitesProps) {
+  const [invitations, setInvitations] = useState<Invitation[]>(initialInvitations ?? []);
+  const [isLoading, setIsLoading] = useState(!initialInvitations);
+  const [shownInitial, setShownInitial] = useState(initialInvitations);
+  if (initialInvitations !== shownInitial) {
+    setShownInitial(initialInvitations);
+    if (initialInvitations) setInvitations(initialInvitations);
+  }
   const [error, setError] = useState<string | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -47,9 +55,10 @@ export function PendingInvites({ familyId }: PendingInvitesProps) {
     }
   }, [familyId]);
 
+  const hasInitialInvitations = initialInvitations !== undefined;
   useEffect(() => {
-    fetchInvitations();
-  }, [fetchInvitations]);
+    if (!hasInitialInvitations) fetchInvitations();
+  }, [fetchInvitations, hasInitialInvitations]);
 
   async function handleRevoke(invitationId: string) {
     setRevokingId(invitationId);
@@ -73,7 +82,7 @@ export function PendingInvites({ familyId }: PendingInvitesProps) {
 
   async function handleCopyLink(invitation: Invitation) {
     const baseUrl = window.location.origin;
-    const link = `${baseUrl}/invite/${invitation.token}`;
+    const link = `${baseUrl}/join?token=${invitation.token}`;
     try {
       await navigator.clipboard.writeText(link);
       setCopiedId(invitation.id);

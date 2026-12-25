@@ -7,13 +7,18 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./perf": "./src/perf/index.ts"
+    "./perf": "./src/perf/index.ts",
+    "./date-display": "./src/date-display.ts",
+    "./name-normalize": "./src/name-normalize.ts",
+    "./date-input": "./src/date-input.ts",
+    "./date-fields": "./src/date-fields.ts",
+    "./completeness": "./src/completeness.ts"
   },
   "peerDependencies": {
     "@sentry/nextjs": ">=10"
   },
   "dependencies": {
-    "pino": "^10.3.1"
+    "pino": "^10.4.0"
   },
   "scripts": {
     "test": "vitest run",
@@ -23,7 +28,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "pino-pretty": "^13.1.3",
-    "vitest": "^4.1.5"
+    "pino-pretty": "^13.2.0",
+    "vitest": "^4.1.7"
   }
 }

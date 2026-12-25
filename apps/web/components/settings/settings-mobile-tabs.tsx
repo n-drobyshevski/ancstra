@@ -1,7 +1,6 @@
 'use client';
 
-import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { Link, usePathname } from '@/i18n/navigation';
 import { useTranslations } from 'next-intl';
 import { useVisibleSettingsSections } from './settings-nav';
 import { cn } from '@/lib/utils';
@@ -16,14 +15,11 @@ import { cn } from '@/lib/utils';
  * The visible item list is shared with the desktop sidebar via
  * `useVisibleSettingsSections`, so role/permission filtering stays in sync.
  */
-export function SettingsMobileTabs() {
-  const pathname = usePathname();
-  const sections = useVisibleSettingsSections();
-  const tItems = useTranslations('settings.nav.items');
-
+export function SettingsMobileTabs({ pending = false }: { pending?: boolean }) {
   // Locale-stripped pathname (e.g. `/ru/settings/family` → `/settings/family`).
-  const localelessPath =
-    pathname.replace(/^\/(en|ru)(?=\/|$)/, '') || '/';
+  const localelessPath = usePathname();
+  const sections = useVisibleSettingsSections({ pending });
+  const tItems = useTranslations('settings.nav.items');
 
   // Don't render on the settings dashboard — SettingsMobileNav owns that view.
   if (localelessPath === '/settings') return null;

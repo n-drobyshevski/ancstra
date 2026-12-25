@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import Link from 'next/link';
+import { Link } from '@/i18n/navigation';
 import { FlaskConical } from 'lucide-react';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { resolveExperimentalState } from '@ancstra/auth/experimental';
@@ -8,38 +8,32 @@ import { AiBudgetSettings } from '@/components/settings/ai-budget-settings';
 import { SettingsMobileHeader } from '@/components/settings/settings-mobile-header';
 import { Card, CardContent } from '@/components/ui/card';
 import { requirePagePermission } from '@/lib/auth/page-guard';
-import { requireAuthContext } from '@/lib/auth/context';
+import { getFamilyDb } from '@/lib/db';
+import { getAiBudget } from '@/lib/settings/server-data';
 import { getCentralDb } from '@/lib/db-singleton';
+import { SettingsBlockSkeleton } from '@/components/skeletons/settings-page-skeleton';
 
 interface AiSettingsPageProps {
   params: Promise<{ locale: Locale }>;
 }
 
-async function AiSettingsContent({ params }: AiSettingsPageProps) {
-  const { locale } = await params;
+async function AiSettingsContent({ locale }: { locale: Locale }) {
   setRequestLocale(locale);
   // Owner-only: AI budget configuration is part of family settings.
-  await requirePagePermission('settings:manage');
-  const ctx = await requireAuthContext();
-  const t = await getTranslations('settings.ai.page');
-  const tNav = await getTranslations('settings.nav.items');
+  const ctx = await requirePagePermission('settings:manage');
   const tNotice = await getTranslations('settings.ai.notice');
 
-  const db = await getCentralDb();
-  const experimental = await resolveExperimentalState(db, ctx.userId);
+  const [db, familyDb] = await Promise.all([getCentralDb(), getFamilyDb(ctx.dbFilename)]);
+  const [experimental, budget] = await Promise.all([
+    resolveExperimentalState(db, ctx.userId),
+    getAiBudget(db, familyDb, ctx.familyId),
+  ]);
   const userHasNoAiAccess = !experimental.isEnabled('biography')
     && !experimental.isEnabled('researchChat')
     && !experimental.isEnabled('historicalContext');
 
   return (
-    <div className="space-y-6">
-      <SettingsMobileHeader title={tNav('ai')} />
-      <div>
-        <h2 className="text-lg font-semibold">{t('heading')}</h2>
-        <p className="text-sm text-muted-foreground">
-          {t('tagline')}
-        </p>
-      </div>
+    <>
       {userHasNoAiAccess && (
         <Card className="bg-status-warning-bg border-status-warning-text/20">
           <CardContent className="flex flex-row items-start gap-3 pt-6">
@@ -57,15 +51,30 @@ async function AiSettingsContent({ params }: AiSettingsPageProps) {
           </CardContent>
         </Card>
       )}
-      <AiBudgetSettings />
-    </div>
+      <AiBudgetSettings initial={budget} />
+    </>
   );
 }
 
-export default function AiSettingsPage({ params }: AiSettingsPageProps) {
+// The heading needs no data, so it renders in the static shell and shows on
+// the click; only the budget card waits.
+export default async function AiSettingsPage({ params }: AiSettingsPageProps) {
+  const { locale } = await params;
+  setRequestLocale(locale);
+  const t = await getTranslations('settings.ai.page');
+  const tNav = await getTranslations('settings.nav.items');
   return (
-    <Suspense fallback={null}>
-      <AiSettingsContent params={params} />
-    </Suspense>
+    <div className="space-y-6">
+      <SettingsMobileHeader title={tNav('ai')} />
+      <div>
+        <h2 className="text-lg font-semibold">{t('heading')}</h2>
+        <p className="text-sm text-muted-foreground">
+          {t('tagline')}
+        </p>
+      </div>
+      <Suspense fallback={<SettingsBlockSkeleton className="h-[496px] md:h-[370px]" />}>
+        <AiSettingsContent locale={locale} />
+      </Suspense>
+    </div>
   );
 }

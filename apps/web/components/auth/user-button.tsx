@@ -3,16 +3,24 @@
 import Link from 'next/link';
 import { useSession, signOut } from 'next-auth/react';
 import { useTranslations } from 'next-intl';
-import { LogOut, Settings, ShieldCheck } from 'lucide-react';
+import { useTheme } from 'next-themes';
+import { Languages, LogOut, Settings, ShieldCheck, SunMoon } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { LOCALE_LABELS, useSwitchLocale } from '@/components/sidebar/locale-switcher';
+import { routing, type Locale } from '@/i18n/routing';
 import { useSidebar } from '@/components/ui/sidebar';
 import { PlatformAdminOnly } from '@/components/auth/platform-admin-only';
 import { useIsHydrated } from '@/hooks/use-is-hydrated';
@@ -35,6 +43,59 @@ function getInitials(
   return '?';
 }
 
+type ThemeChoice = 'light' | 'dark' | 'system';
+
+/**
+ * Theme and language, each a submenu whose trigger shows the current
+ * choice. They used to be two buttons in the header; they change rarely,
+ * so they live with the account instead.
+ */
+function AppearanceItems() {
+  const { theme, setTheme } = useTheme();
+  const { currentLocale, switchTo } = useSwitchLocale();
+  const tTheme = useTranslations('common.theme');
+  const tLocale = useTranslations('common.localeSwitcher');
+  const current = ((theme as ThemeChoice | undefined) ?? 'system');
+  const choices: ThemeChoice[] = ['light', 'dark', 'system'];
+
+  return (
+    <>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <SunMoon />
+          <span className="flex-1">{tTheme('label')}</span>
+          <span className="text-xs text-muted-foreground">{tTheme(current)}</span>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="min-w-36">
+          <DropdownMenuRadioGroup value={current} onValueChange={(v) => setTheme(v)}>
+            {choices.map((c) => (
+              <DropdownMenuRadioItem key={c} value={c}>
+                {tTheme(c)}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <Languages />
+          <span className="flex-1">{tLocale('label')}</span>
+          <span className="text-xs text-muted-foreground">{LOCALE_LABELS[currentLocale]}</span>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="min-w-36">
+          <DropdownMenuRadioGroup value={currentLocale} onValueChange={(v) => switchTo(v as Locale)}>
+            {routing.locales.map((loc) => (
+              <DropdownMenuRadioItem key={loc} value={loc} lang={loc}>
+                {LOCALE_LABELS[loc]}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+    </>
+  );
+}
+
 /**
  * Header avatar trigger + dropdown for account actions.
  *
@@ -52,7 +113,8 @@ export function UserButton() {
 
   if (!isHydrated || status === 'loading') {
     return (
-      <div className="rounded-full p-1" aria-hidden>
+      // Same padding as the loaded trigger, so the header doesn't shift when it arrives.
+      <div className="rounded-full p-1 max-sm:p-1.5" aria-hidden>
         <Avatar size="default">
           <AvatarFallback />
         </Avatar>
@@ -73,7 +135,7 @@ export function UserButton() {
         <button
           type="button"
           aria-label={tUserMenu('label', { name: name || email })}
-          className="rounded-full p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+          className="rounded-full p-1 max-sm:p-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
         >
           <Avatar size="default">
             {user.image ? <AvatarImage src={user.image} alt="" /> : null}
@@ -111,6 +173,8 @@ export function UserButton() {
             </Link>
           </DropdownMenuItem>
         </PlatformAdminOnly>
+        <DropdownMenuSeparator />
+        <AppearanceItems />
         <DropdownMenuSeparator />
         <DropdownMenuItem
           onSelect={() => signOut({ callbackUrl: '/login' })}

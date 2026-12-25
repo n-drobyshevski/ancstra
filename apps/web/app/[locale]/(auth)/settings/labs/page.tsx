@@ -1,14 +1,17 @@
+import { PreviewFeaturesForm } from '@/components/settings/preview-features-form';
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { SettingsPageSkeleton } from '@/components/skeletons/settings-page-skeleton';
 import { eq } from 'drizzle-orm';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { centralSchema } from '@ancstra/db';
-import type { ExperimentalFeatureKey } from '@ancstra/auth/experimental';
+import { EXPERIMENTAL_FEATURE_KEYS, parsePreviewFlags, type ExperimentalFeatureKey } from '@ancstra/auth/experimental';
 import { getCentralDb } from '@/lib/db-singleton';
 import { requireAuthContext } from '@/lib/auth/context';
 import type { Locale } from '@/i18n/routing';
 import { SettingsMobileHeader } from '@/components/settings/settings-mobile-header';
 import { ExperimentalFeaturesForm } from '@/components/settings/experimental-features-form';
+import { ClaudeConnectorTokens } from '@/components/settings/claude-connector-tokens';
 
 interface LabsPageProps {
   params: Promise<{ locale: Locale }>;
@@ -28,7 +31,7 @@ function parseOverrides(raw: string | null | undefined): Partial<Record<Experime
     const parsed = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
     const out: Partial<Record<ExperimentalFeatureKey, boolean>> = {};
-    for (const key of ['biography', 'researchChat', 'historicalContext'] as const) {
+    for (const key of EXPERIMENTAL_FEATURE_KEYS) {
       const value = (parsed as Record<string, unknown>)[key];
       if (typeof value === 'boolean') out[key] = value;
     }
@@ -65,6 +68,9 @@ async function LabsContent({ params }: LabsPageProps) {
   return (
     <div className="space-y-6">
       <SettingsMobileHeader title={tNav('labs')} />
+      {/* Preview areas first: they are the user's own switch, not subject to
+          the platform policy the heading below describes. */}
+      <PreviewFeaturesForm initialResearch={parsePreviewFlags(prefsRow?.experimentalFeatures).research} />
       <div>
         <h2 className="text-lg font-semibold">{t('heading')}</h2>
         <p className="text-sm text-muted-foreground">{t('tagline')}</p>
@@ -76,13 +82,21 @@ async function LabsContent({ params }: LabsPageProps) {
           overrides: parseOverrides(prefsRow?.experimentalFeatures),
         }}
       />
+      <ClaudeConnectorTokens />
     </div>
   );
 }
 
 export default function LabsPage({ params }: LabsPageProps) {
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <SettingsPageSkeleton
+          blocks={['h-[212px] md:h-[140px]', 'heading', 'h-[248px] md:h-[204px]']}
+          headingClassName="min-h-[68px] md:min-h-12"
+        />
+      }
+    >
       <LabsContent params={params} />
     </Suspense>
   );

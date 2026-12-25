@@ -4,6 +4,19 @@ import path from 'path';
 export default defineConfig({
   test: {
     globals: true,
+    server: {
+      deps: {
+        // @trpc/server's next-app-dir adapter and next-intl's createNavigation
+        // import `next/navigation` without an extension, which Node's ESM
+        // loader can't resolve. Inline them so Vite resolves the import, as
+        // Next's bundler does.
+        inline: [/@trpc\/server/, /next-intl/],
+      },
+    },
+    // Workers are reused across files; vitest.setup.ts resets the module
+    // registry and the DOM per file so tests stay independent.
+    isolate: false,
+    setupFiles: ['./vitest.setup.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text-summary', 'html', 'lcov', 'json-summary'],

@@ -13,11 +13,19 @@ import {
   CalendarDays,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useLocale, useTranslations } from 'next-intl';
+import { useRouter } from 'next/navigation';
 import type { PersonListItem } from '@ancstra/shared';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
+import {
+  linkParentChild,
+  linkPartners,
+  offerLoneChildren,
+  type LoneChildren,
+} from '@/lib/persons/link-relatives';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { ParentSiblingsField, useParentSiblings } from '@/components/parent-siblings-field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -50,46 +58,22 @@ interface PersonLinkDialogProps {
   onOpenChange: (open: boolean) => void;
   personId: string;
   personName: string;
+  /** Kept for callers; the server decides parent slots now. */
   personSex: 'M' | 'F' | 'U';
   relationType: RelationType;
-  /** Father/mother only: which of the person's families gets the parent. */
-  familyId?: string;
   onLinked?: (linkedPersonId: string) => void;
   /** Optional toast action shown on success — e.g. "Switch to person" on the tree view. */
   successAction?: { label: string; onClick: (linkedPersonId: string) => void };
 }
 
-const RELATION_CONFIG: Record<
-  RelationType,
-  { icon: typeof Heart; label: string; description: string; sexFilter?: 'M' | 'F' }
-> = {
-  spouse: {
-    icon: Heart,
-    label: 'Spouse',
-    description: 'Link an existing person as spouse',
-  },
-  father: {
-    icon: Users,
-    label: 'Father',
-    description: 'Link an existing person as father',
-    sexFilter: 'M',
-  },
-  mother: {
-    icon: Users,
-    label: 'Mother',
-    description: 'Link an existing person as mother',
-    sexFilter: 'F',
-  },
-  child: {
-    icon: Baby,
-    label: 'Child',
-    description: 'Link an existing person as child',
-  },
-  sibling: {
-    icon: Users,
-    label: 'Sibling',
-    description: 'Link an existing person as sibling',
-  },
+// Titles and labels are in messages: persons.relatives and
+// persons.detail.record.relation.
+const RELATION_CONFIG: Record<RelationType, { icon: typeof Heart; sexFilter?: 'M' | 'F' }> = {
+  spouse: { icon: Heart },
+  father: { icon: Users, sexFilter: 'M' },
+  mother: { icon: Users, sexFilter: 'F' },
+  child: { icon: Baby },
+  sibling: { icon: Users },
 };
 
 function getInitials(givenName: string, surname: string): string {
@@ -103,13 +87,22 @@ export function PersonLinkDialog({
   onOpenChange,
   personId,
   personName,
-  personSex,
   relationType,
-  familyId,
   onLinked,
   successAction,
 }: PersonLinkDialogProps) {
   const isMobile = useIsMobile();
+  const t = useTranslations('persons.relatives');
+  const router = useRouter();
+  const tRelation = useTranslations('persons.detail.record.relation');
+  const tSex = useTranslations('persons.detail.record.sexValues');
+  const tDetail = useTranslations('persons.detail');
+  const locale = useLocale();
+  const lifespan = (p: PersonListItem) =>
+    [
+      p.birthDate && tDetail('born', { date: formatGenealogicalDate(p.birthDate, locale) }),
+      p.deathDate && tDetail('died', { date: formatGenealogicalDate(p.deathDate, locale) }),
+    ].filter(Boolean).join(' – ');
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<PersonListItem[]>([]);
   const [searching, setSearching] = useState(false);
@@ -117,8 +110,6 @@ export function PersonLinkDialog({
   const [selected, setSelected] = useState<PersonListItem | null>(null);
 
   const config = RELATION_CONFIG[relationType];
-  const isParent = relationType === 'father' || relationType === 'mother';
-  const parentSiblings = useParentSiblings(open && isParent ? personId : null, familyId);
 
   // Reset when dialog closes
   useEffect(() => {
@@ -167,56 +158,20 @@ export function PersonLinkDialog({
     if (!selected) return;
     setLinking(true);
     try {
+      let loneChildren: LoneChildren[] = [];
       if (relationType === 'spouse') {
-        const res = await fetch('/api/families', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            partner1Id: personId,
-            partner2Id: selected.id,
-          }),
-        });
+        const res = await linkPartners(personId, selected.id);
         if (!res.ok) {
-          toast.error('Failed to link spouse');
+          toast.error(t('linkFailed'));
           return;
         }
-      } else if (relationType === 'father' || relationType === 'mother') {
-        const res = await fetch('/api/families/with-child', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            parentId: selected.id,
-            childId: personId,
-            role: relationType,
-            familyId,
-            siblingIds: parentSiblings.checkedIds,
-          }),
-        });
+        loneChildren = res.loneChildren;
+      } else if (relationType === 'father' || relationType === 'mother' || relationType === 'child') {
+        const res = relationType === 'child'
+          ? await linkParentChild(personId, selected.id)
+          : await linkParentChild(selected.id, personId);
         if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          toast.error(data.error || `Failed to link ${relationType}`);
-          return;
-        }
-        parentSiblings.checkedIds.forEach((id) => personDetailCache.invalidate(id));
-      } else if (relationType === 'child') {
-        const partnerKey = personSex === 'F' ? 'partner2Id' : 'partner1Id';
-        const famRes = await fetch('/api/families', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ [partnerKey]: personId }),
-        });
-        if (!famRes.ok) {
-          toast.error('Failed to create family');
-          return;
-        }
-        const family = await famRes.json();
-        const childRes = await fetch(`/api/families/${family.id}/children`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ personId: selected.id }),
-        });
-        if (!childRes.ok) {
-          toast.error('Failed to link child');
+          toast.error(res.tooManyParents ? t('tooManyParents') : t('linkFailed'));
           return;
         }
       } else if (relationType === 'sibling') {
@@ -227,26 +182,41 @@ export function PersonLinkDialog({
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          toast.error(data.error || 'Failed to link sibling');
+          toast.error(data.error || t('linkFailed'));
           return;
         }
       }
 
       const linkedId = selected.id;
+      const linkedName = `${selected.givenName} ${selected.surname}`.trim();
       toast.success(
-        `Linked ${selected.givenName} ${selected.surname} as ${config.label.toLowerCase()}`,
+        t('linked', { name: linkedName, relation: relationType }),
         successAction
           ? { action: { label: successAction.label, onClick: () => successAction.onClick(linkedId) } }
           : undefined,
       );
+      offerLoneChildren(
+        loneChildren,
+        (id) => (id === personId ? personName : linkedName),
+        {
+          question: (v) => t('loneChildren', v),
+          action: t('loneChildrenAction'),
+          done: (v) => t('loneChildrenDone', v),
+          failed: t('loneChildrenFailed'),
+        },
+        (childIds) => {
+          for (const id of [personId, linkedId, ...childIds]) personDetailCache.invalidate(id);
+          router.refresh();
+        },
+      );
       onOpenChange(false);
       onLinked?.(linkedId);
     } catch {
-      toast.error('Network error');
+      toast.error(t('networkError'));
     } finally {
       setLinking(false);
     }
-  }, [selected, relationType, personId, personSex, familyId, parentSiblings.checkedIds, config.label, onOpenChange, onLinked, successAction]);
+  }, [selected, relationType, personId, personName, onOpenChange, onLinked, successAction, router, t]);
 
   const newPersonHref = `/persons/new?relation=${relationType}&of=${personId}`;
 
@@ -257,7 +227,7 @@ export function PersonLinkDialog({
         <div className="p-4 space-y-4">
           <div className="rounded-lg border bg-muted/30 p-4 space-y-3">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              Confirm relationship
+              {t('confirm')}
             </p>
 
             {/* Visual relationship preview — vertical stack */}
@@ -269,7 +239,7 @@ export function PersonLinkDialog({
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-medium">{personName}</p>
-                  <p className="text-[10px] text-muted-foreground">Current person</p>
+                  <p className="text-[10px] text-muted-foreground">{t('thisPerson')}</p>
                 </div>
               </div>
 
@@ -277,7 +247,7 @@ export function PersonLinkDialog({
               <div className="flex items-center gap-2 pl-6">
                 <div className="h-px flex-1 bg-border" />
                 <span className="text-[10px] font-medium text-primary shrink-0 px-1">
-                  {config.label}
+                  {tRelation(relationType)}
                 </span>
                 <div className="h-px flex-1 bg-border" />
               </div>
@@ -291,9 +261,9 @@ export function PersonLinkDialog({
                   <p className="text-sm font-medium">
                     {selected.givenName} {selected.surname}
                   </p>
-                  {selected.birthDate && (
-                    <p className="text-[10px] text-muted-foreground">
-                      b. {selected.birthDate}
+                  {(selected.birthDate || selected.deathDate) && (
+                    <p className="text-[10px] text-muted-foreground tabular-nums">
+                      {lifespan(selected)}
                     </p>
                   )}
                 </div>
@@ -301,32 +271,32 @@ export function PersonLinkDialog({
             </div>
           </div>
 
-          <ParentSiblingsField {...parentSiblings} personName={personName} />
-
           {/* Actions */}
           <div className="flex gap-2 justify-end">
             <Button
               variant="outline"
               size="sm"
+              className="h-11 flex-1 md:h-8 md:flex-none"
               onClick={() => setSelected(null)}
               disabled={linking}
             >
-              Back
+              {t('back')}
             </Button>
             <Button
               size="sm"
+              className="h-11 flex-1 md:h-8 md:flex-none"
               onClick={handleLink}
-              disabled={linking || !parentSiblings.ready}
+              disabled={linking}
             >
               {linking ? (
                 <>
-                  <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                  Linking...
+                  <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden />
+                  {t('linking')}
                 </>
               ) : (
                 <>
-                  <Link2 className="mr-1.5 size-3.5" />
-                  Confirm Link
+                  <Link2 className="mr-1.5 size-3.5" aria-hidden />
+                  {t('link')}
                 </>
               )}
             </Button>
@@ -337,19 +307,19 @@ export function PersonLinkDialog({
         <Command shouldFilter={false} className="rounded-xl!">
           <CommandInput
             placeholder={
-              config.sexFilter
-                ? `Search ${config.sexFilter === 'M' ? 'male' : 'female'} persons...`
-                : 'Search persons by name...'
+              config.sexFilter === 'M' ? t('searchMen')
+              : config.sexFilter === 'F' ? t('searchWomen')
+              : t('searchPlaceholder')
             }
             value={query}
             onValueChange={setQuery}
           />
-          <CommandList className="max-h-64 md:max-h-72">
+          <CommandList className="max-h-none md:max-h-72">
             {/* Loading state */}
             {searching && (
               <div className="flex items-center justify-center gap-2 py-6 text-muted-foreground">
                 <Loader2 className="size-4 animate-spin" />
-                <span className="text-sm">Searching...</span>
+                <span className="text-sm">{t('searching')}</span>
               </div>
             )}
 
@@ -358,18 +328,13 @@ export function PersonLinkDialog({
               <CommandEmpty>
                 <div className="flex flex-col items-center gap-2 py-2">
                   <Search className="size-8 text-muted-foreground/40" />
-                  <p className="text-sm text-muted-foreground">
-                    No matching persons found
-                  </p>
-                  <Link
-                    href={newPersonHref}
-                    onClick={() => onOpenChange(false)}
-                  >
-                    <Button variant="outline" size="sm" className="mt-1">
-                      <UserPlus className="mr-1.5 size-3.5" />
-                      Create new person
-                    </Button>
-                  </Link>
+                  <p className="text-sm text-muted-foreground">{t('noMatches')}</p>
+                  <Button asChild variant="outline" size="sm" className="mt-1 h-11 md:h-8">
+                    <Link href={newPersonHref} onClick={() => onOpenChange(false)}>
+                      <UserPlus className="mr-1.5 size-3.5" aria-hidden />
+                      {t('addNew')}
+                    </Link>
+                  </Button>
                 </div>
               </CommandEmpty>
             )}
@@ -402,17 +367,15 @@ export function PersonLinkDialog({
                             variant={p.sex === 'M' ? 'default' : 'secondary'}
                             className="text-[10px] px-1.5 py-0 h-4"
                           >
-                            {p.sex === 'M' ? 'Male' : 'Female'}
+                            {tSex(p.sex)}
                           </Badge>
                         )}
                       </div>
                       {(p.birthDate || p.deathDate) && (
                         <div className="flex items-center gap-1 mt-0.5">
                           <CalendarDays className="size-3 text-muted-foreground" />
-                          <span className="text-xs text-muted-foreground">
-                            {p.birthDate && `b. ${p.birthDate}`}
-                            {p.birthDate && p.deathDate && ' – '}
-                            {p.deathDate && `d. ${p.deathDate}`}
+                          <span className="text-xs text-muted-foreground tabular-nums">
+                            {lifespan(p)}
                           </span>
                         </div>
                       )}
@@ -426,12 +389,10 @@ export function PersonLinkDialog({
             {!searching && !query.trim() && (
               <div className="flex flex-col items-center gap-2 py-8 text-muted-foreground">
                 <Search className="size-8 text-muted-foreground/30" />
-                <p className="text-sm">
-                  Type a name to search
-                </p>
+                <p className="text-sm">{t('prompt')}</p>
                 {config.sexFilter && (
                   <p className="text-xs text-muted-foreground/70">
-                    Filtered to {config.sexFilter === 'M' ? 'male' : 'female'} persons
+                    {config.sexFilter === 'M' ? t('filteredMen') : t('filteredWomen')}
                   </p>
                 )}
               </div>
@@ -445,17 +406,19 @@ export function PersonLinkDialog({
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent>
-          <DrawerHeader>
+        {/* Same as the new-relative sheet: taller, and the results scroll
+            inside it instead of running under the keyboard. */}
+        <DrawerContent className="data-[vaul-drawer-direction=bottom]:max-h-[92dvh]">
+          <DrawerHeader className="shrink-0 pb-2">
             <DrawerTitle className="flex items-center gap-2">
-              <config.icon className="size-4" />
-              Link {config.label}
+              <config.icon className="size-4" aria-hidden />
+              {t('linkTitle', { relation: relationType })}
             </DrawerTitle>
-            <DrawerDescription>
-              {config.description}
-            </DrawerDescription>
+            <DrawerDescription>{t('linkDescription')}</DrawerDescription>
           </DrawerHeader>
-          {content}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+            {content}
+          </div>
         </DrawerContent>
       </Drawer>
     );
@@ -469,12 +432,10 @@ export function PersonLinkDialog({
       >
         <DialogHeader className="p-4 pb-0">
           <DialogTitle className="flex items-center gap-2">
-            <config.icon className="size-4" />
-            Link {config.label}
+            <config.icon className="size-4" aria-hidden />
+            {t('linkTitle', { relation: relationType })}
           </DialogTitle>
-          <DialogDescription>
-            {config.description}
-          </DialogDescription>
+          <DialogDescription>{t('linkDescription')}</DialogDescription>
         </DialogHeader>
         {content}
       </DialogContent>

@@ -126,10 +126,71 @@
       "historicalContext": {
         "title": "Historical context",
         "hint": "World events during a person's lifetime."
+      },
+      "claudeConnector": {
+        "title": "Claude connector (MCP)",
+        "hint": "Lets Claude (the app or Claude Code) read your tree and save research."
       }
     },
     "saveFailed": "Failed to update experimental features.",
-    "saved": "Updated."
+    "saved": "Updated.",
+    "connector": {
+      "heading": "Claude connector tokens",
+      "description": "Claude Code uses a token to read your trees and save research here. A token works in every family you belong to, with the role you have there. Revoke it when you stop using it.",
+      "nameLabel": "Name",
+      "expiryLabel": "Expires after",
+      "expiryDays": "{days} days",
+      "promoteLabel": "Allow adding people to the tree",
+      "promoteHint": "Without this, Claude saves sources, facts and factsheets for you to review. With it, Claude may also promote a ready factsheet into a person when you ask it to.",
+      "treeEditLabel": "Allow editing the tree",
+      "treeEditHint": "With this, Claude can create trees, import GEDCOM files, edit and merge people, and undo its own batches of changes. It can only do what your role in each family allows, and every change is logged in Activity. Off by default.",
+      "create": "Create token",
+      "creating": "Creating…",
+      "createFailed": "Could not create the token.",
+      "createdTitle": "Token “{name}” created",
+      "createdHint": "Copy it now. It is not shown again.",
+      "commandLabel": "Run in a terminal to add Ancstra to Claude Code",
+      "tokenLabel": "Token",
+      "copy": "Copy {label}",
+      "copyFailed": "Could not copy to the clipboard.",
+      "done": "Done",
+      "listHeading": "Active tokens",
+      "empty": "No tokens yet.",
+      "loadFailed": "Could not load tokens.",
+      "retry": "Retry",
+      "promoteBadge": "Can add to tree",
+      "treeEditBadge": "Can edit the tree",
+      "expiredBadge": "Expired",
+      "lastUsed": "Last used {date}",
+      "neverUsed": "Never used",
+      "expires": "expires {date}",
+      "revoke": "Revoke",
+      "revokeTitle": "Revoke “{name}”?",
+      "revokeBody": "Claude Code stops working with this token immediately. Research it already saved stays.",
+      "revoked": "Token revoked.",
+      "revokeFailed": "Could not revoke the token.",
+      "cancel": "Cancel",
+      "appHeading": "Claude app (web, desktop and phone)",
+      "appSteps": "In Claude, open Settings → Connectors → Add custom connector, paste this URL, and sign in to Ancstra when asked. No token needed; the connection appears in the list below.",
+      "appUrlLabel": "Connector URL",
+      "codeHeading": "Claude Code (personal token)",
+      "connectedAppBadge": "Connected app"
+    },
+    "preview": {
+      "heading": "Preview",
+      "tagline": "Parts of Ancstra that work but are still changing. Off until you turn them on; you can turn them off again at any time.",
+      "badge": "Preview",
+      "saveFailed": "Could not save. Try again.",
+      "research": {
+        "title": "Research",
+        "hint": "Research workspace, inbox, factsheets and threads, plus the research tabs on each person and the research items in tree menus."
+      },
+      "notice": {
+        "title": "Research is in preview",
+        "body": "The research workspace, inbox, factsheets and threads are still changing, so they are hidden until you turn them on.",
+        "action": "Turn on in Settings"
+      }
+    }
   },
   "profile": {
     "page": {
@@ -416,6 +477,53 @@
       "findagrave": "Cemetery and burial records",
       "web_search": "General web search via SearXNG or Brave",
       "geneanet": "European genealogy database"
+    },
+    "customLinks": {
+      "heading": "Custom links",
+      "tagline": "Add your family's own go-to sites. They appear next to the built-in research links.",
+      "empty": "No custom links yet.",
+      "add": "Add link",
+      "editTitle": "Edit link",
+      "addTitle": "Add custom link",
+      "name": "Name",
+      "namePlaceholder": "e.g. Parish records of Minsk",
+      "urlTemplate": "URL template",
+      "placeholdersHelp": "Available placeholders. Parameters with an empty value are dropped from the URL.",
+      "region": "Region",
+      "category": "Category",
+      "notes": "Notes (optional)",
+      "preview": "Preview for Ivan Ivanov, 1890, Minsk",
+      "save": "Save",
+      "cancel": "Cancel",
+      "edit": "Edit",
+      "delete": "Delete",
+      "deleteTitle": "Delete this link?",
+      "deleteDescription": "“{name}” will be removed for everyone in this family.",
+      "saved": "Link saved",
+      "deleted": "Link deleted",
+      "saveFailed": "Couldn't save the link",
+      "deleteFailed": "Couldn't delete the link",
+      "loadFailed": "Couldn't load custom links",
+      "readOnly": "You don't have permission to change custom links.",
+      "regions": {
+        "by-lt": "Belarus / Lithuania",
+        "ru-ua": "Russia / Ukraine",
+        "pl": "Poland",
+        "global": "Global / Western",
+        "web": "Web search"
+      },
+      "categoriesList": {
+        "nobility": "Nobility",
+        "vital": "Vital records",
+        "military": "Military",
+        "repression": "Repression victims",
+        "archives": "Archives",
+        "trees": "Family trees",
+        "cemeteries": "Cemeteries",
+        "jewish": "Jewish records",
+        "forum": "Forums",
+        "web": "Web search"
+      }
     }
   }
 }

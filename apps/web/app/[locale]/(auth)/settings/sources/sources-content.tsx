@@ -1,12 +1,13 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { useProviders } from '@/lib/settings/providers-client';
+import { useProviders, type SearchProvider } from '@/lib/settings/providers-client';
 import { WorkerStatus } from '@/components/settings/worker-status';
 import { ProviderCard } from '@/components/settings/provider-card';
 import { Button } from '@/components/ui/button';
 import { Loader2, RefreshCw } from 'lucide-react';
 import { SettingsMobileHeader } from '@/components/settings/settings-mobile-header';
+import { CustomLinksSection } from '@/components/settings/custom-links-section';
 
 const CATEGORIES = [
   { id: 'databases', color: 'bg-emerald-500', providerIds: ['familysearch', 'nara', 'wikitree', 'openarchives'] },
@@ -15,12 +16,12 @@ const CATEGORIES = [
   { id: 'webCommunity', color: 'bg-violet-500', providerIds: ['web_search', 'geneanet'] },
 ] as const;
 
-export function SearchSourcesContent() {
+export function SearchSourcesContent({ initialProviders }: { initialProviders?: SearchProvider[] }) {
   const tPage = useTranslations('settings.sources.page');
   const tCats = useTranslations('settings.sources.categories');
   const tNav = useTranslations('settings.nav.items');
   const tAdmin = useTranslations('admin.audit');
-  const { providers, isLoading, error, mutate } = useProviders();
+  const { providers, isLoading, error, mutate } = useProviders(initialProviders);
 
   if (isLoading) {
     return (
@@ -101,6 +102,8 @@ export function SearchSourcesContent() {
           </div>
         );
       })}
+
+      <CustomLinksSection />
     </div>
   );
 }

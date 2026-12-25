@@ -13,7 +13,8 @@ dist/
 # Sentry Config File
 .env.sentry-build-plugin
 
-# Dev screenshots & Playwright MCP logs
+# Dev screenshots (keep them in /screenshots/) & Playwright MCP logs
+/screenshots/
 *.png
 .playwright-mcp/
 
@@ -37,3 +38,6 @@ coverage/
 
 # CI build logs (root-level captured stdout)
 /build*.log
+
+# Playwright e2e throwaway database
+tests/.e2e-data/

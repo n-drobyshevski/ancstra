@@ -74,7 +74,7 @@ beforeEach(() => {
       title TEXT NOT NULL,
       url TEXT,
       snippet TEXT,
-      full_text TEXT,
+      full_text TEXT, excerpt_hash TEXT, locator TEXT, source_kind TEXT, derived_from_item_id TEXT,
       notes TEXT,
       archived_html_path TEXT,
       screenshot_path TEXT,
@@ -101,10 +101,12 @@ beforeEach(() => {
       fact_value TEXT NOT NULL,
       fact_date_sort INTEGER,
       research_item_id TEXT REFERENCES research_items(id),
-      source_citation_id TEXT REFERENCES source_citations(id),
+      source_citation_id TEXT REFERENCES source_citations(id), quote TEXT,
       factsheet_id TEXT,
       accepted INTEGER,
       confidence TEXT NOT NULL DEFAULT 'medium',
+      contested INTEGER NOT NULL DEFAULT 0,
+      provenance TEXT NOT NULL DEFAULT 'derived',
       extraction_method TEXT NOT NULL DEFAULT 'manual',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
@@ -184,6 +186,7 @@ describe('Research Facts CRUD queries', () => {
       factDateSort: 18500315,
       confidence: 'high',
       extractionMethod: 'manual',
+      provenance: 'user_inference',
     });
 
     expect(result.id).toBeDefined();
@@ -201,18 +204,21 @@ describe('Research Facts CRUD queries', () => {
       factType: 'death_date',
       factValue: '1920-11-01',
       factDateSort: 19201101,
+      provenance: 'user_inference',
     });
     await createFact(db as any, {
       personId: 'person-1',
       factType: 'birth_date',
       factValue: '1850-03-15',
       factDateSort: 18500315,
+      provenance: 'user_inference',
     });
     await createFact(db as any, {
       personId: 'person-1',
       factType: 'marriage_date',
       factValue: '1875-06-20',
       factDateSort: 18750620,
+      provenance: 'user_inference',
     });
 
     // Different person -- should not appear
@@ -221,6 +227,7 @@ describe('Research Facts CRUD queries', () => {
       factType: 'birth_date',
       factValue: '1855-01-01',
       factDateSort: 18550101,
+      provenance: 'user_inference',
     });
 
     const facts = await getFactsByPerson(db as any, 'person-1');
@@ -237,12 +244,14 @@ describe('Research Facts CRUD queries', () => {
       factType: 'residence',
       factValue: 'New York, NY',
       researchItemId: 'item-1',
+      provenance: 'derived',
     });
     await createFact(db as any, {
       personId: 'person-1',
       factType: 'occupation',
       factValue: 'Farmer',
       researchItemId: 'item-1',
+      provenance: 'derived',
     });
     // Different item -- should not appear
     await createFact(db as any, {
@@ -250,6 +259,7 @@ describe('Research Facts CRUD queries', () => {
       factType: 'birth_date',
       factValue: '1850-03-15',
       researchItemId: 'item-2',
+      provenance: 'derived',
     });
 
     const facts = await getFactsByResearchItem(db as any, 'item-1');
@@ -263,6 +273,7 @@ describe('Research Facts CRUD queries', () => {
       factType: 'birth_place',
       factValue: 'Boston, MA',
       confidence: 'low',
+      provenance: 'user_inference',
     });
 
     // ms-resolution updatedAt collides on fast CI; force a tick gap.
@@ -284,6 +295,7 @@ describe('Research Facts CRUD queries', () => {
       personId: 'person-1',
       factType: 'occupation',
       factValue: 'Blacksmith',
+      provenance: 'user_inference',
     });
 
     await deleteFact(db as any, created.id);

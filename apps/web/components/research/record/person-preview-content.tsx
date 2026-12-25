@@ -9,7 +9,9 @@ import {
   Clock,
   ExternalLink,
 } from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
 import type { PersonDetail } from '@ancstra/shared';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { Avatar, AvatarFallback, AvatarBadge } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -48,6 +50,9 @@ function PreviewSkeleton() {
 }
 
 export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewContentProps) {
+  const t = useTranslations('persons.preview');
+  const tRecord = useTranslations('persons.detail.record');
+  const locale = useLocale();
   const [person, setPerson] = useState<PersonDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [notesExpanded, setNotesExpanded] = useState(false);
@@ -83,7 +88,7 @@ export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewCont
   if (!person) {
     return (
       <div className="flex flex-col items-center gap-2 p-8 text-muted-foreground">
-        <p className="text-sm">Could not load person details.</p>
+        <p className="text-sm">{t('loadFailed')}</p>
       </div>
     );
   }
@@ -98,9 +103,9 @@ export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewCont
   const displayedNotes = notesExpanded ? person.notes : notesLines.slice(0, 3).join('\n');
 
   const relCounts = [
-    person.parents.length > 0 && `${person.parents.length} parent${person.parents.length > 1 ? 's' : ''}`,
-    person.spouses.length > 0 && `${person.spouses.length} spouse${person.spouses.length > 1 ? 's' : ''}`,
-    person.children.length > 0 && `${person.children.length} ${person.children.length > 1 ? 'children' : 'child'}`,
+    person.parents.length > 0 && t('parents', { count: person.parents.length }),
+    person.spouses.length > 0 && t('spouses', { count: person.spouses.length }),
+    person.children.length > 0 && t('children', { count: person.children.length }),
   ].filter(Boolean);
 
   const eventCount = person.events.length;
@@ -123,11 +128,11 @@ export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewCont
           <h3 className="text-base font-semibold leading-tight truncate">{fullName}</h3>
           <div className="flex items-center gap-1.5 mt-0.5">
             <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4">
-              {person.sex === 'M' ? 'Male' : person.sex === 'F' ? 'Female' : 'Unknown'}
+              {tRecord(`sexValues.${person.sex}`)}
             </Badge>
             {person.isLiving && (
               <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-green-500/50 text-green-600">
-                Living
+                {tRecord('living', { sex: person.sex })}
               </Badge>
             )}
           </div>
@@ -141,14 +146,14 @@ export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewCont
         <div className="p-4 space-y-2.5">
           {hasBirth && (
             <div className="flex gap-3 border-l-2 border-primary/20 pl-3 text-sm">
-              <span className="w-10 shrink-0 pt-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Born
+              <span className="w-20 shrink-0 pt-0.5 text-xs font-medium text-muted-foreground">
+                {tRecord('born', { sex: person.sex })}
               </span>
               <div className="flex flex-wrap gap-x-3 gap-y-1 text-foreground/80">
                 {person.birthDate && (
                   <span className="inline-flex items-center gap-1">
                     <CalendarDays className="size-3 text-muted-foreground" />
-                    {person.birthDate}
+                    {formatGenealogicalDate(person.birthDate, locale)}
                   </span>
                 )}
                 {person.birthPlace && (
@@ -162,14 +167,14 @@ export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewCont
           )}
           {hasDeath && (
             <div className="flex gap-3 border-l-2 border-primary/20 pl-3 text-sm">
-              <span className="w-10 shrink-0 pt-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                Died
+              <span className="w-20 shrink-0 pt-0.5 text-xs font-medium text-muted-foreground">
+                {tRecord('died', { sex: person.sex })}
               </span>
               <div className="flex flex-wrap gap-x-3 gap-y-1 text-foreground/80">
                 {person.deathDate && (
                   <span className="inline-flex items-center gap-1">
                     <CalendarDays className="size-3 text-muted-foreground" />
-                    {person.deathDate}
+                    {formatGenealogicalDate(person.deathDate, locale)}
                   </span>
                 )}
                 {person.deathPlace && (
@@ -200,7 +205,7 @@ export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewCont
           {eventCount > 0 && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Clock className="size-3.5 shrink-0" />
-              <span>{eventCount} life event{eventCount > 1 ? 's' : ''}</span>
+              <span>{t('events', { count: eventCount })}</span>
             </div>
           )}
         </div>
@@ -212,7 +217,7 @@ export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewCont
           <Separator />
           <div className="p-4">
             <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground mb-1.5">
-              Notes
+              {tRecord('notes')}
             </p>
             <p className="text-sm text-foreground/80 whitespace-pre-wrap leading-relaxed">
               {displayedNotes}
@@ -221,9 +226,9 @@ export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewCont
               <button
                 type="button"
                 onClick={() => setNotesExpanded(!notesExpanded)}
-                className="mt-1 text-xs text-primary hover:underline"
+                className="mt-1 -ml-1 h-9 px-1 text-xs text-primary hover:underline"
               >
-                {notesExpanded ? 'Show less' : 'Show more'}
+                {notesExpanded ? t('showLess') : t('showMore')}
               </button>
             )}
           </div>
@@ -232,12 +237,12 @@ export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewCont
 
       {/* Footer */}
       <div className="mt-auto p-4 pt-2">
-        <Link href={`/persons/${personId}`} onClick={onNavigate}>
-          <Button variant="default" size="sm" className="w-full">
-            Open full record
-            <ExternalLink className="ml-1.5 size-3.5" />
-          </Button>
-        </Link>
+        <Button asChild variant="default" size="sm" className="h-11 w-full md:h-8">
+          <Link href={`/persons/${personId}`} onClick={onNavigate}>
+            {t('open')}
+            <ExternalLink className="ml-1.5 size-3.5" aria-hidden />
+          </Link>
+        </Button>
       </div>
     </div>
   );

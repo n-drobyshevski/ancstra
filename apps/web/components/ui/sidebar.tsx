@@ -8,6 +8,7 @@ import { Slot } from "radix-ui"
 // shadcn copy-paste keeps working unchanged.
 import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
+import { useBelowMd } from "@/lib/device/form-factor"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Separator } from "@/components/ui/separator"
@@ -54,6 +55,10 @@ function useSidebar() {
 
   return context
 }
+
+const subscribeNoop = () => () => {}
+const getTrue = () => true
+const getFalse = () => false
 
 function SidebarProvider({
   defaultOpen = true,
@@ -297,6 +302,7 @@ function Sidebar({
   side = "left",
   variant = "sidebar",
   collapsible = "offcanvas",
+  mobile = "sheet",
   className,
   children,
   dir,
@@ -305,6 +311,9 @@ function Sidebar({
   side?: "left" | "right"
   variant?: "sidebar" | "floating" | "inset"
   collapsible?: "offcanvas" | "icon" | "none"
+  /** "none": render nothing on phones, the caller provides its own mobile
+   *  navigation (Ancstra: the bottom bar's "More" sheet). */
+  mobile?: "sheet" | "none"
 }) {
   const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
   // Destructured at render top so React Compiler doesn't see member access
@@ -316,6 +325,17 @@ function Sidebar({
     onPointerUp: onSwipePointerUp,
     onPointerCancel: onSwipePointerCancel,
   } = useSwipeToClose(setOpenMobile, side)
+  // The sidebar often sits in a Suspense boundary that hydrates after the
+  // provider has mounted and already knows it is on a phone. The server
+  // always renders the desktop markup (hidden below md), so a late boundary
+  // must hydrate that same markup first: during hydration this reads the
+  // server snapshot (false) and only then switches to the mobile drawer.
+  const hydrated = React.useSyncExternalStore(subscribeNoop, getTrue, getFalse)
+  // Under a FormFactorProvider the server already guessed the width from the
+  // user agent, so a phone skips the hidden desktop markup altogether.
+  const belowMd = useBelowMd()
+
+  if (mobile === "none" && belowMd === true) return null
 
   if (collapsible === "none") {
     return (
@@ -332,7 +352,9 @@ function Sidebar({
     )
   }
 
-  if (isMobile) {
+  if (isMobile && hydrated && mobile === "none") return null
+
+  if (isMobile && hydrated) {
     return (
       <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
         <SheetContent

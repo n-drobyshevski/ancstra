@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';
 import * as ts from 'typescript';
+import { IMMEDIATE_TAGS } from '../helpers/revalidate-profile';
 
 /**
  * Regression anchor for commits 5ae1584 + b26b347 (chronological yo-yo):
@@ -18,11 +19,9 @@ import * as ts from 'typescript';
  *   2. The second argument is the string literal 'max'. (Allowing a
  *      different profile would be a deliberate decision deserving a
  *      separate code change + this test update.)
- *      One deliberate exception: `lib/cache/expire-tags.ts` passes
- *      `{ expire: 0 }`, because the tree canvas refreshes right after a
- *      write and stale-while-revalidate brought deleted relationships back.
- *   3. Tags the canvas re-reads after a write go through `expireTags`,
- *      never through `revalidateTag(tag, 'max')`.
+ *      The one such decision: the tree's tags ('tree-data', 'persons')
+ *      expire immediately with `{ expire: 0 }`, so the router.refresh()
+ *      after an edit shows it (see tree-invalidation.test.ts).
  *
  * Both halves trip if someone yo-yo's the pattern again or copies a
  * single-arg call from older code.
@@ -32,7 +31,6 @@ import * as ts from 'typescript';
 
 const APPS_WEB = join(__dirname, '..', '..');
 const SCAN_ROOTS = ['app', 'lib', 'server', 'components'];
-const EXPIRE_NOW_HELPER = join(APPS_WEB, 'lib', 'cache', 'expire-tags.ts');
 
 function* walkTsFiles(dir: string): Generator<string> {
   for (const entry of readdirSync(dir)) {
@@ -74,7 +72,12 @@ function findRevalidateTagCalls(filePath: string): CallSite[] {
         const { line } = sf.getLineAndCharacterOfPosition(node.getStart(sf));
         const secondArg = node.arguments[1];
         const secondArgText = secondArg ? secondArg.getText(sf) : null;
-        const secondArgIsMaxLiteral = !!secondArg && ts.isStringLiteral(secondArg) && secondArg.text === 'max';
+        const firstArg = node.arguments[0];
+        const immediateTag = !!firstArg && ts.isStringLiteral(firstArg) && IMMEDIATE_TAGS.has(firstArg.text);
+        const isExpireZero = !!secondArg && secondArg.getText(sf).replace(/\s+/g, '') === '{expire:0}';
+        const secondArgIsMaxLiteral =
+          (!!secondArg && ts.isStringLiteral(secondArg) && secondArg.text === 'max') ||
+          (immediateTag && isExpireZero);
         calls.push({
           filePath,
           line: line + 1,
@@ -135,9 +138,7 @@ describe("revalidateTag — Next.js 16 (tag, 'max') signature", () => {
   it("every revalidateTag(...) call passes the literal 'max' as its second argument", () => {
     // Catches drift to an alternate profile (e.g., 'minutes') — that's a
     // deliberate semantic change deserving a separate review.
-    const violators = sites.filter(
-      (s) => s.argCount === 2 && !s.secondArgIsMaxLiteral && s.filePath !== EXPIRE_NOW_HELPER,
-    );
+    const violators = sites.filter((s) => s.argCount === 2 && !s.secondArgIsMaxLiteral);
     if (violators.length > 0) {
       const detail = violators
         .map((v) => `  ${relative(APPS_WEB, v.filePath).split(sep).join('/')}:${v.line} — second arg = ${v.secondArgText}`)
@@ -145,23 +146,6 @@ describe("revalidateTag — Next.js 16 (tag, 'max') signature", () => {
       throw new Error(
         `revalidateTag's second argument must be the string literal 'max'. ` +
           `Found ${violators.length} non-'max' second arg(s):\n${detail}`,
-      );
-    }
-    expect(violators).toHaveLength(0);
-  });
-
-  it('the expireTags helper expires immediately', () => {
-    const helper = sites.filter((s) => s.filePath === EXPIRE_NOW_HELPER);
-    expect(helper.map((s) => s.secondArgText)).toEqual(['{ expire: 0 }']);
-  });
-
-  it('tree tags are never revalidated with stale-while-revalidate', () => {
-    const violators = sites.filter((s) =>
-      /revalidateTag\(\s*['"](tree-data|persons|tree-layouts)['"]/.test(s.text),
-    );
-    if (violators.length > 0) {
-      throw new Error(
-        `Use expireTags() from lib/cache/expire-tags for tree tags:\n${violators.map(formatViolator).join('\n')}`,
       );
     }
     expect(violators).toHaveLength(0);

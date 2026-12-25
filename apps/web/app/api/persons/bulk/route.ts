@@ -3,8 +3,7 @@ import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
 import { resolveScope, RESOLVE_SCOPE_HARD_CAP } from '@/lib/persons/resolve-scope';
-import { bulkDeletePersons } from '@/lib/persons/bulk-delete';
-import { expireTags } from '@/lib/cache/expire-tags';
+import { deletePersons } from '@/lib/persons/bulk-delete';
 
 const PersonsFiltersSchema = z.object({
   q: z.string().default(''),
@@ -86,15 +85,17 @@ export async function POST(request: Request) {
       return NextResponse.json({ affected: 0 });
     }
 
-    const { affected } = await bulkDeletePersons(familyDb, ids);
+    const { affected } = await deletePersons(familyDb, ids);
 
     // Cache invalidation: broad tags cover all per-person entries
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('persons-list', 'max');
-    expireTags('tree-data', 'persons');
+    revalidateTag('tree-data', { expire: 0 });
     revalidateTag('dashboard-stats', 'max');
 
-    // Single audit log entry per bulk op (Q4)
-    await logAndInvalidate(centralDb, ctx, {
+    // Single audit log entry per bulk op (Q4). Nothing deleted (all ids
+    // already gone) is not an event worth a line in the activity feed.
+    if (affected > 0) await logAndInvalidate(centralDb, ctx, {
       action: 'persons_bulk_deleted',
       summary: `Deleted ${affected} ${affected === 1 ? 'person' : 'persons'}`,
       entityType: 'person',

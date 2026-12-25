@@ -8,6 +8,7 @@ import type {
 import type { WebSearchAdapter } from './types';
 import { SearXNGAdapter } from './searxng';
 import { BraveSearchAdapter } from './brave';
+import { buildGenealogyQuery } from './query';
 
 export class WebSearchProvider implements SearchProvider {
   readonly id = 'web_search';
@@ -44,23 +45,7 @@ export class WebSearchProvider implements SearchProvider {
    * Build a genealogy-focused search query string.
    */
   buildGenealogyQuery(query: SearchRequest): string {
-    const parts: string[] = [];
-
-    // Build the name portion in quotes for exact matching
-    const nameParts = [query.givenName, query.surname].filter(Boolean);
-    if (nameParts.length > 0) {
-      parts.push(`"${nameParts.join(' ')}"`);
-    }
-
-    parts.push('genealogy');
-
-    if (query.birthYear) parts.push(String(query.birthYear));
-    if (query.deathYear) parts.push(String(query.deathYear));
-    if (query.location) parts.push(query.location);
-    if (query.birthPlace) parts.push(query.birthPlace);
-    if (query.freeText) parts.push(query.freeText);
-
-    return parts.join(' ').trim();
+    return buildGenealogyQuery(query);
   }
 
   private mapResult(result: {
@@ -94,15 +79,20 @@ export class WebSearchProvider implements SearchProvider {
  * Returns null if neither is configured.
  */
 export function createWebSearchProvider(): WebSearchProvider | null {
-  const searxngUrl = process.env['SEARXNG_URL'];
-  if (searxngUrl) {
-    return new WebSearchProvider(new SearXNGAdapter(searxngUrl));
-  }
+  const adapter = createWebSearchAdapter();
+  return adapter ? new WebSearchProvider(adapter) : null;
+}
 
-  const braveApiKey = process.env['BRAVE_API_KEY'];
-  if (braveApiKey) {
-    return new WebSearchProvider(new BraveSearchAdapter(braveApiKey));
-  }
+/** The adapter behind `createWebSearchProvider`, for wrappers such as DomainSearchProvider. */
+export function createWebSearchAdapter(): WebSearchAdapter | null {
+  // Trim: values copied from a dashboard or `vercel env pull` can carry a
+  // trailing newline, which turns every request URL invalid and, since
+  // search() swallows errors, shows up only as "no results".
+  const searxngUrl = process.env['SEARXNG_URL']?.trim().replace(/\/+$/, '');
+  if (searxngUrl) return new SearXNGAdapter(searxngUrl);
+
+  const braveApiKey = process.env['BRAVE_API_KEY']?.trim();
+  if (braveApiKey) return new BraveSearchAdapter(braveApiKey);
 
   return null;
 }

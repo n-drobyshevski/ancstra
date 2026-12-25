@@ -10,20 +10,13 @@ export const PERSON_MUTATION_TAGS = ['persons', 'tree-data', 'dashboard'] as con
  * form action.
  */
 export const createRelatedPersonSchema = createPersonSchema.extend({
+  // The form action receives FormData, where a boolean arrives as the string
+  // "true"/"false" (or a checkbox's "on"). Accept those next to real booleans
+  // so the tRPC procedure and the form action share one schema.
+  isLiving: z.preprocess(
+    (v) => (typeof v === 'string' ? v === 'true' || v === 'on' : v),
+    z.boolean(),
+  ),
   relation: z.string().nullable().optional(),
   ofPersonId: z.string().nullable().optional(),
-  /** Father/mother only: siblings who get the same new parent. Default: all
-   *  who have no parents yet. */
-  siblingIds: z.array(z.string()).optional(),
-});
-
-/** The same data posted by a plain HTML form, where every value is text. */
-export const createRelatedPersonFormSchema = createRelatedPersonSchema.extend({
-  /** A switch posts "on", or nothing when it is off. */
-  isLiving: z.preprocess((v) => v === 'on' || v === 'true' || v === true, z.boolean()),
-  /** Comma-separated, so that "nobody" is an empty value and not a missing one. */
-  siblingIds: z.preprocess(
-    (v) => (typeof v === 'string' ? v.split(',').filter(Boolean) : v),
-    z.array(z.string()).optional(),
-  ),
 });

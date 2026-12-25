@@ -21,9 +21,10 @@ export interface TestResult {
   message?: string;
 }
 
-export function useProviders() {
-  const [providers, setProviders] = useState<SearchProvider[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+/** `initial` comes from the server page; without it the hook fetches on mount. */
+export function useProviders(initial?: SearchProvider[]) {
+  const [providers, setProviders] = useState<SearchProvider[]>(initial ?? []);
+  const [isLoading, setIsLoading] = useState(!initial);
   const [error, setError] = useState<string | null>(null);
 
   const fetchProviders = useCallback(async () => {
@@ -41,9 +42,10 @@ export function useProviders() {
     }
   }, []);
 
+  const hasInitial = initial !== undefined;
   useEffect(() => {
-    fetchProviders();
-  }, [fetchProviders]);
+    if (!hasInitial) fetchProviders();
+  }, [fetchProviders, hasInitial]);
 
   return { providers, isLoading, error, mutate: fetchProviders };
 }

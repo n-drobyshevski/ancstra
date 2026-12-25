@@ -3,14 +3,15 @@
   "brand": "Ancstra",
   "header": {
     "search": "Поиск",
-    "defaultTitle": "Ancstra",
-    "familyPickerFallback": "Выбрать семью"
+    "breadcrumb": "Расположение",
+    "toggleSidebar": "Показать или скрыть боковую панель"
   },
   "items": {
     "dashboard": "Панель",
     "people": "Люди",
     "tree": "Древо",
     "research": "Исследование",
+    "inbox": "Входящие",
     "factsheets": "Карточки фактов",
     "threads": "Темы исследований",
     "importExport": "Импорт / Экспорт",
@@ -36,7 +37,8 @@
   },
   "mobileDock": {
     "ariaLabel": "Основная навигация",
-    "more": "Ещё"
+    "more": "Ещё",
+    "moreDescription": "Исследования, данные, настройки и справка"
   },
   "fab": {
     "actions": {
@@ -51,5 +53,15 @@
       "dismiss": "Не сейчас",
       "dismissAriaLabel": "Скрыть приглашение установить"
     }
+  },
+  "familySwitcher": {
+    "triggerLabel": "Семейное древо: {name}. Сменить семью",
+    "switching": "Открываем {name}…",
+    "search": "Найти семью…",
+    "empty": "Семья не найдена.",
+    "heading": "Ваши семьи",
+    "current": "Текущая семья",
+    "settings": "Настройки семьи",
+    "create": "Новое семейное древо"
   }
 }

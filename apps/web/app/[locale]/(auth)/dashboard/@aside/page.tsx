@@ -1,28 +1,20 @@
-import { Suspense } from 'react';
 import { setRequestLocale } from 'next-intl/server';
 import { getAuthContext } from '@/lib/auth/context';
-import { getCachedStatCards } from '@/lib/cache/dashboard';
+import {
+  getCachedBirthDatePrecision,
+  getCachedTreeOverview,
+  getCachedUpcomingAnniversaries,
+} from '@/lib/cache/dashboard-overview';
 import { isDashboardV2Enabled } from '@/lib/flags/dashboard-v2';
 import type { Locale } from '@/i18n/routing';
-import { QualityWidget } from '@/components/dashboard/quality-widget';
-import { RecentActivity } from '@/components/dashboard/recent-activity';
-import { WhatsNewMilestones } from '@/components/dashboard/whats-new-milestones';
-import { QualityWidgetSkeleton } from '@/components/skeletons/quality-widget-skeleton';
-import { RecentActivitySkeleton } from '@/components/skeletons/recent-activity-skeleton';
+import { ComingUpSection } from '@/components/dashboard/tree-overview';
+
+const ANNIVERSARY_WINDOW_DAYS = 14;
 
 /**
- * @aside slot — Phase 4.
- *
- * Composition by effective role:
- *   - Owner / Admin / Editor → QualityWidget + RecentActivity (unchanged from
- *     prior phases).
- *   - Viewer → WhatsNewMilestones + RecentActivity. Quality is hidden for
- *     viewers because they can't act on it; the activity feed becomes the
- *     primary "what changed?" surface, supplemented by a weekly rollup of
- *     concrete data milestones.
- *
- * Suppressed by the layout when totalPersons===0; we still short-circuit
- * defensively in case the layout's gate ever loosens.
+ * @aside slot — the next two weeks as a calendar strip, with birth and death
+ * anniversaries marked. When nothing falls in the window and most birth
+ * dates are year-only, it says so: those can never appear here.
  */
 export default async function AsideSlot({
   params,
@@ -35,28 +27,23 @@ export default async function AsideSlot({
 
   const ctx = await getAuthContext();
   if (!ctx) return null;
-  const { totalPersons } = await getCachedStatCards(ctx.dbFilename);
-  if (totalPersons === 0) return null;
+  const overview = await getCachedTreeOverview(ctx.dbFilename);
+  if (overview.total === 0) return null;
 
-  if (ctx.role === 'viewer') {
-    return (
-      <>
-        <WhatsNewMilestones dbFilename={ctx.dbFilename} />
-        <Suspense fallback={<RecentActivitySkeleton />}>
-          <RecentActivity familyId={ctx.familyId} />
-        </Suspense>
-      </>
-    );
-  }
+  // Calendar day in UTC; the cache key rolls over with it.
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const [anniversaries, { totalBirths, yearOnlyBirths }] = await Promise.all([
+    getCachedUpcomingAnniversaries(ctx.dbFilename, todayIso, ANNIVERSARY_WINDOW_DAYS),
+    getCachedBirthDatePrecision(ctx.dbFilename),
+  ]);
 
   return (
-    <>
-      <Suspense fallback={<QualityWidgetSkeleton />}>
-        <QualityWidget dbFilename={ctx.dbFilename} />
-      </Suspense>
-      <Suspense fallback={<RecentActivitySkeleton />}>
-        <RecentActivity familyId={ctx.familyId} />
-      </Suspense>
-    </>
+    <ComingUpSection
+      anniversaries={anniversaries}
+      todayIso={todayIso}
+      days={ANNIVERSARY_WINDOW_DAYS}
+      yearOnlyBirths={yearOnlyBirths}
+      totalBirths={totalBirths}
+    />
   );
 }

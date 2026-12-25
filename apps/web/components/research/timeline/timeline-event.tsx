@@ -1,9 +1,12 @@
 'use client';
 
-import { AlertTriangle, Pencil, Trash2 } from 'lucide-react';
+import { AlertTriangle, Pencil, Trash2, Flag } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { ConfidenceChip } from '@/components/confidence/confidence-chip';
+import type { Confidence } from '@ancstra/db';
 
 const EVENT_DOT_COLORS: Record<string, string> = {
   birth: 'border-green-500 bg-green-500/20',
@@ -19,14 +22,21 @@ const EVENT_DOT_COLORS: Record<string, string> = {
   baptism: 'border-indigo-400 bg-indigo-400/20',
 };
 
-const CONFIDENCE_BADGE: Record<
-  string,
-  { label: string; variant: 'default' | 'secondary' | 'destructive' }
-> = {
-  high: { label: 'High', variant: 'default' },
-  medium: { label: 'Medium', variant: 'secondary' },
-  low: { label: 'Low', variant: 'destructive' },
-};
+/**
+ * Event types have names in tree.detail.timeline.types; research facts can
+ * carry any type, so anything else is shown as written ("military_rank" →
+ * "Military rank").
+ */
+export function useEventTypeLabel() {
+  const tTypes = useTranslations('tree.detail.timeline.types');
+  return (type: string) => {
+    // A string from the database: check it's a known type before using it as a key.
+    const key = type.toLowerCase() as Parameters<typeof tTypes>[0];
+    if (tTypes.has(key)) return tTypes(key);
+    const words = type.replace(/[_-]+/g, ' ').trim();
+    return words.charAt(0).toUpperCase() + words.slice(1);
+  };
+}
 
 interface TimelineEventProps {
   date: string | null;
@@ -40,8 +50,12 @@ interface TimelineEventProps {
   entrySource?: 'event' | 'fact';
   /** If true, show edit/delete action buttons */
   editable?: boolean;
+  /** True when the underlying row has been marked contested */
+  contested?: boolean;
   onEdit?: () => void;
   onDelete?: () => void;
+  /** When provided, surface a Dispute button (only useful for event rows). */
+  onDispute?: () => void;
 }
 
 export function TimelineEvent({
@@ -54,11 +68,14 @@ export function TimelineEvent({
   isLast,
   entrySource = 'fact',
   editable,
+  contested,
   onEdit,
   onDelete,
+  onDispute,
 }: TimelineEventProps) {
-  const conf = CONFIDENCE_BADGE[confidence] ?? CONFIDENCE_BADGE.medium;
   const isEvent = entrySource === 'event';
+  const t = useTranslations('persons.detail.timeline');
+  const typeLabel = useEventTypeLabel()(factType);
 
   return (
     <div className="group relative flex gap-4 pb-6 last:pb-0 -mx-2 px-2 rounded-lg transition-colors duration-150 hover:bg-muted/30">
@@ -87,16 +104,37 @@ export function TimelineEvent({
           <p className="text-xs font-medium text-muted-foreground">{date}</p>
         )}
         <div className="flex items-center gap-2">
-          <p className="text-sm font-semibold capitalize">{factType}</p>
-          {editable && (
-            <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-              <Button variant="ghost" size="icon" className="size-6" onClick={onEdit}>
-                <Pencil className="size-3" />
-              </Button>
-              <Button variant="ghost" size="icon" className="size-6 text-destructive" onClick={onDelete}>
-                <Trash2 className="size-3" />
-              </Button>
+          <p className="text-sm font-semibold">{typeLabel}</p>
+          {(editable || onDispute) && (
+            <div className="flex gap-1 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
+              {editable && (
+                <>
+                  <Button variant="ghost" size="icon" className="size-9 md:size-6" onClick={onEdit} aria-label={t('edit', { type: typeLabel })}>
+                    <Pencil className="size-3.5 md:size-3" aria-hidden />
+                  </Button>
+                  <Button variant="ghost" size="icon" className="size-9 text-destructive md:size-6" onClick={onDelete} aria-label={t('delete', { type: typeLabel })}>
+                    <Trash2 className="size-3.5 md:size-3" aria-hidden />
+                  </Button>
+                </>
+              )}
+              {onDispute && !contested && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-9 text-amber-500 hover:text-amber-400 md:size-6"
+                  onClick={onDispute}
+                  title={t('dispute', { type: typeLabel })}
+                  aria-label={t('dispute', { type: typeLabel })}
+                >
+                  <Flag className="size-3.5 md:size-3" aria-hidden />
+                </Button>
+              )}
             </div>
+          )}
+          {contested && (
+            <Badge variant="destructive" className="text-[10px]">
+              {t('disputed')}
+            </Badge>
           )}
         </div>
         <p className="text-sm text-foreground/80">{factValue}</p>
@@ -108,12 +146,10 @@ export function TimelineEvent({
           )}
           {isEvent && (
             <Badge variant="outline" className="text-[10px] border-blue-500/50 text-blue-600">
-              Event
+              {t('eventBadge')}
             </Badge>
           )}
-          <Badge variant={conf.variant} className="text-[10px]">
-            {conf.label}
-          </Badge>
+          <ConfidenceChip band={(confidence as Confidence) ?? 'unknown'} />
         </div>
       </div>
     </div>

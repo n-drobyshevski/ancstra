@@ -165,5 +165,77 @@
     "personsAdded": "{count, plural, =1 {Добавлен 1 человек} few {Добавлено # человека} many {Добавлено # человек} other {Добавлено # человек}}",
     "eventsAdded": "{count, plural, =1 {Записано 1 событие} few {Записано # события} many {Записано # событий} other {Записано # событий}}",
     "sourcesAdded": "{count, plural, =1 {Указан 1 источник} few {Указано # источника} many {Указано # источников} other {Указано # источников}}"
+  },
+  "overview": {
+    "fallbackTitle": "Ваше семейное древо",
+    "openTree": "Открыть древо",
+    "addPerson": "Добавить человека",
+    "facts": {
+      "people": "{count, plural, one {# человек} few {# человека} many {# человек} other {# человека}}",
+      "generations": "{count, plural, one {# поколение} few {# поколения} many {# поколений} other {# поколения}}",
+      "bornRange": "годы рождения {from}–{to}",
+      "bornIn": "год рождения {year}"
+    },
+    "frontier": {
+      "title": "Где обрывается древо",
+      "description": "{count, plural, one {У # человека} few {У # человек} many {У # человек} other {У # человека}} записано меньше двух родителей. Их родители — следующее поколение назад.",
+      "empty": "У всех в древе записаны оба родителя.",
+      "noParents": "родители не указаны",
+      "oneParent": "указан один родитель",
+      "addFather": "+ Отец",
+      "addMother": "+ Мать",
+      "addParent": "+ Родитель",
+      "addParents": "+ Родители",
+      "openTree": "Открыть древо"
+    },
+    "comingUp": {
+      "title": "Ближайшие {days} дней",
+      "calendarLabel": "Ближайшие {days} дней",
+      "hasEvent": "Годовщина",
+      "empty": "Ни дней рождения, ни годовщин.",
+      "yearOnly": "{count} из {total} дат рождения записаны только годом — их нельзя поставить в календарь.",
+      "addDates": "Добавить полные даты рождения",
+      "today": "Сегодня",
+      "tomorrow": "Завтра",
+      "turns": "Исполняется {years}",
+      "bornYearsAgo": "Родился(ась) в {year} · {years} лет назад",
+      "diedYearsAgo": "Умер(ла) в {year} · {years} лет назад"
+    },
+    "coverage": {
+      "title": "Заполненность",
+      "details": "Подробнее",
+      "birthDate": "Дата рождения",
+      "birthPlace": "Место рождения",
+      "deathDate": "Дата смерти",
+      "bothParents": "Оба родителя",
+      "sources": "Хотя бы один источник",
+      "figure": "{have} из {of}",
+      "missingTitle": "{count, plural, one {У # человека} few {У # человек} many {У # человек} other {У # человека}} этого нет — показать",
+      "completeTitle": "Есть у всех"
+    },
+    "activity": {
+      "title": "Последние действия",
+      "viewAll": "Все действия",
+      "empty": "Пока ничего не происходило."
+    },
+    "members": {
+      "title": "Участники",
+      "manage": "Управлять",
+      "summary": "{count, plural, one {# участник} few {# участника} many {# участников} other {# участника}}",
+      "pending": "{count, plural, one {# приглашение ожидает} few {# приглашения ожидают} many {# приглашений ожидают} other {# приглашения ожидают}}"
+    },
+    "lives": {
+      "title": "Жизни по поколениям",
+      "male": "Мужчины",
+      "female": "Женщины",
+      "note": "Полоса — от рождения до смерти или до сегодня",
+      "generation": "Поколение {n}",
+      "living": "{birth}– · {age} {age, plural, one {год} few {года} many {лет} other {года}}",
+      "range": "{birth}–{death} · {age} {age, plural, one {год} few {года} many {лет} other {года}}",
+      "bornOnly": "род. {birth} · дата смерти неизвестна",
+      "more": "ещё {count} в этом поколении",
+      "today": "сегодня",
+      "undated": "{count, plural, one {# человек без года рождения не показан} few {# человека без года рождения не показаны} many {# человек без года рождения не показаны} other {# человека без года рождения не показаны}}."
+    }
   }
 }

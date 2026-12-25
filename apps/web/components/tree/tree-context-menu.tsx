@@ -1,5 +1,6 @@
 'use client';
 
+import { useResearchPreview } from '@/hooks/use-experimental-features';
 import * as React from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -23,14 +24,19 @@ import {
   Download,
   Highlighter,
   XCircle,
+  Flag,
+  Home,
+  Layers,
+  Check,
+  Plus,
 } from 'lucide-react';
+import { ReverseActionDialog } from '@/components/inbox/reverse-action-dialog';
 import { normalizeSurname } from '@/lib/tree/surname-highlight';
 import type { PersonListItem } from '@ancstra/shared';
 
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -43,6 +49,8 @@ import {
 import { RoleGate } from '@/components/auth/role-gate';
 import { formatShortcut } from '@/lib/tree/format-shortcut';
 import type { RelationType } from '@/components/person-link-dialog';
+import { groupHue } from '@/components/tree/groups/group-colors';
+import type { TreeGroup } from '@/components/tree/groups/use-tree-groups';
 
 // ---------------------------------------------------------------------------
 // Surface + trigger types
@@ -56,9 +64,8 @@ export type ContextMenuSurface =
       edgeFamilyId?: string;
       edgeChildId?: string;
       edgeType?: string;
+      edgeValidationStatus?: string;
     }
-  /** The "parents unknown" marker above a group of siblings. */
-  | { kind: 'siblings'; familyId: string; siblingIds: string[]; someParentsKnown?: boolean }
   | { kind: 'pane' };
 
 export interface ContextMenuTrigger {
@@ -78,8 +85,6 @@ interface TreeContextMenuProps {
     kind: 'create' | 'link',
     relation: RelationType,
     target: { id: string; name: string; sex: 'M' | 'F' | 'U' },
-    /** The family that gets the new parent, when it is known. */
-    familyId?: string,
   ) => void;
   onDeleteRelationship: (edgeId: string) => void;
   /** Open the AlertDialog confirm for a single-person delete. The actual
@@ -110,6 +115,101 @@ interface TreeContextMenuProps {
    *  the menu item is not rendered. The handler is responsible for creating
    *  the thread, setting it active, and navigating to /research. */
   onStartResearchThread?: (personId: string, personName: string) => void;
+  /** Current home person ("you are here"), for the set/clear home item. */
+  homePersonId?: string | null;
+  /** Set or clear the home person. When omitted, the item is not rendered. */
+  onSetHomePerson?: (personId: string | null) => void;
+  /** Tree groups: omitted for viewers, so the items are not rendered. */
+  groupMenu?: {
+    groups: TreeGroup[];
+    onAdd: (group: TreeGroup, personIds: string[]) => void;
+    onRemove: (group: TreeGroup, personIds: string[]) => void;
+    onNew: (personIds: string[]) => void;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Tree groups items (single person and selection)
+// ---------------------------------------------------------------------------
+
+function GroupItems({
+  personIds,
+  groupMenu,
+  onClose,
+  selection,
+}: {
+  personIds: string[];
+  groupMenu: NonNullable<TreeContextMenuProps['groupMenu']>;
+  onClose: () => void;
+  selection: boolean;
+}) {
+  const t = useTranslations('tree.groups.contextMenu');
+  const { groups } = groupMenu;
+  const memberOf = selection ? [] : groups.filter((g) => g.memberIds.includes(personIds[0]));
+  const dot = (g: TreeGroup) => (
+    <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: groupHue(g.color) }} />
+  );
+  return (
+    <RoleGate permission="person:edit">
+      <DropdownMenuSub>
+        <DropdownMenuSubTrigger>
+          <Layers />
+          <span>{selection ? t('groupSelected') : t('addToGroup')}</span>
+        </DropdownMenuSubTrigger>
+        <DropdownMenuSubContent className="min-w-48">
+          {groups.map((g) => {
+            const already = !selection && g.memberIds.includes(personIds[0]);
+            return (
+              <DropdownMenuItem
+                key={g.id}
+                disabled={already}
+                onSelect={() => {
+                  groupMenu.onAdd(g, personIds);
+                  onClose();
+                }}
+              >
+                {dot(g)}
+                <span className="min-w-0 flex-1 truncate">{g.name}</span>
+                {already && <Check className="ml-auto" />}
+              </DropdownMenuItem>
+            );
+          })}
+          {groups.length > 0 && <DropdownMenuSeparator />}
+          <DropdownMenuItem
+            onSelect={() => {
+              groupMenu.onNew(personIds);
+              onClose();
+            }}
+          >
+            <Plus />
+            <span>{selection ? t('newGroupWithSelected', { count: personIds.length }) : t('newGroupWithThis')}</span>
+          </DropdownMenuItem>
+        </DropdownMenuSubContent>
+      </DropdownMenuSub>
+      {memberOf.length > 0 && (
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>
+            <XCircle />
+            <span>{t('removeFromGroup')}</span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="min-w-48">
+            {memberOf.map((g) => (
+              <DropdownMenuItem
+                key={g.id}
+                onSelect={() => {
+                  groupMenu.onRemove(g, personIds);
+                  onClose();
+                }}
+              >
+                {dot(g)}
+                <span className="min-w-0 flex-1 truncate">{g.name}</span>
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+      )}
+    </RoleGate>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -178,8 +278,6 @@ function Body(
         <NodeItems {...props} surface={trigger.surface} />
       ) : trigger.surface.kind === 'edge' ? (
         <EdgeItems {...props} surface={trigger.surface} />
-      ) : trigger.surface.kind === 'siblings' ? (
-        <SiblingsItems {...props} surface={trigger.surface} />
       ) : (
         <PaneItems {...props} />
       )}
@@ -193,63 +291,6 @@ function Body(
 
 const ADD_RELATION_KEYS: RelationType[] = ['spouse', 'father', 'mother', 'child', 'sibling'];
 
-// ---------------------------------------------------------------------------
-// "Parents unknown" marker menu
-// ---------------------------------------------------------------------------
-
-function SiblingsItems({
-  surface,
-  persons,
-  onClose,
-  onAddRelation,
-}: TreeContextMenuProps & {
-  surface: Extract<ContextMenuSurface, { kind: 'siblings' }>;
-}) {
-  const t = useTranslations('tree.unknownParents');
-  const tMenu = useTranslations('tree.contextMenu');
-  const siblings = surface.siblingIds
-    .map((id) => persons.find((p) => p.id === id))
-    .filter((p) => p !== undefined);
-  // The dialog lists the rest of the group. Those without parents come first.
-  const [first] = siblings;
-  if (!first) return null;
-
-  return (
-    <>
-      <DropdownMenuLabel className="flex max-w-72 flex-col gap-0.5 px-2 py-1.5">
-        <span className="text-sm font-medium text-foreground">{t(surface.someParentsKnown ? 'siblings' : 'label')}</span>
-        <span className="truncate text-[11px] text-muted-foreground">
-          {siblings.map((p) => p.givenName).join(', ')}
-        </span>
-      </DropdownMenuLabel>
-      <DropdownMenuSeparator />
-      {(['father', 'mother'] as const).map((relation) => {
-        const add = (kind: 'create' | 'link') => {
-          onAddRelation(
-            kind,
-            relation,
-            { id: first.id, name: `${first.givenName} ${first.surname}`.trim(), sex: first.sex },
-            surface.familyId,
-          );
-          onClose();
-        };
-        const label = tMenu(`relations.${relation}`);
-        return (
-          <DropdownMenuGroup key={relation} aria-label={label}>
-            <DropdownMenuLabel>{label}</DropdownMenuLabel>
-            <RoleGate permission="family:create">
-              <DropdownMenuItem onSelect={() => add('link')}>{tMenu('linkExisting')}</DropdownMenuItem>
-            </RoleGate>
-            <RoleGate permission="person:create">
-              <DropdownMenuItem onSelect={() => add('create')}>{tMenu('newPerson')}</DropdownMenuItem>
-            </RoleGate>
-          </DropdownMenuGroup>
-        );
-      })}
-    </>
-  );
-}
-
 function NodeItems({
   surface,
   persons,
@@ -262,9 +303,13 @@ function NodeItems({
   onHighlightSurnameChange,
   onShowThreadsTouching,
   onStartResearchThread,
+  homePersonId,
+  onSetHomePerson,
+  groupMenu,
 }: TreeContextMenuProps & { surface: { kind: 'node'; nodeId: string } }) {
   const router = useRouter();
   const t = useTranslations('tree.contextMenu');
+  const researchOn = useResearchPreview();
   const tRelations = useTranslations('tree.contextMenu.relations');
   const tToasts = useTranslations('tree.contextMenu.toasts');
   const person = persons.find((p) => p.id === surface.nodeId);
@@ -316,15 +361,17 @@ function NodeItems({
           <DropdownMenuShortcut>{formatShortcut('E')}</DropdownMenuShortcut>
         </DropdownMenuItem>
       </RoleGate>
-      <DropdownMenuItem
-        onSelect={() => {
-          router.push(`/persons/${person.id}?view=board`);
-          onClose();
-        }}
-      >
-        <FlaskConical />
-        <span>{t('research')}</span>
-      </DropdownMenuItem>
+      {researchOn && (
+        <DropdownMenuItem
+          onSelect={() => {
+            router.push(`/persons/${person.id}?view=board`);
+            onClose();
+          }}
+        >
+          <FlaskConical />
+          <span>{t('research')}</span>
+        </DropdownMenuItem>
+      )}
 
       <DropdownMenuSeparator />
 
@@ -375,6 +422,17 @@ function NodeItems({
         <Target />
         <span>{t('focusOnPerson')}</span>
       </DropdownMenuItem>
+      {onSetHomePerson && (
+        <DropdownMenuItem
+          onSelect={() => {
+            onSetHomePerson(homePersonId === person.id ? null : person.id);
+            onClose();
+          }}
+        >
+          <Home />
+          <span>{homePersonId === person.id ? t('clearHomePerson') : t('setHomePerson')}</span>
+        </DropdownMenuItem>
+      )}
       <DropdownMenuItem
         onSelect={() => {
           onSetTopologyAnchor(person, 'ancestors');
@@ -432,6 +490,8 @@ function NodeItems({
           ) : null}
         </>
       ) : null}
+
+      {groupMenu && <GroupItems personIds={[person.id]} groupMenu={groupMenu} onClose={onClose} selection={false} />}
 
       <DropdownMenuSeparator />
 
@@ -536,9 +596,12 @@ function MultiSelectItems({
   onClose,
   onRequestBulkDelete,
   onExportSelection,
+  groupMenu,
+  persons,
 }: TreeContextMenuProps & { trigger: ContextMenuTrigger }) {
   const t = useTranslations('tree.contextMenu');
   const ids = trigger.selectionIds;
+  const personIds = ids.filter((id) => persons.some((p) => p.id === id));
   return (
     <>
       <DropdownMenuLabel className="px-2 py-1.5">
@@ -547,6 +610,9 @@ function MultiSelectItems({
         </span>
       </DropdownMenuLabel>
       <DropdownMenuSeparator />
+      {groupMenu && personIds.length > 0 && (
+        <GroupItems personIds={personIds} groupMenu={groupMenu} onClose={onClose} selection />
+      )}
       <RoleGate permission="tree:export">
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>
@@ -596,15 +662,63 @@ function EdgeItems({
     kind: 'edge';
     edgeId: string;
     edgeFamilyId?: string;
+    edgeChildId?: string;
+    edgeType?: string;
+    edgeValidationStatus?: string;
   };
 }) {
   const t = useTranslations('tree.contextMenu');
+  const [disputeOpen, setDisputeOpen] = React.useState(false);
+
+  // Dispute targets the family for partner edges, the child for parent-child edges.
+  const disputeKind: 'family' | 'child' | null =
+    surface.edgeType === 'parentChild' && surface.edgeChildId
+      ? 'child'
+      : surface.edgeFamilyId
+        ? 'family'
+        : null;
+  const canDispute =
+    disputeKind !== null && surface.edgeValidationStatus === 'confirmed';
+
+  const handleDispute = async (reason: string) => {
+    const url =
+      disputeKind === 'child'
+        ? `/api/children/${surface.edgeChildId}/dispute`
+        : `/api/families/${surface.edgeFamilyId}/dispute`;
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({} as { error?: string; message?: string }));
+      throw new Error(body.message || body.error || 'Dispute failed');
+    }
+    toast.success('Relationship disputed');
+    onClose();
+    // Refresh tree to reflect new validation_status.
+    if (typeof window !== 'undefined') window.location.reload();
+  };
+
   // Note: the previously-considered "Edit relationship details" item
   // (router.push(`/families/${familyId}`)) was dropped — only an API
   // route exists at /api/families/[id]; there's no UI page, so the
   // navigation would 404. Re-add this when a families/[id] page lands.
   return (
     <>
+      {canDispute && (
+        <RoleGate permission="family:edit">
+          <DropdownMenuItem
+            onSelect={(e) => {
+              e.preventDefault();
+              setDisputeOpen(true);
+            }}
+          >
+            <Flag />
+            <span>Dispute relationship</span>
+          </DropdownMenuItem>
+        </RoleGate>
+      )}
       <RoleGate permission="family:delete">
         <DropdownMenuItem
           variant="destructive"
@@ -617,6 +731,14 @@ function EdgeItems({
           <span>{t('deleteRelationship')}</span>
         </DropdownMenuItem>
       </RoleGate>
+      <ReverseActionDialog
+        open={disputeOpen}
+        onOpenChange={setDisputeOpen}
+        title={disputeKind === 'child' ? 'Dispute child-parent link' : 'Dispute relationship'}
+        description="Flag this relationship as disputed. The edge stays in the tree but is marked for review."
+        actionLabel="Dispute"
+        onConfirm={handleDispute}
+      />
     </>
   );
 }

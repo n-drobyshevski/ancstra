@@ -30,18 +30,19 @@ export function TreeMobileFiltersDrawer({ yearBounds }: { yearBounds: TreeYearBo
       <DrawerTrigger asChild>
         <Button
           variant="ghost"
-          size="sm"
-          className="h-8 px-2"
+          size="icon"
+          className="relative size-10"
           aria-label={
             activeCount > 0
               ? t('openLabelWithCount', { count: activeCount })
               : t('openLabel')
           }
         >
-          <Filter className="mr-1 h-4 w-4" aria-hidden />
-          <span className="text-xs">{t('filtersChip')}</span>
+          {/* Icon only: the phone bar also holds the search field and the
+              view switch, and the aria-label names it. */}
+          <Filter className="size-4" aria-hidden />
           {activeCount > 0 && (
-            <Badge className="ml-1 h-4 px-1 text-[10px]" aria-hidden>
+            <Badge className="absolute right-0.5 top-0.5 h-4 min-w-4 px-1 text-[10px]" aria-hidden>
               {activeCount}
             </Badge>
           )}

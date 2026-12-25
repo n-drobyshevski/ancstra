@@ -1,7 +1,7 @@
 {
   "page": {
     "title": "People",
-    "addNewPerson": "Add New Person",
+    "addNewPerson": "Add person",
     "metadataPerson": "Person",
     "metadataNotFound": "Person not found"
   },
@@ -193,5 +193,398 @@
       "death": "Death date",
       "source": "Source"
     }
+  },
+  "researchLog": {
+    "providers": {
+      "familysearch": "FamilySearch",
+      "ancestry": "Ancestry",
+      "myheritage": "MyHeritage",
+      "findmypast": "Findmypast",
+      "geni": "Geni",
+      "wikitree": "WikiTree",
+      "archive": "Archive",
+      "library": "Library",
+      "family": "Family member",
+      "other": "Other"
+    },
+    "outcomes": {
+      "found": "Found",
+      "negative": "Negative",
+      "inconclusive": "Inconclusive"
+    },
+    "tabLabel": "Research log",
+    "tabDescription": "Search attempts and negative results",
+    "emptyTitle": "No searches logged yet.",
+    "emptyCta": "Click \"Add search\" to record one.",
+    "addButton": "Add search",
+    "loading": "Loading…",
+    "editAction": "Edit",
+    "deleteAction": "Delete",
+    "deleteConfirmTitle": "Delete search attempt?",
+    "deleteConfirmBody": "This permanently removes the log entry. There is no audit trail to recover it.",
+    "filters": {
+      "outcome": "Outcome",
+      "providerKind": "Provider",
+      "allOutcomes": "All outcomes",
+      "allProviders": "All providers"
+    },
+    "form": {
+      "providerKindLabel": "Provider",
+      "providerLabelLabel": "Provider name",
+      "providerLabelPlaceholder": "e.g. State Archive, Lviv",
+      "queryLabel": "Query",
+      "queryPlaceholder": "e.g. \"Anna Petrova\" 1900–1930",
+      "searchedAtLabel": "Searched at",
+      "outcomeLabel": "Outcome",
+      "notesLabel": "Notes",
+      "notesRequiredHint": "Notes are required for negative or inconclusive outcomes.",
+      "threadLabel": "Research thread",
+      "submitLabel": "Save",
+      "cancelLabel": "Cancel"
+    },
+    "errors": {
+      "notesRequired": "Notes are required when the outcome is negative or inconclusive."
+    },
+    "toasts": {
+      "created": "Search attempt recorded.",
+      "updated": "Search attempt updated.",
+      "deleted": "Search attempt deleted."
+    }
+  },
+  "list": {
+    "count": "{count, plural, =0 {No people} one {# person} other {# people}}",
+    "select": "Select",
+    "done": "Done",
+    "born": "b.",
+    "died": "d.",
+    "noDates": "No dates",
+    "sources": "{count, plural, =0 {No sources} one {# source} other {# sources}}"
+  },
+  "editor": {
+    "titleNew": "Add person",
+    "titleEdit": "Edit {name}",
+    "subtitleNew": "Only a name is required. You can add events, sources and relatives later.",
+    "titleRelation": {
+      "father": "Add father",
+      "mother": "Add mother",
+      "spouse": "Add spouse",
+      "child": "Add child",
+      "sibling": "Add sibling"
+    },
+    "subtitleRelation": "Linked to {name}",
+    "back": "Back",
+    "sections": {
+      "name": "Name",
+      "birth": "Birth",
+      "death": "Death",
+      "notes": "Notes"
+    },
+    "givenName": "Given names",
+    "surname": "Surname at birth",
+    "surnameHint": "For married women, enter the maiden name.",
+    "required": "required",
+    "sex": "Sex",
+    "sexValues": {
+      "M": "Male",
+      "F": "Female",
+      "U": "Unknown"
+    },
+    "living": "Living",
+    "livingHint": "Turn off to add death details.",
+    "livingAuto": "Turned off because the birth date is more than 100 years ago.",
+    "date": "Date",
+    "place": "Place",
+    "placePlaceholder": "e.g. Poltava",
+    "countryPlaceholder": "Country (optional)",
+    "countrySearch": "Search countries",
+    "countryEmpty": "No country found. Type it into the place field instead.",
+    "countryClear": "Clear country",
+    "countryModern": "Modern",
+    "countryHistorical": "Historical",
+    "datePlaceholder": "e.g. 1872, Mar 1872, abt 1850",
+    "dateHelp": "A year is enough. Unsure? Try abt 1850, bef 1900 or 1850-1855.",
+    "dateReadsAs": "Saved as: {date}",
+    "dateUnreadable": "This date can't be read, so it won't sort on the timeline. It will be saved as typed.",
+    "dateFuture": "This date is in the future.",
+    "deathBeforeBirth": "This is before the birth date.",
+    "notesPlaceholder": "Anything you know that doesn't fit above: nicknames, occupation, family stories.",
+    "duplicates": {
+      "title": "Already in your tree?",
+      "body": "{count, plural, one {One person has} other {# people have}} a similar name. Open a record to check before adding a new one.",
+      "open": "Open",
+      "lifespanUnknown": "dates unknown"
+    },
+    "save": "Save person",
+    "saveEdit": "Save changes",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "created": "Added {name}",
+    "updated": "Changes saved",
+    "createFailed": "Could not add this person",
+    "updateFailed": "Could not save changes",
+    "draftRestored": "Restored the draft you started {time}.",
+    "draftDiscard": "Start over",
+    "draftKeep": "Keep",
+    "leaveTitle": "Discard this person?",
+    "leaveBody": "What you entered will not be saved.",
+    "leaveKeep": "Keep editing",
+    "leaveDiscard": "Discard"
+  },
+  "detail": {
+    "back": "People",
+    "breadcrumb": "Breadcrumb",
+    "born": "b. {date}",
+    "died": "d. {date}",
+    "actions": "Actions",
+    "edit": "Edit",
+    "searchSources": "Search sources",
+    "askAi": "Ask AI",
+    "tabs": {
+      "ariaLabel": "Person views",
+      "more": "More",
+      "allViews": "All views",
+      "selectView": "Choose a view",
+      "groups": {
+        "core": "Person",
+        "research": "Research",
+        "output": "Output"
+      },
+      "record": {
+        "label": "Record",
+        "description": "Vitals and family"
+      },
+      "timeline": {
+        "label": "Timeline",
+        "description": "Events in order"
+      },
+      "conflicts": {
+        "label": "Conflicts",
+        "description": "Facts that disagree"
+      },
+      "research-log": {
+        "label": "Research log",
+        "description": "Searches and negative results"
+      },
+      "board": {
+        "label": "Board",
+        "description": "Sources and fact extraction"
+      },
+      "matrix": {
+        "label": "Matrix",
+        "description": "Facts against sources"
+      },
+      "factsheets": {
+        "label": "Factsheets",
+        "description": "Grouped facts"
+      },
+      "hints": {
+        "label": "Hints",
+        "description": "Possible matches"
+      },
+      "canvas": {
+        "label": "Canvas",
+        "description": "Evidence map"
+      },
+      "proof": {
+        "label": "Proof",
+        "description": "Proof statement"
+      },
+      "biography": {
+        "label": "Biography",
+        "description": "Written life story"
+      }
+    },
+    "record": {
+      "vitals": "Vitals",
+      "born": "Born",
+      "died": "Died",
+      "sex": "Sex",
+      "status": "Status",
+      "living": "Living",
+      "deceased": "Deceased",
+      "notes": "Notes",
+      "sexValues": {
+        "M": "Male",
+        "F": "Female",
+        "U": "Unknown"
+      },
+      "emptyTitle": "No birth, death or notes yet.",
+      "emptyHint": "Use Edit to add them.",
+      "saved": "Changes saved",
+      "saveFailed": "Couldn't save the changes",
+      "form": {
+        "name": "Name",
+        "givenName": "Given name",
+        "surname": "Surname",
+        "birth": "Birth",
+        "death": "Death",
+        "date": "Date",
+        "place": "Place",
+        "birthDatePlaceholder": "15 Mar 1880",
+        "birthPlacePlaceholder": "London, England",
+        "deathDatePlaceholder": "22 Nov 1945",
+        "deathPlacePlaceholder": "Manchester, England",
+        "isLiving": "This person is living",
+        "notesPlaceholder": "Life details, where facts came from…",
+        "save": "Save",
+        "saving": "Saving…",
+        "cancel": "Cancel",
+        "notes": "Notes"
+      },
+      "family": "Family",
+      "add": "Add",
+      "addTo": "Add to {section}",
+      "linkExisting": "Link someone in the tree",
+      "createNew": "Add a new person",
+      "sections": {
+        "spouses": "Spouses",
+        "parents": "Parents",
+        "children": "Children",
+        "siblings": "Siblings"
+      },
+      "empty": {
+        "spouses": "No spouses yet",
+        "parents": "No parents yet",
+        "children": "No children yet",
+        "siblings": "No siblings yet"
+      },
+      "relation": {
+        "husband": "Husband",
+        "wife": "Wife",
+        "spouse": "Spouse",
+        "father": "Father",
+        "mother": "Mother",
+        "parent": "Parent",
+        "son": "Son",
+        "daughter": "Daughter",
+        "child": "Child",
+        "brother": "Brother",
+        "sister": "Sister",
+        "sibling": "Sibling"
+      },
+      "deleteHint": "Remove this person with their events, citations and family links.",
+      "delete": "Delete",
+      "deleting": "Deleting…",
+      "deleteTitle": "Delete {name}?",
+      "deleteBody": "Their events, citations and family links are deleted too. This can't be undone.",
+      "deleted": "Person deleted",
+      "deleteFailed": "Couldn't delete this person",
+      "cancel": "Cancel",
+      "addSheet": {
+        "title": "{section, select, spouses {Add a spouse} parents {Add a parent} children {Add a child} other {Add a brother or sister}}",
+        "description": "Link someone already in the tree, or add a new person.",
+        "linkHint": "Search the people already in your tree",
+        "newHint": "Type a name; they're linked straight away",
+        "cancel": "Cancel"
+      }
+    },
+    "loading": "Loading person",
+    "timeline": {
+      "addEvent": "Add event",
+      "emptyTitle": "No events yet",
+      "emptyHint": "Add an event, or extract facts from sources on the Board tab.",
+      "gap": "{years, plural, one {about # year} other {about # years}} with no records",
+      "undated": "Undated",
+      "eventBadge": "Event",
+      "disputed": "Disputed",
+      "edit": "Edit {type}",
+      "delete": "Delete {type}",
+      "dispute": "Dispute {type}",
+      "deleteTitle": "Delete this {type} event?",
+      "deleteBody": "It's removed from this person's timeline. This can't be undone.",
+      "deleteAction": "Delete",
+      "cancel": "Cancel",
+      "deleted": "Event deleted",
+      "deleteFailed": "Couldn't delete the event",
+      "disputeTitle": "Dispute this event",
+      "disputeBody": "The event stays on the timeline, marked as disputed so you can come back to it.",
+      "disputeAction": "Dispute",
+      "disputePlaceholder": "What doesn't add up?",
+      "disputedToast": "Event marked as disputed",
+      "disputeFailed": "Couldn't dispute the event"
+    },
+    "eventForm": {
+      "type": "Event",
+      "modifier": "Date is",
+      "date": "Date",
+      "place": "Place",
+      "description": "Description",
+      "datePlaceholder": "15 Mar 1845",
+      "placePlaceholder": "Gomel, Belarus",
+      "modifiers": {
+        "exact": "Exact",
+        "about": "About",
+        "estimated": "Estimated",
+        "before": "Before",
+        "after": "After",
+        "between": "Between"
+      },
+      "add": "Add event",
+      "update": "Save",
+      "saving": "Saving…",
+      "cancel": "Cancel",
+      "saveFailed": "Couldn't save the event",
+      "networkError": "No connection. Try again."
+    }
+  },
+  "relatives": {
+    "linkTitle": "{relation, select, spouse {Link a spouse} father {Link a father} mother {Link a mother} child {Link a child} other {Link a sibling}}",
+    "linkDescription": "Choose someone who's already in the tree.",
+    "searchPlaceholder": "Search by name",
+    "searchMen": "Search men by name",
+    "searchWomen": "Search women by name",
+    "searching": "Searching…",
+    "noMatches": "No one by that name",
+    "addNew": "Add a new person",
+    "prompt": "Type a name to search",
+    "filteredMen": "Showing men and people whose sex isn't known",
+    "filteredWomen": "Showing women and people whose sex isn't known",
+    "confirm": "Confirm the relationship",
+    "thisPerson": "This person",
+    "back": "Back",
+    "link": "Link",
+    "linking": "Linking…",
+    "linked": "Linked {name} as {relation, select, spouse {spouse} father {father} mother {mother} child {child} other {sibling}}",
+    "linkFailed": "Couldn't link them. Try again.",
+    "networkError": "No connection. Try again.",
+    "newTitle": "{relation, select, spouse {New spouse} father {New father} mother {New mother} child {New child} other {New sibling}}",
+    "newDescription": "Add someone who isn't in the tree yet and link them.",
+    "context": "{relation, select, spouse {Spouse} father {Father} mother {Mother} child {Child} other {Sibling}} of <b>{name}</b>",
+    "givenName": "Given name",
+    "surname": "Surname",
+    "required": "required",
+    "givenPlaceholder": "Ivan",
+    "surnamePlaceholder": "Petrov",
+    "sex": "Sex",
+    "sexLocked": "set by the relationship",
+    "cancel": "Cancel",
+    "add": "Add",
+    "adding": "Adding…",
+    "namesRequired": "Enter a given name and a surname",
+    "createFailed": "Couldn't add the person",
+    "addedNotLinked": "The person was added but not linked. Link them from the family section.",
+    "added": "Added {name} as {relation, select, spouse {spouse} father {father} mother {mother} child {child} other {sibling}}",
+    "discardTitle": "Discard this person?",
+    "discardBody": "What you've typed will be lost.",
+    "keepEditing": "Keep editing",
+    "discard": "Discard",
+    "tooManyParents": "This person already has two parents.",
+    "addedTooManyParents": "The person was added but not linked: this person already has two parents.",
+    "loneChildren": "{count, plural, one {One child} other {# children}} of {parent} {count, plural, one {has} other {have}} no second parent. Is {partner} their parent too?",
+    "loneChildrenAction": "Yes, link",
+    "loneChildrenDone": "{partner} is now a parent of {count, plural, one {# child} other {# children}}",
+    "loneChildrenFailed": "Couldn't link the children. Link them from the family section."
+  },
+  "preview": {
+    "title": "Person preview",
+    "description": "A summary of this person",
+    "loadFailed": "Couldn't load this person.",
+    "parents": "{count, plural, one {# parent} other {# parents}}",
+    "spouses": "{count, plural, one {# spouse} other {# spouses}}",
+    "children": "{count, plural, one {# child} other {# children}}",
+    "events": "{count, plural, one {# life event} other {# life events}}",
+    "showMore": "Show more",
+    "showLess": "Show less",
+    "open": "Open full record"
   }
 }

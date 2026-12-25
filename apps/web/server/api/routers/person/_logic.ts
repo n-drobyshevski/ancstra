@@ -1,19 +1,13 @@
 import type { z } from 'zod/v3';
 import type { FamilyDatabase } from '@ancstra/db';
-import {
-  persons, personNames, events, families, children,
-  addChildToFamily, refreshRelatedSummaries, type Database,
-} from '@ancstra/db';
+import { persons, personNames, events, families, refreshRelatedSummaries, refreshSummary, type Database } from '@ancstra/db';
 import type { createPersonSchema } from '@/lib/validation';
-import { parseDateToSort } from '@ancstra/shared';
-import { findFamiliesAsPartner, addSibling } from '@/lib/queries';
-import { attachParent } from '@/lib/family/attach-parent';
+import { dateFieldsFromText } from '@ancstra/shared';
+import { addSibling, applyChildLink, linkChildToParent, type LinkChildResult } from '@/lib/queries';
 
 export interface RelationContext {
   relation: string | null;
   ofPersonId: string | null;
-  /** Father/mother only: siblings who get the same new parent. Default: all. */
-  siblingIds?: string[];
 }
 
 // The 6-insert sequence has strict ordering requirements: persons must exist before
@@ -30,7 +24,8 @@ export async function insertRelatedPerson(
   privacyLevel: 'public' | 'private' | 'restricted' = 'private',
 ): Promise<string> {
   const personId = crypto.randomUUID();
-  let childLinks: { familyId: string; childIds: string[] } | undefined;
+  // Set inside the transaction callback (a holder, so TS keeps its type).
+  const pending: { childLink?: { result: LinkChildResult; parentId: string; childId: string } } = {};
 
   await db.transaction(async (tx) => {
     // Insert 1: person record
@@ -62,8 +57,7 @@ export async function insertRelatedPerson(
         .values({
           personId,
           eventType: 'birth',
-          dateOriginal: input.birthDate ?? null,
-          dateSort: input.birthDate ? parseDateToSort(input.birthDate) : null,
+          ...dateFieldsFromText(input.birthDate),
           placeText: input.birthPlace ?? null,
         })
         .run();
@@ -75,8 +69,7 @@ export async function insertRelatedPerson(
         .values({
           personId,
           eventType: 'death',
-          dateOriginal: input.deathDate ?? null,
-          dateSort: input.deathDate ? parseDateToSort(input.deathDate) : null,
+          ...dateFieldsFromText(input.deathDate),
           placeText: input.deathPlace ?? null,
         })
         .run();
@@ -92,55 +85,33 @@ export async function insertRelatedPerson(
             partner2Id: personId,
           })
           .run();
-      } else if (relation === 'father' || relation === 'mother') {
-        const attached = await attachParent(tx as unknown as Database, {
-          parentId: personId,
-          childId: ofPersonId,
-          role: relation,
-          siblingIds: ctx.siblingIds,
-        });
-        if (!attached.ok) throw new Error(`Could not add a parent: ${attached.reason}`);
-        childLinks = attached;
-      } else if (relation === 'child') {
-        const partnerFams = await findFamiliesAsPartner(tx as unknown as Parameters<typeof findFamiliesAsPartner>[0], ofPersonId);
-        if (partnerFams.length > 0) {
-          await tx.insert(children)
-            .values({
-              familyId: partnerFams[0],
-              personId,
-            })
-            .run();
-          childLinks = { familyId: partnerFams[0], childIds: [personId] };
-        } else {
-          const famId = crypto.randomUUID();
-          await tx.insert(families)
-            .values({
-              id: famId,
-              partner1Id: ofPersonId,
-            })
-            .run();
-          await tx.insert(children)
-            .values({
-              familyId: famId,
-              personId,
-            })
-            .run();
-          childLinks = { familyId: famId, childIds: [personId] };
-        }
+      } else if (relation === 'father' || relation === 'mother' || relation === 'child') {
+        // Same rules as every other "add relative" path: a second parent
+        // fills the free slot of the child's family, so a father and a
+        // mother added one at a time form one couple. Throws
+        // TooManyParentsError (rolling back the new person) when the child
+        // already has two parents.
+        const parentId = relation === 'child' ? ofPersonId : personId;
+        const childId = relation === 'child' ? personId : ofPersonId;
+        const result = await linkChildToParent(tx as unknown as Database, parentId, childId);
+        pending.childLink = { result, parentId, childId };
       } else if (relation === 'sibling') {
-        const { familyId } = await addSibling(tx as unknown as Parameters<typeof addSibling>[0], ofPersonId, personId);
-        childLinks = { familyId, childIds: [personId] };
+        await addSibling(tx as unknown as Parameters<typeof addSibling>[0], ofPersonId, personId);
       }
     }
   });
 
-  // The tree reads people from their summary rows, and ancestor queries from
-  // the closure table, so both have to follow every link made above.
-  for (const childId of childLinks?.childIds ?? []) {
-    await addChildToFamily(db, childLinks!.familyId, childId);
-    await refreshRelatedSummaries(db, childId);
+  // Ancestor paths for the new parent-child link (outside the transaction,
+  // as in the with-child route).
+  const { childLink } = pending;
+  if (childLink) {
+    await applyChildLink(db as unknown as Database, childLink.result, childLink.parentId, childLink.childId);
   }
+
+  // Person pages, lists and the tree read relatives from person_summary;
+  // without these rows a new relative exists but shows up nowhere.
   await refreshRelatedSummaries(db, personId);
+  if (ctx.ofPersonId) await refreshSummary(db, ctx.ofPersonId);
 
   return personId;
 }

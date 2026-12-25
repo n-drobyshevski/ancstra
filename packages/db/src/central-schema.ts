@@ -187,3 +187,56 @@ export const activityFeed = sqliteTable('activity_feed', {
   index('idx_activity_feed_family_date').on(table.familyId, table.createdAt),
   index('idx_activity_feed_user').on(table.userId),
 ]);
+
+// ==================== MCP TOKENS ====================
+// Personal access tokens for the remote MCP endpoint (`/api/mcp`), used by
+// Claude Code and other MCP clients. One token belongs to one user and
+// reaches every family the user is an active member of; the role is re-read
+// from `family_members` on every tool call, never cached in the token.
+// Only the SHA-256 of the token is stored. See ADR-016.
+export const mcpTokens = sqliteTable('mcp_tokens', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  tokenHash: text('token_hash').notNull().unique(),
+  // First characters of the plaintext token, shown in the UI to tell tokens apart.
+  tokenPrefix: text('token_prefix').notNull(),
+  // JSON array of scopes: always contains 'research'; 'promote' lets the
+  // token turn factsheets into persons.
+  scopes: text('scopes').notNull().default('["research"]'),
+  expiresAt: text('expires_at').notNull(),
+  lastUsedAt: text('last_used_at'),
+  revokedAt: text('revoked_at'),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+  // OAuth grants (ADR-020) reuse this table: one row per connected app, so it
+  // is listed and revoked in Settings → Labs like a personal token. For those
+  // rows `token_hash` is a short-lived access token that rotates on refresh.
+  oauthClientId: text('oauth_client_id'),
+  refreshTokenHash: text('refresh_token_hash').unique(),
+  refreshExpiresAt: text('refresh_expires_at'),
+}, (table) => [
+  index('idx_mcp_tokens_user').on(table.userId),
+]);
+
+/** OAuth clients registered through dynamic client registration (RFC 7591). */
+export const oauthClients = sqliteTable('oauth_clients', {
+  id: text('id').primaryKey(),
+  clientName: text('client_name').notNull(),
+  // JSON array of exact redirect URIs.
+  redirectUris: text('redirect_uris').notNull(),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+});
+
+/** Single-use authorization codes (PKCE S256), valid for a few minutes. */
+export const oauthAuthCodes = sqliteTable('oauth_auth_codes', {
+  codeHash: text('code_hash').primaryKey(),
+  clientId: text('client_id').notNull().references(() => oauthClients.id, { onDelete: 'cascade' }),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  redirectUri: text('redirect_uri').notNull(),
+  codeChallenge: text('code_challenge').notNull(),
+  scopes: text('scopes').notNull(),
+  resource: text('resource'),
+  expiresAt: text('expires_at').notNull(),
+  usedAt: text('used_at'),
+  createdAt: text('created_at').notNull().$defaultFn(() => new Date().toISOString()),
+});

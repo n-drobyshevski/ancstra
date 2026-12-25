@@ -3,9 +3,8 @@ import { revalidateTag } from 'next/cache';
 import { events, refreshSummary } from '@ancstra/db';
 import { eq, sql } from 'drizzle-orm';
 import { createEventSchema } from '@/lib/validation';
-import { parseDateToSort } from '@ancstra/shared';
+import { dateFieldsFromText, parseDateToSort } from '@ancstra/shared';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
-import { expireTags } from '@/lib/cache/expire-tags';
 
 export async function POST(request: Request) {
   try {
@@ -31,9 +30,14 @@ export async function POST(request: Request) {
       : null;
 
     // Auto-set between modifier when both dates present and no explicit modifier
+    // A qualifier typed in the date ("BEF 1900") wins; otherwise the explicit
+    // choice, then 'between' for a start/end pair.
+    const typedModifier = dateFieldsFromText(data.dateOriginal).dateModifier;
     const dateModifier =
-      data.dateModifier ??
-      (data.dateOriginal && data.dateEndOriginal ? 'between' : 'exact');
+      typedModifier && typedModifier !== 'exact'
+        ? typedModifier
+        : data.dateModifier ??
+          (data.dateOriginal && data.dateEndOriginal ? 'between' : 'exact');
 
     const eventId = crypto.randomUUID();
 
@@ -65,8 +69,9 @@ export async function POST(request: Request) {
     if (data.personId) {
       await refreshSummary(familyDb, data.personId);
     }
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('persons-list', 'max');
-    expireTags('tree-data', 'persons');
+    revalidateTag('tree-data', { expire: 0 });
     revalidateTag('dashboard-stats', 'max');
     return NextResponse.json(created, { status: 201 });
   } catch (error) {

@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
+import { revalidateTag } from 'next/cache';
 import { children, removeChildFromFamily, refreshRelatedSummaries } from '@ancstra/db';
 import { and, eq } from 'drizzle-orm';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
 import { softDeleteFamilyIfEmpty } from '@/lib/queries';
-import { expireTags } from '@/lib/cache/expire-tags';
 
 export async function DELETE(
   request: Request,
@@ -36,7 +36,8 @@ export async function DELETE(
     // so the dashboard count reflects only meaningful family records.
     await softDeleteFamilyIfEmpty(familyDb, familyId);
 
-    expireTags('tree-data', 'persons');
+    revalidateTag('tree-data', { expire: 0 });
+    revalidateTag('persons', { expire: 0 });
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleAuthError(error);

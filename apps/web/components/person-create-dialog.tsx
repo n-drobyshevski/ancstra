@@ -3,6 +3,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { UserPlus, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from 'next-intl';
+import { useRouter } from 'next/navigation';
 
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Button } from '@/components/ui/button';
@@ -36,8 +38,13 @@ import {
 } from '@/components/ui/alert-dialog';
 
 import type { RelationType } from '@/components/person-link-dialog';
-import { ParentSiblingsField, useParentSiblings } from '@/components/parent-siblings-field';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
+import {
+  linkParentChild,
+  linkPartners,
+  offerLoneChildren,
+  type LoneChildren,
+} from '@/lib/persons/link-relatives';
 import { RoleGate } from '@/components/auth/role-gate';
 
 interface PersonCreateDialogProps {
@@ -49,20 +56,10 @@ interface PersonCreateDialogProps {
   personSex: 'M' | 'F' | 'U';
   /** What relation the new person will be to the current person */
   relationType: RelationType;
-  /** Father/mother only: which of the person's families gets the parent. */
-  familyId?: string;
   onCreated?: (newPersonId: string) => void;
   /** Optional toast action shown on success — e.g. "Switch to person" on the tree view. */
   successAction?: { label: string; onClick: (newPersonId: string) => void };
 }
-
-const RELATION_LABELS: Record<RelationType, string> = {
-  spouse: 'Spouse',
-  father: 'Father',
-  mother: 'Mother',
-  child: 'Child',
-  sibling: 'Sibling',
-};
 
 function getDefaultSex(relation: RelationType, personSex: 'M' | 'F' | 'U'): 'M' | 'F' | 'U' {
   if (relation === 'father') return 'M';
@@ -81,11 +78,13 @@ export function PersonCreateDialog({
   personName,
   personSex,
   relationType,
-  familyId,
   onCreated,
   successAction,
 }: PersonCreateDialogProps) {
   const isMobile = useIsMobile();
+  const t = useTranslations('persons.relatives');
+  const router = useRouter();
+  const tSex = useTranslations('persons.detail.record.sexValues');
   const givenNameRef = useRef<HTMLInputElement>(null);
 
   const [givenName, setGivenName] = useState('');
@@ -93,8 +92,6 @@ export function PersonCreateDialog({
   const [sex, setSex] = useState<'M' | 'F' | 'U'>(() => getDefaultSex(relationType, personSex));
   const [saving, setSaving] = useState(false);
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
-  const isParent = relationType === 'father' || relationType === 'mother';
-  const parentSiblings = useParentSiblings(open && isParent ? personId : null, familyId);
 
   // Reset form when dialog opens/closes or relation changes
   useEffect(() => {
@@ -132,7 +129,7 @@ export function PersonCreateDialog({
 
   const handleSubmit = useCallback(async () => {
     if (!givenName.trim() || !surname.trim()) {
-      toast.error('Given name and surname are required');
+      toast.error(t('namesRequired'));
       return;
     }
 
@@ -152,63 +149,28 @@ export function PersonCreateDialog({
 
       if (!createRes.ok) {
         const data = await createRes.json();
-        toast.error(data.error || 'Failed to create person');
+        toast.error(data.error || t('createFailed'));
         return;
       }
 
       const created = await createRes.json();
 
       // 2. Link the relationship
+      let loneChildren: LoneChildren[] = [];
+      const createdName = `${givenName.trim()} ${surname.trim()}`.trim();
       if (relationType === 'spouse') {
-        const res = await fetch('/api/families', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            partner1Id: personId,
-            partner2Id: created.id,
-          }),
-        });
+        const res = await linkPartners(personId, created.id);
         if (!res.ok) {
-          toast.error('Person created but failed to link as spouse');
+          toast.error(t('addedNotLinked'));
           return;
         }
-      } else if (relationType === 'father' || relationType === 'mother') {
-        const res = await fetch('/api/families/with-child', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            parentId: created.id,
-            childId: personId,
-            role: relationType,
-            familyId,
-            siblingIds: parentSiblings.checkedIds,
-          }),
-        });
+        loneChildren = res.loneChildren;
+      } else if (relationType === 'father' || relationType === 'mother' || relationType === 'child') {
+        const res = relationType === 'child'
+          ? await linkParentChild(personId, created.id)
+          : await linkParentChild(created.id, personId);
         if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          toast.error(data.error || 'Person created but failed to link as parent');
-          return;
-        }
-        parentSiblings.checkedIds.forEach((id) => personDetailCache.invalidate(id));
-      } else if (relationType === 'child') {
-        const partnerKey = personSex === 'F' ? 'partner2Id' : 'partner1Id';
-        const famRes = await fetch('/api/families', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ [partnerKey]: personId }),
-        });
-        if (!famRes.ok) {
-          toast.error('Person created but failed to create family');
-          return;
-        }
-        const family = await famRes.json();
-        const childRes = await fetch(`/api/families/${family.id}/children`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ personId: created.id }),
-        });
-        if (!childRes.ok) {
-          toast.error('Person created but failed to link as child');
+          toast.error(res.tooManyParents ? t('addedTooManyParents') : t('addedNotLinked'));
           return;
         }
       } else if (relationType === 'sibling') {
@@ -219,7 +181,7 @@ export function PersonCreateDialog({
         });
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
-          toast.error(data.error || 'Person created but failed to link as sibling');
+          toast.error(data.error || t('addedNotLinked'));
           return;
         }
       }
@@ -227,42 +189,60 @@ export function PersonCreateDialog({
       personDetailCache.invalidate(personId);
       const newId = created.id;
       toast.success(
-        `Created ${givenName} ${surname} as ${RELATION_LABELS[relationType].toLowerCase()}`,
+        t('added', { name: createdName, relation: relationType }),
         successAction
           ? { action: { label: successAction.label, onClick: () => successAction.onClick(newId) } }
           : undefined,
       );
+      offerLoneChildren(
+        loneChildren,
+        (id) => (id === personId ? personName : createdName),
+        {
+          question: (v) => t('loneChildren', v),
+          action: t('loneChildrenAction'),
+          done: (v) => t('loneChildrenDone', v),
+          failed: t('loneChildrenFailed'),
+        },
+        (childIds) => {
+          for (const id of [personId, newId, ...childIds]) personDetailCache.invalidate(id);
+          router.refresh();
+        },
+      );
       onOpenChange(false);
       onCreated?.(newId);
     } catch {
-      toast.error('Network error');
+      toast.error(t('networkError'));
     } finally {
       setSaving(false);
     }
-  }, [givenName, surname, sex, relationType, personId, personSex, familyId, parentSiblings.checkedIds, onOpenChange, onCreated, successAction]);
+  }, [givenName, surname, sex, relationType, personId, personName, onOpenChange, onCreated, successAction, router, t]);
 
-  const label = RELATION_LABELS[relationType];
-  const sexLocked = isParent;
+  const sexLocked = relationType === 'father' || relationType === 'mother';
 
   const form = (
-    <div className="space-y-4 p-4">
+    <div className="space-y-4 p-4 [&_input]:h-11 md:[&_input]:h-9">
       {/* Context banner */}
       <div className="rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-sm">
-        Adding <strong>{label.toLowerCase()}</strong> of <strong>{personName}</strong>
+        {t.rich('context', {
+          relation: relationType,
+          name: personName,
+          b: (chunks) => <strong>{chunks}</strong>,
+        })}
       </div>
 
       {/* Name fields */}
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
           <Label htmlFor="create-givenName" className="text-xs">
-            Given Name <span className="text-destructive">*</span>
+            {t('givenName')} <span className="text-destructive" aria-hidden>*</span>
+            <span className="sr-only">({t('required')})</span>
           </Label>
           <Input
             ref={givenNameRef}
             id="create-givenName"
             value={givenName}
             onChange={(e) => setGivenName(e.target.value)}
-            placeholder="John"
+            placeholder={t('givenPlaceholder')}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
@@ -273,13 +253,14 @@ export function PersonCreateDialog({
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="create-surname" className="text-xs">
-            Surname <span className="text-destructive">*</span>
+            {t('surname')} <span className="text-destructive" aria-hidden>*</span>
+            <span className="sr-only">({t('required')})</span>
           </Label>
           <Input
             id="create-surname"
             value={surname}
             onChange={(e) => setSurname(e.target.value)}
-            placeholder="Smith"
+            placeholder={t('surnamePlaceholder')}
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
@@ -293,20 +274,20 @@ export function PersonCreateDialog({
       {/* Sex selector */}
       <div className="space-y-1.5">
         <Label className="text-xs">
-          Sex
+          {t('sex')}
           {sexLocked && (
             <span className="ml-1 text-muted-foreground font-normal">
-              (set by relation)
+              ({t('sexLocked')})
             </span>
           )}
         </Label>
         <div
           role="radiogroup"
-          aria-label="Sex"
+          aria-label={t('sex')}
           className="inline-flex w-full overflow-hidden rounded-lg border border-border"
         >
           {(['M', 'F', 'U'] as const).map((value) => {
-            const sexLabel = value === 'M' ? 'Male' : value === 'F' ? 'Female' : 'Unknown';
+            const sexLabel = tSex(value);
             const isActive = sex === value;
             return (
               <button
@@ -316,7 +297,7 @@ export function PersonCreateDialog({
                 aria-checked={isActive}
                 disabled={sexLocked}
                 onClick={() => setSex(value)}
-                className={`flex-1 px-3 py-1.5 text-sm font-medium transition-colors ${
+                className={`h-11 flex-1 px-3 text-sm font-medium transition-colors md:h-8 ${
                   isActive
                     ? 'bg-primary text-primary-foreground'
                     : sexLocked
@@ -330,8 +311,6 @@ export function PersonCreateDialog({
           })}
         </div>
       </div>
-
-      <ParentSiblingsField {...parentSiblings} personName={personName} />
     </div>
   );
 
@@ -340,26 +319,28 @@ export function PersonCreateDialog({
       <Button
         variant="outline"
         size="sm"
+        className="h-11 flex-1 md:h-8 md:flex-none"
         onClick={() => handleOpenChange(false)}
         disabled={saving}
       >
-        Cancel
+        {t('cancel')}
       </Button>
       <RoleGate permission="person:create">
         <Button
           size="sm"
+          className="h-11 flex-1 md:h-8 md:flex-none"
           onClick={handleSubmit}
-          disabled={saving || !parentSiblings.ready || !givenName.trim() || !surname.trim()}
+          disabled={saving || !givenName.trim() || !surname.trim()}
         >
           {saving ? (
             <>
-              <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-              Creating...
+              <Loader2 className="mr-1.5 size-3.5 animate-spin" aria-hidden />
+              {t('adding')}
             </>
           ) : (
             <>
-              <UserPlus className="mr-1.5 size-3.5" />
-              Create {label}
+              <UserPlus className="mr-1.5 size-3.5" aria-hidden />
+              {t('add')}
             </>
           )}
         </Button>
@@ -371,14 +352,11 @@ export function PersonCreateDialog({
     <AlertDialog open={confirmDiscardOpen} onOpenChange={setConfirmDiscardOpen}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Discard changes?</AlertDialogTitle>
-          <AlertDialogDescription>
-            You haven&apos;t saved this {label.toLowerCase()}. Closing now will
-            lose what you&apos;ve typed.
-          </AlertDialogDescription>
+          <AlertDialogTitle>{t('discardTitle')}</AlertDialogTitle>
+          <AlertDialogDescription>{t('discardBody')}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Keep editing</AlertDialogCancel>
+          <AlertDialogCancel>{t('keepEditing')}</AlertDialogCancel>
           <AlertDialogAction
             onClick={(e) => {
               e.preventDefault();
@@ -386,7 +364,7 @@ export function PersonCreateDialog({
             }}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
-            Discard
+            {t('discard')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -397,13 +375,19 @@ export function PersonCreateDialog({
     return (
       <>
         <Drawer open={open} onOpenChange={handleOpenChange}>
-          <DrawerContent>
-            <DrawerHeader>
-              <DrawerTitle>New {label}</DrawerTitle>
-              <DrawerDescription>Quick-add a new person and link them</DrawerDescription>
+          {/* Taller than the default 80% cap, with the form in its own scroll
+              area and the buttons pinned below it: with the keyboard up the
+              fields would otherwise run off the bottom with no way to reach
+              them. */}
+          <DrawerContent className="data-[vaul-drawer-direction=bottom]:max-h-[92dvh]">
+            <DrawerHeader className="shrink-0 pb-2">
+              <DrawerTitle>{t('newTitle', { relation: relationType })}</DrawerTitle>
+              <DrawerDescription>{t('newDescription')}</DrawerDescription>
             </DrawerHeader>
-            {form}
-            <DrawerFooter>{footer}</DrawerFooter>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{form}</div>
+            <DrawerFooter className="shrink-0 border-t pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              {footer}
+            </DrawerFooter>
           </DrawerContent>
         </Drawer>
         {discardConfirmDialog}
@@ -416,8 +400,8 @@ export function PersonCreateDialog({
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent className="sm:max-w-md" showCloseButton={false}>
           <DialogHeader>
-            <DialogTitle>New {label}</DialogTitle>
-            <DialogDescription>Quick-add a new person and link them</DialogDescription>
+            <DialogTitle>{t('newTitle', { relation: relationType })}</DialogTitle>
+            <DialogDescription>{t('newDescription')}</DialogDescription>
           </DialogHeader>
           {form}
           <DialogFooter>{footer}</DialogFooter>

@@ -1,17 +1,16 @@
 import { createCentralDb, createFamilyDb } from './index';
+import { getFamiliesDir } from './local-paths';
 import { persons, personNames, events, familyUserCache } from './family-schema';
 import { users, familyRegistry, familyMembers } from './central-schema';
 import bcrypt from 'bcryptjs';
 import fs from 'fs';
 import path from 'path';
-import os from 'os';
 
 async function seed() {
   console.log('Seeding database...');
 
-  // 1. Ensure ~/.ancstra/ directory structure exists
-  const ancstraDir = path.join(os.homedir(), '.ancstra');
-  const familiesDir = path.join(ancstraDir, 'families');
+  // 1. Ensure the local data directory structure exists (~/.ancstra or ANCSTRA_DATA_DIR)
+  const familiesDir = getFamiliesDir();
   fs.mkdirSync(familiesDir, { recursive: true });
   console.log(`Ensured directory: ${familiesDir}`);
 

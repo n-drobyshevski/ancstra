@@ -21,7 +21,7 @@ describe('node dimension constants', () => {
 
   it('exports compact dimensions', () => {
     expect(COMPACT_NODE_WIDTH).toBe(120);
-    expect(COMPACT_NODE_HEIGHT).toBe(80);
+    expect(COMPACT_NODE_HEIGHT).toBe(64);
   });
 });
 
@@ -60,7 +60,7 @@ describe('applyDagreLayout with nodeStyle', () => {
 
     const compactResult = applyDagreLayout(nodes, edges, undefined, 'compact');
     const gap = Math.abs(compactResult[1].position.x - compactResult[0].position.x);
-    expect(gap).toBe(144);
+    expect(gap).toBe(136); // 120 card + 16 partner gap
   });
 });
 
@@ -105,16 +105,16 @@ describe('tightenRankSpacing (wide → compact compression)', () => {
     // 3 nodes laid out for wide mode at stride = NODE_WIDTH(240) + 80 = 320.
     const nodes = rankNodes(0, 320, 640);
     const out = tightenRankSpacing(nodes, [], 'compact');
-    // Compact stride = COMPACT_NODE_WIDTH(120) + 50 = 170. Center preserved
-    // around 320 → leftmost ≈ 320 - 170 = 150, rightmost ≈ 320 + 170 = 490.
+    // Compact stride = COMPACT_NODE_WIDTH(120) + 24 = 144. Center preserved
+    // around 320 → leftmost ≈ 320 - 144 = 176, rightmost ≈ 320 + 144 = 464.
     const xs = out.map((n) => n.position.x);
     const center = (Math.min(...xs) + Math.max(...xs)) / 2;
     expect(center).toBeCloseTo(320, 5); // original center preserved
-    expect(xs[1] - xs[0]).toBe(170); // exact stride between siblings
-    expect(xs[2] - xs[1]).toBe(170);
+    expect(xs[1] - xs[0]).toBe(144); // exact stride between siblings
+    expect(xs[2] - xs[1]).toBe(144);
   });
 
-  it('uses compact partnerGap (24) for partner-pair adjacency', () => {
+  it('uses compact partnerGap (16) for partner-pair adjacency', () => {
     const nodes = rankNodes(0, 280); // wide partner pair: 240 + 40 = 280 stride
     const edges: Edge[] = [
       {
@@ -129,14 +129,14 @@ describe('tightenRankSpacing (wide → compact compression)', () => {
     ];
     const out = tightenRankSpacing(nodes, edges, 'compact');
     const dx = out[1].position.x - out[0].position.x;
-    expect(dx).toBe(COMPACT_NODE_WIDTH + 24); // 144 — compact pair stride
+    expect(dx).toBe(COMPACT_NODE_WIDTH + 16); // 136 — compact pair stride
   });
 
   it('is a no-op when gaps are already at expected spacing', () => {
-    // Already at compact stride (170).
-    const nodes = rankNodes(100, 270, 440);
+    // Already at compact stride (144).
+    const nodes = rankNodes(100, 244, 388);
     const out = tightenRankSpacing(nodes, [], 'compact');
-    expect(out.map((n) => n.position.x)).toEqual([100, 270, 440]);
+    expect(out.map((n) => n.position.x)).toEqual([100, 244, 388]);
   });
 
   it('does not push apart — overlaps stay; relax handles the other direction', () => {
@@ -191,16 +191,16 @@ describe('rescaleSpacingByMode (preserves cross-rank alignment)', () => {
     expect(out).toBe(nodes);
   });
 
-  it('shrinks sibling stride from wide to compact (320 → 170)', () => {
+  it('shrinks sibling stride from wide to compact (320 → 144)', () => {
     // Two siblings at wide stride; pivot is their midpoint.
     const nodes = [pn('a', 0, 0), pn('b', 320, 0)];
     const out = rescaleSpacingByMode(nodes, 'wide', 'compact');
     const dx = out[1].position.x - out[0].position.x;
-    expect(dx).toBeCloseTo(170, 5);
+    expect(dx).toBeCloseTo(144, 5);
   });
 
-  it('grows sibling stride from compact to wide (170 → 320)', () => {
-    const nodes = [pn('a', 0, 0), pn('b', 170, 0)];
+  it('grows sibling stride from compact to wide (144 → 320)', () => {
+    const nodes = [pn('a', 0, 0), pn('b', 144, 0)];
     const out = rescaleSpacingByMode(nodes, 'compact', 'wide');
     const dx = out[1].position.x - out[0].position.x;
     expect(dx).toBeCloseTo(320, 5);
@@ -209,7 +209,7 @@ describe('rescaleSpacingByMode (preserves cross-rank alignment)', () => {
   it('preserves the relative offset between every pair of nodes', () => {
     // Multi-rank fixture: granddad alone above dad, dad in a pair with mom,
     // 3 kids below. After rescale, the offsets between any two nodes must
-    // scale by the same factor (170/320), so a parent stays vertically
+    // scale by the same factor (144/320), so a parent stays vertically
     // aligned with its child.
     const nodes = [
       pn('granddad', 640, 0),
@@ -220,7 +220,7 @@ describe('rescaleSpacingByMode (preserves cross-rank alignment)', () => {
       pn('k3', 820, 400),
     ];
     const out = rescaleSpacingByMode(nodes, 'wide', 'compact');
-    const factor = 170 / 320;
+    const factor = 144 / 320;
 
     const at = (id: string) => out.find((n) => n.id === id)!.position.x;
 

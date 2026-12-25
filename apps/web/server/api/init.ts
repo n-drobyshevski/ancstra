@@ -53,9 +53,21 @@ export async function createTRPCContext(opts: { headers: Headers }): Promise<Bas
 
   const familyHint = opts.headers.get('x-family-id');
   const memberships = session.user.memberships ?? [];
+  // No hint is only unambiguous with a single family. With several, guessing
+  // would read from (or write to, or delete) a family the user did not open, so
+  // leave the family unset and let familyScope refuse (same rule as
+  // lib/auth/context.ts).
   const membership = familyHint
     ? memberships.find((m) => m.familyId === familyHint)
-    : memberships[0];
+    : memberships.length === 1
+      ? memberships[0]
+      : undefined;
+  if (!familyHint && memberships.length > 1) {
+    console.warn('[tRPC] request without x-family-id from a user with several families', {
+      userId: session.user.id,
+      membershipCount: memberships.length,
+    });
+  }
 
   if (!membership) {
     return {

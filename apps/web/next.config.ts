@@ -1,11 +1,6 @@
-import withBundleAnalyzer from '@next/bundle-analyzer';
 import { withSentryConfig } from '@sentry/nextjs';
 import createNextIntlPlugin from 'next-intl/plugin';
 import type { NextConfig } from 'next';
-
-const withAnalyzer = withBundleAnalyzer({
-  enabled: process.env.ANALYZE === 'true',
-});
 
 const withNextIntl = createNextIntlPlugin('./i18n/request.ts');
 
@@ -27,10 +22,16 @@ const nextConfig: NextConfig = {
   },
   serverExternalPackages: ['better-sqlite3'],
   experimental: {
-    viewTransition: true,
+    // Decode /_next/image requests with memory-safe libraries in a sandboxed
+    // process instead of sharp. The endpoint is public on the self-hosted
+    // server; only WebP, PNG, JPEG and GIF output is supported.
+    imgOptSafeMode: true,
     optimizePackageImports: ['lucide-react', 'recharts', '@xyflow/react', 'date-fns', 'radix-ui'],
   },
   cacheComponents: true,
+  // Next 16.5 asks for an explicit choice. `false` keeps today's per-link
+  // prefetching; adopting Partial Prefetching is a separate migration.
+  partialPrefetching: false,
   reactCompiler: true,
   cacheLife: {
     // Genealogy data changes infrequently — invalidated on mutation
@@ -104,8 +105,8 @@ const nextConfig: NextConfig = {
 const isDev = process.env.NODE_ENV === 'development';
 
 export default isDev
-  ? withNextIntl(withAnalyzer(nextConfig))
-  : withSentryConfig(withNextIntl(withAnalyzer(nextConfig)), {
+  ? withNextIntl(nextConfig)
+  : withSentryConfig(withNextIntl(nextConfig), {
       org: process.env.SENTRY_ORG,
       project: process.env.SENTRY_PROJECT,
 

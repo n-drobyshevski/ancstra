@@ -27,6 +27,7 @@ import {
 } from '@/components/ui/sheet';
 import type { ActivityVisibility } from '@/lib/activity-visibility';
 import type { ActivityCategoryKey } from '@/lib/activity-config';
+import { cn } from '@/lib/utils';
 
 export type ActivityDatePreset = 'all' | '24h' | '7d' | '30d';
 const DATE_PRESETS: ActivityDatePreset[] = ['all', '24h', '7d', '30d'];
@@ -77,6 +78,52 @@ function useDebounced<T>(value: T, delay = 300): T {
   return debounced;
 }
 
+interface SearchFieldProps {
+  filters: ActivityFilters;
+  onFiltersChange: (next: ActivityFilters) => void;
+  className?: string;
+}
+
+/** Debounced free-text search. Owns its input so typing never waits on a fetch. */
+function SearchField({ filters, onFiltersChange, className }: SearchFieldProps) {
+  const t = useTranslations('activity.filters');
+  const [searchInput, setSearchInput] = useState(filters.q);
+  const debouncedSearch = useDebounced(searchInput, 300);
+
+  // Push debounced value up; skip the echo so we don't clobber the
+  // controlled value when our prop changes externally.
+  useEffect(() => {
+    if (debouncedSearch === filters.q) return;
+    onFiltersChange({ ...filters, q: debouncedSearch });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedSearch]);
+
+  // Mirror external resets back into the local input (e.g. clear-all chip).
+  useEffect(() => {
+    if (filters.q !== searchInput) setSearchInput(filters.q);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filters.q]);
+
+  return (
+    <div className={cn('relative', className)}>
+      <Search
+        aria-hidden
+        className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
+      />
+      <Input
+        type="search"
+        inputMode="search"
+        enterKeyHint="search"
+        placeholder={t('searchPlaceholder')}
+        value={searchInput}
+        onChange={(e) => setSearchInput(e.target.value)}
+        className="h-9 w-full pl-8 max-sm:text-base"
+        aria-label={t('searchAriaLabel')}
+      />
+    </div>
+  );
+}
+
 interface SecondaryFiltersProps {
   members: ActivityFeedMember[] | undefined;
   filters: ActivityFilters;
@@ -92,57 +139,18 @@ function SecondaryFilters({
   layout,
 }: SecondaryFiltersProps) {
   const t = useTranslations('activity.filters');
-  const [searchInput, setSearchInput] = useState(filters.q);
-  const debouncedSearch = useDebounced(searchInput, 300);
-
-  // Push debounced value up; skip the initial echo so we don't clobber the
-  // controlled value when our prop changes externally.
-  useEffect(() => {
-    if (debouncedSearch === filters.q) return;
-    onFiltersChange({ ...filters, q: debouncedSearch });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedSearch]);
-
-  // Mirror external resets back into the local input (e.g. clear-all chip).
-  useEffect(() => {
-    if (filters.q !== searchInput) setSearchInput(filters.q);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filters.q]);
-
-  const containerClass =
-    layout === 'inline'
-      ? 'flex flex-wrap items-center gap-2'
-      : 'flex flex-col gap-3';
-
-  const fieldClass = layout === 'inline' ? 'h-9' : 'h-10';
+  const stacked = layout === 'stacked';
 
   return (
-    <div className={containerClass}>
-      <div className={layout === 'inline' ? 'relative' : 'relative w-full'}>
-        <Search
-          aria-hidden
-          className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-        />
-        <Input
-          type="search"
-          placeholder={t('searchPlaceholder')}
-          value={searchInput}
-          onChange={(e) => setSearchInput(e.target.value)}
-          className={`${fieldClass} ${layout === 'inline' ? 'w-[200px]' : 'w-full'} pl-8`}
-          aria-label={t('searchAriaLabel')}
-        />
-      </div>
-
+    <div className={stacked ? 'flex flex-col gap-5' : 'flex flex-wrap items-center gap-2'}>
       {members && members.length > 0 ? (
         <Select
           value={filters.userId}
-          onValueChange={(v) =>
-            onFiltersChange({ ...filters, userId: v })
-          }
+          onValueChange={(v) => onFiltersChange({ ...filters, userId: v })}
         >
           <SelectTrigger
-            size={layout === 'inline' ? 'sm' : 'default'}
-            className={`${fieldClass} ${layout === 'inline' ? 'w-[180px]' : 'w-full'}`}
+            size={stacked ? 'default' : 'sm'}
+            className={stacked ? 'h-11 w-full' : 'h-9 w-[180px]'}
             aria-label={t('memberFilterAriaLabel')}
           >
             <SelectValue placeholder={t('byAnyone')} />
@@ -158,40 +166,55 @@ function SecondaryFilters({
         </Select>
       ) : null}
 
-      <Popover>
-        <PopoverTrigger asChild>
-          <Button
-            variant="outline"
-            size={layout === 'inline' ? 'sm' : 'default'}
-            className={`${fieldClass} justify-start gap-2 ${layout === 'inline' ? '' : 'w-full'}`}
-          >
-            <CalendarRange className="size-4" />
-            <span>{t('dateLabel', { value: t(`datePresets.${filters.datePreset}` as const) })}</span>
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent align="start" className="w-56 p-1.5">
-          <div role="radiogroup" aria-label={t('dateRangeAriaLabel')} className="flex flex-col">
-            {DATE_PRESETS.map((preset) => {
-              const active = filters.datePreset === preset;
-              return (
-                <Button
-                  key={preset}
-                  role="radio"
-                  aria-checked={active}
-                  variant={active ? 'secondary' : 'ghost'}
-                  size="sm"
-                  className="justify-start"
-                  onClick={() =>
-                    onFiltersChange({ ...filters, datePreset: preset })
-                  }
-                >
-                  {t(`datePresets.${preset}` as const)}
-                </Button>
-              );
-            })}
-          </div>
-        </PopoverContent>
-      </Popover>
+      {stacked ? (
+        // In the sheet the presets are big tap targets, not a nested popover.
+        <div role="radiogroup" aria-label={t('dateRangeAriaLabel')} className="grid grid-cols-2 gap-2">
+          {DATE_PRESETS.map((preset) => {
+            const active = filters.datePreset === preset;
+            return (
+              <Button
+                key={preset}
+                role="radio"
+                aria-checked={active}
+                variant={active ? 'secondary' : 'outline'}
+                className={cn('h-11 justify-center', active && 'ring-1 ring-primary/40')}
+                onClick={() => onFiltersChange({ ...filters, datePreset: preset })}
+              >
+                {t(`datePresets.${preset}` as const)}
+              </Button>
+            );
+          })}
+        </div>
+      ) : (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button variant="outline" size="sm" className="h-9 justify-start gap-2">
+              <CalendarRange className="size-4" />
+              <span>{t('dateLabel', { value: t(`datePresets.${filters.datePreset}` as const) })}</span>
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-56 p-1.5">
+            <div role="radiogroup" aria-label={t('dateRangeAriaLabel')} className="flex flex-col">
+              {DATE_PRESETS.map((preset) => {
+                const active = filters.datePreset === preset;
+                return (
+                  <Button
+                    key={preset}
+                    role="radio"
+                    aria-checked={active}
+                    variant={active ? 'secondary' : 'ghost'}
+                    size="sm"
+                    className="justify-start"
+                    onClick={() => onFiltersChange({ ...filters, datePreset: preset })}
+                  >
+                    {t(`datePresets.${preset}` as const)}
+                  </Button>
+                );
+              })}
+            </div>
+          </PopoverContent>
+        </Popover>
+      )}
     </div>
   );
 }
@@ -225,7 +248,7 @@ function ActiveChips({ filters, members, onClear }: ActiveChipsProps) {
           key={chip.key}
           type="button"
           onClick={() => onClear(chip.key)}
-          className="group inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-xs text-foreground/80 ring-1 ring-foreground/10 hover:bg-muted/70 hover:text-foreground"
+          className="group inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-xs max-sm:min-h-8 text-foreground/80 ring-1 ring-foreground/10 hover:bg-muted/70 hover:text-foreground"
           aria-label={t('removeFilterAriaLabel', { label: chip.label })}
         >
           {chip.label}
@@ -244,6 +267,7 @@ export function ActivityFilterBar({
 }: ActivityFilterBarProps) {
   const tFilters = useTranslations('activity.filters');
   const tCategories = useTranslations('activity.categories');
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   function clearChip(key: 'q' | 'userId' | 'datePreset') {
     if (key === 'q') onFiltersChange({ ...filters, q: '' });
@@ -251,45 +275,68 @@ export function ActivityFilterBar({
     if (key === 'datePreset') onFiltersChange({ ...filters, datePreset: 'all' });
   }
 
+  const sheetFilterCount =
+    (filters.userId !== 'all' ? 1 : 0) + (filters.datePreset !== 'all' ? 1 : 0);
+  const hasAnyFilter = sheetFilterCount > 0 || filters.q.trim().length > 0;
+
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        <Tabs
-          value={filters.category}
-          onValueChange={(v) =>
-            onFiltersChange({ ...filters, category: v as ActivityCategoryKey })
-          }
-          className="min-w-0 flex-1"
-        >
-          <div className="-mx-3 overflow-x-auto scrollbar-none px-3 sm:mx-0 sm:px-0">
-            <TabsList variant="line">
-              {visibility.categories.map((cat) => (
-                <TabsTrigger key={cat.key} value={cat.key}>
-                  {tCategories(cat.key)}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </div>
-        </Tabs>
+      <Tabs
+        value={filters.category}
+        onValueChange={(v) =>
+          onFiltersChange({ ...filters, category: v as ActivityCategoryKey })
+        }
+      >
+        <div className="-mx-3 overflow-x-auto scrollbar-none px-3 sm:mx-0 sm:px-0">
+          <TabsList variant="line">
+            {visibility.categories.map((cat) => (
+              <TabsTrigger key={cat.key} value={cat.key}>
+                {tCategories(cat.key)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
+      </Tabs>
 
-        {/* Mobile-only filter trigger (Sheet). Desktop renders the inline row below. */}
-        <Sheet>
+      <div className="flex items-center gap-2">
+        <SearchField
+          filters={filters}
+          onFiltersChange={onFiltersChange}
+          className="min-w-0 flex-1 sm:w-[220px] sm:flex-none"
+        />
+
+        {/* Desktop: member + date inline. */}
+        <div className="hidden sm:block">
+          <SecondaryFilters
+            members={members}
+            filters={filters}
+            onFiltersChange={onFiltersChange}
+            layout="inline"
+          />
+        </div>
+
+        {/* Phones: member + date in a bottom sheet. */}
+        <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
           <SheetTrigger asChild>
             <Button
               variant="outline"
-              size="sm"
-              className="h-9 shrink-0 gap-1.5 sm:hidden"
+              className="relative h-9 shrink-0 gap-1.5 px-3 sm:hidden"
               aria-label={tFilters('moreFiltersAriaLabel')}
             >
               <Filter className="size-4" />
               {tFilters('moreFilters')}
+              {sheetFilterCount > 0 ? (
+                <span className="ml-0.5 inline-flex size-5 items-center justify-center rounded-full bg-primary text-[11px] font-semibold text-primary-foreground tabular-nums">
+                  {sheetFilterCount}
+                </span>
+              ) : null}
             </Button>
           </SheetTrigger>
-          <SheetContent side="bottom" className="max-h-[85vh] overflow-y-auto">
+          <SheetContent side="bottom" className="max-h-[85dvh] gap-0 overflow-y-auto rounded-t-2xl">
             <SheetHeader>
               <SheetTitle>{tFilters('sheetTitle')}</SheetTitle>
             </SheetHeader>
-            <div className="px-4 pb-6">
+            <div className="px-4 pb-4">
               <SecondaryFilters
                 members={members}
                 filters={filters}
@@ -297,21 +344,28 @@ export function ActivityFilterBar({
                 layout="stacked"
               />
             </div>
+            <div className="flex gap-2 border-t px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              <Button
+                variant="ghost"
+                className="h-11 flex-1"
+                disabled={sheetFilterCount === 0}
+                onClick={() =>
+                  onFiltersChange({ ...filters, userId: 'all', datePreset: 'all' })
+                }
+              >
+                {tFilters('clearAll')}
+              </Button>
+              <Button className="h-11 flex-1" onClick={() => setSheetOpen(false)}>
+                {tFilters('done')}
+              </Button>
+            </div>
           </SheetContent>
         </Sheet>
       </div>
 
-      {/* Desktop secondary filters */}
-      <div className="hidden sm:block">
-        <SecondaryFilters
-          members={members}
-          filters={filters}
-          onFiltersChange={onFiltersChange}
-          layout="inline"
-        />
-      </div>
-
-      <ActiveChips filters={filters} members={members} onClear={clearChip} />
+      {hasAnyFilter ? (
+        <ActiveChips filters={filters} members={members} onClear={clearChip} />
+      ) : null}
     </div>
   );
 }

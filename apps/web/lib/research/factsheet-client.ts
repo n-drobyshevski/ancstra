@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import type { FactsheetStatus, RelationshipType } from '@ancstra/db';
 
 // ---------------------------------------------------------------------------
 // Generic fetch hook helper.
@@ -54,7 +55,7 @@ export interface Factsheet {
   id: string;
   title: string;
   entityType: 'person' | 'couple' | 'family_unit';
-  status: 'draft' | 'ready' | 'promoted' | 'merged' | 'dismissed';
+  status: FactsheetStatus;
   notes: string | null;
   promotedPersonId: string | null;
   createdBy: string;
@@ -70,9 +71,12 @@ export interface FactsheetFact {
   factDateSort: number | null;
   researchItemId: string | null;
   sourceCitationId: string | null;
+  /** Verbatim words of the source that state the fact; null on older facts. */
+  quote?: string | null;
   factsheetId: string | null;
   accepted: boolean | null;
   confidence: string;
+  contested?: boolean;
   extractionMethod: string;
   createdAt: string;
   updatedAt: string;
@@ -82,7 +86,7 @@ export interface FactsheetLink {
   id: string;
   fromFactsheetId: string;
   toFactsheetId: string;
-  relationshipType: 'parent_child' | 'spouse' | 'sibling';
+  relationshipType: RelationshipType;
   sourceFactId: string | null;
   confidence: string;
   sourceHandle: string | null;
@@ -162,6 +166,54 @@ export function useFactsheetConflicts(factsheetId: string | null) {
   }>(factsheetId ? `/api/research/factsheets/${factsheetId}/conflicts` : null);
 
   return { conflicts: data?.conflicts ?? [], isLoading, error, refetch };
+}
+
+// ---------------------------------------------------------------------------
+// Cluster membership types — mirrored from @ancstra/research ClusterMembership
+// and ClusterMember for client-safe consumption.
+// ---------------------------------------------------------------------------
+
+export type ClusterMembership =
+  | { kind: 'no' }
+  | { kind: 'precise'; clusterPromotionId: string }
+  | { kind: 'legacy' };
+
+export interface ClusterMemberRow {
+  factsheetId: string;
+  factsheetTitle: string;
+  personId: string;
+  personGivenName: string | null;
+  personSurname: string | null;
+}
+
+export interface ClusterEdgeCount {
+  families: number;
+  children: number;
+}
+
+// ---------------------------------------------------------------------------
+// useFactsheetCluster — fetch /api/research/factsheets/:id/cluster
+// Only fires for 'promoted' factsheets to avoid unnecessary requests.
+// ---------------------------------------------------------------------------
+export function useFactsheetCluster(
+  factsheetId: string | null,
+  status: string | null,
+) {
+  const enabled = !!factsheetId && status === 'promoted';
+  const { data, isLoading, error, refetch } = useFetchData<{
+    membership: ClusterMembership;
+    members: ClusterMemberRow[];
+    edgeCount: ClusterEdgeCount;
+  }>(enabled ? `/api/research/factsheets/${factsheetId}/cluster` : null);
+
+  return {
+    membership: data?.membership ?? { kind: 'no' as const },
+    clusterMembers: data?.members ?? [],
+    clusterEdgeCount: data?.edgeCount ?? { families: 0, children: 0 },
+    isLoading,
+    error,
+    refetch,
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -358,7 +410,7 @@ export interface FactsheetLinkSuggestion {
   factValue: string;
   suggestedFactsheetId: string;
   suggestedFactsheetTitle: string;
-  relationshipType: 'parent_child' | 'spouse' | 'sibling';
+  relationshipType: RelationshipType;
 }
 
 export async function fetchLinkSuggestions(

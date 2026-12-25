@@ -10,19 +10,19 @@
     "translate": "tsx --env-file=../../.env.local scripts/translate.ts"
   },
   "dependencies": {
-    "next": "^15.3.0",
-    "nextra": "^4.2.16",
-    "nextra-theme-docs": "^4.2.16",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "next": "16.5.3",
+    "nextra": "^4.6.1",
+    "nextra-theme-docs": "^4.6.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "@ai-sdk/anthropic": "^3.0.66",
+    "@ai-sdk/anthropic": "^4.0.125",
     "@types/node": "^22",
-    "@types/react": "^19",
-    "ai": "^6.0.145",
+    "@types/react": "^19.3.4",
+    "ai": "^7.1.14",
     "gray-matter": "^4.0.3",
-    "tsx": "^4.19.2",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   }
 }

@@ -3,10 +3,15 @@ import { eq } from 'drizzle-orm';
 import { centralSchema } from '@ancstra/db';
 import {
   EXPERIMENTAL_FEATURE_KEYS,
+  PREVIEW_FEATURE_KEYS,
   resolveExperimentalState,
   type ExperimentalFeatureKey,
+  type PreviewFeatureKey,
   type ResolvedExperimentalState,
 } from '@ancstra/auth';
+
+type StoredKey = ExperimentalFeatureKey | PreviewFeatureKey;
+const STORED_KEYS: readonly StoredKey[] = [...EXPERIMENTAL_FEATURE_KEYS, ...PREVIEW_FEATURE_KEYS];
 import { createTRPCRouter, authenticatedProcedure } from '../trpc';
 
 // Per-feature override patch — every key optional, value boolean | null
@@ -17,6 +22,10 @@ const overridesPatchSchema = z.object({
   biography: z.boolean().nullable().optional(),
   researchChat: z.boolean().nullable().optional(),
   historicalContext: z.boolean().nullable().optional(),
+  claudeConnector: z.boolean().nullable().optional(),
+  // Preview area (not an experimental feature): default off, see
+  // PREVIEW_FEATURE_KEYS. Shares the JSON column.
+  research: z.boolean().nullable().optional(),
 });
 
 const setMineInputSchema = z.object({
@@ -27,13 +36,16 @@ const setMineInputSchema = z.object({
   { message: 'At least one of `master` or `overrides` is required' },
 );
 
-function readOverrides(raw: string | null | undefined): Partial<Record<ExperimentalFeatureKey, boolean>> {
+// Reads experimental overrides AND preview flags: they share the column, and
+// the write below rebuilds the whole JSON, so dropping either set here would
+// silently reset it whenever the other changes.
+function readOverrides(raw: string | null | undefined): Partial<Record<StoredKey, boolean>> {
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw);
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) return {};
-    const out: Partial<Record<ExperimentalFeatureKey, boolean>> = {};
-    for (const key of EXPERIMENTAL_FEATURE_KEYS) {
+    const out: Partial<Record<StoredKey, boolean>> = {};
+    for (const key of STORED_KEYS) {
       const value = (parsed as Record<string, unknown>)[key];
       if (typeof value === 'boolean') out[key] = value;
     }
@@ -84,7 +96,7 @@ export const experimentalRouter = createTRPCRouter({
       let nextOverrides = currentOverrides;
       if (input.overrides) {
         nextOverrides = { ...currentOverrides };
-        for (const [k, v] of Object.entries(input.overrides) as Array<[ExperimentalFeatureKey, boolean | null]>) {
+        for (const [k, v] of Object.entries(input.overrides) as Array<[StoredKey, boolean | null]>) {
           if (v === null) {
             delete nextOverrides[k];
           } else {

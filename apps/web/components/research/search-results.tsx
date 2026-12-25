@@ -12,7 +12,9 @@ function loadCollapsed(): Set<string> {
   } catch { /* ignore */ }
   return new Set();
 }
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, ChevronRight, Clock, Loader2 } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import type { ProviderProgress } from '@/lib/research/search-client';
 import { Skeleton } from '@/components/ui/skeleton';
 import { SearchResultCard } from './search-result-card';
 import { getProviderConfig } from './provider-badge';
@@ -26,6 +28,10 @@ interface SearchResultsProps {
   onBookmark?: () => void;
   onAskAi?: (prompt: string) => void;
   bookmarkedUrls?: Set<string>;
+  /** Per-source progress from the streaming search. */
+  providers?: ProviderProgress[];
+  /** True once every source has answered (or timed out). */
+  isComplete?: boolean;
 }
 
 interface ProviderGroup {
@@ -43,6 +49,8 @@ export function SearchResults({
   onBookmark,
   onAskAi,
   bookmarkedUrls,
+  providers = [],
+  isComplete = true,
 }: SearchResultsProps) {
   const [collapsed, setCollapsed] = useState<Set<string>>(loadCollapsed);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -57,21 +65,17 @@ export function SearchResults({
       map.set(r.providerId, list);
     }
 
-    const sorted: ProviderGroup[] = [...map.entries()]
-      .sort((a, b) => {
-        const countDiff = b[1].length - a[1].length;
-        if (countDiff !== 0) return countDiff;
-        return a[0].localeCompare(b[0]);
-      })
-      .map(([providerId, providerResults]) => {
-        const config = getProviderConfig(providerId);
-        return {
-          providerId,
-          label: config.label,
-          icon: config.icon,
-          results: providerResults,
-        };
-      });
+    // Arrival order (results are appended as each source answers), so groups
+    // already on screen never jump when a slower source lands.
+    const sorted: ProviderGroup[] = [...map.entries()].map(([providerId, providerResults]) => {
+      const config = getProviderConfig(providerId);
+      return {
+        providerId,
+        label: config.label,
+        icon: config.icon,
+        results: providerResults,
+      };
+    });
 
     return sorted;
   }, [results]);
@@ -86,10 +90,15 @@ export function SearchResults({
     });
   }, []);
 
-  if (isLoading) {
+  const nothingYet = !results || results.length === 0;
+  if (isLoading || (nothingYet && !isComplete && !error)) {
     return (
       <div className="space-y-4" aria-busy="true" aria-label="Loading search results">
-        <Skeleton className="h-4 w-28" />
+        {providers.length > 0 ? (
+          <ProviderStatusStrip providers={providers} />
+        ) : (
+          <Skeleton className="h-4 w-28" />
+        )}
         {[0, 1].map((g) => (
           <div key={g} className="space-y-2">
             {/* Group header skeleton */}
@@ -140,6 +149,8 @@ export function SearchResults({
 
   if (results && results.length === 0) {
     return (
+      <div className="space-y-4">
+        <ProviderStatusStrip providers={providers} />
       <div className="py-12 text-center">
         <p className="text-sm text-muted-foreground mb-3">
           No results found for &ldquo;{query}&rdquo;.
@@ -148,16 +159,25 @@ export function SearchResults({
           Try different search terms, broaden your source selection, or paste a direct URL.
         </p>
       </div>
+      </div>
     );
   }
 
   if (!results) return null;
 
+  const pendingCount = providers.filter((p) => p.status === 'pending').length;
+
   return (
     <div className="space-y-4">
-      <p aria-live="polite" className="text-sm text-muted-foreground">
-        {results.length} result{results.length !== 1 ? 's' : ''} found
-      </p>
+      <div className="space-y-2">
+        <p aria-live="polite" className="text-sm text-muted-foreground">
+          {results.length} result{results.length !== 1 ? 's' : ''} found
+          {!isComplete && pendingCount > 0 ? (
+            <span> · still searching {pendingCount} source{pendingCount !== 1 ? 's' : ''}…</span>
+          ) : null}
+        </p>
+        <ProviderStatusStrip providers={providers} />
+      </div>
       {groups.map((group) => {
         const Icon = group.icon;
         const isCollapsed = collapsed.has(group.providerId);
@@ -192,7 +212,7 @@ export function SearchResults({
                     <div
                       key={`${result.providerId}-${result.externalId}`}
                       className="animate-fade-slide-in"
-                      style={{ animationDelay: `${i * 50}ms`, animationFillMode: 'backwards' }}
+                      style={{ animationDelay: `${Math.min(i, 5) * 40}ms`, animationFillMode: 'backwards' }}
                     >
                       <SearchResultCard
                         result={result}
@@ -218,5 +238,54 @@ export function SearchResults({
         );
       })}
     </div>
+  );
+}
+
+/* ── Per-source progress ── */
+
+function ProviderStatusStrip({ providers }: { providers: ProviderProgress[] }) {
+  if (providers.length <= 1 && providers.every((p) => p.status === 'ok')) return null;
+  return (
+    <ul
+      role="list"
+      aria-label="Search sources"
+      className="-mx-4 flex gap-1.5 overflow-x-auto scrollbar-none px-4 sm:mx-0 sm:flex-wrap sm:px-0"
+    >
+      {providers.map((p) => {
+        const label = getProviderConfig(p.id).label || p.name;
+        return (
+          <li
+            key={p.id}
+            className={cn(
+              'inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs',
+              p.status === 'pending' && 'text-muted-foreground',
+              p.status === 'ok' && 'text-foreground/80',
+              (p.status === 'error' || p.status === 'timeout') &&
+                'border-status-warning-text/30 bg-status-warning-bg text-status-warning-text',
+            )}
+          >
+            {p.status === 'pending' ? (
+              <Loader2 aria-hidden className="size-3 motion-safe:animate-spin" />
+            ) : p.status === 'ok' ? (
+              <Check aria-hidden className="size-3 text-status-success-text" />
+            ) : p.status === 'timeout' ? (
+              <Clock aria-hidden className="size-3" />
+            ) : (
+              <AlertTriangle aria-hidden className="size-3" />
+            )}
+            <span>{label}</span>
+            <span className="tabular-nums text-muted-foreground">
+              {p.status === 'pending'
+                ? 'searching'
+                : p.status === 'ok'
+                  ? p.count
+                  : p.status === 'timeout'
+                    ? 'too slow'
+                    : 'unavailable'}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

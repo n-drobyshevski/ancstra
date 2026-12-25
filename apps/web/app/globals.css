@@ -424,14 +424,58 @@ body {
 .react-flow__node:hover .react-flow__handle {
   opacity: 1;
 }
+/* While a connection is being dragged, show only the handles that accept it. */
+.react-flow__node .react-flow__handle.tree-handle-valid {
+  opacity: 1;
+}
+.react-flow__node:hover .react-flow__handle.tree-handle-invalid {
+  opacity: 0.2;
+}
 
-/* Mobile: always hide connection handles. Not with `display: none`: React Flow
-   measures them to find where the relationship lines end. */
+/* Family lines: a touch lighter than body text so cards stay the figure
+   and lines the ground. */
+:root {
+  --tree-edge: oklch(0.62 0.01 260);
+}
+.dark {
+  --tree-edge: oklch(0.55 0.01 260);
+}
+
+/* Mobile: hide connection handles (no drag-to-link on touch). They must
+   stay laid out — React Flow measures them to place every line, and
+   display:none collapses them to 0,0 so all lines vanish. */
 @media (max-width: 767px) {
   .react-flow__handle {
     visibility: hidden !important;
     pointer-events: none !important;
   }
+}
+
+/* Tree group frames: eight named hues behind people on the canvas. The frame
+   is the hue at ~10% over the canvas with a 1.5px border of the hue; the label
+   chip is the hue at 20% (12% in dark) over the card with normal foreground text, so text
+   contrast stays that of body text in both themes. */
+:root {
+  --group-sky: oklch(0.60 0.13 235);
+  --group-moss: oklch(0.58 0.12 140);
+  --group-amber: oklch(0.68 0.14 75);
+  --group-rose: oklch(0.60 0.16 10);
+  --group-slate: oklch(0.55 0.03 260);
+  --group-teal: oklch(0.58 0.10 190);
+  --group-plum: oklch(0.52 0.14 320);
+  --group-sand: oklch(0.65 0.07 85);
+  --group-chip-mix: 20%;
+}
+.dark {
+  --group-sky: oklch(0.72 0.12 235);
+  --group-moss: oklch(0.72 0.12 140);
+  --group-amber: oklch(0.78 0.13 75);
+  --group-rose: oklch(0.72 0.14 10);
+  --group-slate: oklch(0.70 0.03 260);
+  --group-teal: oklch(0.72 0.10 190);
+  --group-plum: oklch(0.72 0.13 320);
+  --group-sand: oklch(0.76 0.07 85);
+  --group-chip-mix: 12%;
 }
 
 /* XYFlow dark theme — map XY variables to Soft Dusk tokens */
@@ -470,6 +514,26 @@ body {
   }
   html {
     @apply font-sans;
+    /* Keyboard focus and anchor jumps stop below the sticky header. */
+    scroll-padding-top: var(--app-chrome-h);
+  }
+}
+
+/* ── Sticky app header ───────────────────────────────────────
+   On md+ the app header sticks to the top of the window, under the lens
+   banner when one is showing. Anything else that sticks to the window uses
+   `top-(--app-chrome-h)` so it lands below the header instead of behind it.
+   Phones scroll the header away, so the offset there is 0. */
+:root {
+  --lens-banner-h: 0px;
+  --app-chrome-h: 0px;
+}
+:root:has([data-lens-banner]) {
+  --lens-banner-h: 1.75rem;
+}
+@media (width >= 48rem) {
+  :root {
+    --app-chrome-h: calc(3.5rem + var(--lens-banner-h));
   }
 }
 
@@ -513,6 +577,25 @@ body {
    when a lens flip swaps the variant card in place. */
 ::view-transition-group(dashboard-hero) {
   animation-duration: 280ms;
+}
+
+/* Tree page: switching between Tree, Fan and List. The place stays the
+   same and only its content changes, so the pane crossfades instead of
+   sliding: the old view leaves fast, the new one settles in just after.
+   Set by the <ViewTransition> panes in components/tree/tree-layout.tsx. */
+::view-transition-old(.tree-pane-out) {
+  animation: 120ms ease-in both vt-fade-out;
+}
+::view-transition-new(.tree-pane-in) {
+  animation: 220ms cubic-bezier(0.32, 0.72, 0, 1) 60ms both tree-pane-in;
+}
+@keyframes tree-pane-in {
+  from { opacity: 0; transform: scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+/* Clicks made during the switch reach the page instead of the overlay. */
+:root:active-view-transition-type(tree-view)::view-transition {
+  pointer-events: none;
 }
 
 /* Respect reduced motion — disable all view transitions */

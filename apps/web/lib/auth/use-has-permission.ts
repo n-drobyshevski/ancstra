@@ -1,11 +1,28 @@
 'use client';
 
+import { useSyncExternalStore } from 'react';
 import { useSession } from 'next-auth/react';
 import { useSearchParams } from 'next/navigation';
 import { hasPermission } from '@ancstra/auth/permissions';
 import { effectiveRole } from '@ancstra/auth/lens';
 import { parseRole, type Permission, type Role } from '@ancstra/auth/types';
 import { useLens } from '@/lib/lens/provider';
+import { readActiveFamilyHint } from './active-family-hint-cookie';
+
+const noopSubscribe = () => () => {};
+
+/**
+ * The active family id the proxy resolved for this browser (see
+ * ACTIVE_FAMILY_HINT_COOKIE). Null during SSR/hydration, so the first client
+ * render matches the server, then the real value on the next render.
+ */
+function useActiveFamilyHint(): string | null {
+  return useSyncExternalStore(
+    noopSubscribe,
+    () => readActiveFamilyHint(document.cookie),
+    () => null,
+  );
+}
 
 export interface ActiveMembership {
   familyId: string;
@@ -29,16 +46,21 @@ export interface EffectiveMembership extends ActiveMembership {
 export function useActiveMembership(familyIdHint?: string): ActiveMembership | null {
   const { data: session } = useSession();
   const searchParams = useSearchParams();
+  const cookieFamilyId = useActiveFamilyHint();
 
   const memberships = session?.user?.memberships;
   if (!memberships || memberships.length === 0) return null;
 
   const urlFamilyId = searchParams?.get('family') ?? null;
-  const targetFamilyId = familyIdHint ?? urlFamilyId;
+  // Same precedence as the proxy: an explicit hint or the URL wins (and an
+  // unknown id there means "no membership"); otherwise the family the proxy
+  // last resolved (cookie); memberships[0] only as the last resort.
+  const explicitFamilyId = familyIdHint ?? urlFamilyId;
 
-  const raw = targetFamilyId
-    ? memberships.find((m) => m.familyId === targetFamilyId)
-    : memberships[0];
+  const raw = explicitFamilyId
+    ? memberships.find((m) => m.familyId === explicitFamilyId)
+    : (cookieFamilyId ? memberships.find((m) => m.familyId === cookieFamilyId) : undefined)
+      ?? memberships[0];
 
   if (!raw) return null;
 

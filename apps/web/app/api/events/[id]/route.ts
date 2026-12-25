@@ -3,9 +3,8 @@ import { revalidateTag } from 'next/cache';
 import { events, refreshSummary } from '@ancstra/db';
 import { eq } from 'drizzle-orm';
 import { updateEventSchema } from '@/lib/validation';
-import { parseDateToSort } from '@ancstra/shared';
+import { dateFieldsFromText, parseDateToSort } from '@ancstra/shared';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
-import { expireTags } from '@/lib/cache/expire-tags';
 
 export async function PUT(
   request: Request,
@@ -49,6 +48,10 @@ export async function PUT(
       updates.dateSort = data.dateOriginal
         ? parseDateToSort(data.dateOriginal)
         : null;
+      // The qualifier typed in the date wins over a stale or default modifier.
+      const typed = dateFieldsFromText(data.dateOriginal).dateModifier;
+      if (typed && typed !== 'exact') updates.dateModifier = typed;
+      else if (data.dateModifier === undefined) updates.dateModifier = typed ?? 'exact';
     }
 
     if (data.dateEndOriginal !== undefined) {
@@ -68,8 +71,9 @@ export async function PUT(
     if (existing.personId) {
       await refreshSummary(familyDb, existing.personId);
     }
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('persons-list', 'max');
-    expireTags('tree-data', 'persons');
+    revalidateTag('tree-data', { expire: 0 });
     return NextResponse.json(updated);
   } catch (error) {
     return handleAuthError(error);
@@ -100,8 +104,9 @@ export async function DELETE(
     if (existing.personId) {
       await refreshSummary(familyDb, existing.personId);
     }
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('persons-list', 'max');
-    expireTags('tree-data', 'persons');
+    revalidateTag('tree-data', { expire: 0 });
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleAuthError(error);

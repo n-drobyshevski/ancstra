@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { BarChart3, Rows2, Rows3, Rows4 } from 'lucide-react';
-import { TreeViewToggle } from './tree-view-toggle';
+import { TreeViewToggle, type TreeChart } from './tree-view-toggle';
 import { TopologyToggle, type TopologyMode } from './topology-toggle';
 import { TreeColumnsDropdown } from './tree-columns-dropdown';
 import type { TreeDensity, TreeHidableColumn } from '@/lib/tree/search-params';
@@ -13,6 +13,8 @@ import type { TreeDensity, TreeHidableColumn } from '@/lib/tree/search-params';
 interface TreeTableToolbarProps {
   view: 'canvas' | 'table';
   onSetView: (v: 'canvas' | 'table') => void;
+  /** Desktop: offer Tree / Fan / List instead of Canvas / Table. */
+  onSetChart?: (c: TreeChart) => void;
   showGaps: boolean;
   onToggleGaps: () => void;
   topologyMode: TopologyMode;
@@ -35,6 +37,7 @@ const DENSITY_OPTIONS: { value: TreeDensity; icon: typeof Rows2 }[] = [
 export function TreeTableToolbar({
   view,
   onSetView,
+  onSetChart,
   showGaps,
   onToggleGaps,
   topologyMode,
@@ -60,7 +63,7 @@ export function TreeTableToolbar({
     <div className="border-b border-border bg-background">
       <div className="flex items-center justify-between gap-2 px-4 py-2">
         <div className="flex items-center gap-1.5">
-          <TreeViewToggle view={view} onSetView={onSetView} />
+          <TreeViewToggle view={view} onSetView={onSetView} onSetChart={onSetChart} />
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap justify-end">

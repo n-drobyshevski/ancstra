@@ -1,10 +1,22 @@
 import { NextResponse } from 'next/server';
-import { persons, families, refreshSummary } from '@ancstra/db';
+import { revalidateTag } from 'next/cache';
+import {
+  persons,
+  families,
+  refreshSummary,
+  refreshRelatedSummaries,
+  addChildToFamily,
+  removeChildFromFamily,
+} from '@ancstra/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { createFamilySchema } from '@/lib/validation';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
-import { findOrCreateFamilyByPartners } from '@/lib/queries';
-import { expireTags } from '@/lib/cache/expire-tags';
+import {
+  findOrCreateFamilyByPartners,
+  mergeSharedChildrenIntoCouple,
+  childrenWithOnlyParent,
+  softDeleteFamilyIfEmpty,
+} from '@/lib/queries';
 
 export async function POST(request: Request) {
   try {
@@ -53,16 +65,32 @@ export async function POST(request: Request) {
       relationshipType: data.relationshipType ?? 'unknown',
     });
 
+    // Children each parent was linked to separately belong to this couple.
+    const merged = data.partner1Id && data.partner2Id
+      ? await mergeSharedChildrenIntoCouple(familyDb, familyId)
+      : { movedChildIds: [] as string[], sourceFamilyIds: [] as string[] };
+    for (const childId of merged.movedChildIds) {
+      // Old rows are already gone; one re-walk per child rebuilds its paths
+      // through the couple family.
+      await removeChildFromFamily(familyDb, familyId, childId);
+      await addChildToFamily(familyDb, familyId, childId);
+      await refreshRelatedSummaries(familyDb, childId);
+    }
+    for (const src of merged.sourceFamilyIds) {
+      await softDeleteFamilyIfEmpty(familyDb, src);
+    }
+
     const [familyRow] = await familyDb
       .select()
       .from(families)
       .where(eq(families.id, familyId))
       .all();
 
-    if (created) {
+    if (created || merged.movedChildIds.length > 0) {
       if (data.partner1Id) await refreshSummary(familyDb, data.partner1Id);
       if (data.partner2Id) await refreshSummary(familyDb, data.partner2Id);
-      expireTags('tree-data', 'persons');
+      revalidateTag('tree-data', { expire: 0 });
+      revalidateTag('persons', { expire: 0 });
       await logAndInvalidate(centralDb, ctx, {
         action: 'relationship_added',
         entityType: 'family',
@@ -71,7 +99,16 @@ export async function POST(request: Request) {
         metadata: { relationshipType: data.relationshipType },
       });
     }
-    return NextResponse.json(familyRow, { status: created ? 201 : 200 });
+    // Children either partner has with no other parent: the client offers to
+    // make the other partner their parent too.
+    const loneChildren = data.partner1Id && data.partner2Id
+      ? [
+          { parentId: data.partner1Id, partnerId: data.partner2Id, childIds: await childrenWithOnlyParent(familyDb, data.partner1Id) },
+          { parentId: data.partner2Id, partnerId: data.partner1Id, childIds: await childrenWithOnlyParent(familyDb, data.partner2Id) },
+        ].filter((g) => g.childIds.length > 0)
+      : [];
+
+    return NextResponse.json({ ...familyRow, loneChildren }, { status: created ? 201 : 200 });
   } catch (error) {
     return handleAuthError(error);
   }

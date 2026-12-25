@@ -4,7 +4,10 @@
     "noActivityHere": "No activity here",
     "tryClearingFilters": "Try clearing filters, or check back as your family tree changes.",
     "loadFailed": "Failed to load activity",
-    "loadMoreFailed": "Failed to load more"
+    "loadMoreFailed": "Failed to load more",
+    "clearFilters": "Clear filters",
+    "loadMore": "Load more",
+    "updating": "Updating…"
   },
   "welcome": {
     "owner": "Everything happening across your family tree, in one place.",
@@ -15,10 +18,12 @@
   "actions": {
     "person_added": "Person added",
     "person_edited": "Person edited",
+    "persons_merged": "Persons merged",
     "person_deleted": "Person deleted",
     "relationship_added": "Relationship added",
     "media_uploaded": "Media uploaded",
     "gedcom_imported": "GEDCOM imported",
+    "batch_undone": "Changes undone",
     "invite_sent": "Invite sent",
     "invite_accepted": "Invite accepted",
     "role_changed": "Role changed",
@@ -70,7 +75,9 @@
     "sheetTitle": "Filters",
     "chipQuoted": "“{value}”",
     "removeFilterAriaLabel": "Remove filter {label}",
-    "memberFallback": "member"
+    "memberFallback": "member",
+    "clearAll": "Clear all",
+    "done": "Show results"
   },
   "metadata": {
     "showDetails": "Show details",
@@ -103,10 +110,12 @@
   "summaries": {
     "person_added": "Added a person",
     "person_edited": "Edited a person",
+    "persons_merged": "Merged two duplicate people into one",
     "person_deleted": "Deleted a person",
     "relationship_added": "Added a relationship",
     "media_uploaded": "Uploaded media",
     "gedcom_imported": "Imported GEDCOM file ({persons, plural, =0 {no people} one {# person} other {# people}}, {families, plural, =0 {no families} one {# family} other {# families}})",
+    "batch_undone": "Undid a batch of changes made through the Claude connector ({persons, plural, =0 {no people} one {# person} other {# people}}, {families, plural, =0 {no families} one {# family} other {# families}} removed)",
     "invite_sent": "Sent an invitation to {email} as {role}",
     "invite_sent_no_email": "Sent an invitation as {role}",
     "invite_accepted": "Joined the family",
@@ -121,6 +130,9 @@
     "family_settings_updated": "Updated family settings",
     "family_editor_defaults_updated": "Updated editor defaults",
     "family_created": "Created a family",
+    "tree_group_created": "Created the tree group “{name}”",
+    "tree_group_updated": "Updated the tree group “{name}”",
+    "tree_group_deleted": "Deleted the tree group “{name}”",
     "redacted": "A family member had activity recorded"
   }
 }

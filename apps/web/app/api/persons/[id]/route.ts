@@ -1,12 +1,12 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
-import { persons, personNames, events, refreshSummary } from '@ancstra/db';
+import { persons, refreshSummary, withFamilyTransaction } from '@ancstra/db';
 import { eq, and, isNull } from 'drizzle-orm';
 import { assemblePersonDetail } from '@/lib/queries';
+import { deletePersons } from '@/lib/persons/bulk-delete';
 import { updatePersonSchema } from '@/lib/validation';
-import { parseDateToSort } from '@ancstra/shared';
-import { withAuth, withOptimisticLock, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
-import { expireTags } from '@/lib/cache/expire-tags';
+import { applyPersonUpdate } from '@/lib/persons/update-person';
+import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
 
 export async function GET(
   request: Request,
@@ -40,132 +40,31 @@ export async function PUT(
       );
     }
 
-    const data = parsed.data;
-    const now = new Date().toISOString();
+    const { version, ...fields } = parsed.data;
 
-    // Check person exists
-    const [existing] = await familyDb
-      .select()
-      .from(persons)
-      .where(and(eq(persons.id, id), isNull(persons.deletedAt)))
-      .all();
-    if (!existing) {
+    // One transaction: the optimistic lock, the person, the name and the events.
+    const result = await withFamilyTransaction(familyDb, (tx) =>
+      applyPersonUpdate(tx, id, fields, { expectedVersion: version }),
+    );
+    if (result.status === 'not_found') {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
-
-    // Optimistic lock if version provided
-    if (data.version !== undefined) {
-      const lock = await withOptimisticLock(familyDb, persons, id, data.version, {
-        sex: data.sex ?? existing.sex,
-        isLiving: data.isLiving ?? existing.isLiving,
-        notes: data.notes ?? existing.notes,
-      });
-      if (!lock.success) {
-        return NextResponse.json(
-          { error: 'Conflict', current: lock.current },
-          { status: 409 }
-        );
-      }
+    if (result.status === 'conflict') {
+      const [current] = await familyDb
+        .select()
+        .from(persons)
+        .where(and(eq(persons.id, id), isNull(persons.deletedAt)))
+        .all();
+      if (!current) return NextResponse.json({ error: 'Not found' }, { status: 404 });
+      return NextResponse.json({ error: 'Conflict', current }, { status: 409 });
     }
-
-    // Transaction: update person + name + upsert events
-    await familyDb.transaction(async (tx) => {
-      // 1. Update persons table (only provided fields)
-      const personUpdates: Record<string, unknown> = { updatedAt: now };
-      if (data.sex !== undefined) personUpdates.sex = data.sex;
-      if (data.isLiving !== undefined) personUpdates.isLiving = data.isLiving;
-      if (data.notes !== undefined) personUpdates.notes = data.notes;
-      await tx.update(persons).set(personUpdates).where(eq(persons.id, id)).run();
-
-      // 2. Update primary name if provided
-      if (data.givenName || data.surname) {
-        const nameUpdates: Record<string, unknown> = {};
-        if (data.givenName) nameUpdates.givenName = data.givenName;
-        if (data.surname) nameUpdates.surname = data.surname;
-        await tx.update(personNames)
-          .set(nameUpdates)
-          .where(
-            and(eq(personNames.personId, id), eq(personNames.isPrimary, true))
-          )
-          .run();
-      }
-
-      // 3. Upsert birth event
-      if (data.birthDate !== undefined || data.birthPlace !== undefined) {
-        const [existingBirth] = await tx
-          .select()
-          .from(events)
-          .where(and(eq(events.personId, id), eq(events.eventType, 'birth')))
-          .all();
-        if (existingBirth) {
-          await tx.update(events)
-            .set({
-              dateOriginal: data.birthDate ?? existingBirth.dateOriginal,
-              dateSort: data.birthDate
-                ? parseDateToSort(data.birthDate)
-                : existingBirth.dateSort,
-              placeText: data.birthPlace ?? existingBirth.placeText,
-              updatedAt: now,
-            })
-            .where(eq(events.id, existingBirth.id))
-            .run();
-        } else {
-          await tx.insert(events)
-            .values({
-              id: crypto.randomUUID(),
-              personId: id,
-              eventType: 'birth',
-              dateOriginal: data.birthDate ?? null,
-              dateSort: data.birthDate ? parseDateToSort(data.birthDate) : null,
-              placeText: data.birthPlace ?? null,
-              createdAt: now,
-              updatedAt: now,
-            })
-            .run();
-        }
-      }
-
-      // 4. Upsert death event
-      if (data.deathDate !== undefined || data.deathPlace !== undefined) {
-        const [existingDeath] = await tx
-          .select()
-          .from(events)
-          .where(and(eq(events.personId, id), eq(events.eventType, 'death')))
-          .all();
-        if (existingDeath) {
-          await tx.update(events)
-            .set({
-              dateOriginal: data.deathDate ?? existingDeath.dateOriginal,
-              dateSort: data.deathDate
-                ? parseDateToSort(data.deathDate)
-                : existingDeath.dateSort,
-              placeText: data.deathPlace ?? existingDeath.placeText,
-              updatedAt: now,
-            })
-            .where(eq(events.id, existingDeath.id))
-            .run();
-        } else {
-          await tx.insert(events)
-            .values({
-              id: crypto.randomUUID(),
-              personId: id,
-              eventType: 'death',
-              dateOriginal: data.deathDate ?? null,
-              dateSort: data.deathDate ? parseDateToSort(data.deathDate) : null,
-              placeText: data.deathPlace ?? null,
-              createdAt: now,
-              updatedAt: now,
-            })
-            .run();
-        }
-      }
-    });
 
     await refreshSummary(familyDb, id);
     const updated = await assemblePersonDetail(familyDb, id);
     revalidateTag(`person-${id}`, 'max');
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('persons-list', 'max');
-    expireTags('tree-data', 'persons');
+    revalidateTag('tree-data', { expire: 0 });
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_edited',
       entityType: 'person',
@@ -196,15 +95,12 @@ export async function DELETE(
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    await familyDb.update(persons)
-      .set({ deletedAt: new Date().toISOString() })
-      .where(eq(persons.id, id))
-      .run();
+    await deletePersons(familyDb, [id]);
 
-    await refreshSummary(familyDb, id);
     revalidateTag(`person-${id}`, 'max');
+    revalidateTag('persons', { expire: 0 });
     revalidateTag('persons-list', 'max');
-    expireTags('tree-data', 'persons');
+    revalidateTag('tree-data', { expire: 0 });
     revalidateTag('dashboard-stats', 'max');
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_deleted',

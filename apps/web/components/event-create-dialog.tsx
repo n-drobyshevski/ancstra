@@ -64,12 +64,16 @@ export function EventCreateDialog({
   if (isMobile) {
     return (
       <Drawer open={open} onOpenChange={onOpenChange}>
-        <DrawerContent>
-          <DrawerHeader>
+        {/* Taller than the default 80% cap, with the body scrolling inside
+            it, so nothing runs off the bottom when the keyboard is up. */}
+        <DrawerContent className="data-[vaul-drawer-direction=bottom]:max-h-[92dvh]">
+          <DrawerHeader className="shrink-0 pb-2">
             <DrawerTitle>{title}</DrawerTitle>
             <DrawerDescription>{description}</DrawerDescription>
           </DrawerHeader>
-          {body}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)]">
+            {body}
+          </div>
         </DrawerContent>
       </Drawer>
     );

@@ -1,0 +1,108 @@
+// @vitest-environment node
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { sql } from 'drizzle-orm';
+
+vi.mock('@/lib/auth/api-guard', () => ({
+  withAuth: vi.fn(),
+  withOptimisticLock: vi.fn(),
+  logAndInvalidate: vi.fn(),
+  handleAuthError: (err: unknown) => { throw err; },
+}));
+vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
+
+import { createFamilyDb, ensureFamilySchema, type FamilyDatabase } from '@ancstra/db';
+import { runFamilySchemaDDL } from '@ancstra/db/turso';
+import { PUT } from '@/app/api/persons/[id]/route';
+import { withAuth, logAndInvalidate } from '@/lib/auth/api-guard';
+
+// PUT /api/persons/[id] on libsql with the full family schema (the shared
+// updatePerson function runs the optimistic lock inside the transaction).
+
+const NOW = '2026-01-01T00:00:00.000Z';
+let dir: string;
+let db: FamilyDatabase;
+
+const put = (id: string, body: unknown) =>
+  PUT(new Request(`http://t/api/persons/${id}`, { method: 'PUT', body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
+
+const modifiers = async (id: string) =>
+  db.all<{ event_type: string; date_original: string | null; date_modifier: string | null; date_end_sort: number | null }>(
+    sql`SELECT event_type, date_original, date_modifier, date_end_sort FROM events WHERE person_id = ${id} ORDER BY event_type`);
+
+const events = async (id: string) =>
+  db.all<{ event_type: string; date_original: string | null; date_sort: number | null; place_text: string | null }>(
+    sql`SELECT event_type, date_original, date_sort, place_text FROM events WHERE person_id = ${id} ORDER BY event_type`);
+
+beforeEach(async () => {
+  dir = mkdtempSync(path.join(tmpdir(), 'ancstra-put-person-'));
+  const url = `file:${path.join(dir, 'family.sqlite').replaceAll('\\', '/')}`;
+  await runFamilySchemaDDL(url);
+  db = createFamilyDb(url);
+  await ensureFamilySchema(db);
+  vi.mocked(withAuth).mockResolvedValue({ ctx: { userId: 'u1' }, familyDb: db, centralDb: {} } as never);
+  vi.mocked(logAndInvalidate).mockClear();
+  await db.run(sql`INSERT INTO persons (id, sex, is_living, notes, created_at, updated_at) VALUES ('p1', 'M', 0, 'old note', ${NOW}, ${NOW})`);
+  await db.run(sql`INSERT INTO person_names (id, person_id, given_name, surname, is_primary, created_at) VALUES ('n1', 'p1', 'Piotr', 'Testowski', 1, ${NOW})`);
+  await db.run(sql`INSERT INTO events (id, event_type, date_original, date_sort, place_text, person_id, created_at, updated_at) VALUES ('e1', 'birth', '1850', 18500101, 'Oldtown', 'p1', ${NOW}, ${NOW})`);
+});
+
+afterEach(() => {
+  (db as unknown as { $client: { close(): void } }).$client.close();
+  rmSync(dir, { recursive: true, force: true });
+});
+
+describe('PUT /api/persons/[id]', () => {
+  it('stores the parsed modifier when a date is edited, and goes back to exact', async () => {
+    await put('p1', { birthDate: 'BEF 1900' });
+    expect(await modifiers('p1')).toEqual([{ event_type: 'birth', date_original: 'BEF 1900', date_modifier: 'before', date_end_sort: null }]);
+    await put('p1', { birthDate: '1900' });
+    expect((await modifiers('p1'))[0]).toMatchObject({ date_original: '1900', date_modifier: 'exact' });
+    await put('p1', { deathDate: 'до 1561' });
+    expect((await modifiers('p1')).find((e) => e.event_type === 'death')).toMatchObject({ date_modifier: 'before' });
+    await put('p1', { birthDate: 'bet 1880 and 1890' });
+    expect((await modifiers('p1'))[0]).toMatchObject({ date_modifier: 'between', date_end_sort: 18900101 });
+    await put('p1', { birthDate: '' });
+    expect((await modifiers('p1'))[0]).toMatchObject({ date_original: null, date_modifier: null, date_end_sort: null });
+  });
+
+  it('updates name, sex, notes and upserts events; undefined keeps, empty string clears', async () => {
+    const res = await put('p1', { givenName: 'Paweł', sex: 'F', birthPlace: '', deathDate: '1910', deathPlace: 'Newtown' });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ id: 'p1', givenName: 'Paweł', surname: 'Testowski', sex: 'F', notes: 'old note', birthDate: '1850', birthPlace: null, deathDate: '1910', deathPlace: 'Newtown' });
+    expect((await events('p1')).map((e) => [e.event_type, e.date_original, e.place_text])).toEqual([
+      ['birth', '1850', null], ['death', '1910', 'Newtown'],
+    ]);
+    expect(logAndInvalidate).toHaveBeenCalledOnce();
+  });
+
+  it('answers 409 with the current row when the version is stale, and writes nothing', async () => {
+    const ok = await put('p1', { notes: 'v2', version: 1 });
+    expect(ok.status).toBe(200);
+    const stale = await put('p1', { notes: 'lost update', givenName: 'Nobody', birthDate: '1999', version: 1 });
+    expect(stale.status).toBe(409);
+    const body = await stale.json();
+    expect(body.error).toBe('Conflict');
+    expect(body.current).toMatchObject({ id: 'p1', notes: 'v2', version: 2 });
+    const name = await db.all<{ given_name: string }>(sql`SELECT given_name FROM person_names WHERE id = 'n1'`);
+    expect(name[0].given_name).toBe('Piotr');
+    expect((await events('p1'))[0].date_original).toBe('1850');
+  });
+
+  it('bumps the version on every edit, with or without one in the request', async () => {
+    await put('p1', { notes: 'a' });
+    await put('p1', { notes: 'b', version: 2 });
+    const row = await db.all<{ version: number }>(sql`SELECT version FROM persons WHERE id = 'p1'`);
+    expect(row[0].version).toBe(3);
+  });
+
+  it('answers 404 for an unknown or deleted person and 400 for an empty body', async () => {
+    expect((await put('nope', { notes: 'x' })).status).toBe(404);
+    await db.run(sql`UPDATE persons SET deleted_at = ${NOW} WHERE id = 'p1'`);
+    expect((await put('p1', { notes: 'x' })).status).toBe(404);
+    expect((await put('p1', {})).status).toBe(400);
+  });
+});

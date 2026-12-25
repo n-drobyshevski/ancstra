@@ -22,13 +22,7 @@ export function ActiveFilters() {
 
   const chips: Chip[] = [];
 
-  if (filters.q.trim()) {
-    chips.push({
-      key: 'q',
-      label: t('search', { value: filters.q.trim() }),
-      remove: () => update({ q: '' }),
-    });
-  }
+  // The search text is visible (and clearable) in the search box itself.
   if (filters.sex.length > 0 && filters.sex.length < 3) {
     chips.push({
       key: 'sex',

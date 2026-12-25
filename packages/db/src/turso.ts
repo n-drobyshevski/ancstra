@@ -30,8 +30,11 @@ export async function createTursoDatabase(name: string): Promise<{ url: string }
   });
 
   if (!res.ok) throw new Error(`Turso API error: ${res.status} ${await res.text()}`);
-  const data = await res.json();
-  const hostname = data.database?.hostname || `${name}-${org}.turso.io`;
+  // The API capitalises this field. Never guess the address from the name: it
+  // can contain a region, and a wrong guess answers 404 on the first query.
+  const data = (await res.json()) as { database?: { Hostname?: string } };
+  const hostname = data.database?.Hostname;
+  if (!hostname) throw new Error(`Turso API returned no Hostname for database ${name}`);
   return { url: `libsql://${hostname}` };
 }
 
@@ -117,6 +120,7 @@ CREATE TABLE IF NOT EXISTS events (
   description TEXT,
   person_id TEXT REFERENCES persons(id) ON DELETE CASCADE,
   family_id TEXT REFERENCES families(id) ON DELETE CASCADE,
+  contested INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   version INTEGER NOT NULL DEFAULT 1
@@ -245,6 +249,10 @@ CREATE TABLE IF NOT EXISTS research_items (
   url TEXT,
   snippet TEXT,
   full_text TEXT,
+  excerpt_hash TEXT,
+  locator TEXT,
+  source_kind TEXT,
+  derived_from_item_id TEXT,
   notes TEXT,
   archived_html_path TEXT,
   screenshot_path TEXT,
@@ -263,6 +271,7 @@ CREATE INDEX IF NOT EXISTS idx_research_items_status ON research_items(status);
 CREATE INDEX IF NOT EXISTS idx_research_items_provider ON research_items(provider_id);
 CREATE INDEX IF NOT EXISTS idx_research_items_created_by ON research_items(created_by);
 CREATE INDEX IF NOT EXISTS idx_research_items_created_at ON research_items(created_at);
+CREATE INDEX IF NOT EXISTS idx_research_items_url ON research_items(url);
 
 -- ==================== RESEARCH ITEM PERSONS (research-schema) ====================
 CREATE TABLE IF NOT EXISTS research_item_persons (
@@ -275,12 +284,13 @@ CREATE INDEX IF NOT EXISTS idx_research_item_persons_person ON research_item_per
 -- ==================== RESEARCH FACTS (research-schema) ====================
 CREATE TABLE IF NOT EXISTS research_facts (
   id TEXT PRIMARY KEY,
-  person_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  person_id TEXT REFERENCES persons(id) ON DELETE CASCADE,
   fact_type TEXT NOT NULL,
   fact_value TEXT NOT NULL,
   fact_date_sort INTEGER,
   research_item_id TEXT REFERENCES research_items(id),
   source_citation_id TEXT REFERENCES source_citations(id),
+  quote TEXT,
   confidence TEXT NOT NULL DEFAULT 'medium',
   extraction_method TEXT NOT NULL DEFAULT 'manual',
   created_at TEXT NOT NULL,
@@ -318,6 +328,73 @@ CREATE TABLE IF NOT EXISTS scrape_jobs (
 CREATE INDEX IF NOT EXISTS idx_scrape_jobs_item ON scrape_jobs(item_id);
 CREATE INDEX IF NOT EXISTS idx_scrape_jobs_status ON scrape_jobs(status);
 
+-- ==================== RESEARCH LINKS (research-schema) ====================
+CREATE TABLE IF NOT EXISTS research_links (
+  id TEXT PRIMARY KEY NOT NULL,
+  name TEXT NOT NULL,
+  url_template TEXT NOT NULL,
+  region TEXT NOT NULL DEFAULT 'web',
+  category TEXT NOT NULL DEFAULT 'web',
+  notes TEXT,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+-- ==================== RESEARCH LINK PINS (research-schema) ====================
+CREATE TABLE IF NOT EXISTS research_link_pins (
+  user_id TEXT NOT NULL,
+  link_key TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, link_key)
+);
+
+-- ==================== MCP IDEMPOTENCY (research-schema) ====================
+CREATE TABLE IF NOT EXISTS mcp_idempotency (
+  user_id TEXT NOT NULL,
+  tool TEXT NOT NULL,
+  key TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  response_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (user_id, tool, key)
+);
+
+-- ==================== CHANGE BATCHES ====================
+CREATE TABLE IF NOT EXISTS change_batches (
+  id TEXT PRIMARY KEY,
+  kind TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  token_id TEXT,
+  created_at TEXT NOT NULL,
+  undone_at TEXT,
+  summary TEXT NOT NULL DEFAULT '',
+  undoes_batch_id TEXT
+);
+CREATE TABLE IF NOT EXISTS change_batch_items (
+  batch_id TEXT NOT NULL REFERENCES change_batches(id) ON DELETE CASCADE,
+  table_name TEXT NOT NULL,
+  row_id TEXT NOT NULL,
+  action TEXT NOT NULL,
+  before_json TEXT,
+  PRIMARY KEY (batch_id, table_name, row_id)
+);
+CREATE INDEX IF NOT EXISTS idx_change_items_row ON change_batch_items(table_name, row_id);
+
+-- ==================== THREAD CANDIDATES (research-schema) ====================
+CREATE TABLE IF NOT EXISTS thread_candidates (
+  id TEXT PRIMARY KEY,
+  thread_id TEXT NOT NULL REFERENCES research_threads(id) ON DELETE CASCADE,
+  factsheet_id TEXT NOT NULL REFERENCES factsheets(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'open',
+  reason TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE(thread_id, factsheet_id, role)
+);
+CREATE INDEX IF NOT EXISTS idx_thread_candidates_thread ON thread_candidates(thread_id);
+
 -- ==================== AI USAGE TRACKING (ai-schema) ====================
 CREATE TABLE IF NOT EXISTS ai_usage (
   id TEXT PRIMARY KEY,
@@ -332,26 +409,8 @@ CREATE TABLE IF NOT EXISTS ai_usage (
 );
 CREATE INDEX IF NOT EXISTS idx_ai_usage_user_month ON ai_usage(user_id, created_at);
 
--- ==================== PROPOSED RELATIONSHIPS (ai-schema) ====================
-CREATE TABLE IF NOT EXISTS proposed_relationships (
-  id TEXT PRIMARY KEY,
-  relationship_type TEXT NOT NULL,
-  person1_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
-  person2_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
-  source_type TEXT NOT NULL,
-  source_detail TEXT,
-  confidence REAL,
-  status TEXT NOT NULL DEFAULT 'pending',
-  validated_by TEXT,
-  validated_at TEXT,
-  rejection_reason TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL,
-  version INTEGER NOT NULL DEFAULT 1
-);
-CREATE INDEX IF NOT EXISTS idx_proposed_rels_status ON proposed_relationships(status);
-CREATE INDEX IF NOT EXISTS idx_proposed_rels_person1 ON proposed_relationships(person1_id);
-CREATE INDEX IF NOT EXISTS idx_proposed_rels_person2 ON proposed_relationships(person2_id);
+-- Bundle A 2026-05-23: proposed_relationships retired — AI proposals now
+-- materialise draft factsheets. No bootstrap DDL needed.
 
 -- ==================== MATCH CANDIDATES (matching-schema) ====================
 CREATE TABLE IF NOT EXISTS match_candidates (
@@ -411,6 +470,27 @@ CREATE TABLE IF NOT EXISTS person_summary (
   parent_count INTEGER NOT NULL DEFAULT 0,
   updated_at TEXT NOT NULL
 );
+
+-- ==================== TREE GROUPS (background frames on the canvas) ====================
+CREATE TABLE IF NOT EXISTS tree_groups (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL DEFAULT 'sky',
+  kind TEXT NOT NULL DEFAULT 'manual' CHECK (kind IN ('manual', 'place')),
+  place_query TEXT,
+  visible INTEGER NOT NULL DEFAULT 1,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tree_group_members (
+  group_id TEXT NOT NULL REFERENCES tree_groups(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  mode TEXT NOT NULL DEFAULT 'include' CHECK (mode IN ('include', 'exclude')),
+  PRIMARY KEY (group_id, person_id)
+);
+CREATE INDEX IF NOT EXISTS idx_tree_group_members_person ON tree_group_members(person_id);
 `;
 
 /**
@@ -421,5 +501,22 @@ CREATE TABLE IF NOT EXISTS person_summary (
 export async function runFamilySchemaDDL(dbUrl: string): Promise<void> {
   const httpsUrl = dbUrl.startsWith('libsql://') ? dbUrl.replace('libsql://', 'https://') : dbUrl;
   const client = createClient({ url: httpsUrl, authToken: process.env.TURSO_AUTH_TOKEN?.trim() });
-  await client.executeMultiple(FAMILY_SCHEMA_DDL);
+  // A database that was just provisioned can answer 404 until its address is
+  // live. The DDL is all IF NOT EXISTS, so running it again is safe.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await client.executeMultiple(FAMILY_SCHEMA_DDL);
+      return;
+    } catch (err) {
+      const delay = NOT_READY_RETRY_DELAYS_MS[attempt];
+      if (delay === undefined || !isNotFound(err)) throw err;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+}
+
+const NOT_READY_RETRY_DELAYS_MS = [250, 500, 1000, 2000];
+
+function isNotFound(err: unknown): boolean {
+  return err instanceof Error && /HTTP status 404/.test(err.message);
 }

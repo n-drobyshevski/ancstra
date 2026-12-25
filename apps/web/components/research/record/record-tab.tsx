@@ -2,30 +2,17 @@
 
 import { useCallback, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import Link from 'next/link';
+import { IntentPrefetchLink } from '@/components/ui/intent-prefetch-link';
 import { toast } from 'sonner';
-import {
-  CalendarDays,
-  MapPin,
-  Pencil,
-  Heart,
-  Users,
-  Link2,
-  Trash2,
-  ChevronRight,
-} from 'lucide-react';
+import { useLocale, useTranslations } from 'next-intl';
+import { Pencil, Heart, Users, Link2, Trash2, Plus, UserPlus, ChevronRight } from 'lucide-react';
 import type { PersonDetail, PersonListItem } from '@ancstra/shared';
-import { Badge } from '@/components/ui/badge';
+import { formatGenealogicalDate } from '@ancstra/shared/date-display';
+import { Linkified } from '@/lib/linkify';
 import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import {
@@ -44,14 +31,40 @@ import {
   type RelationType,
 } from '@/components/person-link-dialog';
 import { PersonCreateDialog } from '@/components/person-create-dialog';
+import { AddRelativeMenu, type AddMenuGroup } from '@/components/add-relative-menu';
+import { cn } from '@/lib/utils';
 import { PersonPreviewPanel } from './person-preview-panel';
+import { ResearchLinksPanel } from '../research-links-panel';
+import { personLinkContext } from '@/lib/research/link-context';
+import { SexControl, type Sex } from '@/components/persons/sex-control';
 
 interface RecordTabProps {
   person: PersonDetail;
 }
 
+type Section = 'spouses' | 'parents' | 'children' | 'siblings';
+type RelationKey =
+  | 'husband' | 'wife' | 'spouse' | 'father' | 'mother' | 'parent'
+  | 'son' | 'daughter' | 'child' | 'brother' | 'sister' | 'sibling';
+
+/** What a relative is to this person, from the section and their sex. */
+const RELATION_BY_SEX: Record<Section, Record<'M' | 'F' | 'U', RelationKey>> = {
+  spouses: { M: 'husband', F: 'wife', U: 'spouse' },
+  parents: { M: 'father', F: 'mother', U: 'parent' },
+  children: { M: 'son', F: 'daughter', U: 'child' },
+  siblings: { M: 'brother', F: 'sister', U: 'sibling' },
+};
+
+const SEX_EDGE: Record<string, string> = {
+  M: 'bg-[var(--sex-male)]',
+  F: 'bg-[var(--sex-female)]',
+  U: 'bg-[var(--sex-unknown)]',
+};
+
 export function RecordTab({ person }: RecordTabProps) {
   const router = useRouter();
+  const t = useTranslations('persons.detail.record');
+  const tDetail = useTranslations('persons.detail');
 
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -62,6 +75,7 @@ export function RecordTab({ person }: RecordTabProps) {
   const [deathDate, setDeathDate] = useState(person.deathDate ?? '');
   const [deathPlace, setDeathPlace] = useState(person.deathPlace ?? '');
   const [isLiving, setIsLiving] = useState(person.isLiving);
+  const [sex, setSex] = useState<Sex>(person.sex as Sex);
   const [notes, setNotes] = useState(person.notes ?? '');
   const [deleting, setDeleting] = useState(false);
   const [linkDialog, setLinkDialog] = useState<{
@@ -91,6 +105,7 @@ export function RecordTab({ person }: RecordTabProps) {
         body: JSON.stringify({
           givenName,
           surname,
+          sex,
           birthDate: birthDate || undefined,
           birthPlace: birthPlace || undefined,
           deathDate: deathDate || undefined,
@@ -100,393 +115,249 @@ export function RecordTab({ person }: RecordTabProps) {
         }),
       });
       if (!res.ok) throw new Error('Save failed');
-      toast.success('Person updated');
+      toast.success(t('saved'));
       setEditing(false);
       router.refresh();
     } catch {
-      toast.error('Failed to save changes');
+      toast.error(t('saveFailed'));
     } finally {
       setSaving(false);
     }
-  }, [person.id, givenName, surname, birthDate, birthPlace, deathDate, deathPlace, isLiving, notes, router]);
+  }, [person.id, givenName, surname, sex, birthDate, birthPlace, deathDate, deathPlace, isLiving, notes, router, t]);
 
   const handleDelete = useCallback(async () => {
     setDeleting(true);
     try {
       const res = await fetch(`/api/persons/${person.id}`, { method: 'DELETE' });
       if (!res.ok) throw new Error('Delete failed');
-      toast.success('Person deleted');
+      toast.success(t('deleted'));
       router.push('/persons');
     } catch {
-      toast.error('Failed to delete person');
+      toast.error(t('deleteFailed'));
       setDeleting(false);
     }
-  }, [person.id, router]);
+  }, [person.id, router, t]);
 
   const fullName = [person.prefix, person.givenName, person.surname, person.suffix]
     .filter(Boolean)
     .join(' ');
 
-  return (
-    <div className="grid gap-6 lg:grid-cols-2">
-      {/* ── Left column: Vitals + Delete ── */}
-      <div className="space-y-6">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Vital Information</CardTitle>
-            {!editing && (
-              <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
-                <Pencil className="mr-1.5 size-3.5" />
-                Edit
-              </Button>
-            )}
-          </CardHeader>
-          <CardContent>
-            {editing ? (
-              <VitalsForm
-                givenName={givenName}
-                surname={surname}
-                birthDate={birthDate}
-                birthPlace={birthPlace}
-                deathDate={deathDate}
-                deathPlace={deathPlace}
-                isLiving={isLiving}
-                notes={notes}
-                saving={saving}
-                onGivenNameChange={setGivenName}
-                onSurnameChange={setSurname}
-                onBirthDateChange={setBirthDate}
-                onBirthPlaceChange={setBirthPlace}
-                onDeathDateChange={setDeathDate}
-                onDeathPlaceChange={setDeathPlace}
-                onIsLivingChange={setIsLiving}
-                onNotesChange={setNotes}
-                onSave={handleSaveVitals}
-                onCancel={() => setEditing(false)}
-              />
-            ) : (
-              <VitalsView person={person} fullName={fullName} />
-            )}
-          </CardContent>
-        </Card>
+  const hasFather = person.parents.some((p) => p.sex === 'M');
+  const hasMother = person.parents.some((p) => p.sex === 'F');
 
-        {/* Delete row */}
-        <div className="flex items-center justify-between rounded-lg border border-dashed border-destructive/15 bg-destructive/[0.02] px-4 py-3 transition-colors hover:border-destructive/25">
-        <p className="text-xs text-muted-foreground">
-          Permanently remove this person and all associated data.
-        </p>
+  return (
+    // Phones read top to bottom: vitals, family, then delete last. Desktop
+    // puts family in the right column next to vitals and delete.
+    <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
+      <Card className="gap-4 py-4 md:gap-6 md:py-6">
+        <CardHeader className="flex flex-row items-center justify-between px-4 md:px-6">
+          <CardTitle className="text-base">{t('vitals')}</CardTitle>
+          {!editing && (
+            <Button variant="ghost" size="sm" className="-mr-2 h-9" onClick={() => setEditing(true)}>
+              <Pencil className="mr-1.5 size-3.5" aria-hidden />
+              {tDetail('edit')}
+            </Button>
+          )}
+        </CardHeader>
+        <CardContent className="px-4 md:px-6">
+          {editing ? (
+            <VitalsForm
+              givenName={givenName}
+              surname={surname}
+              sex={sex}
+              birthDate={birthDate}
+              birthPlace={birthPlace}
+              deathDate={deathDate}
+              deathPlace={deathPlace}
+              isLiving={isLiving}
+              notes={notes}
+              saving={saving}
+              onGivenNameChange={setGivenName}
+              onSurnameChange={setSurname}
+              onSexChange={setSex}
+              onBirthDateChange={setBirthDate}
+              onBirthPlaceChange={setBirthPlace}
+              onDeathDateChange={setDeathDate}
+              onDeathPlaceChange={setDeathPlace}
+              onIsLivingChange={setIsLiving}
+              onNotesChange={setNotes}
+              onSave={handleSaveVitals}
+              onCancel={() => setEditing(false)}
+            />
+          ) : (
+            <VitalsView person={person} />
+          )}
+        </CardContent>
+      </Card>
+
+      <Card className="gap-4 py-4 md:gap-6 md:py-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
+        <CardHeader className="px-4 md:px-6">
+          <CardTitle className="text-base">{t('family')}</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-5 px-4 md:px-6">
+          <FamilySection
+            section="spouses"
+            icon={Heart}
+            people={person.spouses}
+            onPersonClick={setPreviewPersonId}
+            addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('spouse') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('spouse') }] }]}
+          />
+          <FamilySection
+            section="parents"
+            icon={Users}
+            people={person.parents}
+            onPersonClick={setPreviewPersonId}
+            addGroups={[
+              ...(!hasFather ? [{ label: t('relation.father'), items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('father') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('father') }] }] : []),
+              ...(!hasMother ? [{ label: t('relation.mother'), items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('mother') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('mother') }] }] : []),
+            ]}
+          />
+          <FamilySection
+            section="children"
+            icon={Users}
+            people={person.children}
+            onPersonClick={setPreviewPersonId}
+            addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('child') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('child') }] }]}
+          />
+          <FamilySection
+            section="siblings"
+            icon={Users}
+            people={person.siblings}
+            onPersonClick={setPreviewPersonId}
+            addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('sibling') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('sibling') }] }]}
+          />
+        </CardContent>
+      </Card>
+
+      <Card className="gap-4 py-4 md:gap-6 md:py-6 lg:col-start-2">
+        <CardContent className="min-w-0 px-4 md:px-6">
+          <ResearchLinksPanel context={personLinkContext(person)} isLiving={person.isLiving} />
+        </CardContent>
+      </Card>
+
+      {/* Delete: last on phones, under vitals on desktop. */}
+      <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-destructive/20 px-4 py-3 lg:col-start-1">
+        <p className="text-xs text-muted-foreground">{t('deleteHint')}</p>
         <AlertDialog>
           <AlertDialogTrigger asChild>
-            <Button variant="ghost" size="sm" className="h-7 text-xs text-destructive hover:text-destructive" disabled={deleting}>
-              <Trash2 className="mr-1 size-3" />
-              {deleting ? 'Deleting...' : 'Delete'}
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-9 shrink-0 text-destructive hover:text-destructive"
+              disabled={deleting}
+            >
+              <Trash2 className="mr-1 size-3.5" aria-hidden />
+              {deleting ? t('deleting') : t('delete')}
             </Button>
           </AlertDialogTrigger>
           <AlertDialogContent>
             <AlertDialogHeader>
-              <AlertDialogTitle>Delete {fullName}?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This will permanently delete this person and all associated events, citations, and family links.
-                This action cannot be undone.
-              </AlertDialogDescription>
+              <AlertDialogTitle>{t('deleteTitle', { name: fullName })}</AlertDialogTitle>
+              <AlertDialogDescription>{t('deleteBody')}</AlertDialogDescription>
             </AlertDialogHeader>
             <AlertDialogFooter>
-              <AlertDialogCancel>Cancel</AlertDialogCancel>
+              <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
               <AlertDialogAction
                 onClick={handleDelete}
                 className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               >
-                Delete
+                {t('delete')}
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
       </div>
-      </div>
 
-      {/* ── Right column: Family ── */}
-      <div>
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Family</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <FamilySection
-              icon={<Heart className="size-4 text-muted-foreground" />}
-              label="Spouses"
-              people={person.spouses}
-              tagFn={(p) => p.sex === 'M' ? 'Husband' : p.sex === 'F' ? 'Wife' : null}
-              onPersonClick={setPreviewPersonId}
-              actions={
-                <div className="flex gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => openLinkDialog('spouse')}
-                  >
-                    <Link2 className="mr-1 size-3" />
-                    Link existing
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => openCreateDialog('spouse')}
-                  >
-                    + New
-                  </Button>
-                </div>
-              }
-            />
+      {/* Shared link dialog — opens with contextual relation type */}
+      <PersonLinkDialog
+        open={linkDialog.open}
+        onOpenChange={(open) => setLinkDialog((prev) => ({ ...prev, open }))}
+        personId={person.id}
+        personName={fullName}
+        personSex={person.sex}
+        relationType={linkDialog.relation}
+        onLinked={() => router.refresh()}
+      />
 
-            <Separator />
+      {/* Shared create dialog — quick-add new person and link */}
+      <PersonCreateDialog
+        open={createDialog.open}
+        onOpenChange={(open) => setCreateDialog((prev) => ({ ...prev, open }))}
+        personId={person.id}
+        personName={fullName}
+        personSex={person.sex}
+        relationType={createDialog.relation}
+        onCreated={() => router.refresh()}
+      />
 
-            <FamilySection
-              icon={<Users className="size-4 text-muted-foreground" />}
-              label="Parents"
-              people={person.parents}
-              emptyText="No parents recorded"
-              tagFn={(p) => p.sex === 'M' ? 'Father' : p.sex === 'F' ? 'Mother' : 'Parent'}
-              onPersonClick={setPreviewPersonId}
-              actions={(() => {
-                const hasFather = person.parents.some((p) => p.sex === 'M');
-                const hasMother = person.parents.some((p) => p.sex === 'F');
-                if (hasFather && hasMother) return null;
-                return (
-                  <div className="flex flex-wrap gap-2">
-                    {!hasFather && (
-                      <>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-xs"
-                          onClick={() => openLinkDialog('father')}
-                        >
-                          <Link2 className="mr-1 size-3" />
-                          Link father
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-xs"
-                          onClick={() => openCreateDialog('father')}
-                        >
-                          + Father
-                        </Button>
-                      </>
-                    )}
-                    {!hasMother && (
-                      <>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-xs"
-                          onClick={() => openLinkDialog('mother')}
-                        >
-                          <Link2 className="mr-1 size-3" />
-                          Link mother
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 text-xs"
-                          onClick={() => openCreateDialog('mother')}
-                        >
-                          + Mother
-                        </Button>
-                      </>
-                    )}
-                  </div>
-                );
-              })()}
-            />
-
-            <Separator />
-
-            <FamilySection
-              icon={<Users className="size-4 text-muted-foreground" />}
-              label="Children"
-              people={person.children}
-              tagFn={(p) => p.sex === 'M' ? 'Son' : p.sex === 'F' ? 'Daughter' : null}
-              onPersonClick={setPreviewPersonId}
-              actions={
-                <div className="flex gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => openLinkDialog('child')}
-                  >
-                    <Link2 className="mr-1 size-3" />
-                    Link existing
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => openCreateDialog('child')}
-                  >
-                    + New
-                  </Button>
-                </div>
-              }
-            />
-
-            <Separator />
-
-            <FamilySection
-              icon={<Users className="size-4 text-muted-foreground" />}
-              label="Siblings"
-              people={person.siblings}
-              emptyText="No siblings recorded"
-              tagFn={(p) => p.sex === 'M' ? 'Brother' : p.sex === 'F' ? 'Sister' : null}
-              onPersonClick={setPreviewPersonId}
-              actions={
-                <div className="flex gap-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => openLinkDialog('sibling')}
-                  >
-                    <Link2 className="mr-1 size-3" />
-                    Link existing
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="h-7 text-xs"
-                    onClick={() => openCreateDialog('sibling')}
-                  >
-                    + New
-                  </Button>
-                </div>
-              }
-            />
-          </CardContent>
-        </Card>
-
-        {/* Shared link dialog — opens with contextual relation type */}
-        <PersonLinkDialog
-          open={linkDialog.open}
-          onOpenChange={(open) => setLinkDialog((prev) => ({ ...prev, open }))}
-          personId={person.id}
-          personName={fullName}
-          personSex={person.sex}
-          relationType={linkDialog.relation}
-          onLinked={() => router.refresh()}
-        />
-
-        {/* Shared create dialog — quick-add new person and link */}
-        <PersonCreateDialog
-          open={createDialog.open}
-          onOpenChange={(open) => setCreateDialog((prev) => ({ ...prev, open }))}
-          personId={person.id}
-          personName={fullName}
-          personSex={person.sex}
-          relationType={createDialog.relation}
-          onCreated={() => router.refresh()}
-        />
-
-        {/* Person preview side panel */}
-        <PersonPreviewPanel
-          personId={previewPersonId}
-          open={previewPersonId !== null}
-          onOpenChange={(open) => { if (!open) setPreviewPersonId(null); }}
-        />
-      </div>
+      {/* Person preview side panel */}
+      <PersonPreviewPanel
+        personId={previewPersonId}
+        open={previewPersonId !== null}
+        onOpenChange={(open) => { if (!open) setPreviewPersonId(null); }}
+      />
     </div>
   );
 }
 
 /* ── Vitals View ── */
 
-function VitalsView({ person, fullName }: { person: PersonDetail; fullName: string }) {
+/**
+ * Label and value rows, as in a phone's contact card. The name and sex are
+ * in the header above, so they aren't repeated here.
+ */
+function VitalsView({ person }: { person: PersonDetail }) {
+  const locale = useLocale();
+  const t = useTranslations('persons.detail.record');
   const hasBirth = person.birthDate || person.birthPlace;
   const hasDeath = person.deathDate || person.deathPlace;
   const isEmpty = !hasBirth && !hasDeath && !person.notes;
+  const sex = person.sex;
 
   if (isEmpty) {
     return (
-      <div className="flex flex-col items-center py-8 text-center text-muted-foreground animate-fade-slide-in">
-        <Pencil className="mb-2 size-8 text-muted-foreground/40" />
-        <p className="text-sm">No vital information recorded yet.</p>
-        <p className="mt-1 text-xs">Click Edit to add birth, death, and other details.</p>
+      <div className="py-4 text-sm text-muted-foreground">
+        <p>{t('emptyTitle')}</p>
+        <p className="mt-0.5 text-xs">{t('emptyHint')}</p>
       </div>
     );
   }
 
   return (
-    <div className="space-y-4">
-      {/* Name + badges */}
-      <div className="flex items-center gap-2">
-        <span className="font-medium">{fullName}</span>
-        <Badge variant="secondary" className="text-[10px]">
-          {person.sex === 'M' ? 'Male' : person.sex === 'F' ? 'Female' : 'Unknown'}
-        </Badge>
-        {person.isLiving && (
-          <Badge variant="outline" className="text-[10px] border-green-500/50 text-green-600">
-            Living
-          </Badge>
-        )}
-      </div>
-
-      <Separator className="my-1" />
-
-      {/* Structured vital rows */}
-      <div className="grid gap-3 rounded-lg bg-muted/30 p-3">
-        {hasBirth && (
-          <VitalRow label="Born">
-            {person.birthDate && (
-              <span className="inline-flex items-center gap-1">
-                <CalendarDays className="size-3 text-muted-foreground" />
-                {person.birthDate}
-              </span>
-            )}
-            {person.birthPlace && (
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="size-3 text-muted-foreground" />
-                {person.birthPlace}
-              </span>
-            )}
-          </VitalRow>
-        )}
-        {hasDeath && (
-          <VitalRow label="Died">
-            {person.deathDate && (
-              <span className="inline-flex items-center gap-1">
-                <CalendarDays className="size-3 text-muted-foreground" />
-                {person.deathDate}
-              </span>
-            )}
-            {person.deathPlace && (
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="size-3 text-muted-foreground" />
-                {person.deathPlace}
-              </span>
-            )}
-          </VitalRow>
-        )}
-        {person.notes && (
-          <VitalRow label="Notes">
-            <span className="whitespace-pre-wrap">{person.notes}</span>
-          </VitalRow>
-        )}
-      </div>
-    </div>
+    <dl className="divide-y text-sm">
+      {hasBirth && (
+        <VitalRow label={t('born', { sex })}>
+          {person.birthDate && <span className="tabular-nums">{formatGenealogicalDate(person.birthDate, locale)}</span>}
+          {person.birthPlace && <span className="text-muted-foreground">{person.birthPlace}</span>}
+        </VitalRow>
+      )}
+      {hasDeath && (
+        <VitalRow label={t('died', { sex })}>
+          {person.deathDate && <span className="tabular-nums">{formatGenealogicalDate(person.deathDate, locale)}</span>}
+          {person.deathPlace && <span className="text-muted-foreground">{person.deathPlace}</span>}
+        </VitalRow>
+      )}
+      <VitalRow label={t('sex')}>
+        <span>{t(`sexValues.${sex}`)}</span>
+      </VitalRow>
+      <VitalRow label={t('status')}>
+        <span>{person.isLiving ? t('living', { sex }) : t('deceased', { sex })}</span>
+      </VitalRow>
+      {person.notes && (
+        <div className="py-2.5">
+          <dt className="text-xs text-muted-foreground">{t('notes')}</dt>
+          <dd className="mt-1 whitespace-pre-wrap break-words"><Linkified text={person.notes} /></dd>
+        </div>
+      )}
+    </dl>
   );
 }
 
 function VitalRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex gap-3 border-l-2 border-primary/20 pl-3 text-sm">
-      <span className="w-12 shrink-0 pt-0.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {label}
-      </span>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-foreground/80">
-        {children}
-      </div>
+    <div className="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 py-2.5 first:pt-0">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="flex min-w-0 flex-col break-words">{children}</dd>
     </div>
   );
 }
@@ -494,62 +365,65 @@ function VitalRow({ label, children }: { label: string; children: React.ReactNod
 /* ── Vitals Form ── */
 
 function VitalsForm({
-  givenName, surname, birthDate, birthPlace, deathDate, deathPlace, isLiving, notes, saving,
-  onGivenNameChange, onSurnameChange, onBirthDateChange, onBirthPlaceChange,
+  givenName, surname, sex, birthDate, birthPlace, deathDate, deathPlace, isLiving, notes, saving,
+  onGivenNameChange, onSurnameChange, onSexChange, onBirthDateChange, onBirthPlaceChange,
   onDeathDateChange, onDeathPlaceChange, onIsLivingChange, onNotesChange,
   onSave, onCancel,
 }: {
-  givenName: string; surname: string; birthDate: string; birthPlace: string;
+  givenName: string; surname: string; sex: Sex; birthDate: string; birthPlace: string;
   deathDate: string; deathPlace: string; isLiving: boolean; notes: string; saving: boolean;
   onGivenNameChange: (v: string) => void; onSurnameChange: (v: string) => void;
+  onSexChange: (v: Sex) => void;
   onBirthDateChange: (v: string) => void; onBirthPlaceChange: (v: string) => void;
   onDeathDateChange: (v: string) => void; onDeathPlaceChange: (v: string) => void;
   onIsLivingChange: (v: boolean) => void; onNotesChange: (v: string) => void;
   onSave: () => void; onCancel: () => void;
 }) {
+  const t = useTranslations('persons.detail.record.form');
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 [&_input]:h-11 md:[&_input]:h-9">
       {/* Name */}
       <fieldset className="space-y-3">
-        <legend className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Name</legend>
+        <legend className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('name')}</legend>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <Label htmlFor="givenName" className="text-xs">Given Name</Label>
+            <Label htmlFor="givenName" className="text-xs">{t('givenName')}</Label>
             <Input id="givenName" value={givenName} onChange={(e) => onGivenNameChange(e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="surname" className="text-xs">Surname</Label>
+            <Label htmlFor="surname" className="text-xs">{t('surname')}</Label>
             <Input id="surname" value={surname} onChange={(e) => onSurnameChange(e.target.value)} />
           </div>
         </div>
+        <SexControl value={sex} onChange={onSexChange} />
       </fieldset>
 
       {/* Birth */}
       <fieldset className="space-y-3">
-        <legend className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Birth</legend>
+        <legend className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('birth')}</legend>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <Label htmlFor="birthDate" className="text-xs">Date</Label>
-            <Input id="birthDate" value={birthDate} onChange={(e) => onBirthDateChange(e.target.value)} placeholder="15 Mar 1880" />
+            <Label htmlFor="birthDate" className="text-xs">{t('date')}</Label>
+            <Input id="birthDate" value={birthDate} onChange={(e) => onBirthDateChange(e.target.value)} placeholder={t('birthDatePlaceholder')} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="birthPlace" className="text-xs">Place</Label>
-            <Input id="birthPlace" value={birthPlace} onChange={(e) => onBirthPlaceChange(e.target.value)} placeholder="London, England" />
+            <Label htmlFor="birthPlace" className="text-xs">{t('place')}</Label>
+            <Input id="birthPlace" value={birthPlace} onChange={(e) => onBirthPlaceChange(e.target.value)} placeholder={t('birthPlacePlaceholder')} />
           </div>
         </div>
       </fieldset>
 
       {/* Death */}
       <fieldset className="space-y-3">
-        <legend className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Death</legend>
+        <legend className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('death')}</legend>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
-            <Label htmlFor="deathDate" className="text-xs">Date</Label>
-            <Input id="deathDate" value={deathDate} onChange={(e) => onDeathDateChange(e.target.value)} placeholder="22 Nov 1945" />
+            <Label htmlFor="deathDate" className="text-xs">{t('date')}</Label>
+            <Input id="deathDate" value={deathDate} onChange={(e) => onDeathDateChange(e.target.value)} placeholder={t('deathDatePlaceholder')} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="deathPlace" className="text-xs">Place</Label>
-            <Input id="deathPlace" value={deathPlace} onChange={(e) => onDeathPlaceChange(e.target.value)} placeholder="Manchester, England" />
+            <Label htmlFor="deathPlace" className="text-xs">{t('place')}</Label>
+            <Input id="deathPlace" value={deathPlace} onChange={(e) => onDeathPlaceChange(e.target.value)} placeholder={t('deathPlacePlaceholder')} />
           </div>
         </div>
       </fieldset>
@@ -558,21 +432,21 @@ function VitalsForm({
       <div className="space-y-3">
         <div className="flex items-center gap-2">
           <Switch id="isLiving" checked={isLiving} onCheckedChange={onIsLivingChange} />
-          <Label htmlFor="isLiving" className="text-xs">Person is living</Label>
+          <Label htmlFor="isLiving" className="text-xs">{t('isLiving')}</Label>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="notes" className="text-xs">Notes</Label>
-          <Textarea id="notes" value={notes} onChange={(e) => onNotesChange(e.target.value)} rows={3} placeholder="Biographical notes, sources, or other details..." />
+          <Label htmlFor="notes" className="text-xs">{t('notes')}</Label>
+          <Textarea id="notes" value={notes} onChange={(e) => onNotesChange(e.target.value)} rows={3} placeholder={t('notesPlaceholder')} />
         </div>
       </div>
 
       {/* Actions */}
       <div className="flex gap-2 pt-1">
-        <Button size="sm" onClick={onSave} disabled={saving}>
-          {saving ? 'Saving...' : 'Save Changes'}
+        <Button size="sm" className="h-11 flex-1 md:h-8 md:flex-none" onClick={onSave} disabled={saving}>
+          {saving ? t('saving') : t('save')}
         </Button>
-        <Button variant="ghost" size="sm" onClick={onCancel}>
-          Cancel
+        <Button variant="ghost" size="sm" className="h-11 flex-1 md:h-8 md:flex-none" onClick={onCancel}>
+          {t('cancel')}
         </Button>
       </div>
     </div>
@@ -581,56 +455,89 @@ function VitalsForm({
 
 /* ── Family Section ── */
 
+
+/**
+ * One kind of relative. A single Add menu replaces the pair of small
+ * "Link existing" / "+ New" buttons each section used to carry.
+ */
 function FamilySection({
-  icon,
-  label,
+  section,
+  icon: Icon,
   people,
-  emptyText,
-  actions,
-  tagFn,
+  addGroups,
   onPersonClick,
 }: {
-  icon: React.ReactNode;
-  label: string;
+  section: Section;
+  icon: React.ComponentType<{ className?: string }>;
   people: PersonListItem[];
-  emptyText?: string;
-  actions?: React.ReactNode;
-  /** Optional function to derive a contextual tag per person (e.g. "Father"/"Mother") */
-  tagFn?: (person: PersonListItem) => string | null;
+  addGroups: AddMenuGroup[];
   onPersonClick?: (personId: string) => void;
 }) {
+  const t = useTranslations('persons.detail.record');
+  const title = t(`sections.${section}`);
   return (
-    <div className="space-y-2">
+    <section className="space-y-1" aria-label={title}>
       <div className="flex items-center gap-2">
-        {icon}
-        <h4 className="text-sm font-medium">{label}</h4>
-        <span className="text-xs text-muted-foreground">({people.length})</span>
+        <Icon className="size-4 text-muted-foreground" aria-hidden />
+        <h3 className="text-sm font-medium">{title}</h3>
+        {people.length > 0 && (
+          <span className="text-xs tabular-nums text-muted-foreground">{people.length}</span>
+        )}
+        {addGroups.length > 0 && (
+          <AddRelativeMenu
+            title={t('addSheet.title', { section })}
+            groups={addGroups}
+            trigger={
+              <Button
+                variant="ghost"
+                size="sm"
+                className="-mr-2 ml-auto h-11 text-muted-foreground md:h-9"
+                aria-label={t('addTo', { section: title })}
+              >
+                <Plus className="size-4" aria-hidden />
+                {t('add')}
+              </Button>
+            }
+          />
+        )}
       </div>
 
       {people.length > 0 ? (
-        <ul className="space-y-0.5">
+        <ul>
           {people.map((p) => (
-            <PersonRow key={p.id} person={p} tag={tagFn?.(p) ?? null} onPersonClick={onPersonClick} />
+            <PersonRow
+              key={p.id}
+              person={p}
+              relation={t(`relation.${RELATION_BY_SEX[section][p.sex] ?? RELATION_BY_SEX[section].U}`)}
+              onPersonClick={onPersonClick}
+            />
           ))}
         </ul>
       ) : (
-        <p className="py-2 text-xs text-muted-foreground italic">
-          {emptyText ?? `No ${label.toLowerCase()} recorded.`}
-        </p>
+        <p className="pb-1 pl-6 text-sm text-muted-foreground">{t(`empty.${section}`)}</p>
       )}
-
-      {actions}
-    </div>
+    </section>
   );
 }
 
-function PersonRow({ person, tag, onPersonClick }: { person: PersonListItem; tag?: string | null; onPersonClick?: (personId: string) => void }) {
-  // Fall back to sex label if no contextual tag provided
-  const badgeLabel = tag ?? (person.sex !== 'U' ? (person.sex === 'M' ? 'M' : 'F') : null);
+/** Name on the first line; relation and birth year on the second. */
+function PersonRow({
+  person,
+  relation,
+  onPersonClick,
+}: {
+  person: PersonListItem;
+  relation: string;
+  onPersonClick?: (personId: string) => void;
+}) {
+  const locale = useLocale();
+  const tDetail = useTranslations('persons.detail');
+  const name = `${person.givenName} ${person.surname}`.trim();
+  const born = person.birthDate ? tDetail('born', { date: formatGenealogicalDate(person.birthDate, locale) }) : null;
 
   return (
-    <li className="group">
-      <Link
+    <li>
+      <IntentPrefetchLink
         href={`/persons/${person.id}`}
         onClick={(e) => {
           // Let modifier-clicks through for "open in new tab"
@@ -640,29 +547,19 @@ function PersonRow({ person, tag, onPersonClick }: { person: PersonListItem; tag
             onPersonClick(person.id);
           }
         }}
-        className="flex items-center gap-2 rounded-lg px-2.5 py-2 -mx-2.5 transition-all duration-150 hover:bg-muted/60 hover:shadow-sm"
+        className="group -mx-2 flex min-h-12 items-stretch gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-muted/60 active:bg-muted/60"
       >
-        {/* Initials avatar */}
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[10px] font-medium text-muted-foreground transition-shadow duration-150 group-hover:ring-2 group-hover:ring-primary/20">
-          {person.givenName.charAt(0)}{person.surname.charAt(0)}
+        <span aria-hidden className={cn('my-0.5 w-1 shrink-0 rounded-full', SEX_EDGE[person.sex] ?? SEX_EDGE.U)} />
+        <span className="flex min-w-0 flex-1 flex-col justify-center">
+          <span className="truncate text-sm">{name}</span>
+          <span className="truncate text-xs text-muted-foreground">
+            {relation}
+            {born && <span aria-hidden> · </span>}
+            {born && <span className="tabular-nums">{born}</span>}
+          </span>
         </span>
-
-        <span className="flex-1 text-sm">
-          {person.givenName} {person.surname}
-        </span>
-
-        {person.birthDate && (
-          <span className="text-xs text-muted-foreground">b. {person.birthDate}</span>
-        )}
-
-        {badgeLabel && (
-          <Badge variant="secondary" className="text-[10px]">
-            {badgeLabel}
-          </Badge>
-        )}
-
-        <ChevronRight className="size-3.5 text-muted-foreground/50 opacity-0 -translate-x-1 transition-all duration-150 group-hover:opacity-100 group-hover:translate-x-0" />
-      </Link>
+        <ChevronRight className="size-4 shrink-0 self-center text-muted-foreground/50" aria-hidden />
+      </IntentPrefetchLink>
     </li>
   );
 }

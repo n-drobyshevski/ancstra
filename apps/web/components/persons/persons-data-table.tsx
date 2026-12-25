@@ -19,14 +19,8 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
-import {
-  ResponsiveTable,
-  MobileCardList,
-  MobileCardListItem,
-  MobileCardListEmpty,
-} from '@/components/ui/responsive-table';
-import { SortSheet, type SortOption, type SortValue } from '@/components/ui/sort-sheet';
-import { personsParsers, type HidableColumn, type PersonsFilters } from '@/lib/persons/search-params';
+import { ResponsiveTable, MobileCardListEmpty } from '@/components/ui/responsive-table';
+import { personsParsers, type PersonsFilters } from '@/lib/persons/search-params';
 import {
   usePersonsColumns,
   getAriaSort,
@@ -34,13 +28,10 @@ import {
   SORT_KEY_TO_COLUMN_ID,
   HIDE_KEY_TO_COLUMN_ID,
 } from './persons-columns';
-import { ColumnsDropdown } from './columns-dropdown';
 import type { SelectionState } from './use-selection';
 import { SelectAllBanner } from './select-all-banner';
-import { PersonMobileCard } from './person-mobile-card';
+import { PersonsMobileList } from './persons-mobile-list';
 import type { PersonListItem } from '@ancstra/shared';
-
-type PersonsSortKey = NonNullable<PersonsFilters['sort']>;
 
 interface PersonsDataTableProps {
   data: PersonListItem[];
@@ -50,6 +41,8 @@ interface PersonsDataTableProps {
   onTogglePage: (pageIds: readonly string[], allChecked: boolean) => void;
   onSelectAllMatching: () => void;
   onClearSelection: () => void;
+  /** Phones: rows show checkboxes (selection mode) instead of linking. */
+  selecting: boolean;
 }
 
 function isRowChecked(selection: SelectionState, id: string): boolean {
@@ -66,6 +59,7 @@ export function PersonsDataTable({
   onTogglePage,
   onSelectAllMatching,
   onClearSelection,
+  selecting,
 }: PersonsDataTableProps) {
   const [isPending, startTransition] = useTransition();
   const [filters, setFilters] = useQueryStates(personsParsers, {
@@ -98,32 +92,6 @@ export function PersonsDataTable({
   const pageCount = Math.max(1, Math.ceil(total / filters.size));
   const personsColumns = usePersonsColumns();
   const tTable = useTranslations('persons.table');
-  const tHeaders = useTranslations('persons.table.headers');
-
-  const sortOptions = useMemo<readonly SortOption<PersonsSortKey>[]>(
-    () => [
-      { value: 'edited', label: tHeaders('lastEdited'), defaultDir: 'desc' },
-      { value: 'name', label: tHeaders('name') },
-      { value: 'born', label: tHeaders('birth') },
-      { value: 'died', label: tHeaders('death') },
-      { value: 'compl', label: tHeaders('completeness'), defaultDir: 'desc' },
-      { value: 'sources', label: tHeaders('sources'), defaultDir: 'desc' },
-    ],
-    [tHeaders],
-  );
-
-  const sortValue: SortValue<PersonsSortKey> = {
-    key: filters.sort,
-    dir: filters.dir,
-  };
-
-  const onSortChange = (next: SortValue<PersonsSortKey>) => {
-    void setFilters({
-      sort: next.key,
-      dir: next.dir,
-      page: 1,
-    });
-  };
 
   const table = useReactTable({
     data,
@@ -162,15 +130,11 @@ export function PersonsDataTable({
     },
   });
 
-  const onHideChange = (next: HidableColumn[]) => {
-    void setFilters({ hide: next });
-  };
-
   const noRows = data.length === 0;
 
   const desktopTable = (
     <div className="rounded-md border">
-      <Table>
+      <Table className="[&_td]:py-2.5">
         <TableHeader>
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id}>
@@ -232,36 +196,18 @@ export function PersonsDataTable({
       </Button>
     </MobileCardListEmpty>
   ) : (
-    <MobileCardList>
-      {data.map((person) => (
-        <MobileCardListItem key={person.id}>
-          <PersonMobileCard
-            person={person}
-            selected={isRowChecked(selection, person.id)}
-            onToggleSelect={onToggleRow}
-            showSelection
-          />
-        </MobileCardListItem>
-      ))}
-    </MobileCardList>
+    <PersonsMobileList
+      data={data}
+      sort={filters.sort}
+      isChecked={(id) => isRowChecked(selection, id)}
+      onToggleRow={onToggleRow}
+      selecting={selecting}
+    />
   );
 
   return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <SortSheet<PersonsSortKey>
-          options={sortOptions}
-          value={sortValue}
-          onValueChange={onSortChange}
-          triggerLabel={tTable('sort')}
-          title={tTable('sortBy')}
-          className="md:hidden"
-        />
-        <div className="ml-auto flex items-center gap-2">
-          <ColumnsDropdown hidden={filters.hide} onChange={onHideChange} />
-        </div>
-      </div>
-
+    // Phones: room below the last row or pager for the + button.
+    <div className="space-y-3 max-md:pb-20">
       <SelectAllBanner
         selection={selection}
         pageIds={pageIds}
@@ -276,33 +222,56 @@ export function PersonsDataTable({
         pending={isPending}
       />
 
-      <div
-        className="flex items-center justify-between text-sm text-muted-foreground"
-        role="status"
-        aria-live="polite"
-      >
-        <span>
-          {tTable('pageOf', { page: filters.page, total: pageCount, count: total.toLocaleString() })}
-        </span>
-        <div className="flex gap-2">
+      {/* One page needs no pager; the count is in the toolbar. Phones get
+          two wide buttons around "2 / 5". */}
+      {pageCount > 1 && (
+        <div
+          className="flex items-center justify-between gap-3 text-sm text-muted-foreground"
+          role="status"
+          aria-live="polite"
+        >
+          <span className="hidden md:inline">
+            {tTable('pageOf', { page: filters.page, total: pageCount, count: total.toLocaleString() })}
+          </span>
           <Button
             variant="outline"
-            size="sm"
+            className="h-11 flex-1 md:hidden"
             disabled={filters.page <= 1}
             onClick={() => void setFilters({ page: filters.page - 1 })}
           >
             {tTable('previous')}
           </Button>
+          <span className="tabular-nums md:hidden" aria-label={tTable('pageOf', { page: filters.page, total: pageCount, count: total.toLocaleString() })}>
+            {filters.page} / {pageCount}
+          </span>
           <Button
             variant="outline"
-            size="sm"
+            className="h-11 flex-1 md:hidden"
             disabled={filters.page >= pageCount}
             onClick={() => void setFilters({ page: filters.page + 1 })}
           >
             {tTable('next')}
           </Button>
+          <div className="hidden gap-2 md:flex">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={filters.page <= 1}
+              onClick={() => void setFilters({ page: filters.page - 1 })}
+            >
+              {tTable('previous')}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={filters.page >= pageCount}
+              onClick={() => void setFilters({ page: filters.page + 1 })}
+            >
+              {tTable('next')}
+            </Button>
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -12,21 +12,22 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/anthropic": "^3.0.66",
-    "@ai-sdk/provider": "^3.0.8",
+    "@ai-sdk/anthropic": "^4.0.125",
+    "@ai-sdk/provider": "^4.0.43",
+    "@ai-sdk/provider-utils": "^5.0.96",
     "@ancstra/db": "workspace:^",
     "@ancstra/research": "workspace:^",
     "@ancstra/shared": "workspace:^",
-    "ai": "^6.0.145",
-    "drizzle-orm": "^0.45.1",
+    "ai": "^7.1.14",
+    "drizzle-orm": "^0.45.4",
     "zod": "^4.3.6"
   },
   "devDependencies": {
-    "@types/better-sqlite3": "^7.6.13",
+    "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^22.0.0",
-    "better-sqlite3": "^12.8.0",
+    "better-sqlite3": "^13.2.0",
     "tsup": "^8.4.0",
     "typescript": "^5.8.0",
-    "vitest": "^4.1.0"
+    "vitest": "^4.1.7"
   }
 }
