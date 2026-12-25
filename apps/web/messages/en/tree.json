@@ -680,5 +680,10 @@
       "plum": "Plum",
       "sand": "Sand"
     }
+  },
+  "unknownParents": {
+    "label": "Parents unknown",
+    "siblings": "Siblings",
+    "addFor": "{label}: {names}. Add a parent"
   }
 }

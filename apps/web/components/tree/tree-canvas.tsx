@@ -63,6 +63,8 @@ import { useTreeOverlay } from '@/lib/research/tree-overlay';
 import { PersonThreadsModal } from '@/components/research/threads/person-threads-modal';
 import {
   treeDataToFlow,
+  mergeServerEdges,
+  unknownParentsNodes,
   personNodeGeometry,
   applyDagreLayout,
   applyPositionMap,
@@ -87,6 +89,10 @@ import { useRouter } from 'next/navigation';
 import { offerLoneChildren, type LoneChildren } from '@/lib/persons/link-relatives';
 import { useTranslations } from 'next-intl';
 import { useHasPermission } from '@/lib/auth/use-has-permission';
+import { UnknownParentsNode } from './unknown-parents-node';
+import { SiblingEdge } from './sibling-edge';
+import { ParentSiblingsDialog } from './parent-siblings-dialog';
+import { familyAwaitingParent } from '@/lib/family/parent-slot';
 import { toast } from 'sonner';
 import { useQualityData } from '@/lib/tree/use-quality-data';
 import { useConnectionLock } from '@/lib/graph/use-connection-lock';
@@ -109,8 +115,8 @@ import { computeGenerations } from '@/lib/tree/generations';
 import { TreeGenerationRail } from './tree-generation-rail';
 import { TreeTrail } from './tree-trail';
 
-const nodeTypes = { person: PersonNode, draftPerson: DraftPersonNode, draftFactsheet: DraftFactsheetNode, groupFrame: GroupFrameNode, groupChip: GroupChipNode };
-const edgeTypes = { partner: PartnerEdge, parentChild: ParentChildEdge, proposed: ProposedEdge };
+const nodeTypes = { person: PersonNode, unknownParents: UnknownParentsNode, draftPerson: DraftPersonNode, draftFactsheet: DraftFactsheetNode, groupFrame: GroupFrameNode, groupChip: GroupChipNode };
+const edgeTypes = { partner: PartnerEdge, parentChild: ParentChildEdge, sibling: SiblingEdge, proposed: ProposedEdge };
 const NO_EDGES: Edge[] = [];
 /** Fit on phones: stop zooming out at a scale where card text is still legible. */
 const MOBILE_FIT = { padding: 0.1, minZoom: 0.75 } as const;
@@ -348,6 +354,13 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     kind: 'create' | 'link';
     relation: RelationType;
     target: { id: string; name: string; sex: 'M' | 'F' | 'U' };
+    familyId?: string;
+  } | null>(null);
+  // A parent was dragged onto someone with siblings: ask who else gets them.
+  const [parentPrompt, setParentPrompt] = useState<{
+    parent: PersonListItem;
+    child: PersonListItem;
+    familyId: string;
   } | null>(null);
 
   // Layout management state
@@ -434,12 +447,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
 
     startTransition(() => {
       setNodes(next);
-      // Replace with server edges, keeping any optimistic edges not yet in server data
-      setEdges((prev) => {
-        const serverIds = new Set(rawEdges.map(e => e.id));
-        const optimistic = prev.filter(e => !serverIds.has(e.id));
-        return [...rawEdges, ...optimistic];
-      });
+      setEdges((prev) => mergeServerEdges(rawEdges, prev));
     });
   }, [treeData, rawNodes, rawEdges, getNodes, setNodes, setEdges, showGaps, effectiveNodeStyle, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, genealogicalOrdering, takePendingPositions, isMobile, activeLayoutId, getFanHub]);
 
@@ -550,8 +558,29 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     [onNodesChange, setNodes, activeLayoutId, getFanHub],
   );
 
+  const canAddParents = useHasPermission('family:create');
+  const openSiblingsMenu = useCallback((event: React.MouseEvent, node: Node) => {
+    if (!canAddParents) return;
+    // Anchor to the marker: a click from the keyboard has no pointer position.
+    const marker = (event.target as Element).closest('.react-flow__node') ?? event.currentTarget;
+    const rect = (marker.querySelector('button') ?? marker).getBoundingClientRect();
+    const { familyId, siblingIds, someParentsKnown } = node.data as {
+      familyId: string; siblingIds: string[]; someParentsKnown: boolean;
+    };
+    setContextMenu({
+      x: rect.left,
+      y: rect.bottom,
+      surface: { kind: 'siblings', familyId, siblingIds, someParentsKnown },
+      selectionIds: [],
+    });
+  }, [canAddParents]);
+
   const onNodeClick = useCallback(
     (event: React.MouseEvent, node: Node) => {
+      if (node.type === 'unknownParents') {
+        openSiblingsMenu(event, node);
+        return;
+      }
       setContextMenu(null);
       // Shift+click only adds to / removes from the selection.
       if (event.shiftKey) return;
@@ -574,12 +603,16 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         reactFlow.setCenter(node.position.x + w / 2, node.position.y + h / 2 + shift, { zoom, duration: 250 });
       }
     },
-    [treeData, onSelectPerson, isMobile, reactFlow],
+    [treeData, onSelectPerson, isMobile, reactFlow, openSiblingsMenu],
   );
 
   const onNodeContextMenu = useCallback(
     (event: React.MouseEvent, node: Node) => {
       event.preventDefault();
+      if (node.type === 'unknownParents') {
+        openSiblingsMenu(event, node);
+        return;
+      }
       // If the right-clicked node is part of a multi-selection, preserve the
       // whole selection so the multi-select menu surfaces. Otherwise reset
       // selection to just this node — the standard OS pattern, and ensures
@@ -602,7 +635,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         selectionIds,
       });
     },
-    [reactFlow, setNodes],
+    [reactFlow, setNodes, openSiblingsMenu],
   );
 
   const onEdgeContextMenu = useCallback(
@@ -969,11 +1002,12 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     return false;
   }, []);
 
-  const onConnect = useCallback(async (connection: Connection) => {
-    const { source, target, sourceHandle, targetHandle } = connection;
-    if (!source || !target) return;
-
-    const isSpouse = sourceHandle === 'right' && targetHandle === 'left';
+  const linkPersons = useCallback(async (
+    source: string,
+    target: string,
+    isSpouse: boolean,
+    siblings?: { familyId: string; siblingIds: string[] },
+  ) => {
     const type = isSpouse ? 'spouse' as const : 'parentChild' as const;
 
     if (connectionLock.isLocked(source, target, type)) {
@@ -982,12 +1016,6 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     }
 
     const currentTreeData = treeDataRef.current;
-    const validation = validateConnection(currentTreeData, source, target, type);
-    if (!validation.valid) {
-      toast.error(validation.error ?? 'Invalid connection');
-      return;
-    }
-
     const sourcePerson = currentTreeData.persons.find((p) => p.id === source);
     const targetPerson = currentTreeData.persons.find((p) => p.id === target);
     const sourceName = sourcePerson ? `${sourcePerson.givenName} ${sourcePerson.surname}` : 'Person';
@@ -1000,8 +1028,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     // Add pending edge immediately for visual feedback
     const pendingId = `pending-${Date.now()}`;
     const pendingEdge: Edge = isSpouse
-      ? { id: pendingId, type: 'partner', source, target, sourceHandle: 'right', targetHandle: 'left', data: { familyId: '', pending: true } }
-      : { id: pendingId, type: 'parentChild', source, target, data: { validationStatus: 'confirmed', familyId: '', pending: true } };
+      ? { id: pendingId, type: 'partner', source, target, sourceHandle: 'right', targetHandle: 'left', data: { familyId: '', pending: true, optimistic: true } }
+      : { id: pendingId, type: 'parentChild', source, target, data: { validationStatus: 'confirmed', familyId: '', pending: true, optimistic: true } };
     setEdges(eds => [...eds, pendingEdge]);
 
     let lone: LoneChildren[] = [];
@@ -1027,17 +1055,17 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           target,
           sourceHandle: 'right',
           targetHandle: 'left',
-          data: { familyId: family.id },
+          data: { familyId: family.id, optimistic: true },
         }));
       } else {
         const res = await fetch('/api/families/with-child', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ parentId: source, childId: target }),
+          body: JSON.stringify({ parentId: source, childId: target, ...siblings }),
         });
         if (!res.ok) {
           setEdges(eds => eds.filter(e => e.id !== pendingId));
-          const body = res.status === 409
+          const body = res.status === 409 || res.status === 400
             ? await res.json().catch(() => null) as { error?: string } | null
             : null;
           toast.error(body?.error ?? classifyApiError(res), { id: toastId });
@@ -1050,7 +1078,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           type: 'parentChild',
           source,
           target,
-          data: { validationStatus: 'confirmed', familyId },
+          data: { validationStatus: 'confirmed', familyId, optimistic: true },
         }));
       }
       toast.success(isSpouse ? 'Spouse linked' : 'Parent-child linked', { id: toastId });
@@ -1072,6 +1100,40 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     }
     finally { connectionLock.unlock(source, target, type); }
   }, [setEdges, connectionLock, router, tRelatives]);
+
+  const onConnect = useCallback((connection: Connection) => {
+    const { source, target, sourceHandle, targetHandle } = connection;
+    if (!source || !target) return;
+    const isSpouse = sourceHandle === 'right' && targetHandle === 'left';
+
+    const { persons, families, childLinks } = treeDataRef.current;
+    const validation = validateConnection(treeDataRef.current, source, target, isSpouse ? 'spouse' : 'parentChild');
+    if (!validation.valid) {
+      toast.error(validation.error ?? 'Invalid connection');
+      return;
+    }
+
+    if (!isSpouse) {
+      const byId = new Map(persons.map((p) => [p.id, p]));
+      const ifVisible = (id: string | null) => (id && byId.has(id) ? id : null);
+      const family = familyAwaitingParent(
+        families.map((f) => ({
+          id: f.id,
+          partner1Id: ifVisible(f.partner1Id),
+          partner2Id: ifVisible(f.partner2Id),
+          childIds: childLinks.filter((l) => l.familyId === f.id && byId.has(l.personId)).map((l) => l.personId),
+        })),
+        target,
+      );
+      const parent = byId.get(source);
+      const child = byId.get(target);
+      if (family && family.childIds.length > 1 && parent && child) {
+        setParentPrompt({ parent, child, familyId: family.id });
+        return;
+      }
+    }
+    void linkPersons(source, target, isSpouse);
+  }, [linkPersons]);
 
   // Relationship deletes wait 5 s for Undo. While waiting, the edge is
   // hidden through `deletionState` rather than removed from `edges`, so a
@@ -1157,7 +1219,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         return;
       }
       scheduleDelete(edge, `/api/families/${familyId}`);
-    } else if (edge.type === 'parentChild') {
+    } else if (edge.type === 'parentChild' || edge.type === 'sibling') {
       scheduleDelete(edge, `/api/families/${familyId}/children/${edge.target}`);
     }
   }, [scheduleDelete]);
@@ -1423,7 +1485,29 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     () => new Set(decoratedNodes.filter((n) => n.type === 'person' && !n.hidden).map((n) => n.id)),
     [decoratedNodes],
   );
-  const flowNodes = useMemo(() => {
+  // The lines to show: what the server sent plus links just drawn, without
+  // those waiting to be deleted. Checked against `rawEdges` because `edges`
+  // catches up a moment after new tree data arrives.
+  const shownEdges = useMemo(() => {
+    const onServer = new Set(rawEdges.map((e) => e.id));
+    return edges.filter((e) => {
+      if (!onServer.has(e.id) && !e.data?.optimistic) return false;
+      if (!deletionState.has(e.id)) return true;
+      const v = deletionState.get(e.id);
+      return !(v === null || v === treeData);
+    });
+  }, [edges, rawEdges, deletionState, treeData]);
+
+  // "Parents unknown" markers follow their siblings, so they are derived here
+  // and never enter the node state that gets saved, filtered or selected.
+  const unknownParents = useMemo(
+    () => unknownParentsNodes(decoratedNodes, shownEdges, fanHub).map((n) => ({
+      ...n,
+      data: { ...n.data, editable: canAddParents },
+    })),
+    [decoratedNodes, shownEdges, fanHub, canAddParents],
+  );
+  const withFrames = useMemo(() => {
     if (!prefs.showGroupFrames) return decoratedNodes;
     const shown = groupsApi.groups.filter((g) => g.visible && g.memberIds.length > 0);
     if (shown.length === 0) return decoratedNodes;
@@ -1444,6 +1528,10 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     if (frames.length === 0) return decoratedNodes;
     return [...frameNodes(frames, groupsById, groupsUi.openGroup), ...decoratedNodes];
   }, [decoratedNodes, groupsApi.groups, groupsById, prefs.showGroupFrames, frameStyleOptions, groupsUi.openGroup]);
+  const flowNodes = useMemo(
+    () => (unknownParents.length > 0 ? [...withFrames, ...unknownParents] : withFrames),
+    [withFrames, unknownParents],
+  );
 
   const handleZoomToGroup = useCallback(
     (g: { memberIds: string[] }) => {
@@ -1468,19 +1556,19 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   // touch a topology-hidden endpoint, and append synthetic ghost edges for
   // pending proposals when the toggle is on.
   const filteredEdges = useMemo(() => {
-    const visibleEdges = edges.filter((e) => {
-      if (!deletionState.has(e.id)) return true;
-      const v = deletionState.get(e.id);
-      return !(v === null || v === treeData);
-    });
-    const dimmed = applyEdgeFilters(visibleEdges, nodes);
+    const dimmed = applyEdgeFilters(shownEdges, nodes);
     const isTopologyHidden = (id: string) =>
       topologyVisibleIds != null && !topologyVisibleIds.has(id);
+    const markerIds = new Set(unknownParents.map((n) => n.id));
     const styled: Edge[] = dimmed.map((edge) => {
       const base =
-        edge.type === 'parentChild'
+        edge.type === 'parentChild' || edge.type === 'sibling'
           ? { ...edge, data: { ...edge.data, pathStyle: prefs.edges } }
           : edge;
+      if (edge.type === 'sibling') {
+        // Fewer than two siblings in view: no marker, so no bar either.
+        return { ...base, hidden: !markerIds.has(edge.source) || isTopologyHidden(edge.target) };
+      }
       if (isTopologyHidden(edge.source) || isTopologyHidden(edge.target)) {
         return { ...base, hidden: true };
       }
@@ -1506,7 +1594,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       });
     }
     return styled;
-  }, [edges, nodes, prefs.edges, prefs.showProposals, proposedRelationships, topologyVisibleIds, deletionState, treeData]);
+  }, [shownEdges, nodes, unknownParents, prefs.edges, prefs.showProposals, proposedRelationships, topologyVisibleIds]);
   // Families side by side on one row get their child lines at different
   // heights, so nobody's children seem to hang from the wrong parents.
   // The fan bends its lines along the rings instead.
@@ -2073,7 +2161,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           <Background variant={BackgroundVariant.Dots} gap={20} size={1} />
           {!isMobile && showMinimap && (
             <MiniMap
-              nodeComponent={(p) => (p.id.startsWith('group-') ? null : <MiniMapNode {...p} />)}
+              nodeComponent={(p) => (/^(group|unknown-parents)-/.test(p.id) ? null : <MiniMapNode {...p} />)}
               position="top-right"
               zoomable={!isMobile}
               pannable
@@ -2150,8 +2238,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           } : undefined}
           persons={treeData.persons}
           onClose={() => setContextMenu(null)}
-          onAddRelation={(kind, relation, target) => {
-            setRelationDialog({ kind, relation, target });
+          onAddRelation={(kind, relation, target, familyId) => {
+            setRelationDialog({ kind, relation, target, familyId });
           }}
           onDeleteRelationship={(edgeId) => {
             const edge = edges.find((e) => e.id === edgeId);
@@ -2276,6 +2364,18 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           </AlertDialogContent>
         </AlertDialog>
 
+        {parentPrompt && (
+          <ParentSiblingsDialog
+            {...parentPrompt}
+            onClose={() => setParentPrompt(null)}
+            onConfirm={(siblingIds) => {
+              const { parent, child, familyId } = parentPrompt;
+              setParentPrompt(null);
+              [child.id, ...siblingIds].forEach((id) => personDetailCache.invalidate(id));
+              void linkPersons(parent.id, child.id, false, { familyId, siblingIds });
+            }}
+          />
+        )}
         {relationDialog?.kind === 'create' && (
           <PersonCreateDialog
             open
@@ -2284,6 +2384,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
             personName={relationDialog.target.name}
             personSex={relationDialog.target.sex}
             relationType={relationDialog.relation}
+            familyId={relationDialog.familyId}
             onCreated={() => {
               personDetailCache.invalidate(relationDialog.target.id);
               router.refresh();
@@ -2304,6 +2405,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
             personName={relationDialog.target.name}
             personSex={relationDialog.target.sex}
             relationType={relationDialog.relation}
+            familyId={relationDialog.familyId}
             onLinked={() => {
               personDetailCache.invalidate(relationDialog.target.id);
               router.refresh();

@@ -573,7 +573,15 @@
     "loneChildren": "{parent}: {count, plural, one {# ребёнок} few {# ребёнка} many {# детей} other {# ребёнка}} без второго родителя. {partner} — тоже их родитель?",
     "loneChildrenAction": "Да, связать",
     "loneChildrenDone": "{partner} теперь родитель: {count, plural, one {# ребёнок} few {# ребёнка} many {# детей} other {# ребёнка}}",
-    "loneChildrenFailed": "Не удалось связать детей. Свяжите их в разделе «Семья»."
+    "loneChildrenFailed": "Не удалось связать детей. Свяжите их в разделе «Семья».",
+    "sameParent": {
+      "legend": "{name}: тот же родитель у братьев и сестёр",
+      "hasParent": "есть другой родитель",
+      "hint": "Без отметки человек останется братом или сестрой, но без этого родителя.",
+      "unnamed": "(без имени)",
+      "dragTitle": "Добавить родителя",
+      "dragBody": "{parent} станет родителем для {child}."
+    }
   },
   "preview": {
     "title": "Просмотр человека",

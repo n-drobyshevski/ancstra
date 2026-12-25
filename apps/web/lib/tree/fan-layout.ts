@@ -109,19 +109,28 @@ export function bendIntoFan(
 
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
+/** Half the size of a box measured along the ray at angle `a`. */
+export function fanReach(a: number, box: { width: number; height: number }): number {
+  return Math.min(
+    box.width / 2 / Math.max(Math.abs(Math.sin(a)), 1e-6),
+    box.height / 2 / Math.max(Math.abs(Math.cos(a)), 1e-6),
+  );
+}
+
 /**
  * Line from the parents (`from`, the middle of a couple or the one parent)
  * to a child, for the fan: out along the parents' angle to the ring halfway
  * to the child, along that ring to the child's angle, then out to the
  * child. A child dragged inside its parents' ring gets a straight line.
+ * `ring` replaces the ring halfway.
  */
-export function getFanEdgePath(hub: FanHub, from: Point, to: Point, straight = false): string {
+export function getFanEdgePath(hub: FanHub, from: Point, to: Point, straight = false, ring?: number): string {
   const p = fanPolar(hub, from);
   const c = fanPolar(hub, to);
   if (straight || c.r <= p.r + 1) {
     return `M ${r2(from.x)},${r2(from.y)} L ${r2(to.x)},${r2(to.y)}`;
   }
-  const mid = (p.r + c.r) / 2;
+  const mid = ring ?? (p.r + c.r) / 2;
   const a = fanPoint(hub, mid, p.a);
   const b = fanPoint(hub, mid, c.a);
   // Increasing angle runs left → bottom → right, which is counter-clockwise
