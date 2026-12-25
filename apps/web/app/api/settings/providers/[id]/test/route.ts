@@ -6,6 +6,9 @@ import {
   NARAProvider,
   ChroniclingAmericaProvider,
   WikiTreeProvider,
+  SearXNGAdapter,
+  BraveSearchAdapter,
+  FallbackSearchAdapter,
   type HealthStatus,
 } from '@ancstra/research';
 
@@ -79,10 +82,13 @@ export async function POST(
     // For web_search, check configured engine
     if (provider.providerType === 'web_search') {
       const config = provider.config ? JSON.parse(provider.config) : {};
-      const searxngUrl = (config.baseUrl || process.env.SEARXNG_URL)?.trim();
+      const searxngUrl = (config.baseUrl || process.env.SEARXNG_URL)?.trim().replace(/\/+$/, '');
       const braveKey = (config.apiKey || process.env.BRAVE_API_KEY)?.trim();
+      const searxng = searxngUrl ? new SearXNGAdapter(searxngUrl) : null;
+      const brave = braveKey ? new BraveSearchAdapter(braveKey) : null;
+      const adapter = searxng && brave ? new FallbackSearchAdapter(searxng, brave) : (searxng ?? brave);
 
-      if (!searxngUrl && !braveKey) {
+      if (!adapter) {
         return NextResponse.json({
           status: 'unknown' as HealthStatus,
           responseTimeMs: 0,
@@ -91,35 +97,15 @@ export async function POST(
       }
 
       const start = Date.now();
-      try {
-        const testUrl = searxngUrl
-          ? `${searxngUrl}/search?q=test&format=json`
-          : 'https://api.search.brave.com/res/v1/web/search?q=test';
-        const headers: Record<string, string> = {};
-        if (braveKey && !searxngUrl) {
-          headers['X-Subscription-Token'] = braveKey;
-        }
+      const status: HealthStatus = (await adapter.healthCheck()) ? 'healthy' : 'down';
+      const responseTimeMs = Date.now() - start;
 
-        await fetch(testUrl, {
-          headers,
-          signal: AbortSignal.timeout(5000),
-        });
-        const responseTimeMs = Date.now() - start;
+      await familyDb.update(searchProviders)
+        .set({ healthStatus: status, lastHealthCheck: new Date().toISOString() })
+        .where(eq(searchProviders.id, id))
+        .run();
 
-        await familyDb.update(searchProviders)
-          .set({ healthStatus: 'healthy', lastHealthCheck: new Date().toISOString() })
-          .where(eq(searchProviders.id, id))
-          .run();
-
-        return NextResponse.json({ status: 'healthy' as HealthStatus, responseTimeMs });
-      } catch {
-        const responseTimeMs = Date.now() - start;
-        await familyDb.update(searchProviders)
-          .set({ healthStatus: 'down', lastHealthCheck: new Date().toISOString() })
-          .where(eq(searchProviders.id, id))
-          .run();
-        return NextResponse.json({ status: 'down' as HealthStatus, responseTimeMs });
-      }
+      return NextResponse.json({ status, responseTimeMs });
     }
 
     // For API-based providers with a provider class

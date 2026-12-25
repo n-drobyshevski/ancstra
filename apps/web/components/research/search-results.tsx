@@ -148,15 +148,23 @@ export function SearchResults({
   }
 
   if (results && results.length === 0) {
+    const unanswered = providers.filter((p) => p.status === 'error' || p.status === 'timeout').length;
+    const allUnanswered = unanswered > 0 && unanswered === providers.length;
     return (
       <div className="space-y-4">
         <ProviderStatusStrip providers={providers} />
       <div className="py-12 text-center">
         <p className="text-sm text-muted-foreground mb-3">
-          No results found for &ldquo;{query}&rdquo;.
+          {allUnanswered ? (
+            <>Could not search for &ldquo;{query}&rdquo;: no source answered.</>
+          ) : (
+            <>No results found for &ldquo;{query}&rdquo;.</>
+          )}
         </p>
         <p className="text-xs text-muted-foreground">
-          Try different search terms, broaden your source selection, or paste a direct URL.
+          {unanswered > 0
+            ? 'The sources marked above did not answer, so there may be records they would have shown. Try again later.'
+            : 'Try different search terms, broaden your source selection, or paste a direct URL.'}
         </p>
       </div>
       </div>

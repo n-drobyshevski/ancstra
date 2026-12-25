@@ -58,15 +58,17 @@ export class ProviderRegistry {
    * it settles, so callers can show fast sources without waiting for slow
    * ones. A provider that takes longer than `timeoutMs` is reported as
    * `timeout` (its late answer is dropped); one that throws is `error`.
+   * `providerIds` limits the search to those providers.
    */
   async searchEach(
     query: SearchRequest,
     onSettled: (outcome: ProviderSearchOutcome) => void,
-    opts: { timeoutMs?: number } = {},
+    opts: { timeoutMs?: number; providerIds?: readonly string[] } = {},
   ): Promise<ProviderSearchOutcome[]> {
     const timeoutMs = opts.timeoutMs ?? DEFAULT_PROVIDER_TIMEOUT_MS;
+    const providers = this.listEnabled().filter((p) => opts.providerIds?.includes(p.id) ?? true);
     return Promise.all(
-      this.listEnabled().map(async (provider) => {
+      providers.map(async (provider) => {
         const started = Date.now();
         let timer: ReturnType<typeof setTimeout> | undefined;
         const timeout = new Promise<'timeout'>((resolve) => {
@@ -74,7 +76,9 @@ export class ProviderRegistry {
         });
         let outcome: ProviderSearchOutcome;
         try {
-          const raced = await Promise.race([provider.search(query), timeout]);
+          // Strict where offered: `search` hides a failure as "no results".
+          const search = provider.searchStrict?.(query) ?? provider.search(query);
+          const raced = await Promise.race([search, timeout]);
           outcome =
             raced === 'timeout'
               ? { providerId: provider.id, providerName: provider.name, status: 'timeout', results: [], durationMs: Date.now() - started }

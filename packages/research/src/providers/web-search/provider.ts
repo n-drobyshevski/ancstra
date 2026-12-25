@@ -5,9 +5,11 @@ import type {
   HealthStatus,
   ProviderType,
 } from '../types';
+import { ProviderUnavailableError } from '../errors';
 import type { WebSearchAdapter } from './types';
 import { SearXNGAdapter } from './searxng';
 import { BraveSearchAdapter } from './brave';
+import { FallbackSearchAdapter } from './fallback';
 import { buildGenealogyQuery } from './query';
 
 export class WebSearchProvider implements SearchProvider {
@@ -19,17 +21,24 @@ export class WebSearchProvider implements SearchProvider {
 
   async search(query: SearchRequest): Promise<SearchResult[]> {
     try {
-      const searchQuery = this.buildGenealogyQuery(query);
-      if (!searchQuery) return [];
-
-      const limit = query.limit ?? 20;
-      const rawResults = await this.adapter.search(searchQuery, limit);
-
-      const mapped = rawResults.map((r) => this.mapResult(r));
-      return this.deduplicateByUrl(mapped);
+      return await this.searchStrict(query);
     } catch {
       return [];
     }
+  }
+
+  async searchStrict(query: SearchRequest): Promise<SearchResult[]> {
+    const searchQuery = this.buildGenealogyQuery(query);
+    if (!searchQuery) return [];
+
+    let rawResults;
+    try {
+      rawResults = await this.adapter.search(searchQuery, query.limit ?? 20);
+    } catch (err) {
+      if (err instanceof ProviderUnavailableError) throw err;
+      throw new ProviderUnavailableError('web search backend request failed');
+    }
+    return this.deduplicateByUrl(rawResults.map((r) => this.mapResult(r)));
   }
 
   async healthCheck(): Promise<HealthStatus> {
@@ -75,7 +84,7 @@ export class WebSearchProvider implements SearchProvider {
 
 /**
  * Factory: create a WebSearchProvider based on available environment variables.
- * Checks SEARXNG_URL first, then BRAVE_API_KEY.
+ * With both SEARXNG_URL and BRAVE_API_KEY set, Brave answers when SearXNG can't.
  * Returns null if neither is configured.
  */
 export function createWebSearchProvider(): WebSearchProvider | null {
@@ -89,10 +98,9 @@ export function createWebSearchAdapter(): WebSearchAdapter | null {
   // trailing newline, which turns every request URL invalid and, since
   // search() swallows errors, shows up only as "no results".
   const searxngUrl = process.env['SEARXNG_URL']?.trim().replace(/\/+$/, '');
-  if (searxngUrl) return new SearXNGAdapter(searxngUrl);
-
   const braveApiKey = process.env['BRAVE_API_KEY']?.trim();
-  if (braveApiKey) return new BraveSearchAdapter(braveApiKey);
-
-  return null;
+  const searxng = searxngUrl ? new SearXNGAdapter(searxngUrl) : null;
+  const brave = braveApiKey ? new BraveSearchAdapter(braveApiKey) : null;
+  if (searxng && brave) return new FallbackSearchAdapter(searxng, brave);
+  return searxng ?? brave;
 }

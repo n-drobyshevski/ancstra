@@ -16,6 +16,7 @@ import { TreeSurnameHighlightPopover } from './tree-surname-highlight-popover';
 import { TreeFiltersTrigger } from './tree-filters-trigger';
 import { TreeJumpSearch } from './tree-jump-search';
 import type { SurnameHighlightStyle } from '@/lib/tree/view-prefs-storage';
+import type { TreeExportApi } from '@/lib/tree/use-tree-export';
 
 interface TreeToolbarProps extends TreeViewMenuProps {
   // Palette
@@ -51,6 +52,9 @@ interface TreeToolbarProps extends TreeViewMenuProps {
   /** Tree-groups button, placed next to the surname highlight. */
   groupsEntry?: ReactNode;
 
+  /** The canvas's export: it owns the state, because it must render every card. */
+  treeExport: TreeExportApi;
+
   // Active-thread time-scrubber. Visible only when a research thread is
   // active (canvas passes `threadScrubberVisible=true`). Value is in [0..1]
   // where 1 = "now" and 0 = the earliest event in the thread.
@@ -84,6 +88,7 @@ export function TreeToolbar(props: TreeToolbarProps) {
     surnameHighlightStyle,
     onSurnameHighlightStyleChange,
     groupsEntry,
+    treeExport,
     threadScrubberVisible,
     threadScrubberValue,
     onThreadScrubberChange,
@@ -112,7 +117,7 @@ export function TreeToolbar(props: TreeToolbarProps) {
 
         <Menubar className="border-0 bg-transparent p-0 h-7">
           <TreeViewMenu {...viewMenuProps} />
-          <TreeExportMenu />
+          <TreeExportMenu treeExport={treeExport} />
         </Menubar>
       </div>
 

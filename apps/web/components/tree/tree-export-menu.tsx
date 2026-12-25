@@ -8,12 +8,12 @@ import {
 } from '@/components/ui/menubar';
 import { Download } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { useTreeExport } from '@/lib/tree/use-tree-export';
+import type { TreeExportApi } from '@/lib/tree/use-tree-export';
 import { RoleGate } from '@/components/auth/role-gate';
 
-export function TreeExportMenu() {
+export function TreeExportMenu({ treeExport }: { treeExport: TreeExportApi }) {
   const t = useTranslations('tree.exportMenu');
-  const { exporting, exportPng, exportSvg, exportPdf } = useTreeExport();
+  const { exporting, exportPng, exportSvg, exportPdf } = treeExport;
 
   // Gate the whole MenubarMenu (trigger + content) rather than each item
   // individually: if the user lacks tree:export the menu would open empty,
