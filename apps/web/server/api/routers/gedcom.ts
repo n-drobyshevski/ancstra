@@ -18,6 +18,21 @@ const base64GedcomInput = z.object({
 });
 
 export const gedcomRouter = createTRPCRouter({
+  /** How many people an export holds, counted as `getTreeData` selects them. */
+  exportStats: protectedProcedure
+    .meta({ permission: 'gedcom:export' })
+    .query(async ({ ctx }) => {
+      const [row] = await ctx.familyDb!.all<{ total: number; living: number }>(sql`
+        SELECT COUNT(*) AS total, COALESCE(SUM(ps.is_living), 0) AS living
+        FROM person_summary ps
+        WHERE NOT EXISTS (
+          SELECT 1 FROM persons p
+          WHERE p.id = ps.person_id AND p.deleted_at IS NOT NULL
+        )
+      `);
+      return { total: Number(row?.total ?? 0), living: Number(row?.living ?? 0) };
+    }),
+
   export: protectedProcedure
     .meta({ permission: 'gedcom:export' })
     .input(

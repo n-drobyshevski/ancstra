@@ -12,6 +12,7 @@ const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
 const toastError = vi.fn();
 vi.mock('sonner', () => ({ toast: { error: (...a: unknown[]) => toastError(...a), success: vi.fn() } }));
+vi.mock('@/components/photos/person-photos', () => ({ PersonPhotosCard: () => null }));
 
 const { useInlineEdit, DetailVitalInfo, DetailNotes } = await import('@/components/tree/detail-edit');
 const { RecordTab } = await import('@/components/research/record/record-tab');

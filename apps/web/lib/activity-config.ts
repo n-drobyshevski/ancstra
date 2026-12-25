@@ -4,6 +4,7 @@ import {
   Crown,
   FileDown,
   FileText,
+  ImageMinus,
   ImagePlus,
   Layers,
   Link2,
@@ -65,6 +66,11 @@ export const ACTIVITY_ACTION_CONFIG: Record<string, ActivityActionConfig> = {
     icon: ImagePlus,
     color: 'text-status-warning-text',
     badgeBgClass: 'bg-status-warning-bg',
+  },
+  media_deleted: {
+    icon: ImageMinus,
+    color: 'text-status-error-text',
+    badgeBgClass: 'bg-status-error-bg',
   },
   gedcom_imported: {
     icon: FileDown,
@@ -153,7 +159,7 @@ export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
   },
   {
     key: 'media',
-    actions: ['media_uploaded'],
+    actions: ['media_uploaded', 'media_deleted'],
   },
   {
     key: 'members',

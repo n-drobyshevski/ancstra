@@ -170,6 +170,28 @@ describe('ProviderRegistry.searchEach', () => {
     expect(outcome.error).toContain('bad');
   });
 
+  it('reports a failure that search() would hide, through searchStrict', async () => {
+    const registry = new ProviderRegistry();
+    const quiet = Object.assign(new FakeProvider('quiet', []), {
+      searchStrict: async () => { throw new Error('blocked'); },
+    });
+    registry.register(quiet);
+
+    const [outcome] = await registry.searchEach({ freeText: 'x' }, () => {});
+
+    expect(outcome).toMatchObject({ status: 'error', error: 'blocked', results: [] });
+  });
+
+  it('searches only the providers in providerIds', async () => {
+    const registry = new ProviderRegistry();
+    registry.register(new FakeProvider('a', [makeResult('a', '1')]));
+    registry.register(new FakeProvider('b', [makeResult('b', '2')]));
+
+    const outcomes = await registry.searchEach({ freeText: 'x' }, () => {}, { providerIds: ['b'] });
+
+    expect(outcomes.map((o) => o.providerId)).toEqual(['b']);
+  });
+
   it('searchAll drops timed-out providers', async () => {
     const registry = new ProviderRegistry();
     registry.register(new SlowProvider('slow', 500, [makeResult('slow', '1')]));

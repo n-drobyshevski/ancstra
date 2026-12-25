@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
@@ -95,6 +95,9 @@ describe('getCachedFamilyHealthSummary', () => {
 describe('getCachedModerationSummary', () => {
   beforeEach(() => {
     mockGetPending.mockReset();
+  });
+  // Workers are shared between files: a clock left faked breaks later ones.
+  afterEach(() => {
     vi.useRealTimers();
   });
 

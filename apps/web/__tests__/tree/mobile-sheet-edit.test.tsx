@@ -19,6 +19,8 @@ vi.mock('@/components/auth/role-gate', () => ({
 vi.mock('@/components/person-create-dialog', () => ({ PersonCreateDialog: () => null }));
 vi.mock('@/components/person-link-dialog', () => ({ PersonLinkDialog: () => null }));
 vi.mock('@/components/event-create-dialog', () => ({ EventCreateDialog: () => null }));
+vi.mock('@/components/photos/person-photos', () => ({ PersonPhotosSection: () => null }));
+vi.mock('@/components/photos/person-portrait', () => ({ PersonPortrait: () => null }));
 vi.mock('@/components/add-relative-menu', () => ({ AddRelativeMenu: ({ trigger }: { trigger: React.ReactNode }) => trigger }));
 
 const savva = {

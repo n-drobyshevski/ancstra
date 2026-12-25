@@ -37,6 +37,9 @@
  *  historical_context.person_id          repoint; dedupe on UNIQUE (person): keep's survives.
  *  research_item_persons.person_id       repoint; dedupe on the primary key (item, person).
  *  tree_group_members.person_id          repoint; dedupe on the primary key (group, person): keep's row wins.
+ *  media_persons.person_id               repoint; dedupe on the primary key (photo, person): keep's row wins.
+ *                                        When keep has photos, the merged person's portrait becomes
+ *                                        an ordinary photo, so keep's picture does not change.
  *  research_facts.person_id              repoint.
  *  research_canvas_positions.person_id   repoint; dedupe on UNIQUE (person, node_type, node_id).
  *  match_candidates.person_id            repoint; dedupe on UNIQUE (person, source_system, external_id).
@@ -80,6 +83,7 @@ export const MERGE_RULES: Record<string, MergeRule> = {
   'historical_context.person_id': { rule: 'repoint; dedupe (one per person)' },
   'research_item_persons.person_id': { rule: 'repoint; dedupe research item' },
   'tree_group_members.person_id': { rule: 'repoint; dedupe group' },
+  'media_persons.person_id': { rule: 'repoint; dedupe photo; one portrait' },
   'research_facts.person_id': { rule: 'repoint' },
   'research_canvas_positions.person_id': { rule: 'repoint; dedupe node' },
   'match_candidates.person_id': { rule: 'repoint; dedupe source system + external id' },
@@ -158,7 +162,7 @@ async function loadSide(tx: FamilyDatabase, id: string): Promise<PersonSide | nu
 // ── The plan ──────────────────────────────────────────────────────────────────
 
 /** Join tables keyed by (other id, person id): the key is the other id, the person is fixed. */
-export const MERGE_COMPOSITE_KEYS: Record<string, string> = { research_item_persons: 'research_item_id', tree_group_members: 'group_id' };
+export const MERGE_COMPOSITE_KEYS: Record<string, string> = { research_item_persons: 'research_item_id', tree_group_members: 'group_id', media_persons: 'media_id' };
 const COMPOSITE_KEYS = MERGE_COMPOSITE_KEYS;
 const isComposite = (table: string) => table in COMPOSITE_KEYS;
 /** Tables whose rows are keyed by the row id, except the composite join tables above. */
@@ -335,12 +339,12 @@ export async function planMerge(tx: FamilyDatabase, keepId: string, mergeId: str
     for (const r of rows) plan.set(table, r.id, { [col]: keepId });
     if (rows.length) plan.count(`${table}.${col}`, 'repointed', rows.length);
   };
-  const deduped = async (table: string, col: string, keyOf: (r: Row) => string) => {
+  const deduped = async (table: string, col: string, keyOf: (r: Row) => string, whenKeepHasRows: Record<string, Cell> = {}) => {
     const mine = new Set((await readRowsJson(tx, table, sql`${sql.raw(col)} = ${keepId}`)).map(keyOf));
     for (const r of await readRowsJson(tx, table, sql`${sql.raw(col)} = ${mergeId}`)) {
       const key = String(r[keyCol(table)]);
       if (mine.has(keyOf(r))) { plan.drop(table, key); plan.count(`${table}.${col}`, 'deduped'); }
-      else { plan.set(table, key, { [col]: keepId }); plan.count(`${table}.${col}`, 'repointed'); }
+      else { plan.set(table, key, { [col]: keepId, ...(mine.size > 0 ? whenKeepHasRows : {}) }); plan.count(`${table}.${col}`, 'repointed'); }
     }
   };
   await simple('source_citations', 'person_id');
@@ -348,6 +352,7 @@ export async function planMerge(tx: FamilyDatabase, keepId: string, mergeId: str
   await deduped('historical_context', 'person_id', () => 'one');
   await deduped('research_item_persons', 'person_id', (r) => String(r.research_item_id));
   await deduped('tree_group_members', 'person_id', (r) => String(r.group_id));
+  await deduped('media_persons', 'person_id', (r) => String(r.media_id), { is_portrait: 0 });
   await simple('research_facts', 'person_id');
   await deduped('research_canvas_positions', 'person_id', (r) => [r.node_type, r.node_id].join('|'));
   await deduped('match_candidates', 'person_id', (r) => [r.source_system, r.external_id].join('|'));

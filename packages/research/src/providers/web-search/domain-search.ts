@@ -80,7 +80,8 @@ export class DomainSearchProvider implements SearchProvider {
     try {
       // Over-fetch: engines that ignore `site:` return off-domain rows we then drop.
       raw = await this.adapter.search(q, Math.max(limit * 3, 20));
-    } catch {
+    } catch (err) {
+      if (err instanceof ProviderUnavailableError) throw err;
       throw new ProviderUnavailableError('web search backend request failed');
     }
     const seen = new Set<string>();

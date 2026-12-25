@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -13,11 +13,7 @@ import { Label } from '@/components/ui/label';
 import { toast } from 'sonner';
 import { Download, FileText, Users, Shield } from 'lucide-react';
 import { RoleGate } from '@/components/auth/role-gate';
-
-interface ExportStats {
-  total: number;
-  living: number;
-}
+import { trpc } from '@/lib/trpc/client';
 
 type GedcomVersion = '5.5.1' | '7.0';
 
@@ -26,22 +22,7 @@ export function ExportOptions() {
   const [includeLiving, setIncludeLiving] = useState(true);
   const [includeSources, setIncludeSources] = useState(true);
   const [exporting, setExporting] = useState(false);
-  const [stats, setStats] = useState<ExportStats | null>(null);
-
-  useEffect(() => {
-    // FIXME(PR #3): /api/persons enforces a max size of 100 via parseAsNumberLiteral.
-    // Replace with the streaming /api/persons/export endpoint once it lands. For now
-    // the export will silently include only the first 20 results (default fallback).
-    fetch('/api/persons?size=9999')
-      .then((r) => r.json())
-      .then((d) => {
-        const living = d.items.filter(
-          (p: { isLiving: boolean }) => p.isLiving,
-        ).length;
-        setStats({ total: d.total, living });
-      })
-      .catch(() => {});
-  }, []);
+  const { data: stats, isError: statsFailed } = trpc.gedcom.exportStats.useQuery();
 
   async function handleExport() {
     setExporting(true);
@@ -154,7 +135,7 @@ export function ExportOptions() {
             <div>
               <div className="text-sm font-medium">Include living persons</div>
               <div className="text-xs text-muted-foreground">
-                Uncheck to redact living individuals for sharing
+                Uncheck to leave living people out, for sharing
               </div>
             </div>
           </Label>
@@ -197,12 +178,16 @@ export function ExportOptions() {
             <div className="text-sm text-muted-foreground">
               {stats
                 ? `${exportedCount} persons will be exported`
-                : 'Loading tree data...'}
+                : statsFailed
+                  ? 'Could not count the people in the tree'
+                  : 'Loading tree data...'}
             </div>
             <RoleGate permission="gedcom:export">
               <Button
                 onClick={handleExport}
-                disabled={exporting || !stats?.total}
+                // The counts are only information: failing to load them must not
+                // block the download.
+                disabled={exporting || (!statsFailed && !stats?.total)}
               >
                 <Download className="mr-2 h-4 w-4" />
                 {exporting ? 'Exporting...' : 'Download .ged'}

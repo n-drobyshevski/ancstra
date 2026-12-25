@@ -596,5 +596,35 @@
     "showMore": "Show more",
     "showLess": "Show less",
     "open": "Open full record"
+  },
+  "photos": {
+    "heading": "Photos",
+    "add": "Add photos",
+    "emptyTitle": "No photos yet.",
+    "emptyHint": "JPEG, PNG, WebP or TIFF. The first one becomes the main photo.",
+    "uploading": "{count, plural, one {Adding # photo} other {Adding # photos}}",
+    "photoOf": "Photo of {name}",
+    "open": "Open photo {index} of {total}",
+    "openCaptioned": "Open photo: {caption}",
+    "position": "{index} of {total}",
+    "previous": "Previous photo",
+    "next": "Next photo",
+    "caption": "Caption",
+    "captionPlaceholder": "Who, where and when",
+    "saveCaption": "Save",
+    "usePortrait": "Use as main photo",
+    "isPortrait": "Main photo",
+    "delete": "Delete photo",
+    "deleteTitle": "Delete this photo?",
+    "deleteBody": "It's removed for everyone in the family. This can't be undone.",
+    "cancel": "Cancel",
+    "loadFailed": "Couldn't load the photos.",
+    "retry": "Try again",
+    "saveFailed": "Couldn't save the change",
+    "uploadErrors": {
+      "unreadable": "Couldn't read {file}. Use JPEG, PNG, WebP or TIFF.",
+      "too_large": "{file} is over 4 MB and this browser can't shrink it. Save it as a JPEG and try again.",
+      "failed": "Couldn't add {file}. Try again."
+    }
   }
 }

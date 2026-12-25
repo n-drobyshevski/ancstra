@@ -3,6 +3,7 @@ import { events } from '@ancstra/db';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
 import { getTreeData } from '@/lib/queries';
 import { loadPersonNotes } from '@/lib/gedcom/load-notes';
+import { loadExportSources } from '@/lib/gedcom/load-sources';
 import { serializeGedcom, type GedcomVersion } from '@/lib/gedcom';
 
 export async function GET(request: Request) {
@@ -12,6 +13,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const version = (searchParams.get('version') || '5.5.1') as GedcomVersion;
     const includeLiving = searchParams.get('includeLiving') !== 'false';
+    const includeSources = searchParams.get('includeSources') !== 'false';
 
     // Validate version parameter
     if (version !== '5.5.1' && version !== '7.0') {
@@ -25,6 +27,7 @@ export async function GET(request: Request) {
     const { persons, families, childLinks } = await getTreeData(familyDb);
     const allEvents = await familyDb.select().from(events).all();
     const notesByPersonId = await loadPersonNotes(familyDb);
+    const sources = includeSources ? await loadExportSources(familyDb) : undefined;
 
     // Filter out living persons if requested
     const filteredPersons = includeLiving
@@ -48,6 +51,7 @@ export async function GET(request: Request) {
         childLinks,
         events: filteredEvents,
         notesByPersonId,
+        sources,
       },
       { version, mode },
     );

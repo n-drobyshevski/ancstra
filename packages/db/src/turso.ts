@@ -491,6 +491,33 @@ CREATE TABLE IF NOT EXISTS tree_group_members (
   PRIMARY KEY (group_id, person_id)
 );
 CREATE INDEX IF NOT EXISTS idx_tree_group_members_person ON tree_group_members(person_id);
+
+-- ==================== MEDIA (photos of people) ====================
+CREATE TABLE IF NOT EXISTS media (
+  id TEXT PRIMARY KEY,
+  file_name TEXT NOT NULL,
+  mime_type TEXT NOT NULL,
+  file_size INTEGER NOT NULL,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL,
+  caption TEXT,
+  created_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS media_files (
+  media_id TEXT PRIMARY KEY REFERENCES media(id) ON DELETE CASCADE,
+  thumb BLOB NOT NULL,
+  "full" BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS media_persons (
+  media_id TEXT NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+  is_portrait INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (media_id, person_id)
+);
+CREATE INDEX IF NOT EXISTS idx_media_persons_person ON media_persons(person_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_media_persons_portrait ON media_persons(person_id) WHERE is_portrait = 1;
 `;
 
 /**

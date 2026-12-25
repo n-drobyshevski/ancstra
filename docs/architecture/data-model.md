@@ -184,6 +184,12 @@ CREATE TABLE source_citations (
 -- ============================================================
 -- MEDIA AND DOCUMENTS
 -- ============================================================
+-- Built so far: photos of people, in packages/db/src/media-schema.ts.
+--   media          one row per photo (size, dimensions, caption, who added it)
+--   media_files    its bytes as BLOBs in the family database: thumb and full,
+--                  both WebP with the EXIF data removed; no files on disk
+--   media_persons  who is in it; is_portrait marks a person's main photo
+-- The rest of this section is still the plan for documents, OCR and faces.
 
 CREATE TABLE media (
   id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
