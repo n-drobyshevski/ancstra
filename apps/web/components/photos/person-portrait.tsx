@@ -31,12 +31,15 @@ export function PersonPortrait({ personId, className }: { personId: string; clas
   return (
     // eslint-disable-next-line @next/next/no-img-element -- needs the session cookie, which the image optimizer doesn't send
     <img
+      key={photoId}
       src={photoUrl(photoId, 'thumb')}
       alt=""
       loading="lazy"
       decoding="async"
       // Dragging a tree card by its photo must move the card, not the image.
       draggable={false}
+      // Deleted by someone else, say: show the initials or nothing, not a broken-image icon.
+      onError={(e) => { e.currentTarget.style.visibility = 'hidden'; }}
       className={cn('shrink-0 rounded-md bg-muted object-cover', className)}
     />
   );
