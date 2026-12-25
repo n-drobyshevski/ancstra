@@ -573,7 +573,15 @@
     "loneChildren": "{count, plural, one {One child} other {# children}} of {parent} {count, plural, one {has} other {have}} no second parent. Is {partner} their parent too?",
     "loneChildrenAction": "Yes, link",
     "loneChildrenDone": "{partner} is now a parent of {count, plural, one {# child} other {# children}}",
-    "loneChildrenFailed": "Couldn't link the children. Link them from the family section."
+    "loneChildrenFailed": "Couldn't link the children. Link them from the family section.",
+    "sameParent": {
+      "legend": "Same parent for the siblings of {name}",
+      "hasParent": "has another parent",
+      "hint": "Anyone unchecked stays a sibling, without this parent.",
+      "unnamed": "(unnamed)",
+      "dragTitle": "Add a parent",
+      "dragBody": "{parent} becomes a parent of {child}."
+    }
   },
   "preview": {
     "title": "Person preview",

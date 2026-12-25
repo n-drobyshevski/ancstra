@@ -154,7 +154,7 @@ async function searchPersonsLike(
 // ---------------------------------------------------------------------------
 // Private helper: batch-fetch PersonListItems from person_summary
 // ---------------------------------------------------------------------------
-async function getPersonListItemsBatch(
+export async function getPersonListItemsBatch(
   db: Database,
   personIds: string[],
 ): Promise<Map<string, PersonListItem>> {
@@ -399,7 +399,7 @@ async function activeFamiliesOfChild(db: Database, childId: string): Promise<Act
     .all();
 }
 
-async function findCoupleFamily(db: Database, a: string, b: string): Promise<string | null> {
+export async function findCoupleFamily(db: Database, a: string, b: string): Promise<string | null> {
   const [row] = await db
     .select({ id: families.id })
     .from(families)
@@ -487,7 +487,10 @@ export async function linkChildToParent(
   }
   if (existingParents.size >= 2) throw new TooManyParentsError();
 
-  const openFamily = childFams.find((f) => !f.partner1Id || !f.partner2Id);
+  // A family with one parent comes first: the new parent completes it. The
+  // other kind only records who is whose sibling (see lib/family/link-parent).
+  const open = childFams.filter((f) => !f.partner1Id || !f.partner2Id);
+  const openFamily = open.find((f) => f.partner1Id || f.partner2Id) ?? open[0];
 
   if (openFamily) {
     const otherParent = openFamily.partner1Id ?? openFamily.partner2Id;

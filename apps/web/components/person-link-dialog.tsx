@@ -26,6 +26,7 @@ import {
   type LoneChildren,
 } from '@/lib/persons/link-relatives';
 import { useIsMobile } from '@/hooks/use-mobile';
+import { ParentSiblingsField, useParentSiblings } from '@/components/parent-siblings-field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -61,6 +62,8 @@ interface PersonLinkDialogProps {
   /** Kept for callers; the server decides parent slots now. */
   personSex: 'M' | 'F' | 'U';
   relationType: RelationType;
+  /** The family of `personId` that gets the new parent, when it is known. */
+  familyId?: string;
   onLinked?: (linkedPersonId: string) => void;
   /** Optional toast action shown on success — e.g. "Switch to person" on the tree view. */
   successAction?: { label: string; onClick: (linkedPersonId: string) => void };
@@ -88,6 +91,7 @@ export function PersonLinkDialog({
   personId,
   personName,
   relationType,
+  familyId,
   onLinked,
   successAction,
 }: PersonLinkDialogProps) {
@@ -110,6 +114,10 @@ export function PersonLinkDialog({
   const [selected, setSelected] = useState<PersonListItem | null>(null);
 
   const config = RELATION_CONFIG[relationType];
+  const parentSiblings = useParentSiblings(open && config.sexFilter ? personId : null, familyId);
+  // The chosen parent may be in the list, e.g. as a wrongly recorded sibling.
+  const siblings = parentSiblings.siblings.filter((s) => s.id !== selected?.id);
+  const siblingIds = parentSiblings.checkedIds.filter((id) => id !== selected?.id);
 
   // Reset when dialog closes
   useEffect(() => {
@@ -169,7 +177,7 @@ export function PersonLinkDialog({
       } else if (relationType === 'father' || relationType === 'mother' || relationType === 'child') {
         const res = relationType === 'child'
           ? await linkParentChild(personId, selected.id)
-          : await linkParentChild(selected.id, personId);
+          : await linkParentChild(selected.id, personId, { siblingIds, familyId });
         if (!res.ok) {
           toast.error(res.tooManyParents ? t('tooManyParents') : t('linkFailed'));
           return;
@@ -188,6 +196,7 @@ export function PersonLinkDialog({
       }
 
       const linkedId = selected.id;
+      siblingIds.forEach((id) => personDetailCache.invalidate(id));
       const linkedName = `${selected.givenName} ${selected.surname}`.trim();
       toast.success(
         t('linked', { name: linkedName, relation: relationType }),
@@ -216,7 +225,7 @@ export function PersonLinkDialog({
     } finally {
       setLinking(false);
     }
-  }, [selected, relationType, personId, personName, onOpenChange, onLinked, successAction, router, t]);
+  }, [selected, relationType, personId, personName, familyId, siblingIds, onOpenChange, onLinked, successAction, router, t]);
 
   const newPersonHref = `/persons/new?relation=${relationType}&of=${personId}`;
 
@@ -271,6 +280,8 @@ export function PersonLinkDialog({
             </div>
           </div>
 
+          <ParentSiblingsField {...parentSiblings} siblings={siblings} personName={personName} />
+
           {/* Actions */}
           <div className="flex gap-2 justify-end">
             <Button
@@ -286,7 +297,7 @@ export function PersonLinkDialog({
               size="sm"
               className="h-11 flex-1 md:h-8 md:flex-none"
               onClick={handleLink}
-              disabled={linking}
+              disabled={linking || !parentSiblings.ready}
             >
               {linking ? (
                 <>

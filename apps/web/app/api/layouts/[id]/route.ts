@@ -74,7 +74,7 @@ export async function PUT(
       .where(eq(treeLayouts.id, id))
       .all();
 
-    revalidateTag('tree-layouts', 'max');
+    revalidateTag('tree-layouts', { expire: 0 });
 
     return NextResponse.json(updated);
   } catch (error) {
@@ -105,7 +105,7 @@ export async function DELETE(
       .where(eq(treeLayouts.id, id))
       .run();
 
-    revalidateTag('tree-layouts', 'max');
+    revalidateTag('tree-layouts', { expire: 0 });
 
     return NextResponse.json({ success: true });
   } catch (error) {

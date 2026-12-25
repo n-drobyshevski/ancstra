@@ -23,11 +23,16 @@ async function failure(res: Response): Promise<LinkResult> {
   return { ok: false, tooManyParents: body?.code === 'too_many_parents', error: body?.error };
 }
 
-export async function linkParentChild(parentId: string, childId: string): Promise<LinkResult> {
+/** `siblings`: who else gets this parent, from the checklist in the dialogs. */
+export async function linkParentChild(
+  parentId: string,
+  childId: string,
+  siblings?: { siblingIds: string[]; familyId?: string },
+): Promise<LinkResult> {
   const res = await fetch('/api/families/with-child', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ parentId, childId }),
+    body: JSON.stringify({ parentId, childId, ...siblings }),
   });
   return res.ok ? { ok: true } : failure(res);
 }

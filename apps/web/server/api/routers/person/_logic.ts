@@ -3,11 +3,14 @@ import type { FamilyDatabase } from '@ancstra/db';
 import { persons, personNames, events, families, refreshRelatedSummaries, refreshSummary, type Database } from '@ancstra/db';
 import type { createPersonSchema } from '@/lib/validation';
 import { dateFieldsFromText } from '@ancstra/shared';
-import { addSibling, applyChildLink, linkChildToParent, type LinkChildResult } from '@/lib/queries';
+import { addSibling } from '@/lib/queries';
+import { applyParentLinks, linkParent, type ParentLink } from '@/lib/family/link-parent';
 
 export interface RelationContext {
   relation: string | null;
   ofPersonId: string | null;
+  /** For a new father or mother: siblings of `ofPersonId` who get them too. */
+  siblingIds?: string[];
 }
 
 // The 6-insert sequence has strict ordering requirements: persons must exist before
@@ -25,7 +28,7 @@ export async function insertRelatedPerson(
 ): Promise<string> {
   const personId = crypto.randomUUID();
   // Set inside the transaction callback (a holder, so TS keeps its type).
-  const pending: { childLink?: { result: LinkChildResult; parentId: string; childId: string } } = {};
+  const pending: { parentLinks?: { parentId: string; links: ParentLink[] } } = {};
 
   await db.transaction(async (tx) => {
     // Insert 1: person record
@@ -93,8 +96,12 @@ export async function insertRelatedPerson(
         // already has two parents.
         const parentId = relation === 'child' ? ofPersonId : personId;
         const childId = relation === 'child' ? personId : ofPersonId;
-        const result = await linkChildToParent(tx as unknown as Database, parentId, childId);
-        pending.childLink = { result, parentId, childId };
+        const links = await linkParent(tx as unknown as Database, {
+          parentId,
+          childId,
+          siblingIds: relation === 'child' ? undefined : ctx.siblingIds,
+        });
+        pending.parentLinks = { parentId, links };
       } else if (relation === 'sibling') {
         await addSibling(tx as unknown as Parameters<typeof addSibling>[0], ofPersonId, personId);
       }
@@ -103,9 +110,9 @@ export async function insertRelatedPerson(
 
   // Ancestor paths for the new parent-child link (outside the transaction,
   // as in the with-child route).
-  const { childLink } = pending;
-  if (childLink) {
-    await applyChildLink(db as unknown as Database, childLink.result, childLink.parentId, childLink.childId);
+  const { parentLinks } = pending;
+  if (parentLinks) {
+    await applyParentLinks(db as unknown as Database, parentLinks.parentId, parentLinks.links);
   }
 
   // Person pages, lists and the tree read relatives from person_summary;
