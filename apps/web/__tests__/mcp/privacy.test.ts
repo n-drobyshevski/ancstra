@@ -574,6 +574,18 @@ const SCENARIOS: Record<string, Scenario> = {
     return [];
   },
 
+  add_photo: async (call) => {
+    // The link is private, so nothing is fetched: these are the answers up to the download.
+    const args = { person_id: LIVING, image_url: 'http://127.0.0.1/a.jpg', reason: 'The user gave this.', user_supplied: true };
+    const refused = await call('add_photo', args);
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('user_named_person');
+    const named = await call('add_photo', { ...args, user_named_person: true });
+    expect(named.isError).toBe(true);
+    expect(named.text).toContain('public website');
+    return [];
+  },
+
   merge_people: async (call) => {
     // Two living people: field names and ids only; committing needs user_named_person.
     const preview = await call('merge_people', { keep_id: LIVING, merge_id: LIVING_STALE, mode: 'preview' });

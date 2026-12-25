@@ -224,6 +224,7 @@ export async function undoBatch(db: FamilyDatabase, batchId: string, actor: Undo
   // Batches that restore rows from `before_json` have their own undo.
   const kind = (await loadUndoableBatch(db, batchId)).kind;
   if (kind === 'person_update') return (await import('./undo-person-update')).undoPersonUpdate(db, batchId, actor);
+  if (kind === 'photo_add') return (await import('./undo-photo-add')).undoPhotoAdd(db, batchId, actor);
   if (kind === 'merge') return (await import('./undo-merge')).undoMerge(db, batchId, actor);
   let unlinked: UnlinkedRelatives | null = null;
   let removedPersonIds: string[] = [];
