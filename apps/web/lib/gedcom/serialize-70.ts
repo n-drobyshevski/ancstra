@@ -1,4 +1,5 @@
-import { noteToGedcomLines, type GedcomExportData, type GedcomExportEvent, type ExportMode } from './serialize';
+import { createRedaction, noteToGedcomLines, type GedcomExportData, type GedcomExportEvent, type ExportMode } from './serialize';
+import { createSourceWriter } from './sources';
 
 /** Map internal event type strings to GEDCOM tags */
 const EVENT_TYPE_TO_TAG: Record<string, string> = {
@@ -40,8 +41,10 @@ function getGedcomTag(eventType: string): string {
  * @returns GEDCOM 7.0 string
  */
 export function serializeGedcom70(data: GedcomExportData, mode: ExportMode): string {
-  const { persons, families, childLinks, events, presumedLivingIds, notesByPersonId } = data;
+  const { persons, families, childLinks, events, notesByPersonId } = data;
   const lines: string[] = [];
+  const redaction = createRedaction(data, mode);
+  const sourceWriter = createSourceWriter(data.sources, false);
 
   // Build UUID → XREF maps
   const personXref = new Map<string, string>();
@@ -104,9 +107,7 @@ export function serializeGedcom70(data: GedcomExportData, mode: ExportMode): str
   // --- INDI records ---
   for (const person of persons) {
     const xref = personXref.get(person.id)!;
-    const isRedacted =
-      mode === 'shareable' &&
-      (presumedLivingIds?.has(person.id) ?? person.isLiving);
+    const isRedacted = redaction.isPersonRedacted(person.id);
 
     lines.push(`0 ${xref} INDI`);
 
@@ -138,8 +139,11 @@ export function serializeGedcom70(data: GedcomExportData, mode: ExportMode): str
         if (evt.placeText) {
           lines.push(`2 PLAC ${evt.placeText}`);
         }
+        lines.push(...sourceWriter.citationLines(evt.id, 2));
       }
     }
+
+    if (!isRedacted) lines.push(...sourceWriter.citationLines(person.id, 1));
 
     // FAMS references
     const famsList = famsForPerson.get(person.id) ?? [];
@@ -178,6 +182,7 @@ export function serializeGedcom70(data: GedcomExportData, mode: ExportMode): str
     }
 
     // Family events (e.g. marriage)
+    if (redaction.isFamilyRedacted(fam)) continue;
     const famEvents = eventsByFamily.get(fam.id) ?? [];
     for (const evt of famEvents) {
       const tag = getGedcomTag(evt.eventType);
@@ -188,8 +193,13 @@ export function serializeGedcom70(data: GedcomExportData, mode: ExportMode): str
       if (evt.placeText) {
         lines.push(`2 PLAC ${evt.placeText}`);
       }
+      lines.push(...sourceWriter.citationLines(evt.id, 2));
     }
+    lines.push(...sourceWriter.citationLines(fam.id, 1));
   }
+
+  // --- SOUR records ---
+  lines.push(...sourceWriter.recordLines());
 
   // --- TRLR ---
   lines.push('0 TRLR');

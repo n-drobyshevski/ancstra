@@ -1,4 +1,6 @@
 import type { PersonListItem, FamilyRecord, ChildLink } from '@ancstra/shared';
+import { createSourceWriter, type GedcomExportSources } from './sources';
+import { textToGedcomLines } from './text-lines';
 
 /** Event shape expected by the serializer */
 export interface GedcomExportEvent {
@@ -31,47 +33,33 @@ export interface GedcomExportData {
    * redacted in shareable mode are never written.
    */
   notesByPersonId?: ReadonlyMap<string, string | null>;
-}
-
-/** Max characters of value text on one physical GEDCOM line before CONC. */
-const MAX_NOTE_LINE = 200;
-
-/**
- * Split text into chunks of at most `max` UTF-16 units without cutting a
- * surrogate pair. Prefers to break right after a space (the space stays on the
- * left chunk, so a CONC chunk never starts with whitespace and joining the
- * chunks with '' restores the text exactly). Falls back to a hard split.
- */
-function splitForConc(text: string, max: number): string[] {
-  const chunks: string[] = [];
-  let rest = text;
-  while (rest.length > max) {
-    let cut = rest.lastIndexOf(' ', max - 1) + 1; // break after the space
-    if (cut <= 0) cut = max;
-    const code = rest.charCodeAt(cut - 1);
-    if (cut === max && code >= 0xd800 && code <= 0xdbff) cut -= 1; // keep surrogate pair together
-    chunks.push(rest.slice(0, cut));
-    rest = rest.slice(cut);
-  }
-  chunks.push(rest);
-  return chunks;
+  /** Optional sources and citations. Omit them to export without sources. */
+  sources?: GedcomExportSources;
 }
 
 /**
- * GEDCOM lines for a multi-line note: `1 NOTE` + `2 CONT` per extra line.
- * With `conc` (5.5.1) physical lines over 200 chars continue with `2 CONC`;
- * GEDCOM 7.0 has no CONC, so lines are written as they are.
+ * Who `shareable` mode hides: people it redacts, and, for a family, whether
+ * either partner is redacted or missing from the export. Such a family keeps
+ * its links but not its events: a wedding date is about the living couple.
  */
+export function createRedaction(data: GedcomExportData, mode: ExportMode) {
+  const exportedIds = new Set(data.persons.map((p) => p.id));
+  const redactedIds = new Set(
+    mode === 'shareable'
+      ? data.persons.filter((p) => data.presumedLivingIds?.has(p.id) ?? p.isLiving).map((p) => p.id)
+      : [],
+  );
+  return {
+    isPersonRedacted: (id: string) => redactedIds.has(id),
+    isFamilyRedacted: (fam: Pick<FamilyRecord, 'partner1Id' | 'partner2Id'>) =>
+      mode === 'shareable' &&
+      [fam.partner1Id, fam.partner2Id].some((id) => id && (redactedIds.has(id) || !exportedIds.has(id))),
+  };
+}
+
+/** GEDCOM lines for a person's note: `1 NOTE` + `2 CONT` / `2 CONC`. */
 export function noteToGedcomLines(note: string, conc: boolean): string[] {
-  const out: string[] = [];
-  note.replace(/\r\n?/g, '\n').split('\n').forEach((line, i) => {
-    const chunks = conc ? splitForConc(line, MAX_NOTE_LINE) : [line];
-    chunks.forEach((chunk, j) => {
-      const tag = i === 0 && j === 0 ? '1 NOTE' : j === 0 ? '2 CONT' : '2 CONC';
-      out.push(chunk === '' ? tag : `${tag} ${chunk}`);
-    });
-  });
-  return out;
+  return textToGedcomLines(1, 'NOTE', note, conc);
 }
 
 export type ExportMode = 'full' | 'shareable';
@@ -111,8 +99,10 @@ function getGedcomTag(eventType: string): string {
  * @returns GEDCOM string with UTF-8 BOM prefix
  */
 export function serializeToGedcom(data: GedcomExportData, mode: ExportMode): string {
-  const { persons, families, childLinks, events, presumedLivingIds, notesByPersonId } = data;
+  const { persons, families, childLinks, events, notesByPersonId } = data;
   const lines: string[] = [];
+  const redaction = createRedaction(data, mode);
+  const sourceWriter = createSourceWriter(data.sources, true);
 
   // Build UUID → XREF maps
   const personXref = new Map<string, string>();
@@ -175,9 +165,7 @@ export function serializeToGedcom(data: GedcomExportData, mode: ExportMode): str
   // --- INDI records ---
   for (const person of persons) {
     const xref = personXref.get(person.id)!;
-    const isRedacted =
-      mode === 'shareable' &&
-      (presumedLivingIds?.has(person.id) ?? person.isLiving);
+    const isRedacted = redaction.isPersonRedacted(person.id);
 
     lines.push(`0 ${xref} INDI`);
 
@@ -209,8 +197,11 @@ export function serializeToGedcom(data: GedcomExportData, mode: ExportMode): str
         if (evt.placeText) {
           lines.push(`2 PLAC ${evt.placeText}`);
         }
+        lines.push(...sourceWriter.citationLines(evt.id, 2));
       }
     }
+
+    if (!isRedacted) lines.push(...sourceWriter.citationLines(person.id, 1));
 
     // FAMS references
     const famsList = famsForPerson.get(person.id) ?? [];
@@ -249,6 +240,7 @@ export function serializeToGedcom(data: GedcomExportData, mode: ExportMode): str
     }
 
     // Family events (e.g. marriage)
+    if (redaction.isFamilyRedacted(fam)) continue;
     const famEvents = eventsByFamily.get(fam.id) ?? [];
     for (const evt of famEvents) {
       const tag = getGedcomTag(evt.eventType);
@@ -259,8 +251,13 @@ export function serializeToGedcom(data: GedcomExportData, mode: ExportMode): str
       if (evt.placeText) {
         lines.push(`2 PLAC ${evt.placeText}`);
       }
+      lines.push(...sourceWriter.citationLines(evt.id, 2));
     }
+    lines.push(...sourceWriter.citationLines(fam.id, 1));
   }
+
+  // --- SOUR records ---
+  lines.push(...sourceWriter.recordLines());
 
   // --- TRLR ---
   lines.push('0 TRLR');
