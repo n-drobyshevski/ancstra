@@ -52,6 +52,7 @@ import {
   extractPositions,
   mergeServerEdges,
   positionNodes,
+  routePartnerEdges,
   unknownParentsNodes,
   relaxOverlapsByRank,
   rescaleSpacingByMode,
@@ -1236,17 +1237,17 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
   );
 
   // Compute filtered edges (dimmed based on node dimmed status), inject the
-  // user's edge-path preference into parent-child edges, hide edges that
+  // user's edge-path preference, route spouse lines around cards, hide edges that
   // touch a topology-hidden endpoint, and append synthetic ghost edges for
   // pending proposals when the toggle is on.
   const filteredEdges = useMemo(() => {
-    const dimmed = applyEdgeFilters(edges, nodes);
+    const dimmed = applyEdgeFilters(routePartnerEdges(edges, decoratedNodes), nodes);
     const isTopologyHidden = (id: string) =>
       topologyVisibleIds != null && !topologyVisibleIds.has(id);
     const markerIds = new Set(unknownParents.map((n) => n.id));
     const styled: Edge[] = dimmed.map((edge) => {
       const base =
-        edge.type === 'parentChild' || edge.type === 'sibling'
+        edge.type !== 'proposed'
           ? { ...edge, data: { ...edge.data, pathStyle: prefs.edges } }
           : edge;
       if (edge.type === 'sibling') {
@@ -1278,7 +1279,7 @@ function TreeCanvasInner({ treeData, defaultLayout, proposedRelationships, focus
       });
     }
     return styled;
-  }, [edges, nodes, unknownParents, prefs.edges, prefs.showProposals, proposedRelationships, topologyVisibleIds]);
+  }, [edges, nodes, decoratedNodes, unknownParents, prefs.edges, prefs.showProposals, proposedRelationships, topologyVisibleIds]);
 
   // Export helpers (mobile toolbar slot consumes these; desktop uses
   // `<TreeExportMenu />` which calls the same hook).

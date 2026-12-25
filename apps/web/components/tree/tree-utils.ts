@@ -1101,6 +1101,67 @@ export function unknownParentsNodes(nodes: Node[], edges: Edge[]): Node[] {
   });
 }
 
+/** How far below the cards in its way a spouse line runs. */
+const PARTNER_DETOUR_GAP = 16;
+/** Vertical distance between two detours that would otherwise coincide. */
+const PARTNER_DETOUR_STEP = 12;
+
+/**
+ * Fit spouse lines to where the cards are now. A line leaves from the sides
+ * that face each other, whichever spouse is on the left, and goes under any
+ * card that stands between the two (`data.detourY`). Drawn straight, it would
+ * pass behind that card and look like a relationship with it.
+ */
+export function routePartnerEdges(edges: Edge[], nodes: Node[]): Edge[] {
+  const boxes = new Map(nodes.filter((n) => !n.hidden).map((n) => {
+    const compact = (n.data as PersonNodeData).nodeStyle === 'compact';
+    const width = n.measured?.width ?? (compact ? COMPACT_NODE_WIDTH : NODE_WIDTH);
+    const height = n.measured?.height ?? (compact ? COMPACT_NODE_HEIGHT : NODE_HEIGHT);
+    const { x, y } = n.position;
+    return [n.id, { left: x, right: x + width, top: y, bottom: y + height, midY: y + height / 2 }];
+  }));
+  const detours: { from: number; to: number; y: number }[] = [];
+
+  return edges.map((edge) => {
+    if (edge.type !== 'partner') return edge;
+    const a = boxes.get(edge.source);
+    const b = boxes.get(edge.target);
+    if (!a || !b) return edge;
+
+    const flipped = a.left + a.right > b.left + b.right;
+    const [start, end] = flipped ? [b, a] : [a, b];
+    const from = start.right;
+    const to = end.left;
+
+    let detourY: number | undefined;
+    if (to <= from) {
+      // One above the other: turn between the two rows.
+      detourY = (start.midY + end.midY) / 2;
+    } else if (to - from >= COMPACT_NODE_WIDTH) {
+      const lineY = (x: number) => start.midY + ((end.midY - start.midY) * (x - from)) / (to - from);
+      for (const box of boxes.values()) {
+        if (box === start || box === end || box.right <= from || box.left >= to) continue;
+        const y1 = lineY(Math.max(box.left, from));
+        const y2 = lineY(Math.min(box.right, to));
+        if (Math.max(y1, y2) < box.top || Math.min(y1, y2) > box.bottom) continue;
+        detourY = Math.max(detourY ?? -Infinity, box.bottom + PARTNER_DETOUR_GAP);
+      }
+      if (detourY !== undefined) {
+        while (detours.some((d) => d.from < to && d.to > from && Math.abs(d.y - detourY!) < PARTNER_DETOUR_STEP)) {
+          detourY += PARTNER_DETOUR_STEP;
+        }
+        detours.push({ from, to, y: detourY });
+      }
+    }
+
+    return {
+      ...edge,
+      ...(flipped && { source: edge.target, target: edge.source }),
+      data: { ...edge.data, detourY },
+    };
+  });
+}
+
 /**
  * Edges to show after fresh server data arrives. The server is authoritative;
  * the only local state kept is work it cannot know about yet: links still being
