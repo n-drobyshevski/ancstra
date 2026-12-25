@@ -28,7 +28,7 @@ export type Permission =
 export type ActivityAction =
   | 'person_added' | 'person_edited' | 'person_deleted' | 'persons_bulk_deleted' | 'persons_merged'
   | 'relationship_added'
-  | 'media_uploaded'
+  | 'media_uploaded' | 'media_deleted'
   | 'gedcom_imported' | 'batch_undone'
   | 'invite_sent' | 'invite_accepted' | 'invite_revoked'
   | 'role_changed' | 'member_added' | 'member_removed'

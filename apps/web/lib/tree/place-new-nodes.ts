@@ -9,11 +9,11 @@ export interface PlacementDims {
   gap: number;
 }
 
-type Relation = 'partner' | 'parent' | 'child';
+type Relation = 'partner' | 'parent' | 'child' | 'sibling';
 // Which relative a new person is placed against, best first: a partner
 // fixes both row and side, a parent fixes the row above, a child the row
-// below.
-const PREFERENCE: Relation[] = ['partner', 'parent', 'child'];
+// below. Siblings count only when their parents are unknown.
+const PREFERENCE: Relation[] = ['partner', 'parent', 'child', 'sibling'];
 
 /** For each person, their relatives in the tree and how they relate. */
 function relativesOf(edges: Edge[]): Map<string, Array<{ id: string; as: Relation }>> {
@@ -23,8 +23,16 @@ function relativesOf(edges: Edge[]): Map<string, Array<{ id: string; as: Relatio
     list.push({ id: b, as });
     out.set(a, list);
   };
+  const siblings = new Map<string, string[]>();
   for (const e of edges) {
-    if (e.type === 'partner') {
+    if (e.type === 'sibling') {
+      const group = siblings.get(e.source) ?? [];
+      for (const other of group) {
+        add(e.target, other, 'sibling');
+        add(other, e.target, 'sibling');
+      }
+      siblings.set(e.source, [...group, e.target]);
+    } else if (e.type === 'partner') {
       add(e.source, e.target, 'partner');
       add(e.target, e.source, 'partner');
     } else if (e.type === 'parentChild') {

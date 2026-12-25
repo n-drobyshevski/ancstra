@@ -10,6 +10,7 @@ import { parseDateInput } from '@ancstra/shared/date-input';
 import type { PersonDetail } from '@ancstra/shared';
 import { Card, CardContent } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { ParentSiblingsField, useParentSiblings } from '@/components/parent-siblings-field';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -179,6 +180,8 @@ function PersonFormInner({ person }: PersonFormProps) {
     givenName.trim() || surname.trim() || birthDate.trim() || deathDate.trim() || notes.trim() ||
     formatPlaceValue(birthPlace) || formatPlaceValue(deathPlace)
   );
+
+  const parentSiblings = useParentSiblings(relation === 'father' || relation === 'mother' ? ofPersonId : null);
 
   const draft = usePersonDraft<DraftData>({
     enabled: !isEditMode,
@@ -387,7 +390,13 @@ function PersonFormInner({ person }: PersonFormProps) {
                 <input type="hidden" name="relation" value={relation ?? ''} />
                 <input type="hidden" name="ofPersonId" value={ofPersonId ?? ''} />
                 <input type="hidden" name="isLiving" value={String(isLiving)} />
+                {parentSiblings.siblings.length > 0 && (
+                  <input type="hidden" name="siblingIds" value={parentSiblings.checkedIds.join(',')} />
+                )}
               </>
+            )}
+            {target && (
+              <ParentSiblingsField {...parentSiblings} personName={target.name} />
             )}
 
             <section aria-labelledby="sec-name" className="space-y-4">

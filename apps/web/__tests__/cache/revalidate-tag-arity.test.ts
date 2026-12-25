@@ -19,7 +19,7 @@ import { IMMEDIATE_TAGS } from '../helpers/revalidate-profile';
  *   2. The second argument is the string literal 'max'. (Allowing a
  *      different profile would be a deliberate decision deserving a
  *      separate code change + this test update.)
- *      The one such decision: the tree's tags ('tree-data', 'persons')
+ *      The one such decision: the tree's tags ('tree-data', 'persons', 'tree-layouts')
  *      expire immediately with `{ expire: 0 }`, so the router.refresh()
  *      after an edit shows it (see tree-invalidation.test.ts).
  *

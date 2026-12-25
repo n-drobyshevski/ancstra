@@ -22,6 +22,7 @@ import {
 } from './detail-sections';
 import { useInlineEdit, DetailVitalInfo, DetailNotes } from './detail-edit';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
+import { PersonPhotosSection } from '@/components/photos/person-photos';
 
 /* -------------------------------------------------------------------------- */
 /*  Actions                                                                   */
@@ -168,6 +169,7 @@ export function TreeDetailPanel({ person, treeData, onClose, onFocusNode, onSeeO
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <DetailVitalInfo fullPerson={fullPerson} isLoading={isLoading} editState={editState} />
+        <PersonPhotosSection key={person.id} personId={person.id} personName={fullName} editMode={editState.isEditMode} />
         <DetailFamily
           person={person}
           treeData={treeData}

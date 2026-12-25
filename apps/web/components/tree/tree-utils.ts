@@ -10,6 +10,7 @@ import {
   validateAcyclic,
 } from '@/lib/graph/validate-connection';
 import { layoutFamilies } from '@/components/tree/family-layout';
+import { fanPoint, fanPolar, fanReach, type FanHub } from '@/lib/tree/fan-layout';
 import type { ColorTone } from '@/lib/tree/coloring';
 import type { ColoringStyle } from '@/lib/tree/view-prefs-storage';
 import type { TreeTableFilters } from '@/lib/tree/search-params';
@@ -81,6 +82,16 @@ export interface PersonNodeData extends PersonListItem {
  * Returns Infinity for null / unparseable values so undated rows sort to the end.
  * Strict ISO ("1880-03-12", "1880") parses; "about 1880" falls back to first
  * 4-digit year occurrence. */
+/** The "parents unknown" marker that sits above siblings with no known parents. */
+export const UNKNOWN_PARENTS_WIDTH = 160;
+export const UNKNOWN_PARENTS_HEIGHT = 24;
+/** Distance from the marker to the topmost sibling; the bar runs halfway. */
+export const UNKNOWN_PARENTS_GAP = 28;
+
+/** Id of the marker for a family, used as the source of its `sibling` edges.
+ *  The marker is not in the node list: `unknownParentsNodes` derives it. */
+export const unknownParentsId = (familyId: string) => `unknown-parents-${familyId}`;
+
 function parseYearForSort(birthDate: string | null | undefined): number {
   if (!birthDate) return Number.POSITIVE_INFINITY;
   const t = Date.parse(birthDate);
@@ -170,6 +181,12 @@ export function treeDataToFlow(
     ? sortChildLinksForEmission(childLinks, personMap)
     : childLinks;
 
+  const visibleChildCount = new Map<string, number>();
+  for (const cl of childLinks) {
+    if (!personMap.has(cl.personId)) continue;
+    visibleChildCount.set(cl.familyId, (visibleChildCount.get(cl.familyId) ?? 0) + 1);
+  }
+
   for (const cl of orderedLinks) {
     const family = families.find((f) => f.id === cl.familyId);
     if (!family) continue;
@@ -205,7 +222,19 @@ export function treeDataToFlow(
     } else if (hasPartner2) {
       primaryParent = p2!;
     }
-    if (!primaryParent) continue;
+    if (!primaryParent) {
+      // No parent to draw from: connect the siblings to each other instead.
+      if (visibleChildCount.get(cl.familyId)! > 1) {
+        edges.push({
+          id: `sib-${cl.familyId}-${cl.personId}`,
+          type: 'sibling',
+          source: unknownParentsId(cl.familyId),
+          target: cl.personId,
+          data: { validationStatus: cl.validationStatus, familyId: cl.familyId },
+        });
+      }
+      continue;
+    }
 
     // The other partner of a two-parent family. The edge renderer uses it to
     // drop the line from the couple's partner line instead of from one parent.
@@ -316,6 +345,20 @@ export function applyDagreLayout(
   opts?: LayoutOpts,
 ): Node[] {
   if (nodes.length === 0) return nodes;
+
+  // Siblings without known parents are laid out as if they had one, so they
+  // stay together on one row with room above for their marker.
+  const siblingEdges = edges.filter((e) => e.type === 'sibling');
+  if (siblingEdges.length > 0) {
+    const standIns = new Set(siblingEdges.map((e) => e.source));
+    return applyDagreLayout(
+      [...nodes, ...[...standIns].map((id) => ({ id, type: 'unknownParents', position: { x: 0, y: 0 }, data: {} }))],
+      edges.map((e) => (e.type === 'sibling' ? { ...e, type: 'parentChild' } : e)),
+      nodeHeight,
+      nodeStyle,
+      opts,
+    ).filter((n) => !standIns.has(n.id));
+  }
 
   const { genealogicalOrdering } = { ...DEFAULT_LAYOUT_OPTS, ...opts };
 
@@ -704,6 +747,92 @@ export function serializeLayoutData(
 ): string {
   const data: LayoutDataV2 = fan ? { positions, fan } : { positions };
   return JSON.stringify(data);
+}
+
+/** The edges after new tree data arrives: what the server sent plus links that
+ *  are still being saved. Any other edge the server left out was removed. */
+export function mergeServerEdges(server: Edge[], shown: Edge[]): Edge[] {
+  return [...server, ...shown.filter((e) => e.data?.pending)];
+}
+
+/**
+ * One marker node per group of two or more visible siblings whose parents are
+ * unknown, centred above the group. Derived from where the siblings are on
+ * every render, so it follows them and never gets into a saved layout.
+ *
+ * Some of them may have parents through another family (half-siblings). Those
+ * come last in `siblingIds`, and the marker moves to a gap between two cards so
+ * that it does not cover the line to a known parent.
+ *
+ * In the fan (`hub` set) "above" is towards the hub.
+ */
+export function unknownParentsNodes(nodes: Node[], edges: Edge[], hub?: FanHub | null): Node[] {
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const groups = new Map<string, { familyId: string; siblings: Node[] }>();
+  for (const e of edges) {
+    if (e.type !== 'sibling') continue;
+    const sibling = byId.get(e.target);
+    if (!sibling || sibling.hidden) continue;
+    const group = groups.get(e.source) ?? { familyId: e.data?.familyId as string, siblings: [] };
+    group.siblings.push(sibling);
+    groups.set(e.source, group);
+  }
+
+  const hasParent = new Set(edges.filter((e) => e.type === 'parentChild').map((e) => e.target));
+
+  return [...groups].filter(([, g]) => g.siblings.length > 1).map(([id, group]) => {
+    const { familyId } = group;
+    const siblings = [...group.siblings].sort((a, b) => Number(hasParent.has(a.id)) - Number(hasParent.has(b.id)));
+    const someParentsKnown = siblings.some((n) => hasParent.has(n.id));
+    const centers = siblings.map((n) => n.position.x + (
+      n.measured?.width ?? ((n.data as PersonNodeData).nodeStyle === 'compact' ? COMPACT_NODE_WIDTH : NODE_WIDTH)
+    ) / 2).sort((a, b) => a - b);
+    const middle = Math.floor(centers.length / 2);
+    const centerX = someParentsKnown
+      ? (centers[middle - 1] + centers[middle]) / 2
+      : (centers[0] + centers[centers.length - 1]) / 2;
+    const size = { width: UNKNOWN_PARENTS_WIDTH, height: UNKNOWN_PARENTS_HEIGHT };
+    let position = {
+      x: centerX - size.width / 2,
+      y: Math.min(...siblings.map((n) => n.position.y)) - UNKNOWN_PARENTS_GAP - size.height,
+    };
+    if (hub) {
+      // The bar is an arc here and the marker sits on it, so both must stay
+      // clear of the cards, which reach further inward at the fan's sides.
+      const polar = siblings.map((n) => {
+        const width = n.measured?.width ?? NODE_WIDTH;
+        const height = n.measured?.height ?? NODE_HEIGHT;
+        const at = fanPolar(hub, { x: n.position.x + width / 2, y: n.position.y + height / 2 });
+        return { a: at.a, inner: at.r - fanReach(at.a, { width, height }) };
+      });
+      const angles = polar.map((p) => p.a);
+      const angle = (Math.min(...angles) + Math.max(...angles)) / 2;
+      const ring = Math.min(...polar.map((p) => p.inner)) - fanReach(angle, size) - UNKNOWN_PARENTS_GAP / 2;
+      const p = fanPoint(hub, Math.max(0, ring), angle);
+      position = { x: p.x - size.width / 2, y: p.y - size.height / 2 };
+    }
+    return {
+      id,
+      type: 'unknownParents',
+      position,
+      data: {
+        familyId,
+        siblingIds: siblings.map((n) => n.id),
+        names: siblings.map((n) => (n.data as PersonNodeData).givenName),
+        someParentsKnown,
+        dimmed: siblings.every((n) => (n.data as PersonNodeData).dimmed),
+      },
+      ...size,
+      // The size is fixed, so edges need not wait for React Flow to measure it.
+      measured: size,
+      handles: [{ type: 'source', position: 'bottom', x: size.width / 2, y: size.height, width: 1, height: 1 }],
+      draggable: false,
+      selectable: false,
+      focusable: false,
+      connectable: false,
+      deletable: false,
+    } as Node;
+  });
 }
 
 export function validateConnection(

@@ -37,6 +37,7 @@ import { PersonPreviewPanel } from './person-preview-panel';
 import { ResearchLinksPanel } from '../research-links-panel';
 import { personLinkContext } from '@/lib/research/link-context';
 import { SexControl, type Sex } from '@/components/persons/sex-control';
+import { PersonPhotosCard } from '@/components/photos/person-photos';
 
 interface RecordTabProps {
   person: PersonDetail;
@@ -146,9 +147,11 @@ export function RecordTab({ person }: RecordTabProps) {
   const hasMother = person.parents.some((p) => p.sex === 'F');
 
   return (
-    // Phones read top to bottom: vitals, family, then delete last. Desktop
-    // puts family in the right column next to vitals and delete.
-    <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:items-start">
+    // Phones read top to bottom: vitals, photos, family, then delete last. Desktop
+    // puts family and research links in one right-hand column next to vitals,
+    // photos and delete. The last row takes the spare height, so a long column
+    // on one side leaves no gaps between the cards on the other.
+    <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr] lg:items-start">
       <Card className="gap-4 py-4 md:gap-6 md:py-6">
         <CardHeader className="flex flex-row items-center justify-between px-4 md:px-6">
           <CardTitle className="text-base">{t('vitals')}</CardTitle>
@@ -190,52 +193,56 @@ export function RecordTab({ person }: RecordTabProps) {
         </CardContent>
       </Card>
 
-      <Card className="gap-4 py-4 md:gap-6 md:py-6 lg:col-start-2 lg:row-span-2 lg:row-start-1">
-        <CardHeader className="px-4 md:px-6">
-          <CardTitle className="text-base">{t('family')}</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-5 px-4 md:px-6">
-          <FamilySection
-            section="spouses"
-            icon={Heart}
-            people={person.spouses}
-            onPersonClick={setPreviewPersonId}
-            addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('spouse') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('spouse') }] }]}
-          />
-          <FamilySection
-            section="parents"
-            icon={Users}
-            people={person.parents}
-            onPersonClick={setPreviewPersonId}
-            addGroups={[
-              ...(!hasFather ? [{ label: t('relation.father'), items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('father') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('father') }] }] : []),
-              ...(!hasMother ? [{ label: t('relation.mother'), items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('mother') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('mother') }] }] : []),
-            ]}
-          />
-          <FamilySection
-            section="children"
-            icon={Users}
-            people={person.children}
-            onPersonClick={setPreviewPersonId}
-            addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('child') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('child') }] }]}
-          />
-          <FamilySection
-            section="siblings"
-            icon={Users}
-            people={person.siblings}
-            onPersonClick={setPreviewPersonId}
-            addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('sibling') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('sibling') }] }]}
-          />
-        </CardContent>
-      </Card>
+      <PersonPhotosCard personId={person.id} personName={fullName} />
 
-      <Card className="gap-4 py-4 md:gap-6 md:py-6 lg:col-start-2">
-        <CardContent className="min-w-0 px-4 md:px-6">
-          <ResearchLinksPanel context={personLinkContext(person)} isLiving={person.isLiving} />
-        </CardContent>
-      </Card>
+      <div className="grid min-w-0 gap-4 md:gap-6 lg:col-start-2 lg:row-span-3 lg:row-start-1">
+        <Card className="gap-4 py-4 md:gap-6 md:py-6">
+          <CardHeader className="px-4 md:px-6">
+            <CardTitle className="text-base">{t('family')}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-5 px-4 md:px-6">
+            <FamilySection
+              section="spouses"
+              icon={Heart}
+              people={person.spouses}
+              onPersonClick={setPreviewPersonId}
+              addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('spouse') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('spouse') }] }]}
+            />
+            <FamilySection
+              section="parents"
+              icon={Users}
+              people={person.parents}
+              onPersonClick={setPreviewPersonId}
+              addGroups={[
+                ...(!hasFather ? [{ label: t('relation.father'), items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('father') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('father') }] }] : []),
+                ...(!hasMother ? [{ label: t('relation.mother'), items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('mother') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('mother') }] }] : []),
+              ]}
+            />
+            <FamilySection
+              section="children"
+              icon={Users}
+              people={person.children}
+              onPersonClick={setPreviewPersonId}
+              addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('child') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('child') }] }]}
+            />
+            <FamilySection
+              section="siblings"
+              icon={Users}
+              people={person.siblings}
+              onPersonClick={setPreviewPersonId}
+              addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('sibling') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('sibling') }] }]}
+            />
+          </CardContent>
+        </Card>
 
-      {/* Delete: last on phones, under vitals on desktop. */}
+        <Card className="gap-4 py-4 md:gap-6 md:py-6">
+          <CardContent className="min-w-0 px-4 md:px-6">
+            <ResearchLinksPanel context={personLinkContext(person)} isLiving={person.isLiving} />
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Delete: last on phones, under vitals and photos on desktop. */}
       <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-destructive/20 px-4 py-3 lg:col-start-1">
         <p className="text-xs text-muted-foreground">{t('deleteHint')}</p>
         <AlertDialog>

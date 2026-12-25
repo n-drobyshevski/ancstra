@@ -30,6 +30,7 @@ import {
 import { personDetailCache, type PersonDetailEntry } from '@/lib/tree/person-detail-cache';
 import type { RelationType } from '@/components/person-link-dialog';
 import { RoleGate } from '@/components/auth/role-gate';
+import { PersonPortrait } from '@/components/photos/person-portrait';
 
 /* -------------------------------------------------------------------------- */
 /*  usePersonDetail                                                            */
@@ -315,6 +316,12 @@ export function PersonHeader({
           </p>
         )}
       </div>
+      {/* On the right, so the name doesn't jump when the picture arrives. */}
+      <PersonPortrait
+        personId={person.id}
+        name={`${person.givenName} ${person.surname}`.trim()}
+        className={compact ? 'size-10' : 'size-12'}
+      />
       {trailing}
     </div>
   );

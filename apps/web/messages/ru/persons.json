@@ -573,7 +573,15 @@
     "loneChildren": "{parent}: {count, plural, one {# ребёнок} few {# ребёнка} many {# детей} other {# ребёнка}} без второго родителя. {partner} — тоже их родитель?",
     "loneChildrenAction": "Да, связать",
     "loneChildrenDone": "{partner} теперь родитель: {count, plural, one {# ребёнок} few {# ребёнка} many {# детей} other {# ребёнка}}",
-    "loneChildrenFailed": "Не удалось связать детей. Свяжите их в разделе «Семья»."
+    "loneChildrenFailed": "Не удалось связать детей. Свяжите их в разделе «Семья».",
+    "sameParent": {
+      "legend": "{name}: тот же родитель у братьев и сестёр",
+      "hasParent": "есть другой родитель",
+      "hint": "Без отметки человек останется братом или сестрой, но без этого родителя.",
+      "unnamed": "(без имени)",
+      "dragTitle": "Добавить родителя",
+      "dragBody": "{parent} станет родителем для {child}."
+    }
   },
   "preview": {
     "title": "Просмотр человека",
@@ -586,5 +594,35 @@
     "showMore": "Показать больше",
     "showLess": "Свернуть",
     "open": "Открыть полностью"
+  },
+  "photos": {
+    "heading": "Фотографии",
+    "add": "Добавить фото",
+    "emptyTitle": "Фотографий пока нет.",
+    "emptyHint": "JPEG, PNG, WebP или TIFF. Первая станет главной.",
+    "uploading": "{count, plural, one {Добавляется # фотография} few {Добавляются # фотографии} many {Добавляется # фотографий} other {Добавляется # фотографии}}",
+    "photoOf": "Фото: {name}",
+    "open": "Открыть фото {index} из {total}",
+    "openCaptioned": "Открыть фото: {caption}",
+    "position": "{index} из {total}",
+    "previous": "Предыдущее фото",
+    "next": "Следующее фото",
+    "caption": "Подпись",
+    "captionPlaceholder": "Кто, где и когда",
+    "saveCaption": "Сохранить",
+    "usePortrait": "Сделать главным",
+    "isPortrait": "Главное фото",
+    "delete": "Удалить фото",
+    "deleteTitle": "Удалить это фото?",
+    "deleteBody": "Оно исчезнет у всей семьи. Вернуть его не получится.",
+    "cancel": "Отмена",
+    "loadFailed": "Не удалось загрузить фотографии.",
+    "retry": "Повторить",
+    "saveFailed": "Не удалось сохранить изменение",
+    "uploadErrors": {
+      "unreadable": "Не удалось прочитать {file}. Подойдёт JPEG, PNG, WebP или TIFF.",
+      "too_large": "{file} больше 4 МБ, и браузер не может его уменьшить. Сохраните файл в JPEG и попробуйте ещё раз.",
+      "failed": "Не удалось добавить {file}. Попробуйте ещё раз."
+    }
   }
 }

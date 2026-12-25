@@ -16,6 +16,7 @@ import { useSetHeaderLeaf } from '@/lib/header-context';
 import { useBadgeCounts } from '@/lib/research/badge-counts-client';
 import { setLastWorkspace } from '@/lib/research/activity';
 import { RecordTab } from '../record/record-tab';
+import { PortraitAvatarImage } from '@/components/photos/person-portrait';
 import { RoleGate } from '@/components/auth/role-gate';
 import { TabContentSkeleton } from './tab-content-skeleton';
 import { workspaceTabLoaders } from './tab-loaders';
@@ -127,6 +128,7 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
           <div className="flex items-start justify-between gap-4">
             <div className="flex min-w-0 items-center gap-3">
               <Avatar size="lg" className="size-12 shrink-0">
+                <PortraitAvatarImage personId={person.id} name={personName} />
                 <AvatarFallback className="text-base">
                   {getInitials(person.givenName, person.surname)}
                 </AvatarFallback>

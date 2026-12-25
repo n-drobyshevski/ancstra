@@ -52,7 +52,7 @@ export async function POST(request: Request) {
       .where(eq(treeLayouts.id, id))
       .all();
 
-    revalidateTag('tree-layouts', 'max');
+    revalidateTag('tree-layouts', { expire: 0 });
 
     return NextResponse.json(layout, { status: 201 });
   } catch (error) {
