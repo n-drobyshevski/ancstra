@@ -261,4 +261,28 @@ describe('personDetailCache', () => {
 
     expect(personDetailCache.read('a')?.entry.citationCount).toBe(99);
   });
+
+  it('put shows a saved person at once and drops an older request under way', async () => {
+    mockQuery.mockResolvedValueOnce({ detail: makeDetail('a'), citationCount: 3 });
+    await personDetailCache.prefetch('a');
+    personDetailCache.invalidateAll();
+    let resolveQuery!: (v: { detail: PersonDetail; citationCount: number }) => void;
+    mockQuery.mockImplementation(() => new Promise((res) => { resolveQuery = res; }));
+    const older = personDetailCache.prefetch('a');
+
+    const listener = vi.fn();
+    personDetailCache.subscribe('a', listener);
+    personDetailCache.put('a', { ...makeDetail('a'), notes: 'saved' });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(personDetailCache.read('a')).toMatchObject({ entry: { data: { notes: 'saved' }, citationCount: 3 }, isStale: false });
+
+    resolveQuery({ detail: makeDetail('a'), citationCount: 3 });
+    await older;
+    expect(personDetailCache.read('a')?.entry.data?.notes).toBe('saved');
+  });
+
+  it('put marks a person stale when the citation count is unknown', () => {
+    personDetailCache.put('b', makeDetail('b'));
+    expect(personDetailCache.read('b')?.isStale).toBe(true);
+  });
 });

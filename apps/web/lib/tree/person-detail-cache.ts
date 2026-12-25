@@ -119,6 +119,18 @@ export const personDetailCache = {
     };
   },
 
+  /**
+   * Shows what the server just returned for a person, without waiting for a
+   * new request. A request already under way is older, so its answer is
+   * dropped. Marked stale when the citation count isn't known.
+   */
+  put(id: string, data: PersonDetail): void {
+    const citationCount = store.get(id)?.citationCount;
+    evictIfNeeded(id);
+    store.set(id, { data, citationCount: citationCount ?? 0, ts: citationCount === undefined ? 0 : Date.now() });
+    notify(id);
+  },
+
   invalidate(id: string | readonly string[]): void {
     const ids = Array.isArray(id) ? id : [id as string];
     for (const i of ids) store.delete(i);

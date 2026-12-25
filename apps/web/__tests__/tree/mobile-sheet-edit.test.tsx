@@ -85,7 +85,7 @@ describe('phone detail sheet: Edit', () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     expect(url).toBe('/api/persons/p1');
     expect(init.method).toBe('PUT');
-    expect(JSON.parse(init.body as string)).toEqual({ birthDate: '2015' });
+    expect(JSON.parse(init.body as string)).toEqual({ birthDate: '2015', base: { birthDate: '' } });
   });
 
   it('keeps Full page reachable as an icon link', async () => {

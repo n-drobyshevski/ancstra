@@ -264,7 +264,13 @@
       },
       "unknown": "Неизвестно",
       "datePlaceholder": "напр. 12 мар 1890, ок. 1890",
-      "saveFailed": "Не удалось сохранить изменение"
+      "saveFailed": "Не удалось сохранить изменение",
+      "conflict": {
+        "changed": "{kind, select, cleared {Пока вы редактировали, это поле очистили.} other {Пока вы редактировали, здесь появилось другое значение: «{value}».}}",
+        "notSaved": "{kind, select, cleared {Поле не очищено.} other {«{mine}» не сохранено.}}",
+        "keepMine": "Оставить моё",
+        "useTheirs": "Взять новое"
+      }
     },
     "editableField": {
       "addPrefix": "Добавить {label}",

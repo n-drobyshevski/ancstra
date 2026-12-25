@@ -31,8 +31,20 @@ export const updatePersonSchema = z.object({
   isLiving: z.boolean().optional(),
   notes: z.string().optional(),
   version: z.number().int().optional(),
+  /** What the edited fields held when the editor opened them. A field changed since is a conflict (409). */
+  base: z.object({
+    givenName: z.string(),
+    surname: z.string(),
+    sex: z.enum(['M', 'F', 'U']),
+    birthDate: z.string().nullable(),
+    birthPlace: z.string().nullable(),
+    deathDate: z.string().nullable(),
+    deathPlace: z.string().nullable(),
+    isLiving: z.boolean(),
+    notes: z.string().nullable(),
+  }).partial().optional(),
 }).refine(
-  (data) => Object.values(data).some((v) => v !== undefined),
+  ({ base: _base, ...data }) => Object.values(data).some((v) => v !== undefined),
   { message: 'At least one field must be provided' }
 );
 

@@ -264,7 +264,13 @@
       },
       "unknown": "Unknown",
       "datePlaceholder": "e.g. 12 Mar 1890, abt 1890",
-      "saveFailed": "Could not save the change"
+      "saveFailed": "Could not save the change",
+      "conflict": {
+        "changed": "{kind, select, cleared {This was cleared while you were editing.} other {This was changed to “{value}” while you were editing.}}",
+        "notSaved": "{kind, select, cleared {The field was not cleared.} other {“{mine}” was not saved.}}",
+        "keepMine": "Keep mine",
+        "useTheirs": "Use theirs"
+      }
     },
     "editableField": {
       "addPrefix": "Add {label}",

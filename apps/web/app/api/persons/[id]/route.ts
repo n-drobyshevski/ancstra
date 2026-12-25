@@ -40,23 +40,19 @@ export async function PUT(
       );
     }
 
-    const { version, ...fields } = parsed.data;
+    const { version, base, ...fields } = parsed.data;
 
     // One transaction: the optimistic lock, the person, the name and the events.
     const result = await withFamilyTransaction(familyDb, (tx) =>
-      applyPersonUpdate(tx, id, fields, { expectedVersion: version }),
+      applyPersonUpdate(tx, id, fields, { expectedVersion: version, base }),
     );
     if (result.status === 'not_found') {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
     if (result.status === 'conflict') {
-      const [current] = await familyDb
-        .select()
-        .from(persons)
-        .where(and(eq(persons.id, id), isNull(persons.deletedAt)))
-        .all();
+      const current = await assemblePersonDetail(familyDb, id);
       if (!current) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-      return NextResponse.json({ error: 'Conflict', current }, { status: 409 });
+      return NextResponse.json({ error: 'Conflict', fields: result.fields, current }, { status: 409 });
     }
 
     await refreshSummary(familyDb, id);
