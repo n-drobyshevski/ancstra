@@ -36,7 +36,7 @@ function countParams(args: InArgs | undefined): number {
  */
 export function wrapWithSlowQueryLogger(client: Client): Client {
   return new Proxy(client, {
-    get(target, prop, receiver) {
+    get(target, prop) {
       // Intercept execute
       if (prop === 'execute') {
         return async function execute(
@@ -92,8 +92,10 @@ export function wrapWithSlowQueryLogger(client: Client): Client {
       }
 
       // All other properties (transaction, migrate, close, closed, protocol, …)
-      // pass through unchanged.
-      return Reflect.get(target, prop, receiver);
+      // pass through. Methods are bound to the real client: libsql clients keep
+      // state in private fields, which throw when `this` is the Proxy.
+      const value = Reflect.get(target, prop, target);
+      return typeof value === 'function' ? value.bind(target) : value;
     },
   });
 }

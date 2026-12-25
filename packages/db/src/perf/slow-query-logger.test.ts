@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { Client, ResultSet } from '@libsql/client';
+import { createClient, type Client, type ResultSet } from '@libsql/client';
 
 // --- Mock logger so we can assert on warn calls --------------------
 const warnMock = vi.fn();
@@ -122,12 +122,28 @@ describe('wrapWithSlowQueryLogger – batch', () => {
 });
 
 describe('wrapWithSlowQueryLogger – pass-through', () => {
-  it('passes non-intercepted methods through unchanged', () => {
+  it('passes non-intercepted members through', () => {
     const client = makeClient(0);
     const wrapped = wrapWithSlowQueryLogger(client);
-    // `close` should be the same function reference (via Reflect.get).
-    expect(wrapped.close).toBe(client.close);
+    wrapped.close();
+    expect(client.close).toHaveBeenCalledOnce();
     expect(wrapped.closed).toBe(false);
     expect(wrapped.protocol).toBe('file');
+  });
+
+  it('runs transactions on a real client', async () => {
+    const wrapped = wrapWithSlowQueryLogger(createClient({ url: 'file::memory:' }));
+    const tx = await wrapped.transaction('write');
+    await tx.execute('CREATE TABLE t (n INTEGER)');
+    await tx.execute('INSERT INTO t VALUES (7)');
+    const { rows } = await tx.execute('SELECT n FROM t');
+    await tx.commit();
+    expect(rows[0].n).toBe(7);
+  });
+
+  it('starts transactions on the hosted (HTTP) client', async () => {
+    // Connects lazily, so nothing is sent here.
+    const wrapped = wrapWithSlowQueryLogger(createClient({ url: 'http://127.0.0.1:1' }));
+    await expect(wrapped.transaction('write')).resolves.toBeDefined();
   });
 });
