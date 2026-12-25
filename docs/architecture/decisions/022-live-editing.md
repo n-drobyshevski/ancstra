@@ -62,6 +62,9 @@ process and stay there.
   Viewers keep cards they moved on their own screen.
 - **New people:** only the tab that created a person saves the place of their
   card. Other canvases place it for themselves until that arrives.
+- **First layout:** the first visit to an unarranged tree saves one. The server
+  creates it only if there is none (`onlyFirst`), so people who arrive together
+  share it. Tabs already open switch to it.
 - **Hidden tabs** wait until they are visible. **Phones** ignore layouts, since
   they lay the tree out themselves.
 

@@ -1,14 +1,19 @@
 import { NextResponse } from 'next/server';
-import { persons } from '@ancstra/db';
+import { persons, withFamilyTransaction } from '@ancstra/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
 import { treeChanged } from '@/lib/live/changed';
-import { applyChildLink, linkChildToParent, TooManyParentsError } from '@/lib/queries';
+import { TooManyParentsError } from '@/lib/queries';
+import { applyParentLinks, linkParent, ParentCycleError, type ParentLink } from '@/lib/family/link-parent';
 import { z } from 'zod/v3';
 
 const schema = z.object({
   parentId: z.string().min(1),
   childId: z.string().min(1),
+  /** Siblings who get the same parent; see `linkParent` for the default. */
+  siblingIds: z.array(z.string().min(1)).max(100).optional(),
+  /** The family those siblings share with the child. */
+  familyId: z.string().min(1).optional(),
 });
 
 export async function POST(request: Request) {
@@ -24,7 +29,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const { parentId, childId } = parsed.data;
+    const { parentId, childId, siblingIds, familyId: groupId } = parsed.data;
 
     // Validate both persons exist
     const [parent] = await familyDb
@@ -46,13 +51,18 @@ export async function POST(request: Request) {
     }
 
     // The child's existing parent families decide where the link goes (see
-    // linkChildToParent): a second parent joins the first one's couple family
+    // linkParent): a second parent joins the first one's couple family
     // rather than getting a separate single-parent family. Idempotent on
     // (parent, child) — re-dragging the same edge is a no-op.
-    let result: Awaited<ReturnType<typeof linkChildToParent>>;
+    let links: ParentLink[];
     try {
-      result = await linkChildToParent(familyDb, parentId, childId);
+      links = await withFamilyTransaction(familyDb, (tx) =>
+        linkParent(tx, { parentId, childId, siblingIds, familyId: groupId }),
+      );
     } catch (e) {
+      if (e instanceof ParentCycleError) {
+        return NextResponse.json({ error: e.message, code: 'cycle' }, { status: 400 });
+      }
       if (e instanceof TooManyParentsError) {
         return NextResponse.json(
           { error: e.message, code: 'too_many_parents' },
@@ -61,8 +71,8 @@ export async function POST(request: Request) {
       }
       throw e;
     }
-    const { familyId, movedFromFamilyId } = result;
-    await applyChildLink(familyDb, result, parentId, childId);
+    const { familyId, movedFromFamilyId } = links[0]!.result;
+    await applyParentLinks(familyDb, parentId, links);
 
     treeChanged(ctx.familyId, request);
     await logAndInvalidate(centralDb, ctx, {

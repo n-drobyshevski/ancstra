@@ -2,13 +2,42 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod/v3';
 import { persons, addChildToFamily, refreshRelatedSummaries } from '@ancstra/db';
 import { and, eq, isNull } from 'drizzle-orm';
-import { addSibling } from '@/lib/queries';
+import { addSibling, getPersonListItemsBatch } from '@/lib/queries';
+import { findSiblingGroup } from '@/lib/family/link-parent';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
 import { treeChanged } from '@/lib/live/changed';
 
 const addSiblingSchema = z.object({
   siblingId: z.string().min(1, 'siblingId is required'),
 });
+
+/**
+ * Siblings who can get the same parent when one is added to this person:
+ * `{ siblings }`, empty when no parent is missing. `?familyId=` asks about one
+ * of the person's families. `hasParent` marks a sibling who already has a
+ * parent the others don't share.
+ */
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { familyDb } = await withAuth('tree:view', request);
+    const { id: personId } = await params;
+    const familyId = new URL(request.url).searchParams.get('familyId') ?? undefined;
+
+    const group = await findSiblingGroup(familyDb, personId, familyId);
+    const people = await getPersonListItemsBatch(familyDb, group?.siblingIds ?? []);
+    return NextResponse.json({
+      siblings: (group?.siblingIds ?? [])
+        .map((id) => people.get(id))
+        .filter((p) => p !== undefined)
+        .map((p) => ({ ...p, hasParent: group!.withOwnParents.has(p.id) })),
+    });
+  } catch (error) {
+    return handleAuthError(error);
+  }
+}
 
 export async function POST(
   request: Request,

@@ -15,6 +15,7 @@ import { revalidateTag } from 'next/cache';
 import { createFamilyDb, ensureFamilySchema, type FamilyDatabase } from '@ancstra/db';
 import { runFamilySchemaDDL } from '@ancstra/db/turso';
 import { PATCH } from '@/app/api/layouts/[id]/route';
+import { POST } from '@/app/api/layouts/route';
 import { withAuth } from '@/lib/auth/api-guard';
 
 // PATCH /api/layouts/[id] on libsql with the full family schema. Several people
@@ -107,5 +108,25 @@ describe('PATCH /api/layouts/[id]', () => {
     expect((await patch('l1', { positions: { a: null } })).status).toBe(400);
     expect((await patch('l1', { nodeStyle: 'huge' })).status).toBe(400);
     expect(await stored('l1')).toEqual({ positions: { a: { x: 1, y: 2 }, b: { x: 3, y: 4 } } });
+  });
+});
+
+describe('POST /api/layouts', () => {
+  const post = (body: unknown) => POST(new Request('http://t/api/layouts', { method: 'POST', body: JSON.stringify(body) }));
+  const all = () => db.all<{ id: string; name: string; is_default: number }>(sql`SELECT id, name, is_default FROM tree_layouts ORDER BY name`);
+  const first = (x: number) => ({ name: 'Default', layoutData: JSON.stringify({ positions: { a: { x, y: 0 } } }), isDefault: true, onlyFirst: true });
+
+  it('two people opening an unarranged tree end up on the same layout', async () => {
+    await db.run(sql`DELETE FROM tree_layouts`);
+    const answers = await Promise.all([post(first(1)), post(first(2)), post(first(3))]);
+    expect(answers.map((r) => r.status).sort()).toEqual([200, 200, 201]);
+    const ids = await Promise.all(answers.map(async (r) => ((await r.json()) as { id: string }).id));
+    expect(new Set(ids).size).toBe(1);
+    expect(await all()).toEqual([{ id: ids[0], name: 'Default', is_default: 1 }]);
+  });
+
+  it('a new default without onlyFirst still replaces the old one', async () => {
+    expect((await post({ name: 'New', layoutData: '{}', isDefault: true })).status).toBe(201);
+    expect((await all()).map((l) => [l.name, l.is_default])).toEqual([['Default', 0], ['New', 1]]);
   });
 });

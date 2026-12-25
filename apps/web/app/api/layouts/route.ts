@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { treeLayouts } from '@ancstra/db';
+import { treeLayouts, withFamilyTransaction } from '@ancstra/db';
 import { eq } from 'drizzle-orm';
 import { createLayoutSchema } from '@/lib/validation';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
@@ -20,37 +20,40 @@ export async function POST(request: Request) {
 
     const data = parsed.data;
     const now = new Date().toISOString();
-    const id = crypto.randomUUID();
 
-    // If this layout should be the default, unset all existing defaults first
-    if (data.isDefault) {
-      await familyDb.update(treeLayouts)
-        .set({ isDefault: false })
-        .where(eq(treeLayouts.isDefault, true))
-        .run();
-    }
-
-    await familyDb.insert(treeLayouts)
-      .values({
-        id,
-        name: data.name,
-        layoutData: data.layoutData,
-        isDefault: data.isDefault ?? false,
-        createdAt: now,
-        updatedAt: now,
-      })
-      .run();
-
-    const [layout] = await familyDb
-      .select({
+    const { layout, created } = await withFamilyTransaction(familyDb, async (tx) => {
+      const columns = {
         id: treeLayouts.id,
         name: treeLayouts.name,
         isDefault: treeLayouts.isDefault,
         updatedAt: treeLayouts.updatedAt,
-      })
-      .from(treeLayouts)
-      .where(eq(treeLayouts.id, id))
-      .all();
+      };
+      if (data.isDefault) {
+        // Two people can open a tree without a layout at the same moment.
+        // Both must end up on the same one, or neither sees the other's moves.
+        if (data.onlyFirst) {
+          const [first] = await tx.select(columns).from(treeLayouts).where(eq(treeLayouts.isDefault, true)).all();
+          if (first) return { layout: first, created: false };
+        }
+        await tx.update(treeLayouts)
+          .set({ isDefault: false })
+          .where(eq(treeLayouts.isDefault, true))
+          .run();
+      }
+      const [layout] = await tx.insert(treeLayouts)
+        .values({
+          id: crypto.randomUUID(),
+          name: data.name,
+          layoutData: data.layoutData,
+          isDefault: data.isDefault ?? false,
+          createdAt: now,
+          updatedAt: now,
+        })
+        .returning(columns)
+        .all();
+      return { layout, created: true };
+    });
+    if (!created) return NextResponse.json(layout);
 
     layoutListChanged(ctx.familyId, request);
 

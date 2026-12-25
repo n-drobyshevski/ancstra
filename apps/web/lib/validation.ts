@@ -107,6 +107,8 @@ export const createLayoutSchema = z.object({
   name: z.string().min(1, 'Layout name is required'),
   layoutData: z.string().min(2, 'Layout data is required'),
   isDefault: z.boolean().optional(),
+  /** Create it only if there is no default layout yet; otherwise return that one. */
+  onlyFirst: z.boolean().optional(),
 });
 
 export const updateLayoutSchema = z.object({

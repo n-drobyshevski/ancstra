@@ -47,6 +47,7 @@ import {
 } from '@/lib/persons/link-relatives';
 import { RoleGate } from '@/components/auth/role-gate';
 import { markCreatedHere, ownWriteHeaders } from '@/lib/live/tab';
+import { ParentSiblingsField, useParentSiblings } from '@/components/parent-siblings-field';
 
 interface PersonCreateDialogProps {
   open: boolean;
@@ -57,6 +58,8 @@ interface PersonCreateDialogProps {
   personSex: 'M' | 'F' | 'U';
   /** What relation the new person will be to the current person */
   relationType: RelationType;
+  /** The family of `personId` that gets the new parent, when it is known. */
+  familyId?: string;
   onCreated?: (newPersonId: string) => void;
   /** Optional toast action shown on success — e.g. "Switch to person" on the tree view. */
   successAction?: { label: string; onClick: (newPersonId: string) => void };
@@ -79,6 +82,7 @@ export function PersonCreateDialog({
   personName,
   personSex,
   relationType,
+  familyId,
   onCreated,
   successAction,
 }: PersonCreateDialogProps) {
@@ -92,6 +96,9 @@ export function PersonCreateDialog({
   const [surname, setSurname] = useState('');
   const [sex, setSex] = useState<'M' | 'F' | 'U'>(() => getDefaultSex(relationType, personSex));
   const [saving, setSaving] = useState(false);
+  const isParent = relationType === 'father' || relationType === 'mother';
+  const parentSiblings = useParentSiblings(open && isParent ? personId : null, familyId);
+  const siblingIds = parentSiblings.checkedIds;
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
 
   // Reset form when dialog opens/closes or relation changes
@@ -170,7 +177,7 @@ export function PersonCreateDialog({
       } else if (relationType === 'father' || relationType === 'mother' || relationType === 'child') {
         const res = relationType === 'child'
           ? await linkParentChild(personId, created.id)
-          : await linkParentChild(created.id, personId);
+          : await linkParentChild(created.id, personId, { siblingIds, familyId });
         if (!res.ok) {
           toast.error(res.tooManyParents ? t('addedTooManyParents') : t('addedNotLinked'));
           return;
@@ -188,7 +195,7 @@ export function PersonCreateDialog({
         }
       }
 
-      personDetailCache.invalidate(personId);
+      for (const id of [personId, ...siblingIds]) personDetailCache.invalidate(id);
       const newId = created.id;
       toast.success(
         t('added', { name: createdName, relation: relationType }),
@@ -217,7 +224,7 @@ export function PersonCreateDialog({
     } finally {
       setSaving(false);
     }
-  }, [givenName, surname, sex, relationType, personId, personName, onOpenChange, onCreated, successAction, router, t]);
+  }, [givenName, surname, sex, relationType, personId, personName, familyId, siblingIds, onOpenChange, onCreated, successAction, router, t]);
 
   const sexLocked = relationType === 'father' || relationType === 'mother';
 
@@ -266,7 +273,7 @@ export function PersonCreateDialog({
             onKeyDown={(e) => {
               if (e.key === 'Enter') {
                 e.preventDefault();
-                handleSubmit();
+                if (parentSiblings.ready) handleSubmit();
               }
             }}
           />
@@ -313,6 +320,8 @@ export function PersonCreateDialog({
           })}
         </div>
       </div>
+
+      <ParentSiblingsField {...parentSiblings} personName={personName} />
     </div>
   );
 
@@ -332,7 +341,7 @@ export function PersonCreateDialog({
           size="sm"
           className="h-11 flex-1 md:h-8 md:flex-none"
           onClick={handleSubmit}
-          disabled={saving || !givenName.trim() || !surname.trim()}
+          disabled={saving || !parentSiblings.ready || !givenName.trim() || !surname.trim()}
         >
           {saving ? (
             <>

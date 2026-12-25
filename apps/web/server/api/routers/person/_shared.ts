@@ -19,4 +19,10 @@ export const createRelatedPersonSchema = createPersonSchema.extend({
   ),
   relation: z.string().nullable().optional(),
   ofPersonId: z.string().nullable().optional(),
+  // Siblings who get the same new parent. The form sends them as one
+  // comma-separated field.
+  siblingIds: z.preprocess(
+    (v) => (typeof v === 'string' ? v.split(',').filter(Boolean) : v),
+    z.array(z.string()).max(100).optional(),
+  ),
 });
