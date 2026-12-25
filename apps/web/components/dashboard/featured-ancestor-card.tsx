@@ -58,9 +58,11 @@ export async function FeaturedAncestorCard({
           style={{ viewTransitionName: `person-${ancestor.id}` }}
         >
           <PersonAvatar
+            personId={ancestor.id}
             givenName={ancestor.givenName}
             surname={ancestor.surname}
             sex={ancestor.sex}
+            className="size-16 rounded-md"
           />
           <div className="min-w-0 flex-1">
             <p className="truncate text-base font-semibold text-foreground">

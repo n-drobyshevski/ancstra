@@ -29,6 +29,8 @@ export interface TreeViewMenuProps {
   // Show on nodes
   showDates: boolean;
   onShowDatesChange: (v: boolean) => void;
+  showPhotos: boolean;
+  onShowPhotosChange: (v: boolean) => void;
   showLivingIndicator: boolean;
   onShowLivingIndicatorChange: (v: boolean) => void;
 
@@ -81,6 +83,8 @@ export function TreeViewMenu(props: TreeViewMenuProps) {
     onNodeStyleChange,
     showDates,
     onShowDatesChange,
+    showPhotos,
+    onShowPhotosChange,
     showLivingIndicator,
     onShowLivingIndicatorChange,
     showMinimap,
@@ -158,6 +162,14 @@ export function TreeViewMenu(props: TreeViewMenuProps) {
           onCheckedChange={onShowLivingIndicatorChange}
         >
           {tShowOnNodes('livingIndicator')}
+        </MenubarCheckboxItem>
+        {/* Compact cards are too small for one. */}
+        <MenubarCheckboxItem
+          checked={showPhotos}
+          onCheckedChange={onShowPhotosChange}
+          disabled={nodeStyle === 'compact'}
+        >
+          {tShowOnNodes('photos')}
         </MenubarCheckboxItem>
 
         <MenubarSeparator />

@@ -151,6 +151,8 @@ describe('who can do what', () => {
     expect(await as('editor').list({ personId: 'alive' })).toHaveLength(1);
     expect((await fetchImage(body.id, 'thumb', 'editor')).status).toBe(200);
     expect(await as('viewer').list({ personId: 'alive' })).toEqual([]);
+    expect(await as('editor').portraits()).toEqual({ alive: body.id });
+    expect(await as('viewer').portraits()).toEqual({});
     for (const size of ['thumb', 'full'] as const) expect((await fetchImage(body.id, size, 'viewer')).status).toBe(404);
 
     // Born beyond the family's threshold: no longer presumed living.
@@ -164,13 +166,20 @@ describe('who can do what', () => {
     expect(await as('viewer').list({ personId: 'dead' })).toHaveLength(1);
     await family.run(sql`INSERT INTO media_persons (media_id, person_id) VALUES (${body.id}, 'alive')`);
     expect(await as('viewer').list({ personId: 'dead' })).toEqual([]);
+    expect(await as('viewer').portraits()).toEqual({});
     expect((await fetchImage(body.id, 'full', 'viewer')).status).toBe(404);
+
+    // The next photo, of this person alone, stands in for the hidden one.
+    const alone = (await upload('dead', await image(60, 40, 'olive').jpeg().toBuffer())).body;
+    expect(await as('viewer').portraits()).toEqual({ dead: alone.id });
+    expect(await as('owner').portraits()).toEqual({ dead: body.id, alive: body.id });
   });
 
   it('stops serving the photos of a deleted person', async () => {
     const { body } = await upload('dead', await image().jpeg().toBuffer());
     await family.run(sql`UPDATE persons SET deleted_at = ${NOW} WHERE id = 'dead'`);
     expect(await as('owner').list({ personId: 'dead' })).toEqual([]);
+    expect(await as('owner').portraits()).toEqual({});
     expect((await fetchImage(body.id, 'full')).status).toBe(404);
   });
 });
@@ -183,7 +192,12 @@ describe('the main photo', () => {
       await family.run(sql`UPDATE media SET created_at = ${`2026-01-0${i + 1}`} WHERE id = ${body.id}`);
       ids.push(body.id);
     }
-    const order = async () => (await as('owner').list({ personId: 'dead' })).map((p) => ids.indexOf(p.id));
+    const order = async () => {
+      const list = await as('owner').list({ personId: 'dead' });
+      // What lists and the tree show is always the first of these.
+      expect(await as('owner').portraits()).toEqual({ dead: list[0].id });
+      return list.map((p) => ids.indexOf(p.id));
+    };
     expect(await order()).toEqual([0, 1, 2]);
     await as('owner').setPortrait({ personId: 'dead', photoId: ids[1] });
     await as('owner').setPortrait({ personId: 'dead', photoId: ids[2] });

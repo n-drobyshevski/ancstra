@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { createExportFilter, withSvgBackground } from '@/lib/tree/use-tree-export';
+import { createExportFilter, hideFailedImage, withSvgBackground } from '@/lib/tree/use-tree-export';
 
 function dom(html: string) {
   const root = document.createElement('div');
@@ -43,5 +43,14 @@ describe('withSvgBackground', () => {
     expect(withSvgBackground(svg, '#fff')).toBe(
       '<svg xmlns="x" width="10"><rect width="100%" height="100%" fill="#fff"/><foreignObject><svg><path/></svg></foreignObject></svg>',
     );
+  });
+});
+
+describe('hideFailedImage', () => {
+  it('leaves an empty place for a photo that did not load', () => {
+    const image = document.createElement('img');
+    image.onerror = hideFailedImage;
+    image.dispatchEvent(new Event('error'));
+    expect(image.style.visibility).toBe('hidden');
   });
 });

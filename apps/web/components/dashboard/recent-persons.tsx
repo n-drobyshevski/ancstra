@@ -67,6 +67,7 @@ export async function RecentPersons({ dbFilename }: RecentPersonsProps) {
                 className="flex items-center gap-3 rounded-lg px-2 -mx-2 py-2.5 hover:bg-muted/50 transition-colors min-h-[44px]"
               >
                 <PersonAvatar
+                  personId={person.id}
                   givenName={person.givenName}
                   surname={person.surname}
                   sex={person.sex}

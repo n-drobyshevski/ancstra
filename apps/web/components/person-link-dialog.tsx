@@ -51,6 +51,7 @@ import {
   CommandItem,
   CommandList,
 } from '@/components/ui/command';
+import { PortraitOverInitials } from '@/components/photos/person-portrait';
 
 export type RelationType = 'spouse' | 'father' | 'mother' | 'child' | 'sibling';
 
@@ -363,8 +364,9 @@ export function PersonLinkDialog({
                     className="flex items-center gap-3 py-2.5 px-2 cursor-pointer"
                   >
                     {/* Avatar */}
-                    <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">
+                    <span className="relative flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium text-muted-foreground">
                       {getInitials(p.givenName, p.surname)}
+                      <PortraitOverInitials personId={p.id} />
                     </span>
 
                     {/* Info */}

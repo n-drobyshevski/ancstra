@@ -8,6 +8,7 @@ import { AppSidebarSkeleton } from '@/components/skeletons/app-sidebar-skeleton'
 import { AppHeader } from '@/components/app-header';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { HeaderProvider } from '@/lib/header-context';
+import { PortraitsProvider } from '@/components/photos/person-portrait';
 import { LensProvider } from '@/lib/lens/provider';
 import { AccessDeniedToast } from '@/components/auth/access-denied-toast';
 import { LensActiveBanner } from '@/components/lens/lens-active-banner';
@@ -98,7 +99,9 @@ export default function AuthLayout({
                     loading.tsx fallbacks (where present) still take precedence.
                     `pb-14 md:pb-0` clears the mobile bottom dock; the dock
                     itself owns its own safe-area inset via `pb-safe`. */}
-                <Suspense>{children}</Suspense>
+                <Suspense>
+                  <PortraitsProvider>{children}</PortraitsProvider>
+                </Suspense>
               </div>
               {/* Mobile-only primary navigation. Renders the dock (hybrid
                   default) or the full tab bar (NEXT_PUBLIC_SIDEBAR_VARIANT=

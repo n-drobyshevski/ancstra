@@ -107,6 +107,7 @@ export async function ExploreHero({ dbFilename }: ExploreHeroProps) {
               </div>
               <div className="mt-2 flex items-center gap-2">
                 <PersonAvatar
+                  personId={newest.id}
                   givenName={newest.givenName}
                   surname={newest.surname}
                   sex={newest.sex}
