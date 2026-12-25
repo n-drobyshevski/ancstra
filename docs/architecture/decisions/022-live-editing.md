@@ -65,6 +65,30 @@ process and stay there.
 - **Hidden tabs** wait until they are visible. **Phones** ignore layouts, since
   they lay the tree out themselves.
 
+### Presence informs, it doesn't lock
+
+The same stream carries `people`: who else has the tree open, which person each
+of them has selected and which field they are editing. A tab reports its own
+position with `POST /api/live/presence`, and only for a stream it has open
+under the same user.
+
+- It is kept in memory next to the bus (`lib/live/presence.ts`) and never
+  stored. After a restart each tab reports its position again.
+- A tab that disconnects stays for 5 seconds, so the regular reconnect doesn't
+  make people flicker. Someone who leaves disappears after that.
+- Only ids are sent. The browser takes a person's name from the tree it has
+  loaded, so the living-person filter applies here too.
+- Only members with the feature on are visible, and only to each other. The
+  text in Settings says so.
+- Two people can still edit the same field. The marker warns them, and saving
+  catches the conflict.
+- Marks on cards carry `data-no-export`, which image export skips.
+
+### Streams close their connection
+
+Responses have `Connection: close`. Without it, a server that was shutting down
+waited 3 seconds or more for ended streams' connections to be used again.
+
 ## Consequences
 
 - No new service and no new table.
@@ -78,8 +102,8 @@ process and stay there.
 ## Alternatives
 
 - **WebSockets:** two-way, but Next.js route handlers can't upgrade a
-  connection, so they would need a separate server. Presence and live drags can
-  send through ordinary requests.
+  connection, so they would need a separate server. Presence sends through ordinary
+  requests, and live drags can too.
 - **Polling:** simpler, but it either loads the server or feels slow.
 - **CRDTs (Yjs and similar):** help when two people type in the same long text.
   Tree edits are short fields, where a conflict message is clearer.
