@@ -7,7 +7,7 @@
  * 7396). There is no read before the write, so two saves can't race.
  */
 import { eq, sql } from 'drizzle-orm';
-import { treeLayouts, type FamilyDatabase } from '@ancstra/db';
+import { retryWhileBusy, treeLayouts, type FamilyDatabase } from '@ancstra/db';
 import type { PatchLayoutData } from '../validation';
 
 /** The stored JSON in the current format: old layouts are a flat positions record. */
@@ -25,14 +25,14 @@ const current = sql`CASE WHEN json_type(${treeLayouts.layoutData}, '$.positions'
 export async function mergeLayout(db: FamilyDatabase, id: string, change: PatchLayoutData): Promise<boolean> {
   const { mode, ...data } = change;
   const incoming = JSON.stringify(data);
-  const result = await db
+  const result = await retryWhileBusy(db, () => db
     .update(treeLayouts)
     .set({
       layoutData: mode === 'fill' ? sql`json_patch(${incoming}, ${current})` : sql`json_patch(${current}, ${incoming})`,
       updatedAt: new Date().toISOString(),
     })
     .where(eq(treeLayouts.id, id))
-    .run();
+    .run());
   // better-sqlite3 reports `changes`, libsql `rowsAffected`.
   return ((result as unknown as Record<string, number>).changes ?? result.rowsAffected ?? 0) > 0;
 }
