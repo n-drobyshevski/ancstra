@@ -82,12 +82,17 @@ describe('layout data serialization', () => {
     expect(result.nodeStyle).toBe('compact');
   });
 
-  it('serializes positions only — node-style preference lives outside the layout', () => {
+  it('keeps the card size with the positions it is spaced for', () => {
     const positions = { p1: { x: 10, y: 20 }, p2: { x: 30, y: 40 } };
-    const json = serializeLayoutData(positions);
-    const parsed = JSON.parse(json);
-    expect(parsed.positions).toEqual(positions);
-    expect(parsed.nodeStyle).toBeUndefined();
+    for (const size of ['wide', 'compact'] as const) {
+      expect(parseLayoutData(serializeLayoutData(positions, null, size))).toEqual({ positions, nodeStyle: size });
+    }
+  });
+
+  it('leaves the card size out when it is unknown', () => {
+    const positions = { p1: { x: 10, y: 20 } };
+    expect(JSON.parse(serializeLayoutData(positions))).toEqual({ positions });
+    expect(parseLayoutData('{"positions":{},"nodeStyle":"huge"}').nodeStyle).toBeUndefined();
   });
 });
 

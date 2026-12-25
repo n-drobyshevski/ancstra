@@ -660,6 +660,7 @@ export function extractPositions(
 
 export interface LayoutDataV2 {
   positions: Record<string, { x: number; y: number }>;
+  /** Card size the positions are spaced for. Missing in layouts saved before it was kept here. */
   nodeStyle?: NodeStyle;
   /** Hub of the rings when the layout is arranged as a fan. */
   fan?: { cx: number; cy: number };
@@ -682,7 +683,7 @@ export function parseLayoutData(json: string): LayoutDataV2 {
     const fan = readFan(raw.fan);
     return {
       positions: raw.positions,
-      nodeStyle: raw.nodeStyle === 'compact' ? 'compact' : undefined,
+      nodeStyle: raw.nodeStyle === 'compact' || raw.nodeStyle === 'wide' ? raw.nodeStyle : undefined,
       ...(fan ? { fan } : {}),
     };
   }
@@ -691,18 +692,17 @@ export function parseLayoutData(json: string): LayoutDataV2 {
   return { positions: raw };
 }
 
-/** Serialize positions to JSON for API storage.
+/** Serialize a whole layout to JSON, to create one. Changes to an existing
+ * layout are merged by the server instead (see lib/tree/merge-layout.ts).
  *
- * Node-style preference is stored separately in localStorage (see
- * `lib/tree/node-style-storage.ts`) and is not part of the layout snapshot —
- * a layout records WHERE nodes are, not HOW the user prefers to view them.
- * `parseLayoutData` still reads a legacy `nodeStyle` field for one-time
- * migration on load. */
+ * The card size belongs to the layout: positions are spaced for one size, and
+ * the whole family opens the same layout. */
 export function serializeLayoutData(
   positions: Record<string, { x: number; y: number }>,
   fan?: LayoutDataV2['fan'] | null,
+  nodeStyle?: NodeStyle,
 ): string {
-  const data: LayoutDataV2 = fan ? { positions, fan } : { positions };
+  const data: LayoutDataV2 = { positions, ...(fan ? { fan } : {}), ...(nodeStyle ? { nodeStyle } : {}) };
   return JSON.stringify(data);
 }
 

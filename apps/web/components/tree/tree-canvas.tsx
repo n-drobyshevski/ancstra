@@ -81,6 +81,7 @@ import {
 import type { Point } from '@/lib/tree/tween-positions';
 import { useLatest, useNodeTween, usePendingPositions } from './use-node-tween';
 import { useLayoutSaver } from './use-layout-saver';
+import type { LayoutChange } from '@/lib/tree/layout-save-queue';
 import { useHasPermission } from '@/lib/auth/use-has-permission';
 import { withSavedPositions } from '@/lib/tree/place-new-nodes';
 import { useTreeTableFilters } from './use-tree-table-filters';
@@ -232,23 +233,15 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     [treeData, genealogicalOrdering],
   );
 
-  // Read the user's preferred node style from localStorage once at mount so
-  // the very first render reflects their choice. Mobile is always compact by
-  // design (touch targets / horizontal density). For users with no preference
-  // yet but a legacy nodeStyle on their server-preloaded layout, migrate it
-  // synchronously so the first paint matches subsequent loads.
+  // Card size on the first render. The layout decides, because its positions
+  // are spaced for one size and everyone in the family opens the same one.
+  // Layouts saved before the size was part of them fall back to what this
+  // browser used last. Phones are always compact by design (touch targets /
+  // horizontal density).
   const [initStyle] = useState<NodeStyle>(() => {
     if (isMobile) return 'compact';
-    const stored = readNodeStylePreference();
-    if (stored) return stored;
-    if (defaultLayout) {
-      const { nodeStyle: legacyStyle } = parseLayoutData(defaultLayout.layoutData);
-      if (legacyStyle) {
-        writeNodeStylePreference(legacyStyle);
-        return legacyStyle;
-      }
-    }
-    return 'wide';
+    const saved = defaultLayout ? parseLayoutData(defaultLayout.layoutData).nodeStyle : undefined;
+    return saved ?? readNodeStylePreference() ?? 'wide';
   });
   // First render: dagre auto-layout for sane defaults, then overlay any saved
   // positions on top. Persons present in the tree but not in the saved layout
@@ -382,11 +375,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   // sync across views.
   void externalShowGaps;
   const showGaps = prefs.showDataQuality;
-  // nodeStyle preference is sourced from localStorage and seeded synchronously
-  // so the initial render matches the user's last choice.
-  const [nodeStyle, setNodeStyle] = useState<NodeStyle>(
-    () => readNodeStylePreference() ?? 'wide',
-  );
+  const [nodeStyle, setNodeStyle] = useState<NodeStyle>(initStyle);
   const effectiveNodeStyle = isMobile ? 'compact' : nodeStyle;
   const { qualityData } = useQualityData(showGaps, treeData.persons);
   const [, startTransition] = useTransition();
@@ -613,17 +602,17 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   // Saves an arrangement to the active layout, or creates the default layout
   // when there is none yet.
   const saveLayoutPositions = useCallback(
-    async (positions: Record<string, Point>, fan: FanHub | null) => {
+    async (positions: Record<string, Point>, fan: FanHub | null, style: NodeStyle) => {
       if (!canSaveLayout) return;
       if (getActiveLayoutId()) {
-        if (!(await layoutSaver.save({ positions, fan }))) toast.error(tAutoLayout('saveFailed'));
+        if (!(await layoutSaver.save({ positions, fan, nodeStyle: style }))) toast.error(tAutoLayout('saveFailed'));
         return;
       }
       try {
         const res = await fetch('/api/layouts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name: 'Default', layoutData: serializeLayoutData(positions, fan), isDefault: true }),
+          body: JSON.stringify({ name: 'Default', layoutData: serializeLayoutData(positions, fan, style), isDefault: true }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const layout = (await res.json()) as { id: string };
@@ -663,7 +652,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
 
     setFanHub(hub);
     moveNodesTo(target, fit);
-    void saveLayoutPositions(extractPositions(laid), hub);
+    void saveLayoutPositions(extractPositions(laid), hub, style);
     if (!announce) return;
     toast(tAutoLayout(shape === 'fan' ? 'doneFan' : 'done'), {
       id: 'tree-auto-layout',
@@ -672,7 +661,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         onClick: () => {
           setFanHub(previousHub);
           moveNodesTo(previous, fit);
-          void saveLayoutPositions(extractPositions(before), previousHub);
+          void saveLayoutPositions(extractPositions(before), previousHub, style);
         },
       },
     });
@@ -695,23 +684,9 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       arrange('fan', { announce: false, style });
       return;
     }
-    const autoSpreadEnabled = userPrefs?.treeAutoSpread ?? true;
-    let nudgedNodes: Node[] = [];
-    setNodes(nds => {
-      const restyled = nds.map(n =>
-        n.type === 'person'
-          ? {
-              ...n,
-              data: {
-                ...n.data,
-                nodeStyle: style,
-                showDates: prefs.showDates,
-                showLivingIndicator: prefs.showLivingIndicator,
-                showCitations: prefs.showCitations,
-              },
-            }
-          : n,
-      );
+    const change: LayoutChange = { nodeStyle: style };
+    let positions: Record<string, Point> = {};
+    if (userPrefs?.treeAutoSpread ?? true) {
       // Two-pass spacing on mode switch:
       //   1. rescale — uniform scale around the global centroid by the
       //      ratio of expected sibling strides (144/320 going wide→compact,
@@ -727,25 +702,22 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       //      than ideal which is visually imperceptible — no tighten pass
       //      needed (a tighten with re-centering would re-introduce the
       //      cross-rank misalignment we just spent rescale to avoid).
-      const next = autoSpreadEnabled
-        ? relaxOverlapsByRank(
-            rescaleSpacingByMode(restyled, prevStyle, style),
-            edges,
-            style,
-          )
-        : restyled;
-      nudgedNodes = next;
-      return next;
-    });
-    // Persist the spread to the active saved layout so it survives reload.
-    // Position-change events from setNodes don't fire React Flow's
-    // `position` change type (it only fires on user drag), so
-    // handleNodesChange doesn't see this update.
-    if (autoSpreadEnabled && nudgedNodes.length > 0) {
-      void layoutSaver.save({ positions: extractPositions(nudgedNodes) });
+      const cards = getNodes().filter((n) => n.type !== 'groupFrame' && n.type !== 'groupChip');
+      const spaced = relaxOverlapsByRank(rescaleSpacingByMode(cards, prevStyle, style), edges, style);
+      positions = Object.fromEntries(spaced.map((n) => [n.id, n.position]));
+      change.positions = extractPositions(spaced);
     }
+    // The size and its spacing are one change for everyone on this layout.
+    void layoutSaver.save(change).then((ok) => {
+      if (!ok) toast.error(tAutoLayout('saveFailed'));
+    });
+    setNodes((nds) => nds.map((n) => ({
+      ...n,
+      position: positions[n.id] ?? n.position,
+      ...(n.type === 'person' ? { data: { ...n.data, nodeStyle: style } } : {}),
+    })));
     setTimeout(() => fitView(isMobile ? { ...MOBILE_FIT, duration: 300 } : { padding: 0.2, duration: 300 }), 50);
-  }, [isMobile, setNodes, fitView, edges, layoutSaver, userPrefs?.treeAutoSpread, prefs.showDates, prefs.showLivingIndicator, prefs.showCitations, effectiveNodeStyle, getFanHub, arrange]);
+  }, [isMobile, getNodes, setNodes, fitView, edges, layoutSaver, userPrefs?.treeAutoSpread, effectiveNodeStyle, getFanHub, arrange, tAutoLayout]);
 
   const handleLoadLayout = useCallback(
     (id: string) => {
@@ -753,13 +725,16 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       fetch(`/api/layouts/${id}`)
         .then((r) => r.json())
         .then((layout) => {
-          const { positions, fan } = parseLayoutData(layout.layoutData);
-          if (!isMobile) setFanHub(fan ?? null);
-          // Loading a saved layout moves the cards only: filters, drafts and
-          // the node-style preference (a per-browser setting, not part of
-          // the snapshot) stay as they are. People the layout doesn't know
-          // go beside their relatives by the auto-layout rules.
-          const style = isMobile ? 'compact' : nodeStyle;
+          const { positions, fan, nodeStyle: savedStyle } = parseLayoutData(layout.layoutData);
+          // Loading a saved layout moves the cards and sets their size, which
+          // the positions are spaced for. Filters and drafts stay as they
+          // are. People the layout doesn't know go beside their relatives by
+          // the auto-layout rules.
+          const style = isMobile ? 'compact' : savedStyle ?? nodeStyle;
+          if (!isMobile) {
+            setFanHub(fan ?? null);
+            setNodeStyle(style);
+          }
           const laid = applyDagreLayout(rawNodes, rawEdges, showGaps ? 82 : undefined, style, { genealogicalOrdering });
           // Phones keep their compact auto-layout (see initialNodes).
           const target = isMobile ? laid : withSavedPositions(laid, positions, rawEdges, cardSpacing(style));
@@ -781,7 +756,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       fetch('/api/layouts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, layoutData: serializeLayoutData(positions, getFanHub()) }),
+        body: JSON.stringify({ name, layoutData: serializeLayoutData(positions, getFanHub(), nodeStyle) }),
       })
         .then((r) => r.json())
         .then((layout) => {
@@ -792,7 +767,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         });
       return currentNodes;
     });
-  }, [setNodes, refreshLayouts, getFanHub]);
+  }, [setNodes, refreshLayouts, getFanHub, nodeStyle]);
 
   const handleUpdateLayout = useCallback(() => {
     if (!activeLayoutId) {
@@ -801,11 +776,11 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     }
     // The canvas also holds group frames, which are not part of a layout.
     const people = getNodes().filter((n) => n.type === 'person');
-    void layoutSaver.save({ positions: extractPositions(people), fan: getFanHub() }).then((ok) => {
+    void layoutSaver.save({ positions: extractPositions(people), fan: getFanHub(), nodeStyle }).then((ok) => {
       if (ok) toast.success('Layout updated');
       else toast.error(tAutoLayout('saveFailed'));
     });
-  }, [activeLayoutId, getNodes, getFanHub, layoutSaver, tAutoLayout]);
+  }, [activeLayoutId, getNodes, getFanHub, layoutSaver, nodeStyle, tAutoLayout]);
 
   const handleSetDefault = useCallback(() => {
     if (!activeLayoutId) return;
