@@ -22,8 +22,11 @@ const first = async (res: Response) => {
   return text;
 };
 
+const centralDb = {
+  select: () => ({ from: () => ({ where: () => ({ get: async () => ({ id: 'u1', name: 'Anna', avatarUrl: null }) }) }) }),
+};
 beforeEach(() => {
-  withAuthAndExperimental.mockResolvedValue({ ctx: { familyId: 'fam-route' } });
+  withAuthAndExperimental.mockResolvedValue({ ctx: { familyId: 'fam-route', userId: 'u1' }, centralDb });
 });
 afterEach(closeAllStreams);
 
@@ -40,6 +43,7 @@ describe('GET /api/live', () => {
     expect(res.headers.get('content-type')).toContain('text/event-stream');
     expect(res.headers.get('cache-control')).toContain('no-transform');
     expect(res.headers.get('x-accel-buffering')).toBe('no');
+    expect(res.headers.get('connection')).toBe('close');
   });
 
   it('prefers the cursor the browser sends when it reconnects', async () => {

@@ -104,17 +104,17 @@ export function useTreeExport(): TreeExportApi {
             height: `${IMAGE_HEIGHT}px`,
             transform: `translate(${viewport.x}px, ${viewport.y}px) scale(${viewport.zoom})`,
           },
-          // Hide any non-selected react-flow nodes when exporting a subset.
-          filter: onlyIdSet
-            ? (node) => {
-                if (!(node instanceof HTMLElement)) return true;
-                if (node.classList.contains('react-flow__node')) {
-                  const id = node.getAttribute('data-id');
-                  return id !== null && onlyIdSet.has(id);
-                }
-                return true;
-              }
-            : undefined,
+          filter: (node) => {
+            if (!(node instanceof HTMLElement)) return true;
+            // Marks of who else is on the page are not part of the tree.
+            if (node.dataset.noExport !== undefined) return false;
+            // Hide any non-selected react-flow nodes when exporting a subset.
+            if (onlyIdSet && node.classList.contains('react-flow__node')) {
+              const id = node.getAttribute('data-id');
+              return id !== null && onlyIdSet.has(id);
+            }
+            return true;
+          },
         });
 
         if (kind === 'pdf') {

@@ -25,12 +25,16 @@ const last = () => FakeEventSource.all.at(-1)!;
 
 let got: ReceivedChange[];
 let connection: LiveConnection;
+const onPeople = vi.fn();
+const onOpen = vi.fn();
+const onLost = vi.fn();
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('EventSource', FakeEventSource);
   FakeEventSource.all = [];
   got = [];
-  connection = new LiveConnection('run.5', (changes) => got.push(...changes));
+  vi.clearAllMocks();
+  connection = new LiveConnection('run.5', { onChanges: (changes) => got.push(...changes), onPeople, onOpen, onLost });
   connection.start();
 });
 afterEach(() => {
@@ -79,6 +83,24 @@ describe('LiveConnection', () => {
     vi.advanceTimersByTime(80_000);
     expect(FakeEventSource.all).toHaveLength(2);
     expect(FakeEventSource.all[0].readyState).toBe(2);
+  });
+
+  it('passes on who is here, and says so when it can no longer know', () => {
+    last().say('hello', { missed: false }, 'run.5');
+    expect(onOpen).toHaveBeenCalledTimes(1);
+    last().say('people', [{ name: 'Anna' }]);
+    expect(onPeople).toHaveBeenCalledWith([{ name: 'Anna' }]);
+    // An ordinary reconnect is not a loss.
+    last().fail(false);
+    vi.advanceTimersByTime(2_000);
+    last().say('hello', { missed: false }, 'run.5');
+    vi.advanceTimersByTime(30_000);
+    expect(onLost).not.toHaveBeenCalled();
+    last().fail(true);
+    vi.advanceTimersByTime(3_000);
+    last().fail(true);
+    vi.advanceTimersByTime(7_000);
+    expect(onLost).toHaveBeenCalledTimes(1);
   });
 
   it('stays closed after stop', () => {

@@ -1,17 +1,22 @@
 'use client';
 
-import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useExperimentalFeatures } from '@/hooks/use-experimental-features';
 import { LiveConnection } from '@/lib/live/connection';
-import type { ReceivedChange } from '@/lib/live/protocol';
+import { PresenceClient, type Visitor } from '@/lib/live/presence-client';
+import { NOWHERE, type OnlinePerson, type Position, type ReceivedChange } from '@/lib/live/protocol';
 
 type Listener = (changes: readonly ReceivedChange[]) => void;
 
-const LiveContext = createContext<{ enabled: boolean; listen: (listener: Listener) => () => void } | null>(null);
+const LiveContext = createContext<{
+  enabled: boolean;
+  listen: (listener: Listener) => () => void;
+  presence: PresenceClient;
+} | null>(null);
 
 /**
  * Hears about changes other people (or Claude) make to the family's tree
- * while the page is open. Does nothing unless the user has turned on the
+ * while the page is open, and who else has it open. Does nothing unless the user has turned on the
  * `liveEditing` experimental feature.
  */
 export function LiveUpdatesProvider({ cursor, children }: {
@@ -21,6 +26,7 @@ export function LiveUpdatesProvider({ cursor, children }: {
 }) {
   const enabled = useExperimentalFeatures().isEnabled('liveEditing');
   const [listeners] = useState(() => new Set<Listener>());
+  const [presence] = useState(() => new PresenceClient());
   const listen = useCallback((listener: Listener) => {
     listeners.add(listener);
     return () => {
@@ -41,19 +47,25 @@ export function LiveUpdatesProvider({ cursor, children }: {
       waiting.clear();
       for (const listener of [...listeners]) listener(changes);
     };
-    const connection = new LiveConnection(firstCursor, (changes) => {
-      for (const change of changes) waiting.set(JSON.stringify(change), change);
-      deliver();
+    const connection = new LiveConnection(firstCursor, {
+      onChanges: (changes) => {
+        for (const change of changes) waiting.set(JSON.stringify(change), change);
+        deliver();
+      },
+      onPeople: (people) => presence.show(people),
+      onOpen: () => presence.opened(),
+      onLost: () => presence.closed(),
     });
     connection.start();
     document.addEventListener('visibilitychange', deliver);
     return () => {
       document.removeEventListener('visibilitychange', deliver);
       connection.stop();
+      presence.closed();
     };
-  }, [enabled, firstCursor, listeners]);
+  }, [enabled, firstCursor, listeners, presence]);
 
-  const value = useMemo(() => ({ enabled, listen }), [enabled, listen]);
+  const value = useMemo(() => ({ enabled, listen, presence }), [enabled, listen, presence]);
   return <LiveContext value={value}>{children}</LiveContext>;
 }
 
@@ -70,4 +82,34 @@ export function useLiveChanges(listener: Listener): void {
     latest.current = listener;
   });
   useEffect(() => listen?.((changes) => latest.current(changes)), [listen]);
+}
+
+const nothingToWatch = () => () => {};
+const NOBODY: readonly OnlinePerson[] = [];
+const NO_VISITORS: readonly Visitor[] = [];
+
+/** Everyone else who has this tree open now. */
+export function useOnlinePeople(): readonly OnlinePerson[] {
+  const presence = use(LiveContext)?.presence;
+  return useSyncExternalStore(presence?.subscribe ?? nothingToWatch, presence?.everyone ?? (() => NOBODY), () => NOBODY);
+}
+
+/** Who else has this person open. */
+export function useVisitors(personId: string): readonly Visitor[] {
+  const presence = use(LiveContext)?.presence;
+  return useSyncExternalStore(
+    presence?.subscribe ?? nothingToWatch,
+    () => presence?.visitorsOf(personId) ?? NO_VISITORS,
+    () => NO_VISITORS,
+  );
+}
+
+/** Tells the others which person, or which field of them, this user has open. */
+export function useAnnounce<K extends keyof Position>(key: K, value: Position[K]): void {
+  const presence = use(LiveContext)?.presence;
+  useEffect(() => {
+    if (value === null) return;
+    presence?.announce({ [key]: value });
+    return () => presence?.announce({ [key]: NOWHERE[key] });
+  }, [presence, key, value]);
 }

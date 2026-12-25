@@ -600,7 +600,14 @@
     "list": "List"
   },
   "live": {
-    "personGone": "{name} is no longer in the tree."
+    "personGone": "{name} is no longer in the tree.",
+    "online": "{count, plural, one {# other person is here} other {# other people are here}}",
+    "onTree": "On this tree",
+    "viewingPerson": "Viewing {person}",
+    "editingPerson": "Editing {person}",
+    "cardOpen": "has this person open",
+    "cardEditing": "is editing this person",
+    "fieldEditing": "{count, plural, one {{names} is editing this} other {{names} are editing this}}"
   },
   "layout": {
     "movesFailed": "Couldn’t save the moved cards. Move a card to try again.",

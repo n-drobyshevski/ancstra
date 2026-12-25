@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback } from 'react';
+import { useCallback, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
@@ -26,6 +26,8 @@ interface TreeTableToolbarProps {
   /** Column visibility (table view only). */
   hiddenColumns?: readonly TreeHidableColumn[];
   onHiddenColumnsChange?: (next: TreeHidableColumn[]) => void;
+  /** Who else has the tree open. */
+  people?: ReactNode;
 }
 
 const DENSITY_OPTIONS: { value: TreeDensity; icon: typeof Rows2 }[] = [
@@ -47,6 +49,7 @@ export function TreeTableToolbar({
   onDensityChange,
   hiddenColumns,
   onHiddenColumnsChange,
+  people,
 }: TreeTableToolbarProps) {
   const t = useTranslations('tree.tableToolbar');
   const tDensity = useTranslations('tree.tableToolbar.density');
@@ -67,6 +70,7 @@ export function TreeTableToolbar({
         </div>
 
         <div className="flex items-center gap-1.5 flex-wrap justify-end">
+          {people}
           <TopologyToggle
             mode={topologyMode}
             onModeChange={onTopologyModeChange}

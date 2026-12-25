@@ -5,17 +5,21 @@ import { liveStream } from '@/lib/live/stream';
 
 type Message = { id?: string; event: string; data: Record<string, unknown> };
 
-/** Reads what has arrived so far, without waiting for more. */
-function open(familyId: string, { client = 'tab-a', cursor = null as string | null } = {}) {
+/** `read` returns everything that has arrived so far, without waiting for more. */
+function open(familyId: string, { client = 'tab-a', cursor = null as string | null, user = 'u1' } = {}) {
   const abort = new AbortController();
-  const reader = liveStream({ familyId, client, cursor, signal: abort.signal }).getReader();
+  const reader = liveStream({ familyId, user: { id: user, name: user.toUpperCase(), avatarUrl: null }, client, cursor, signal: abort.signal }).getReader();
   const decoder = new TextDecoder();
   let text = '';
   let ended = false;
+  // Kept between calls, or a read still waiting would swallow the next message.
+  let waiting: ReturnType<typeof reader.read> | null = null;
   const read = async (): Promise<Message[]> => {
     for (;;) {
-      const next = await Promise.race([reader.read(), new Promise<null>((r) => setImmediate(() => r(null)))]);
+      waiting ??= reader.read();
+      const next = await Promise.race([waiting, new Promise<null>((r) => setImmediate(() => r(null)))]);
       if (!next) break;
+      waiting = null;
       if (next.done) { ended = true; break; }
       text += decoder.decode(next.value);
     }
@@ -100,5 +104,16 @@ describe('live stream', () => {
     const got = await stuck.read();
     expect(stuck.ended()).toBe(true);
     expect(got.length).toBeLessThan(150);
+  });
+
+  it('says who else is here at once and whenever that changes, but not the same twice', async () => {
+    const people = (messages: Message[]) => messages.filter((m) => m.event === 'people').map((m) => (m.data as unknown as { name: string }[]).map((p) => p.name));
+    const anna = open('fam-8', { user: 'anna', client: 'a' });
+    expect(people(await anna.read())).toEqual([[]]);
+    const boris = open('fam-8', { user: 'boris', client: 'b' });
+    expect(people(await boris.read())).toEqual([['ANNA']]);
+    expect(people(await anna.read())).toEqual([[], ['BORIS']]);
+    open('fam-8', { user: 'boris', client: 'b2' });
+    expect(people(await anna.read())).toEqual([[], ['BORIS']]);
   });
 });

@@ -23,6 +23,31 @@ export const EVERYTHING: readonly LiveChange[] = [
   { kind: 'tree' }, { kind: 'layout' }, { kind: 'layouts' }, { kind: 'groups' },
 ];
 
+/** The fields of a person that open one at a time in the detail panel. */
+export const EDITABLE_FIELDS = ['birthDate', 'birthPlace', 'deathDate', 'deathPlace', 'notes'] as const;
+export type EditableFieldName = (typeof EDITABLE_FIELDS)[number];
+
+/** Where someone is on the tree page. */
+export interface Position {
+  /** The person they have open. */
+  personId: string | null;
+  /** The field of that person they are editing. */
+  field: EditableFieldName | null;
+}
+
+export const NOWHERE: Position = { personId: null, field: null };
+
+/** Someone else who has the family's tree open, as the `people` message lists them. */
+export interface OnlinePerson {
+  userId: string;
+  name: string;
+  avatarUrl: string | null;
+  /** 0, 1, 2 and so on; different for everyone here at the same time. */
+  color: number;
+  /** One entry for each of their tabs that has a person open. */
+  at: Position[];
+}
+
 /** Sent with a tab's own writes, so the server can mark them `own` for it. */
 export const LIVE_CLIENT_HEADER = 'x-live-client';
 

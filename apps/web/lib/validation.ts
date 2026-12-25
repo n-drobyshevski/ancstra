@@ -1,4 +1,5 @@
 import { z } from 'zod/v3';
+import { EDITABLE_FIELDS } from './live/protocol';
 
 export const createPersonSchema = z.object({
   givenName: z.string().min(1, 'Given name is required'),
@@ -131,3 +132,12 @@ export const patchLayoutSchema = z.object({
 );
 
 export type PatchLayoutData = z.infer<typeof patchLayoutSchema>;
+
+/** Longest name a tab may give itself on `/api/live`. */
+export const MAX_CLIENT_NAME = 64;
+
+export const presenceSchema = z.object({
+  client: z.string().min(1).max(MAX_CLIENT_NAME),
+  personId: z.string().min(1).max(64).nullable(),
+  field: z.enum(EDITABLE_FIELDS).nullable(),
+});

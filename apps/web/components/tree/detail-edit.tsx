@@ -8,7 +8,7 @@
  */
 
 import { formatGenealogicalDate } from '@ancstra/shared/date-display';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { useRouter } from 'next/navigation';
@@ -20,7 +20,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/lib/utils';
 import { Linkified } from '@/lib/linkify';
 import { SectionHeading, VitalRow, VitalSkeleton } from './detail-sections';
+import type { EditableFieldName } from '@/lib/live/protocol';
 import { ownWriteHeaders } from '@/lib/live/tab';
+import { useAnnounce, useVisitors } from './live-updates';
+import { FieldVisitors } from './presence-marks';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { personEditConflict, personFieldValues } from '@/lib/persons/edit-diff';
 import { SexControl, type Sex } from '@/components/persons/sex-control';
@@ -28,8 +31,6 @@ import { SexControl, type Sex } from '@/components/persons/sex-control';
 /* -------------------------------------------------------------------------- */
 /*  useInlineEdit                                                             */
 /* -------------------------------------------------------------------------- */
-
-type EditableFieldName = 'birthDate' | 'birthPlace' | 'deathDate' | 'deathPlace' | 'notes';
 
 interface InlineEditState {
   /** The person the open field belongs to. Selecting another person closes the field. */
@@ -70,6 +71,8 @@ export function useInlineEdit(personId: string, onSaved: () => void) {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
+
+  useAnnounce('field', state.editingField);
 
   const toggleEdit = useCallback(() => {
     setState((prev) => ({ ...prev, isEditMode: !prev.isEditMode, editingField: null, editValue: '', originalValue: '', conflict: false }));
@@ -292,6 +295,7 @@ export function DetailVitalInfo({
   const tFields = useTranslations('tree.detail.vital.fields');
   const tSex = useTranslations('persons.editor');
   const locale = useLocale();
+  const visitors = useVisitors(editState.forPerson);
 
   if (isLoading) return <VitalSkeleton />;
   if (!fullPerson) return null;
@@ -300,14 +304,23 @@ export function DetailVitalInfo({
   const showDeath = !fullPerson.isLiving || edit;
   const unknown = <span className="font-normal text-muted-foreground/70">{t('unknown')}</span>;
 
-  const date = (field: 'birthDate' | 'deathDate', v: string | null | undefined) =>
+  // An empty place has no line of its own unless someone is filling it in.
+  const withVisitors = (field: EditableFieldName, content: ReactNode) =>
+    visitors.some((v) => v.fields.includes(field))
+      ? <>{content}<FieldVisitors personId={fullPerson.id} field={field} /></>
+      : content;
+  const date = (field: 'birthDate' | 'deathDate', v: string | null | undefined) => withVisitors(
+    field,
     edit
       ? <EditableField field={field} value={v ?? ''} editState={editState} label={tFields(field)} placeholder={t('datePlaceholder')} />
-      : (v ? formatGenealogicalDate(v, locale) : unknown);
-  const place = (field: 'birthPlace' | 'deathPlace', v: string | null | undefined) =>
+      : (v ? formatGenealogicalDate(v, locale) : unknown),
+  );
+  const place = (field: 'birthPlace' | 'deathPlace', v: string | null | undefined) => withVisitors(
+    field,
     edit
       ? <EditableField field={field} value={v ?? ''} editState={editState} label={tFields(field)} />
-      : v;
+      : v,
+  );
 
   return (
     <section className="border-b px-4 py-4">
@@ -351,6 +364,7 @@ export function DetailNotes({
   const [showFull, setShowFull] = useState(false);
   const isEditing = editState.editingField === 'notes';
   const text = notes ?? '';
+  const beingEdited = useVisitors(editState.forPerson).some((v) => v.fields.includes('notes'));
 
   if (isLoading) {
     return (
@@ -361,7 +375,7 @@ export function DetailNotes({
     );
   }
 
-  if (!text && !editState.isEditMode) return null;
+  if (!text && !editState.isEditMode && !beingEdited) return null;
 
   const isLong = text.length > 240 || text.split('\n').length > 4;
 
@@ -410,6 +424,7 @@ export function DetailNotes({
           )}
         </>
       )}
+      <FieldVisitors personId={editState.forPerson} field="notes" />
     </section>
   );
 }

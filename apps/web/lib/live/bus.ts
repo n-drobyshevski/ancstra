@@ -6,6 +6,7 @@
  * That is how the app is hosted (one Railway replica). A second replica would
  * need a shared channel such as Redis pub/sub behind `publish`.
  */
+import { processWide } from './process-wide';
 import type { LiveChange } from './protocol';
 
 export interface Published {
@@ -29,17 +30,11 @@ interface Bus {
   shuttingDown: boolean;
 }
 
-// Next bundles pages and route handlers apart, each with its own copy of this
-// module, so the state hangs on globalThis.
-const KEY = Symbol.for('ancstra.live-bus');
-const holder = globalThis as unknown as { [KEY]?: Bus };
-
 function bus(): Bus {
-  if (!holder[KEY]) {
-    holder[KEY] = { epoch: crypto.randomUUID().slice(0, 8), families: new Map(), shuttingDown: false };
+  return processWide('live-bus', () => {
     process.once('SIGTERM', shutDown);
-  }
-  return holder[KEY];
+    return { epoch: crypto.randomUUID().slice(0, 8), families: new Map(), shuttingDown: false };
+  });
 }
 
 function family(familyId: string) {

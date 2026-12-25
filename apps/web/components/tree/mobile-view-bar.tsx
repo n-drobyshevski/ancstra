@@ -46,6 +46,8 @@ interface MobileViewBarProps {
   /** Person search (canvas view). Replaces the page title, which the
    *  bottom navigation already states. */
   search?: ReactNode;
+  /** Who else has the tree open. */
+  people?: ReactNode;
   /** Phones: which chart the canvas view shows. When given, the bar offers
    *  Tree / Fan / List from one current-view menu instead of Canvas / Table. */
   chart?: 'tree' | 'fan';
@@ -67,6 +69,7 @@ export function MobileViewBar({
   yearBounds,
   extraMenuItems,
   search,
+  people,
   chart,
   onSetChart,
 }: MobileViewBarProps) {
@@ -95,6 +98,8 @@ export function MobileViewBar({
   return (
     <div className="flex h-12 items-center gap-1.5 border-b bg-background px-2 shrink-0">
       {search ?? <span className="flex-1 truncate text-sm font-semibold px-1">{tMobile('title')}</span>}
+
+      {people}
 
       {onSetChart ? (
         <DropdownMenu>

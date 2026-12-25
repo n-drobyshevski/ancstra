@@ -3,18 +3,19 @@ import { act, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Node } from '@xyflow/react';
 import type { ReactNode } from 'react';
-import type { ReceivedChange } from '@/lib/live/protocol';
+import type { LiveEvents } from '@/lib/live/connection';
+import type { OnlinePerson, ReceivedChange } from '@/lib/live/protocol';
 
 let enabled = true;
 vi.mock('@/hooks/use-experimental-features', () => ({
   useExperimentalFeatures: () => ({ isEnabled: (key: string) => key === 'liveEditing' && enabled }),
 }));
-const connections: { say: (...changes: ReceivedChange[]) => void; stopped: boolean; cursor: string }[] = [];
+const connections: { say: (...changes: ReceivedChange[]) => void; people: (list: OnlinePerson[]) => void; stopped: boolean; cursor: string }[] = [];
 vi.mock('@/lib/live/connection', () => ({
   LiveConnection: class {
     entry;
-    constructor(cursor: string, onChanges: (c: readonly ReceivedChange[]) => void) {
-      this.entry = { cursor, stopped: false, say: (...changes: ReceivedChange[]) => act(() => onChanges(changes)) };
+    constructor(cursor: string, { onChanges, onPeople, onOpen }: LiveEvents) {
+      this.entry = { cursor, stopped: false, say: (...changes: ReceivedChange[]) => act(() => onChanges(changes)), people: (list: OnlinePerson[]) => act(() => { onOpen(); onPeople(list); }) };
     }
     start() { connections.push(this.entry); }
     stop() { this.entry.stopped = true; }

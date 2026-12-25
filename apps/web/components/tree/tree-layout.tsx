@@ -51,6 +51,8 @@ import { TreeActiveFilters } from './tree-active-filters';
 import { TreeSidebarClient } from './tree-sidebar-client';
 import { useSeeOnTree } from './use-see-on-tree';
 import { useLiveTree } from './use-live-tree';
+import { useAnnounce } from './live-updates';
+import { PeopleOnline } from './people-online';
 import { useSidebar } from '@/components/ui/sidebar';
 import {
   DropdownMenuItem,
@@ -203,6 +205,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
   const view = (searchParams.get('view') ?? 'canvas') as 'canvas' | 'table';
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [selectedPerson, setSelectedPerson] = useState<PersonListItem | null>(null);
+  useAnnounce('personId', selectedPerson?.id ?? null);
   // The selection holds a copy of the person from the tree as it was then.
   // Take the new one with every load, and close the panel when they are gone.
   const loadedByOthers = useLiveTree();
@@ -758,14 +761,17 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
                   doesn't move the page. */}
               <div className="flex h-[45px] shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-4">
                 <TreeViewToggle view={view} onSetView={setView} chart={chart} onSetChart={setChart} />
-                <TreeJumpSearch
-                  persons={viewData.treeData.persons}
-                  open={fanSearchOpen}
-                  onOpenChange={setFanSearchOpen}
-                  onJump={(id) => { setFanRootId(id); handleSelectPersonById(id); }}
-                  homePersonId={null}
-                  recentIds={[]}
-                />
+                <div className="flex items-center gap-1.5">
+                  <PeopleOnline persons={viewData.treeData.persons} onJump={(id) => { setFanRootId(id); handleSelectPersonById(id); }} />
+                  <TreeJumpSearch
+                    persons={viewData.treeData.persons}
+                    open={fanSearchOpen}
+                    onOpenChange={setFanSearchOpen}
+                    onJump={(id) => { setFanRootId(id); handleSelectPersonById(id); }}
+                    homePersonId={null}
+                    recentIds={[]}
+                  />
+                </div>
               </div>
               {fanRoot && (
                 <TreeFanChart
@@ -807,6 +813,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
         ) : (
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             <TreeTableToolbar
+              people={<PeopleOnline persons={accumulatedRows} onJump={handleSelectPersonById} />}
               view={view}
               onSetView={setView}
               onSetChart={setChart}
@@ -892,6 +899,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
           chart === 'fan' && isDesktop === null ? <TreeFanSkeleton /> : isDesktop === false && chart === 'fan' ? (
             <div className="flex min-h-0 flex-1 flex-col">
               <MobileViewBar
+                people={<PeopleOnline variant="mobile" persons={viewData.treeData.persons} onJump={(id) => { setFanRootId(id); handleSelectPersonById(id); }} />}
                 view={view}
                 onSetView={setView}
                 chart={chart}
@@ -955,6 +963,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
                     onHighlightStyleChange={handleSurnameHighlightStyleChange}
                     mobileToolbarSlot={(canvasActions) => (
                       <MobileViewBar
+                        people={<PeopleOnline variant="mobile" persons={viewData.treeData.persons} onJump={handleFocusNode} />}
                         view={view}
                         onSetView={setView}
                         chart={chart}
@@ -1005,6 +1014,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
         ) : (
           <div className="flex flex-col flex-1 min-w-0 overflow-hidden">
             <MobileViewBar
+              people={<PeopleOnline variant="mobile" persons={accumulatedRows} onJump={handleSelectPersonById} />}
               view={view}
               onSetView={setView}
               chart={chart}
