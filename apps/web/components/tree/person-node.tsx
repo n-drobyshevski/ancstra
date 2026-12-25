@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { lifespanParts } from '@/lib/tree/lifespan';
 import { PersonPortrait, usePortrait } from '@/components/photos/person-portrait';
+import { CardVisitors } from './presence-marks';
 import type { PersonNodeData } from './tree-utils';
 import {
   Tooltip,
@@ -253,6 +254,7 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
   return (
     <TooltipProvider delayDuration={300}>
       {handles}
+      <CardVisitors personId={id} />
       {isCompact ? (
         <div
           className={cn('h-[64px] w-[120px]', cardBase)}

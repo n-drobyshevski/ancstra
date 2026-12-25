@@ -14,7 +14,7 @@ const edges = [
 const canvas = dom(`
   <svg><g class="react-flow__edge" data-id="ab"></g></svg>
   <svg><g class="react-flow__edge" data-id="bc"></g></svg>
-  <div class="react-flow__node" data-id="a"><i class="react-flow__handle"></i><svg class="icon"></svg></div>
+  <div class="react-flow__node" data-id="a"><i class="react-flow__handle"></i><svg class="icon"></svg><b data-no-export></b></div>
   <div class="react-flow__node" data-id="c"></div>`);
 const el = (selector: string) => canvas.querySelector(selector)!;
 const line = (id: string) => el(`[data-id="${id}"].react-flow__edge`).parentElement!;
@@ -25,6 +25,11 @@ describe('createExportFilter', () => {
     expect(keep(el('[data-id="c"]'))).toBe(true);
     expect(keep(line('bc'))).toBe(true);
     expect(keep(el('.react-flow__handle'))).toBe(false);
+  });
+
+  it('leaves out marks of who else is on the page', () => {
+    expect(createExportFilter(null, edges)(el('[data-no-export]'))).toBe(false);
+    expect(createExportFilter(new Set(['a']), edges)(el('[data-no-export]'))).toBe(false);
   });
 
   it('for a selection keeps its cards and only the lines between them', () => {

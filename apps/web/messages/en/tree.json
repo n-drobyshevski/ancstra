@@ -270,7 +270,13 @@
       },
       "unknown": "Unknown",
       "datePlaceholder": "e.g. 12 Mar 1890, abt 1890",
-      "saveFailed": "Could not save the change"
+      "saveFailed": "Could not save the change",
+      "conflict": {
+        "changed": "{kind, select, cleared {This was cleared while you were editing.} other {This was changed to “{value}” while you were editing.}}",
+        "notSaved": "{kind, select, cleared {The field was not cleared.} other {“{mine}” was not saved.}}",
+        "keepMine": "Keep mine",
+        "useTheirs": "Use theirs"
+      }
     },
     "editableField": {
       "addPrefix": "Add {label}",
@@ -598,6 +604,20 @@
     "tree": "Tree",
     "fan": "Fan",
     "list": "List"
+  },
+  "live": {
+    "personGone": "{name} is no longer in the tree.",
+    "online": "{count, plural, one {# other person is here} other {# other people are here}}",
+    "onTree": "On this tree",
+    "viewingPerson": "Viewing {person}",
+    "editingPerson": "Editing {person}",
+    "cardOpen": "has this person open",
+    "cardEditing": "is editing this person",
+    "fieldEditing": "{count, plural, one {{names} is editing this} other {{names} are editing this}}"
+  },
+  "layout": {
+    "movesFailed": "Couldn’t save the moved cards. Move a card to try again.",
+    "deletedElsewhere": "Someone deleted this layout. New moves are no longer saved."
   },
   "autoLayout": {
     "done": "Tree rearranged",

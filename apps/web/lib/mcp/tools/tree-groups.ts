@@ -7,6 +7,7 @@ import { TREE_EDIT_SCOPE } from '../token-constants';
 import { runTool } from '../tool-kit';
 import { livingPersonIds, maskPersonsById } from '../privacy';
 import { familyArg, READ_ONLY } from './shared';
+import { groupsChanged } from '@/lib/live/changed';
 import {
   MAX_GROUP_NAME,
   MAX_PERSON_IDS,
@@ -139,6 +140,7 @@ export function registerTreeGroupTools(server: McpServer) {
       });
       try {
         const group = await createGroup(fam.db, parsed, caller.userId);
+        groupsChanged(fam.familyId);
         await logActivity(centralDb, {
           familyId: fam.familyId,
           userId: caller.userId,
@@ -183,6 +185,7 @@ export function registerTreeGroupTools(server: McpServer) {
       if (changed.length === 0) throw new McpToolError('Nothing to change: give at least one of name, colour, place_query, visible.');
       try {
         const group = await updateGroup(fam.db, input.group_id, patch);
+        groupsChanged(fam.familyId);
         await logActivity(centralDb, {
           familyId: fam.familyId,
           userId: caller.userId,
@@ -219,6 +222,7 @@ export function registerTreeGroupTools(server: McpServer) {
       if (!parsed.add?.length && !parsed.remove?.length) throw new McpToolError('Nothing to do: give add and/or remove.');
       try {
         const r = await setMembers(fam.db, input.group_id, parsed);
+        groupsChanged(fam.familyId);
         await logActivity(centralDb, {
           familyId: fam.familyId,
           userId: caller.userId,
@@ -249,6 +253,7 @@ export function registerTreeGroupTools(server: McpServer) {
       try {
         await getGroup(fam.db, input.group_id);
         const group = await deleteGroup(fam.db, input.group_id);
+        groupsChanged(fam.familyId);
         await logActivity(centralDb, {
           familyId: fam.familyId,
           userId: caller.userId,

@@ -23,6 +23,7 @@ const overridesPatchSchema = z.object({
   researchChat: z.boolean().nullable().optional(),
   historicalContext: z.boolean().nullable().optional(),
   claudeConnector: z.boolean().nullable().optional(),
+  liveEditing: z.boolean().nullable().optional(),
   // Preview area (not an experimental feature): default off, see
   // PREVIEW_FEATURE_KEYS. Shares the JSON column.
   research: z.boolean().nullable().optional(),

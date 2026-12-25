@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { treeLayouts } from '@ancstra/db';
 import { eq } from 'drizzle-orm';
-import { updateLayoutSchema } from '@/lib/validation';
+import { patchLayoutSchema, updateLayoutSchema } from '@/lib/validation';
+import { mergeLayout } from '@/lib/tree/merge-layout';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { layoutChanged, layoutListChanged } from '@/lib/live/changed';
 
 export async function GET(
   request: Request,
@@ -34,7 +35,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { familyDb } = await withAuth('person:edit', request);
+    const { ctx, familyDb } = await withAuth('person:edit', request);
 
     const { id } = await params;
     const body = await request.json();
@@ -74,9 +75,41 @@ export async function PUT(
       .where(eq(treeLayouts.id, id))
       .all();
 
-    revalidateTag('tree-layouts', { expire: 0 });
+    layoutListChanged(ctx.familyId, request);
+    if (data.layoutData !== undefined) layoutChanged(ctx.familyId, id, request);
 
     return NextResponse.json(updated);
+  } catch (error) {
+    return handleAuthError(error);
+  }
+}
+
+/** Merges moved cards, the fan or the card size into the layout; everything else in it stays. */
+export async function PATCH(
+  request: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { ctx, familyDb } = await withAuth('person:edit', request);
+
+    const { id } = await params;
+    const parsed = patchLayoutSchema.safeParse(await request.json());
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: 'Validation failed', issues: parsed.error.issues },
+        { status: 400 }
+      );
+    }
+
+    if (!(await mergeLayout(familyDb, id, parsed.data))) {
+      return NextResponse.json({ error: 'Not found' }, { status: 404 });
+    }
+
+    // Every open canvas fills in new people, so the one that sent this has to
+    // hear which place won. Other changes it already shows.
+    layoutChanged(ctx.familyId, id, parsed.data.mode === 'fill' ? undefined : request);
+
+    return NextResponse.json({ success: true });
   } catch (error) {
     return handleAuthError(error);
   }
@@ -87,7 +120,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { familyDb } = await withAuth('person:edit', request);
+    const { ctx, familyDb } = await withAuth('person:edit', request);
 
     const { id } = await params;
 
@@ -105,7 +138,7 @@ export async function DELETE(
       .where(eq(treeLayouts.id, id))
       .run();
 
-    revalidateTag('tree-layouts', { expire: 0 });
+    layoutListChanged(ctx.familyId, request);
 
     return NextResponse.json({ success: true });
   } catch (error) {

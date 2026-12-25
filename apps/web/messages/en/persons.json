@@ -426,6 +426,8 @@
         "deathPlacePlaceholder": "Manchester, England",
         "isLiving": "This person is living",
         "notesPlaceholder": "Life details, where facts came from…",
+        "conflict": "{kind, select, cleared {This was cleared while you were editing. Save again to keep yours.} other {This was changed to “{value}” while you were editing. Save again to keep yours.}}",
+        "conflictToast": "Not saved yet. Check the marked fields.",
         "save": "Save",
         "saving": "Saving…",
         "cancel": "Cancel",

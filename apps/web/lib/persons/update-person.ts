@@ -11,6 +11,11 @@
  * call stops if no row matched, so a stale write changes nothing at all. The
  * version is bumped on every edit, with or without an expected version.
  *
+ * People editing in the app send `base` instead: the value each field had when
+ * they started. Only a field whose stored value has changed since then is a
+ * conflict, so two people can edit different fields of one person. It also
+ * notices edits that don't bump the version, such as an event's own dialog.
+ *
  * It returns the rows as they were before (for a change batch) and the names of
  * the fields that really changed. It does not refresh `person_summary` or caches
  * and does not log: those belong after the transaction.
@@ -31,6 +36,9 @@ export interface PersonUpdateFields {
   deathPlace?: string;
 }
 
+/** What the edited fields held when the editor opened them; null and '' both mean empty. */
+export type PersonUpdateBase = { [K in keyof PersonUpdateFields]?: PersonUpdateFields[K] | null };
+
 export type PersonRow = Record<string, unknown>;
 
 export interface PersonUpdateBefore {
@@ -43,7 +51,8 @@ export interface PersonUpdateBefore {
 
 export type PersonUpdateResult =
   | { status: 'not_found' }
-  | { status: 'conflict' }
+  /** `fields` names the fields that differ from `base`; empty for a stale version. */
+  | { status: 'conflict'; fields: Array<keyof PersonUpdateFields> }
   | { status: 'unchanged' }
   | { status: 'ok'; before: PersonUpdateBefore; changed: string[]; version: number; now: string };
 
@@ -73,23 +82,51 @@ function nextDateColumns(incoming: string | undefined, row: PersonRow | undefine
   return dateFieldsFromText(incoming);
 }
 
+/** Fields being edited whose stored value is neither what the editor started from nor what they typed. */
+function changedSince(
+  base: PersonUpdateBase,
+  data: PersonUpdateFields,
+  stored: Record<keyof PersonUpdateFields, unknown>,
+): Array<keyof PersonUpdateFields> {
+  const norm = (v: unknown) => (typeof v === 'string' ? nextText(v, null) : v ?? null);
+  return (Object.keys(stored) as Array<keyof PersonUpdateFields>).filter((f) =>
+    data[f] !== undefined && base[f] !== undefined &&
+    norm(stored[f]) !== norm(base[f]) && norm(stored[f]) !== norm(data[f]));
+}
+
 const same = (a: string | null | undefined, b: string | null | undefined) => (a ?? null) === (b ?? null);
 
 export async function applyPersonUpdate(
   tx: FamilyDatabase,
   id: string,
   data: PersonUpdateFields,
-  opts: { expectedVersion?: number; now?: string; skipIfUnchanged?: boolean } = {},
+  opts: { expectedVersion?: number; base?: PersonUpdateBase; now?: string; skipIfUnchanged?: boolean } = {},
 ): Promise<PersonUpdateResult> {
   const now = opts.now ?? new Date().toISOString();
 
   const [person] = await tx.all<PersonRow>(sql`SELECT * FROM persons WHERE id = ${id} AND deleted_at IS NULL`);
   if (!person) return { status: 'not_found' };
   const [name] = await tx.all<PersonRow>(sql`SELECT * FROM person_names WHERE person_id = ${id} AND is_primary = 1 LIMIT 1`);
+  // The event the person's page shows (see assemblePersonDetail): the earliest dated one.
   const rowsOf = (type: 'birth' | 'death') =>
-    tx.all<PersonRow>(sql`SELECT * FROM events WHERE person_id = ${id} AND event_type = ${type} ORDER BY rowid LIMIT 1`);
+    tx.all<PersonRow>(sql`SELECT * FROM events WHERE person_id = ${id} AND event_type = ${type} ORDER BY date_sort ASC NULLS LAST, rowid LIMIT 1`);
   const [birth] = await rowsOf('birth');
   const [death] = await rowsOf('death');
+
+  if (opts.base) {
+    const fields = changedSince(opts.base, data, {
+      givenName: name?.given_name,
+      surname: name?.surname,
+      sex: person.sex,
+      isLiving: Boolean(person.is_living),
+      birthDate: birth?.date_original,
+      birthPlace: birth?.place_text,
+      deathDate: death?.date_original,
+      deathPlace: death?.place_text,
+      notes: person.notes,
+    });
+    if (fields.length > 0) return { status: 'conflict', fields };
+  }
 
   // What would really change.
   const changed: string[] = [];
@@ -122,7 +159,7 @@ export async function applyPersonUpdate(
     .run();
   // better-sqlite3 reports `changes`, libsql `rowsAffected`.
   const rowsChanged = (lock as unknown as Record<string, number>).changes ?? lock.rowsAffected ?? 0;
-  if (rowsChanged === 0) return { status: 'conflict' };
+  if (rowsChanged === 0) return { status: 'conflict', fields: [] };
 
   // 2. Primary name.
   if (name && (data.givenName !== undefined || data.surname !== undefined)) {

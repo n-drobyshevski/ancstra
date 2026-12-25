@@ -1,15 +1,15 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { treeLayouts } from '@ancstra/db';
 import { eq } from 'drizzle-orm';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { layoutListChanged } from '@/lib/live/changed';
 
 export async function PUT(
   request: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { familyDb } = await withAuth('person:edit', request);
+    const { ctx, familyDb } = await withAuth('person:edit', request);
 
     const { id } = await params;
 
@@ -35,7 +35,7 @@ export async function PUT(
         .run();
     });
 
-    revalidateTag('tree-layouts', { expire: 0 });
+    layoutListChanged(ctx.familyId, request);
 
     return NextResponse.json({ success: true });
   } catch (error) {

@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import {
   families,
   children,
@@ -11,6 +10,7 @@ import {
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { updateFamilySchema } from '@/lib/validation';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 
 async function getPersonListItemsBatch(
   db: FamilyDatabase,
@@ -102,7 +102,7 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
-    const { familyDb } = await withAuth('family:edit', request);
+    const { ctx, familyDb } = await withAuth('family:edit', request);
 
     const { id } = await params;
     const body = await request.json();
@@ -146,8 +146,7 @@ export async function PUT(
     }
 
     const [updated] = await familyDb.select().from(families).where(eq(families.id, id)).all();
-    revalidateTag('tree-data', { expire: 0 });
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     return NextResponse.json(updated);
   } catch (error) {
     return handleAuthError(error);
@@ -159,7 +158,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> },
 ) {
   try {
-    const { familyDb } = await withAuth('family:delete', request);
+    const { ctx, familyDb } = await withAuth('family:delete', request);
 
     const { id } = await params;
 
@@ -212,8 +211,7 @@ export async function DELETE(
 
     if (existing.partner1Id) await refreshSummary(familyDb, existing.partner1Id);
     if (existing.partner2Id) await refreshSummary(familyDb, existing.partner2Id);
-    revalidateTag('tree-data', { expire: 0 });
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     return NextResponse.json({ success: true });
   } catch (error) {
     return handleAuthError(error);

@@ -29,6 +29,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { ParentSiblingsField, useParentSiblings } from '@/components/parent-siblings-field';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ownWriteHeaders } from '@/lib/live/tab';
 import {
   Dialog,
   DialogContent,
@@ -186,7 +187,7 @@ export function PersonLinkDialog({
       } else if (relationType === 'sibling') {
         const res = await fetch(`/api/persons/${personId}/siblings`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
           body: JSON.stringify({ siblingId: selected.id }),
         });
         if (!res.ok) {

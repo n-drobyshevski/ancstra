@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { persons, withFamilyTransaction } from '@ancstra/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 import { TooManyParentsError } from '@/lib/queries';
 import { applyParentLinks, linkParent, ParentCycleError, type ParentLink } from '@/lib/family/link-parent';
 import { z } from 'zod/v3';
@@ -74,8 +74,7 @@ export async function POST(request: Request) {
     const { familyId, movedFromFamilyId } = links[0]!.result;
     await applyParentLinks(familyDb, parentId, links);
 
-    revalidateTag('tree-data', { expire: 0 });
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     await logAndInvalidate(centralDb, ctx, {
       action: 'relationship_added',
       entityType: 'family',

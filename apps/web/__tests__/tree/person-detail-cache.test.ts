@@ -240,6 +240,31 @@ describe('personDetailCache', () => {
     expect(listener).toHaveBeenCalledTimes(1);
   });
 
+  it.each([['shown before', true], ['still loading', false]])(
+    'invalidateAll drops the answer of a request already under way (%s)',
+    async (_name, shownBefore) => {
+      const versionOf = (notes: string) => ({ detail: { ...makeDetail('a'), notes }, citationCount: 0 });
+      if (shownBefore) {
+        mockQuery.mockResolvedValueOnce(versionOf('first'));
+        await personDetailCache.prefetch('a');
+        personDetailCache.invalidateAll();
+      }
+      const unsub = personDetailCache.subscribe('a', () => {
+        if (personDetailCache.read('a')?.isStale) void personDetailCache.prefetch('a');
+      });
+      let answerOld!: (v: ReturnType<typeof versionOf>) => void;
+      mockQuery.mockImplementationOnce(() => new Promise((r) => { answerOld = r; }));
+      const old = personDetailCache.prefetch('a');
+      mockQuery.mockResolvedValueOnce(versionOf('new'));
+      personDetailCache.invalidateAll();
+      answerOld(versionOf('old'));
+      await old;
+      await vi.advanceTimersByTimeAsync(0);
+      expect(personDetailCache.read('a')).toMatchObject({ isStale: false, entry: { data: { notes: 'new' } } });
+      unsub();
+    },
+  );
+
   it('invalidate during in-flight prefetch prevents stale data from clobbering fresh data', async () => {
     let resolveStale!: (v: { detail: PersonDetail; citationCount: number }) => void;
     mockQuery.mockImplementationOnce(
@@ -260,5 +285,29 @@ describe('personDetailCache', () => {
     await stalePromise;
 
     expect(personDetailCache.read('a')?.entry.citationCount).toBe(99);
+  });
+
+  it('put shows a saved person at once and drops an older request under way', async () => {
+    mockQuery.mockResolvedValueOnce({ detail: makeDetail('a'), citationCount: 3 });
+    await personDetailCache.prefetch('a');
+    personDetailCache.invalidateAll();
+    let resolveQuery!: (v: { detail: PersonDetail; citationCount: number }) => void;
+    mockQuery.mockImplementation(() => new Promise((res) => { resolveQuery = res; }));
+    const older = personDetailCache.prefetch('a');
+
+    const listener = vi.fn();
+    personDetailCache.subscribe('a', listener);
+    personDetailCache.put('a', { ...makeDetail('a'), notes: 'saved' });
+    expect(listener).toHaveBeenCalledTimes(1);
+    expect(personDetailCache.read('a')).toMatchObject({ entry: { data: { notes: 'saved' }, citationCount: 3 }, isStale: false });
+
+    resolveQuery({ detail: makeDetail('a'), citationCount: 3 });
+    await older;
+    expect(personDetailCache.read('a')?.entry.data?.notes).toBe('saved');
+  });
+
+  it('put marks a person stale when the citation count is unknown', () => {
+    personDetailCache.put('b', makeDetail('b'));
+    expect(personDetailCache.read('b')?.isStale).toBe(true);
   });
 });

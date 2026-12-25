@@ -9,6 +9,8 @@ import { Pencil, Heart, Users, Link2, Trash2, Plus, UserPlus, ChevronRight } fro
 import type { PersonDetail, PersonListItem } from '@ancstra/shared';
 import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { Linkified } from '@/lib/linkify';
+import { personDetailCache } from '@/lib/tree/person-detail-cache';
+import { personEditBody, personEditConflict, personFieldValues, type PersonField, type PersonFieldValues } from '@/lib/persons/edit-diff';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -37,7 +39,7 @@ import { cn } from '@/lib/utils';
 import { PersonPreviewPanel } from './person-preview-panel';
 import { ResearchLinksPanel } from '../research-links-panel';
 import { personLinkContext } from '@/lib/research/link-context';
-import { SexControl, type Sex } from '@/components/persons/sex-control';
+import { SexControl } from '@/components/persons/sex-control';
 import { PersonPhotosCard } from '@/components/photos/person-photos';
 
 interface RecordTabProps {
@@ -69,16 +71,6 @@ export function RecordTab({ person }: RecordTabProps) {
   const tDetail = useTranslations('persons.detail');
 
   const [editing, setEditing] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [givenName, setGivenName] = useState(person.givenName);
-  const [surname, setSurname] = useState(person.surname);
-  const [birthDate, setBirthDate] = useState(person.birthDate ?? '');
-  const [birthPlace, setBirthPlace] = useState(person.birthPlace ?? '');
-  const [deathDate, setDeathDate] = useState(person.deathDate ?? '');
-  const [deathPlace, setDeathPlace] = useState(person.deathPlace ?? '');
-  const [isLiving, setIsLiving] = useState(person.isLiving);
-  const [sex, setSex] = useState<Sex>(person.sex as Sex);
-  const [notes, setNotes] = useState(person.notes ?? '');
   const [deleting, setDeleting] = useState(false);
   const [linkDialog, setLinkDialog] = useState<{
     open: boolean;
@@ -97,35 +89,6 @@ export function RecordTab({ person }: RecordTabProps) {
   const openCreateDialog = useCallback((relation: RelationType) => {
     setCreateDialog({ open: true, relation });
   }, []);
-
-  const handleSaveVitals = useCallback(async () => {
-    setSaving(true);
-    try {
-      const res = await fetch(`/api/persons/${person.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          givenName,
-          surname,
-          sex,
-          birthDate: birthDate || undefined,
-          birthPlace: birthPlace || undefined,
-          deathDate: deathDate || undefined,
-          deathPlace: deathPlace || undefined,
-          isLiving,
-          notes: notes || undefined,
-        }),
-      });
-      if (!res.ok) throw new Error('Save failed');
-      toast.success(t('saved'));
-      setEditing(false);
-      router.refresh();
-    } catch {
-      toast.error(t('saveFailed'));
-    } finally {
-      setSaving(false);
-    }
-  }, [person.id, givenName, surname, sex, birthDate, birthPlace, deathDate, deathPlace, isLiving, notes, router, t]);
 
   const handleDelete = useCallback(async () => {
     setDeleting(true);
@@ -165,29 +128,7 @@ export function RecordTab({ person }: RecordTabProps) {
         </CardHeader>
         <CardContent className="px-4 md:px-6">
           {editing ? (
-            <VitalsForm
-              givenName={givenName}
-              surname={surname}
-              sex={sex}
-              birthDate={birthDate}
-              birthPlace={birthPlace}
-              deathDate={deathDate}
-              deathPlace={deathPlace}
-              isLiving={isLiving}
-              notes={notes}
-              saving={saving}
-              onGivenNameChange={setGivenName}
-              onSurnameChange={setSurname}
-              onSexChange={setSex}
-              onBirthDateChange={setBirthDate}
-              onBirthPlaceChange={setBirthPlace}
-              onDeathDateChange={setDeathDate}
-              onDeathPlaceChange={setDeathPlace}
-              onIsLivingChange={setIsLiving}
-              onNotesChange={setNotes}
-              onSave={handleSaveVitals}
-              onCancel={() => setEditing(false)}
-            />
+            <VitalsForm person={person} onClose={() => setEditing(false)} />
           ) : (
             <VitalsView person={person} />
           )}
@@ -372,52 +313,105 @@ function VitalRow({ label, children }: { label: string; children: React.ReactNod
 
 /* ── Vitals Form ── */
 
-function VitalsForm({
-  givenName, surname, sex, birthDate, birthPlace, deathDate, deathPlace, isLiving, notes, saving,
-  onGivenNameChange, onSurnameChange, onSexChange, onBirthDateChange, onBirthPlaceChange,
-  onDeathDateChange, onDeathPlaceChange, onIsLivingChange, onNotesChange,
-  onSave, onCancel,
-}: {
-  givenName: string; surname: string; sex: Sex; birthDate: string; birthPlace: string;
-  deathDate: string; deathPlace: string; isLiving: boolean; notes: string; saving: boolean;
-  onGivenNameChange: (v: string) => void; onSurnameChange: (v: string) => void;
-  onSexChange: (v: Sex) => void;
-  onBirthDateChange: (v: string) => void; onBirthPlaceChange: (v: string) => void;
-  onDeathDateChange: (v: string) => void; onDeathPlaceChange: (v: string) => void;
-  onIsLivingChange: (v: boolean) => void; onNotesChange: (v: string) => void;
-  onSave: () => void; onCancel: () => void;
-}) {
+/** Mounted while editing, so it starts from the values shown at that moment. */
+function VitalsForm({ person, onClose }: { person: PersonDetail; onClose: () => void }) {
   const t = useTranslations('persons.detail.record.form');
+  const tRecord = useTranslations('persons.detail.record');
+  const router = useRouter();
+  const [saving, setSaving] = useState(false);
+  const [initial, setInitial] = useState(() => personFieldValues(person));
+  const [values, setValues] = useState(initial);
+  // Fields someone else changed meanwhile. `initial` then holds their value,
+  // so saving again confirms this user's.
+  const [conflicts, setConflicts] = useState<PersonField[]>([]);
+
+  const set = <F extends PersonField>(field: F, value: PersonFieldValues[F]) =>
+    setValues((prev) => ({ ...prev, [field]: value }));
+
+  const save = async () => {
+    const body = personEditBody(initial, values);
+    if (!body) {
+      onClose();
+      // Agreeing with the other person's value leaves nothing to save, but the page still shows the old one.
+      if (conflicts.length > 0) router.refresh();
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await fetch(`/api/persons/${person.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const conflict = personEditConflict(res.status, await res.json().catch(() => null));
+      if (conflict) {
+        const theirs = personFieldValues(conflict.current);
+        setInitial((prev) => ({ ...prev, ...Object.fromEntries(conflict.fields.map((f) => [f, theirs[f]])) }));
+        setConflicts(conflict.fields);
+        toast.error(t('conflictToast'));
+        document.getElementById(conflict.fields[0])?.focus();
+        return;
+      }
+      if (!res.ok) throw new Error('Save failed');
+      personDetailCache.invalidate(person.id);
+      toast.success(tRecord('saved'));
+      onClose();
+      router.refresh();
+    } catch {
+      toast.error(tRecord('saveFailed'));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const cancel = () => {
+    onClose();
+    if (conflicts.length > 0) router.refresh();
+  };
+
+  const conflictNote = (field: PersonField) => {
+    if (!conflicts.includes(field)) return null;
+    const theirs = initial[field];
+    const value =
+      field === 'sex' ? tRecord(`sexValues.${initial.sex}`)
+      : field === 'isLiving' ? tRecord(theirs ? 'living' : 'deceased', { sex: initial.sex })
+      : String(theirs);
+    return (
+      <p id={`${field}-conflict`} className="whitespace-pre-wrap break-words text-xs text-destructive">
+        {t('conflict', { kind: value ? 'other' : 'cleared', value })}
+      </p>
+    );
+  };
+  const conflictProps = (field: PersonField) =>
+    conflicts.includes(field) ? { 'aria-invalid': true, 'aria-describedby': `${field}-conflict` } : {};
+
+  const textField = (field: 'givenName' | 'surname' | 'birthDate' | 'birthPlace' | 'deathDate' | 'deathPlace', label: string, placeholder?: string) => (
+    <div className="space-y-1.5">
+      <Label htmlFor={field} className="text-xs">{label}</Label>
+      <Input id={field} value={values[field]} onChange={(e) => set(field, e.target.value)} placeholder={placeholder} {...conflictProps(field)} />
+      {conflictNote(field)}
+    </div>
+  );
+
   return (
     <div className="space-y-5 [&_input]:h-11 md:[&_input]:h-9">
       {/* Name */}
       <fieldset className="space-y-3">
         <legend className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('name')}</legend>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="givenName" className="text-xs">{t('givenName')}</Label>
-            <Input id="givenName" value={givenName} onChange={(e) => onGivenNameChange(e.target.value)} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="surname" className="text-xs">{t('surname')}</Label>
-            <Input id="surname" value={surname} onChange={(e) => onSurnameChange(e.target.value)} />
-          </div>
+          {textField('givenName', t('givenName'))}
+          {textField('surname', t('surname'))}
         </div>
-        <SexControl value={sex} onChange={onSexChange} />
+        <SexControl value={values.sex} onChange={(v) => set('sex', v)} />
+        {conflictNote('sex')}
       </fieldset>
 
       {/* Birth */}
       <fieldset className="space-y-3">
         <legend className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('birth')}</legend>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="birthDate" className="text-xs">{t('date')}</Label>
-            <Input id="birthDate" value={birthDate} onChange={(e) => onBirthDateChange(e.target.value)} placeholder={t('birthDatePlaceholder')} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="birthPlace" className="text-xs">{t('place')}</Label>
-            <Input id="birthPlace" value={birthPlace} onChange={(e) => onBirthPlaceChange(e.target.value)} placeholder={t('birthPlacePlaceholder')} />
-          </div>
+          {textField('birthDate', t('date'), t('birthDatePlaceholder'))}
+          {textField('birthPlace', t('place'), t('birthPlacePlaceholder'))}
         </div>
       </fieldset>
 
@@ -425,35 +419,33 @@ function VitalsForm({
       <fieldset className="space-y-3">
         <legend className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('death')}</legend>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="space-y-1.5">
-            <Label htmlFor="deathDate" className="text-xs">{t('date')}</Label>
-            <Input id="deathDate" value={deathDate} onChange={(e) => onDeathDateChange(e.target.value)} placeholder={t('deathDatePlaceholder')} />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="deathPlace" className="text-xs">{t('place')}</Label>
-            <Input id="deathPlace" value={deathPlace} onChange={(e) => onDeathPlaceChange(e.target.value)} placeholder={t('deathPlacePlaceholder')} />
-          </div>
+          {textField('deathDate', t('date'), t('deathDatePlaceholder'))}
+          {textField('deathPlace', t('place'), t('deathPlacePlaceholder'))}
         </div>
       </fieldset>
 
       {/* Status + Notes */}
       <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Switch id="isLiving" checked={isLiving} onCheckedChange={onIsLivingChange} />
-          <Label htmlFor="isLiving" className="text-xs">{t('isLiving')}</Label>
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-2">
+            <Switch id="isLiving" checked={values.isLiving} onCheckedChange={(v) => set('isLiving', v)} {...conflictProps('isLiving')} />
+            <Label htmlFor="isLiving" className="text-xs">{t('isLiving')}</Label>
+          </div>
+          {conflictNote('isLiving')}
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="notes" className="text-xs">{t('notes')}</Label>
-          <Textarea id="notes" value={notes} onChange={(e) => onNotesChange(e.target.value)} rows={3} placeholder={t('notesPlaceholder')} />
+          <Textarea id="notes" value={values.notes} onChange={(e) => set('notes', e.target.value)} rows={3} placeholder={t('notesPlaceholder')} {...conflictProps('notes')} />
+          {conflictNote('notes')}
         </div>
       </div>
 
       {/* Actions */}
       <div className="flex gap-2 pt-1">
-        <Button size="sm" className="h-11 flex-1 md:h-8 md:flex-none" onClick={onSave} disabled={saving}>
+        <Button size="sm" className="h-11 flex-1 md:h-8 md:flex-none" onClick={() => void save()} disabled={saving}>
           {saving ? t('saving') : t('save')}
         </Button>
-        <Button variant="ghost" size="sm" className="h-11 flex-1 md:h-8 md:flex-none" onClick={onCancel}>
+        <Button variant="ghost" size="sm" className="h-11 flex-1 md:h-8 md:flex-none" onClick={cancel}>
           {t('cancel')}
         </Button>
       </div>

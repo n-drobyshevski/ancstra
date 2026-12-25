@@ -105,4 +105,82 @@ describe('PUT /api/persons/[id]', () => {
     expect((await put('p1', { notes: 'x' })).status).toBe(404);
     expect((await put('p1', {})).status).toBe(400);
   });
+
+  describe('with `base`, the values the editor started from', () => {
+    it('refuses a field someone else changed meanwhile, names it, and writes nothing', async () => {
+      await put('p1', { birthDate: '1851', base: { birthDate: '1850' } });
+      const res = await put('p1', { birthDate: '1852', notes: 'mine', base: { birthDate: '1850', notes: 'old note' } });
+      expect(res.status).toBe(409);
+      const body = await res.json();
+      expect(body).toMatchObject({ error: 'Conflict', fields: ['birthDate'] });
+      expect(body.current).toMatchObject({ id: 'p1', birthDate: '1851', notes: 'old note', version: 2 });
+      expect((await events('p1'))[0].date_original).toBe('1851');
+      const [row] = await db.all<{ notes: string; version: number }>(sql`SELECT notes, version FROM persons WHERE id = 'p1'`);
+      expect(row).toMatchObject({ notes: 'old note', version: 2 });
+    });
+
+    it('accepts edits of different fields made from the same starting point', async () => {
+      const [a, b] = await Promise.all([
+        put('p1', { birthDate: '1851', base: { birthDate: '1850' } }),
+        put('p1', { notes: 'from the other browser', base: { notes: 'old note' } }),
+      ]);
+      expect([a.status, b.status]).toEqual([200, 200]);
+      expect((await events('p1'))[0].date_original).toBe('1851');
+      const [row] = await db.all<{ notes: string }>(sql`SELECT notes FROM persons WHERE id = 'p1'`);
+      expect(row.notes).toBe('from the other browser');
+    });
+
+    it('lets only one of two simultaneous edits of the same field through', async () => {
+      const statuses = (await Promise.all([
+        put('p1', { notes: 'one', base: { notes: 'old note' } }),
+        put('p1', { notes: 'two', base: { notes: 'old note' } }),
+      ])).map((r) => r.status).sort();
+      expect(statuses).toEqual([200, 409]);
+    });
+
+    it('notices an event edited elsewhere, which does not bump the version', async () => {
+      await db.run(sql`UPDATE events SET place_text = 'Newtown' WHERE id = 'e1'`);
+      const res = await put('p1', { birthPlace: 'Mine', base: { birthPlace: 'Oldtown' } });
+      expect(res.status).toBe(409);
+      expect((await res.json()).fields).toEqual(['birthPlace']);
+    });
+
+    it('treats empty, missing and padded values as the same starting point', async () => {
+      expect((await put('p1', { deathDate: '1910', base: { deathDate: '' } })).status).toBe(200);
+      expect((await put('p1', { deathPlace: 'X', base: { deathPlace: null } })).status).toBe(200);
+      expect((await put('p1', { birthPlace: 'Y', base: { birthPlace: ' Oldtown ' } })).status).toBe(200);
+    });
+
+    it('is no conflict when both people typed the same value', async () => {
+      await put('p1', { notes: 'same', base: { notes: 'old note' } });
+      expect((await put('p1', { notes: 'same', base: { notes: 'old note' } })).status).toBe(200);
+    });
+
+    it('checks names, sex and the living flag too', async () => {
+      const res = await put('p1', {
+        givenName: 'A', surname: 'B', sex: 'F', isLiving: true,
+        base: { givenName: 'Other', surname: 'Other', sex: 'U', isLiving: true },
+      });
+      expect((await res.json()).fields).toEqual(['givenName', 'surname', 'sex', 'isLiving']);
+      const ok = await put('p1', {
+        givenName: 'A', surname: 'B', sex: 'F', isLiving: true,
+        base: { givenName: 'Piotr', surname: 'Testowski', sex: 'M', isLiving: false },
+      });
+      expect(ok.status).toBe(200);
+    });
+
+    it('needs something to change besides `base`', async () => {
+      expect((await put('p1', { base: { notes: 'old note' } })).status).toBe(400);
+    });
+  });
+
+  it('edits the birth event the page shows when a person has two', async () => {
+    // The detail view shows the earliest dated one; this row was added later.
+    await db.run(sql`INSERT INTO events (id, event_type, date_original, date_sort, person_id, created_at, updated_at) VALUES ('e0', 'birth', '1849', 18490101, 'p1', ${NOW}, ${NOW})`);
+    const res = await put('p1', { birthDate: '1848', base: { birthDate: '1849' } });
+    expect(res.status).toBe(200);
+    expect((await res.json()).birthDate).toBe('1848');
+    const rows = await db.all<{ id: string; date_original: string }>(sql`SELECT id, date_original FROM events ORDER BY id`);
+    expect(rows).toEqual([{ id: 'e0', date_original: '1848' }, { id: 'e1', date_original: '1850' }]);
+  });
 });

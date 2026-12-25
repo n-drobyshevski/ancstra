@@ -1,10 +1,9 @@
 /**
- * Persistent storage for the user's preferred node style ("wide" / "compact").
+ * The card size ("wide" / "compact") this browser used last.
  *
- * The preference is decoupled from the saved tree layout: changing style is a
- * pure UI choice that should survive navigation and reloads independent of
- * whether the user has dragged any nodes. Layouts continue to store positions;
- * style is a per-browser user preference held in localStorage.
+ * A saved tree layout keeps its own card size, because its positions are
+ * spaced for it and the whole family opens the same layout. This stored value
+ * is the fallback for layouts without one, and for trees with no layout yet.
  *
  * Reads are SSR-safe and tolerate a missing or sandboxed localStorage.
  */

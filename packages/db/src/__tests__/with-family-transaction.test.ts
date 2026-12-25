@@ -7,7 +7,7 @@ import { drizzle as drizzleBetterSqlite } from 'drizzle-orm/better-sqlite3';
 import Database from 'better-sqlite3';
 import { createClient } from '@libsql/client';
 import { drizzle as drizzleLibsql } from 'drizzle-orm/libsql';
-import { withFamilyTransaction } from '../transaction';
+import { retryWhileBusy, withFamilyTransaction } from '../transaction';
 import { wrapWithSlowQueryLogger } from '../perf/slow-query-logger';
 import type { FamilyDatabase } from '../index';
 
@@ -197,5 +197,65 @@ describe('why the helper does not use the other mechanisms', () => {
     await db.run(sql`ROLLBACK`);
     expect(await count(db)).toBe(0);
     client.close();
+  });
+});
+
+describe.each([
+  ['plain client', (c: ReturnType<typeof createClient>) => c],
+  ['behind the slow-query Proxy', wrapWithSlowQueryLogger],
+])('two writers at the same moment (%s)', (_name, wrap) => {
+  const open = async () => {
+    const url = `file:${path.join(tmpDir, `busy${fileCounter++}.db`)}`;
+    const client = wrap(createClient({ url }));
+    const db = drizzleLibsql({ client }) as unknown as FamilyDatabase;
+    await db.run(sql`CREATE TABLE t (id INTEGER PRIMARY KEY, n INTEGER NOT NULL)`);
+    await db.run(sql`INSERT INTO t VALUES (1, 0)`);
+    // Read through another connection: only committed values count.
+    const committed = async () => {
+      const other = createClient({ url });
+      const { rows } = await other.execute('SELECT n FROM t');
+      other.close();
+      return rows[0].n;
+    };
+    return { db, committed, close: () => client.close() };
+  };
+  const pause = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+  it('runs overlapping transactions one after the other', async () => {
+    const { db, committed, close } = await open();
+    const increment = () => withFamilyTransaction(db, async (tx) => {
+      const [row] = await tx.all<{ n: number }>(sql`SELECT n FROM t WHERE id = 1`);
+      await pause();
+      await tx.run(sql`UPDATE t SET n = ${row.n + 1} WHERE id = 1`);
+    });
+    await Promise.all([increment(), increment(), increment(), increment()]);
+    expect(await committed()).toBe(4);
+    close();
+  });
+
+  it('lets a single statement wait for a transaction', async () => {
+    const { db, committed, close } = await open();
+    const slow = withFamilyTransaction(db, async (tx) => {
+      await tx.run(sql`UPDATE t SET n = 10 WHERE id = 1`);
+      await pause();
+    });
+    await retryWhileBusy(db, () => db.run(sql`UPDATE t SET n = n + 1 WHERE id = 1`));
+    await slow;
+    expect(await committed()).toBe(11);
+    await db.run(sql`UPDATE t SET n = 12 WHERE id = 1`);
+    expect(await committed()).toBe(12);
+    close();
+  });
+
+  it('never repeats a transaction body, and passes other errors on at once', async () => {
+    const { db, close } = await open();
+    let runs = 0;
+    const busy = Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' });
+    await expect(withFamilyTransaction(db, async () => { runs++; throw busy; })).rejects.toBe(busy);
+    expect(runs).toBe(1);
+    let calls = 0;
+    await expect(retryWhileBusy(db, async () => { calls++; throw new Error('no such table'); })).rejects.toThrow('no such table');
+    expect(calls).toBe(1);
+    close();
   });
 });

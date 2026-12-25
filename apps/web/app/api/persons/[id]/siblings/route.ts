@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { z } from 'zod/v3';
 import { persons, addChildToFamily, refreshRelatedSummaries } from '@ancstra/db';
 import { and, eq, isNull } from 'drizzle-orm';
 import { addSibling, getPersonListItemsBatch } from '@/lib/queries';
 import { findSiblingGroup } from '@/lib/family/link-parent';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 
 const addSiblingSchema = z.object({
   siblingId: z.string().min(1, 'siblingId is required'),
@@ -98,8 +98,7 @@ export async function POST(
     await refreshRelatedSummaries(familyDb, siblingId);
     await refreshRelatedSummaries(familyDb, personId);
 
-    revalidateTag('tree-data', { expire: 0 });
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     await logAndInvalidate(centralDb, ctx, {
       action: 'relationship_added',
       entityType: 'family',

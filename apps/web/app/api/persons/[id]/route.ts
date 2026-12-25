@@ -7,6 +7,7 @@ import { deletePersons } from '@/lib/persons/bulk-delete';
 import { updatePersonSchema } from '@/lib/validation';
 import { applyPersonUpdate } from '@/lib/persons/update-person';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 
 export async function GET(
   request: Request,
@@ -40,31 +41,26 @@ export async function PUT(
       );
     }
 
-    const { version, ...fields } = parsed.data;
+    const { version, base, ...fields } = parsed.data;
 
     // One transaction: the optimistic lock, the person, the name and the events.
     const result = await withFamilyTransaction(familyDb, (tx) =>
-      applyPersonUpdate(tx, id, fields, { expectedVersion: version }),
+      applyPersonUpdate(tx, id, fields, { expectedVersion: version, base }),
     );
     if (result.status === 'not_found') {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
     if (result.status === 'conflict') {
-      const [current] = await familyDb
-        .select()
-        .from(persons)
-        .where(and(eq(persons.id, id), isNull(persons.deletedAt)))
-        .all();
+      const current = await assemblePersonDetail(familyDb, id);
       if (!current) return NextResponse.json({ error: 'Not found' }, { status: 404 });
-      return NextResponse.json({ error: 'Conflict', current }, { status: 409 });
+      return NextResponse.json({ error: 'Conflict', fields: result.fields, current }, { status: 409 });
     }
 
     await refreshSummary(familyDb, id);
     const updated = await assemblePersonDetail(familyDb, id);
     revalidateTag(`person-${id}`, 'max');
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', { expire: 0 });
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_edited',
       entityType: 'person',
@@ -98,9 +94,8 @@ export async function DELETE(
     await deletePersons(familyDb, [id]);
 
     revalidateTag(`person-${id}`, 'max');
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', { expire: 0 });
     revalidateTag('dashboard-stats', 'max');
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_deleted',

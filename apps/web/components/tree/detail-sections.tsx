@@ -27,6 +27,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { ownWriteHeaders } from '@/lib/live/tab';
 import { personDetailCache, type PersonDetailEntry } from '@/lib/tree/person-detail-cache';
 import type { RelationType } from '@/components/person-link-dialog';
 import { RoleGate } from '@/components/auth/role-gate';
@@ -527,17 +528,17 @@ export function DetailFamily({
     try {
       if (row.kind === 'spouse') {
         const hasKids = kidsOf(row.familyId).length > 0;
-        res = await fetch(`/api/families/${row.familyId}${hasKids ? '?withChildren=true' : ''}`, { method: 'DELETE' });
+        res = await fetch(`/api/families/${row.familyId}${hasKids ? '?withChildren=true' : ''}`, { method: 'DELETE', headers: ownWriteHeaders() });
       } else if (row.kind === 'parent') {
         const body = row.slot === 'partner1' ? { partner1Id: null } : { partner2Id: null };
         res = await fetch(`/api/families/${row.familyId}`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
           body: JSON.stringify(body),
         });
       } else {
         // child or sibling — same endpoint shape
-        res = await fetch(`/api/families/${row.familyId}/children/${row.person.id}`, { method: 'DELETE' });
+        res = await fetch(`/api/families/${row.familyId}/children/${row.person.id}`, { method: 'DELETE', headers: ownWriteHeaders() });
       }
     } catch {
       setRemoving(false);
@@ -782,7 +783,7 @@ export function DetailTimeline({
   async function handleDeleteEvent(ev: PersonEvent) {
     setDeleting(true);
     try {
-      const res = await fetch(`/api/events/${ev.id}`, { method: 'DELETE' });
+      const res = await fetch(`/api/events/${ev.id}`, { method: 'DELETE', headers: ownWriteHeaders() });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
         toast.error(data.error || t('deleteFailed'));

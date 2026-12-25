@@ -15,6 +15,7 @@ import { TreeExportMenu } from './tree-export-menu';
 import { TreeSurnameHighlightPopover } from './tree-surname-highlight-popover';
 import { TreeFiltersTrigger } from './tree-filters-trigger';
 import { TreeJumpSearch } from './tree-jump-search';
+import { PeopleOnline } from './people-online';
 import type { SurnameHighlightStyle } from '@/lib/tree/view-prefs-storage';
 import type { TreeExportApi } from '@/lib/tree/use-tree-export';
 
@@ -137,6 +138,8 @@ export function TreeToolbar(props: TreeToolbarProps) {
             <Separator orientation="vertical" className="h-5 mx-0.5" />
           </>
         )}
+
+        <PeopleOnline persons={persons} onJump={onJump} />
 
         <TreeJumpSearch
           persons={persons}

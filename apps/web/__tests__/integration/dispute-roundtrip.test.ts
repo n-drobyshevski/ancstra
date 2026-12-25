@@ -105,6 +105,7 @@ describe('GEDCOM dispute round-trip (Bundle B integration)', () => {
     ).run();
 
     const result = await disputeFamilyRow(db, {
+      familyId: 'fam-1',
       target: 'families',
       rowId: 'fam1',
       reason: 'census disagrees',
@@ -137,6 +138,7 @@ describe('GEDCOM dispute round-trip (Bundle B integration)', () => {
     ).run();
 
     await disputeFamilyRow(db, {
+      familyId: 'fam-1',
       target: 'families',
       rowId: 'fam2',
       reason: 'wrong',
@@ -161,6 +163,7 @@ describe('GEDCOM dispute round-trip (Bundle B integration)', () => {
     ).run();
 
     const result = await disputeFamilyRow(db, {
+      familyId: 'fam-1',
       target: 'families',
       rowId: 'fam3',
       reason: 'r',
@@ -174,6 +177,7 @@ describe('GEDCOM dispute round-trip (Bundle B integration)', () => {
 
   it('returns 404 when family row does not exist', async () => {
     const result = await disputeFamilyRow(db, {
+      familyId: 'fam-1',
       target: 'families',
       rowId: 'no-such-fam',
       reason: 'test',
@@ -196,6 +200,7 @@ describe('GEDCOM dispute round-trip (Bundle B integration)', () => {
     ).run();
 
     const result = await disputeFamilyRow(db, {
+      familyId: 'fam-1',
       target: 'children',
       rowId: 'ch1',
       reason: 'wrong father listed',
@@ -228,6 +233,7 @@ describe('GEDCOM dispute round-trip (Bundle B integration)', () => {
     ).run();
 
     const result = await disputeFamilyRow(db, {
+      familyId: 'fam-1',
       target: 'children',
       rowId: 'ch2',
       reason: 'r',

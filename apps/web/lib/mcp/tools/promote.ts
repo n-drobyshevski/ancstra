@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { revalidateTag } from 'next/cache';
+import { treeChanged } from '@/lib/live/changed';
 import { z } from 'zod';
 import { and, eq, isNull } from 'drizzle-orm';
 import { factsheets, persons, withFamilyTransaction } from '@ancstra/db';
@@ -136,7 +137,8 @@ export function registerPromoteTools(server: McpServer) {
         metadata: { via: 'mcp', tokenId: caller.tokenId, factsheetId: input.factsheet_id, reason: input.reason, personIds, batchId },
       });
 
-      for (const tag of ['persons', 'tree-data', 'dashboard-stats', 'factsheets', 'factsheets-list', 'factsheet-count', 'inbox-count', 'activity']) {
+      treeChanged(fam.familyId);
+      for (const tag of ['dashboard-stats', 'factsheets', 'factsheets-list', 'factsheet-count', 'inbox-count', 'activity']) {
         revalidateTag(tag, 'max');
       }
       for (const id of sheetIds) revalidateTag(`factsheet-${id}`, 'max');

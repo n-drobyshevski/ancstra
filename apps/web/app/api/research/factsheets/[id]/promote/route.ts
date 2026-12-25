@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { sql } from 'drizzle-orm';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 import {
   promoteSingleFactsheet,
   promoteFactsheetCluster,
@@ -41,7 +42,7 @@ export async function POST(
     // -----------------------------------------------------------------------
     if (body.cluster === true) {
       const result = await promoteFactsheetCluster(familyDb, factsheetId, ctx.userId, threadId);
-      revalidateAll(factsheetId);
+      revalidateAll(factsheetId, ctx.familyId, request);
       return NextResponse.json(result);
     }
 
@@ -92,7 +93,7 @@ export async function POST(
         userId: ctx.userId,
         threadId,
       });
-      revalidateAll(factsheetId);
+      revalidateAll(factsheetId, ctx.familyId, request);
       return NextResponse.json({
         mode: 'first',
         personId: result.personId,
@@ -190,7 +191,7 @@ export async function POST(
           },
         });
         await familyDb.run(sql`COMMIT`);
-        revalidateAll(factsheetId);
+        revalidateAll(factsheetId, ctx.familyId, request);
         return NextResponse.json({
           mode: 'patched',
           personId: fsRow.promoted_person_id,
@@ -222,9 +223,8 @@ export async function POST(
   }
 }
 
-function revalidateAll(factsheetId: string) {
-  revalidateTag('persons', { expire: 0 });
-  revalidateTag('tree-data', { expire: 0 });
+function revalidateAll(factsheetId: string, familyId: string, request: Request) {
+  treeChanged(familyId, request);
   revalidateTag('dashboard-stats', 'max');
   revalidateTag('factsheets', 'max');
   revalidateTag('factsheets-list', 'max');

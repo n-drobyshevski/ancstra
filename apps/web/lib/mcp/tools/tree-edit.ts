@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { revalidateTag } from 'next/cache';
+import { treeChanged } from '@/lib/live/changed';
 import { z } from 'zod';
 import { createFamily, logActivity, requirePermission } from '@ancstra/auth';
 import { maskDuplicate } from '../privacy';
@@ -140,7 +141,8 @@ export function registerTreeEditTools(server: McpServer) {
       if (replayed) return result;
 
       const rebuilt = await rebuildAfterImport(fam.db, 'mcp/import_gedcom');
-      invalidateTags(['persons', 'tree-data', 'dashboard', 'dashboard-stats', 'activity']);
+      invalidateTags(['dashboard', 'dashboard-stats', 'activity']);
+      treeChanged(fam.familyId);
       await logActivity(centralDb, {
         familyId: fam.familyId,
         userId: caller.userId,
@@ -191,8 +193,7 @@ export function registerTreeEditTools(server: McpServer) {
         throw new McpToolError(`Not undone; nothing was changed. ${outcome.blockers.join(' ')}`);
       }
 
-      revalidateTag('persons', { expire: 0 });
-      revalidateTag('tree-data', { expire: 0 });
+      treeChanged(fam.familyId);
       revalidateTag('persons-list', 'max');
       revalidateTag('dashboard-stats', 'max');
       await logActivity(centralDb, {

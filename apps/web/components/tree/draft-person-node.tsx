@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
+import { ownWriteHeaders } from '@/lib/live/tab';
 
 interface DraftNodeData {
   onSave: (personId: string) => void;
@@ -36,7 +37,7 @@ function DraftPersonNodeComponent({ data }: NodeProps) {
     try {
       const res = await fetch('/api/persons', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
         body: JSON.stringify({ givenName, surname, sex, isLiving: true }),
       });
       if (!res.ok) {

@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { trpc } from '@/lib/trpc/client';
 import { useHasPermission } from '@/lib/auth/use-has-permission';
+import { useLiveChanges } from '../live-updates';
 import type { TreeGroupColor, TreeGroupKind } from '@ancstra/db';
 
 export interface TreeGroup {
@@ -37,6 +38,10 @@ export function useTreeGroups() {
   const canEdit = useHasPermission('person:edit');
   const query = trpc.treeGroups.list.useQuery(undefined, { staleTime: 30_000 });
   const refresh = useCallback(() => utils.treeGroups.list.invalidate(), [utils]);
+  // Groups made from a place follow the tree, so its changes count too.
+  useLiveChanges((changes) => {
+    if (changes.some((c) => c.kind === 'groups' || c.kind === 'tree')) void refresh();
+  });
   const onError = useCallback((err: { message: string }) => toast.error(err.message || t('saveFailed')), [t]);
 
   const create = trpc.treeGroups.create.useMutation({ onSuccess: refresh, onError });

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 import { resolveScope, RESOLVE_SCOPE_HARD_CAP } from '@/lib/persons/resolve-scope';
 import { deletePersons } from '@/lib/persons/bulk-delete';
 
@@ -88,9 +89,8 @@ export async function POST(request: Request) {
     const { affected } = await deletePersons(familyDb, ids);
 
     // Cache invalidation: broad tags cover all per-person entries
-    revalidateTag('persons', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');
-    revalidateTag('tree-data', { expire: 0 });
     revalidateTag('dashboard-stats', 'max');
 
     // Single audit log entry per bulk op (Q4). Nothing deleted (all ids

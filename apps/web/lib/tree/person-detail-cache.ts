@@ -119,14 +119,36 @@ export const personDetailCache = {
     };
   },
 
+  /**
+   * Shows what the server just returned for a person, without waiting for a
+   * new request. A request already under way is older, so its answer is
+   * dropped. Marked stale when the citation count isn't known.
+   */
+  put(id: string, data: PersonDetail): void {
+    const citationCount = store.get(id)?.citationCount;
+    evictIfNeeded(id);
+    store.set(id, { data, citationCount: citationCount ?? 0, ts: citationCount === undefined ? 0 : Date.now() });
+    notify(id);
+  },
+
   invalidate(id: string | readonly string[]): void {
     const ids = Array.isArray(id) ? id : [id as string];
     for (const i of ids) store.delete(i);
   },
 
   invalidateAll(): void {
-    for (const [id, entry] of store) {
-      if (entry.ts !== undefined && entry.ts !== 0) {
+    for (const [id, entry] of [...store]) {
+      // A request already under way may bring back what was just outdated:
+      // drop its answer and ask again if someone is waiting for it.
+      const waiting = entry.promise !== undefined;
+      delete entry.promise;
+      if (entry.ts === undefined) {
+        if (!waiting) continue;
+        const promise = doFetch(id);
+        // Nobody awaits this one; a failure leaves the entry empty, as before.
+        promise.catch(() => {});
+        store.set(id, { promise });
+      } else if (entry.ts !== 0 || waiting) {
         entry.ts = 0;
         notify(id);
       }

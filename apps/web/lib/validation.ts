@@ -1,4 +1,5 @@
 import { z } from 'zod/v3';
+import { EDITABLE_FIELDS } from './live/protocol';
 
 export const createPersonSchema = z.object({
   givenName: z.string().min(1, 'Given name is required'),
@@ -31,8 +32,20 @@ export const updatePersonSchema = z.object({
   isLiving: z.boolean().optional(),
   notes: z.string().optional(),
   version: z.number().int().optional(),
+  /** What the edited fields held when the editor opened them. A field changed since is a conflict (409). */
+  base: z.object({
+    givenName: z.string(),
+    surname: z.string(),
+    sex: z.enum(['M', 'F', 'U']),
+    birthDate: z.string().nullable(),
+    birthPlace: z.string().nullable(),
+    deathDate: z.string().nullable(),
+    deathPlace: z.string().nullable(),
+    isLiving: z.boolean(),
+    notes: z.string().nullable(),
+  }).partial().optional(),
 }).refine(
-  (data) => Object.values(data).some((v) => v !== undefined),
+  ({ base: _base, ...data }) => Object.values(data).some((v) => v !== undefined),
   { message: 'At least one field must be provided' }
 );
 
@@ -94,6 +107,8 @@ export const createLayoutSchema = z.object({
   name: z.string().min(1, 'Layout name is required'),
   layoutData: z.string().min(2, 'Layout data is required'),
   isDefault: z.boolean().optional(),
+  /** Create it only if there is no default layout yet; otherwise return that one. */
+  onlyFirst: z.boolean().optional(),
 });
 
 export const updateLayoutSchema = z.object({
@@ -103,3 +118,28 @@ export const updateLayoutSchema = z.object({
   (data) => Object.values(data).some((v) => v !== undefined),
   { message: 'At least one field must be provided' }
 );
+
+const layoutPointSchema = z.object({ x: z.number().finite(), y: z.number().finite() });
+
+/** A change merged into a saved layout: only what it names is written (see lib/tree/merge-layout.ts). */
+export const patchLayoutSchema = z.object({
+  positions: z.record(z.string().min(1), layoutPointSchema).optional(),
+  fan: z.object({ cx: z.number().finite(), cy: z.number().finite() }).nullable().optional(),
+  nodeStyle: z.enum(['wide', 'compact']).optional(),
+  /** 'fill' only adds people the layout doesn't have yet. */
+  mode: z.enum(['set', 'fill']).optional(),
+}).refine(
+  ({ positions, fan, nodeStyle }) => positions !== undefined || fan !== undefined || nodeStyle !== undefined,
+  { message: 'At least one field must be provided' }
+);
+
+export type PatchLayoutData = z.infer<typeof patchLayoutSchema>;
+
+/** Longest name a tab may give itself on `/api/live`. */
+export const MAX_CLIENT_NAME = 64;
+
+export const presenceSchema = z.object({
+  client: z.string().min(1).max(MAX_CLIENT_NAME),
+  personId: z.string().min(1).max(64).nullable(),
+  field: z.enum(EDITABLE_FIELDS).nullable(),
+});

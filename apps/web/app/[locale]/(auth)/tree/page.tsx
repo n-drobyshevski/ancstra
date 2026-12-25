@@ -14,6 +14,7 @@ import { PHONE_LAYOUT_MIN_PERSONS, type PhoneTreeLayout } from '@/lib/tree/phone
 import { getCachedTreeTableRows } from '@/lib/cache/tree-table';
 import { getCachedTreeYearBounds } from '@/lib/cache/person';
 import { requirePagePermission } from '@/lib/auth/page-guard';
+import { currentCursor } from '@/lib/live/bus';
 import { treeTableCache } from '@/lib/tree/search-params';
 import { TreeCanvasSkeleton } from '@/components/skeletons/tree-canvas-skeleton';
 import { TreeTableSkeleton } from '@/components/skeletons/tree-table-skeleton';
@@ -63,6 +64,8 @@ async function TreePageContent({
   // roles hold it, but defensive against future permission changes) gets
   // redirected with a toast instead of a blank page.
   const authContext = await requirePagePermission('tree:view');
+  // Before the data is read: a change in between then counts as missed, and the page loads it.
+  const liveCursor = currentCursor(authContext.familyId);
 
   if (view === 'table') {
     const filters = await treeTableCache.parse(searchParams);
@@ -104,6 +107,7 @@ async function TreePageContent({
           hasMore,
           yearBounds,
         }}
+        liveCursor={liveCursor}
         focusPersonId={focus}
       />
     );
@@ -160,6 +164,7 @@ async function TreePageContent({
         proposedRelationships,
         phoneLayout,
       }}
+      liveCursor={liveCursor}
       focusPersonId={focus}
     />
   );

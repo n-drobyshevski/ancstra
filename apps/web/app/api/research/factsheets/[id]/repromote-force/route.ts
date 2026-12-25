@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { sql } from 'drizzle-orm';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { treeChanged } from '@/lib/live/changed';
 import {
   _unmergeFactsheetInTransaction,
   _promoteSingleFactsheetInTransaction,
@@ -131,8 +132,7 @@ export async function POST(
         throw err;
       }
 
-      revalidateTag('persons', { expire: 0 });
-      revalidateTag('tree-data', { expire: 0 });
+      treeChanged(ctx.familyId, request);
       revalidateTag('dashboard-stats', 'max');
       revalidateTag('factsheets', 'max');
       revalidateTag('factsheets-list', 'max');
@@ -213,8 +213,7 @@ export async function POST(
       throw err;
     }
 
-    revalidateTag('persons', { expire: 0 });
-    revalidateTag('tree-data', { expire: 0 });
+    treeChanged(ctx.familyId, request);
     revalidateTag('dashboard-stats', 'max');
     revalidateTag('factsheets', 'max');
     revalidateTag('factsheets-list', 'max');

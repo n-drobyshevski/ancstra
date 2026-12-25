@@ -130,6 +130,10 @@
       "claudeConnector": {
         "title": "Claude connector (MCP)",
         "hint": "Lets Claude (the app or Claude Code) read your tree and save research."
+      },
+      "liveEditing": {
+        "title": "Live editing",
+        "hint": "Shows other people's changes to the tree as they make them, without a reload. Others who use this see that you're here and which person you have open."
       }
     },
     "saveFailed": "Failed to update experimental features.",

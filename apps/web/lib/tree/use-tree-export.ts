@@ -81,7 +81,8 @@ function downloadBlob(blob: Blob, filename: string) {
 }
 
 /**
- * Which DOM nodes go into the image. Connection handles never do. With
+ * Which DOM nodes go into the image. Connection handles and marks of who else
+ * is on the page (`data-no-export`) never do. With
  * `onlyIds`, neither do other cards or any line without both ends in the set.
  */
 export function createExportFilter(onlyIds: ReadonlySet<string> | null, edges: readonly Edge[]) {
@@ -90,7 +91,7 @@ export function createExportFilter(onlyIds: ReadonlySet<string> | null, edges: r
     : null;
   return (node: Node): boolean => {
     if (!(node instanceof Element)) return true;
-    if (node.classList.contains('react-flow__handle')) return false;
+    if (node.classList.contains('react-flow__handle') || node.hasAttribute('data-no-export')) return false;
     if (!onlyIds || !keptEdges) return true;
     if (node.classList.contains('react-flow__node')) {
       return onlyIds.has(node.getAttribute('data-id') ?? '');

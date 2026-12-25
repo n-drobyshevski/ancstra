@@ -15,6 +15,7 @@ const ALL_OFF: Record<ExperimentalFeatureKey, boolean> = {
   researchChat: false,
   historicalContext: false,
   claudeConnector: false,
+  liveEditing: false,
 };
 
 export interface UseExperimentalFeaturesResult {
