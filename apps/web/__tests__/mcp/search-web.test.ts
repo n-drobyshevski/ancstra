@@ -35,7 +35,7 @@ describe('search_web', () => {
   it('merges the queries into one list and keeps "nothing found" apart from "could not ask"', async () => {
     stubSearxng((q) => (q === 'one' ? ['https://a.test/1', 'https://a.test/2'] : q === 'two' ? ['http://www.a.test/2/'] : q === 'three' ? [] : null));
     const token = await seedToken(mcp, ['research']);
-    const { data } = await callTool(token, 'search_web', { queries: ['one', 'two', 'three', 'four', '"One"'] });
+    const { data } = await callTool(token, 'search_web', { queries: ['one', 'two', 'three', 'four', ' ONE'] });
     expect(data.searches.map((s: { query: string; status: string }) => [s.query, s.status])).toEqual([
       ['one', 'found'], ['two', 'found'], ['three', 'empty'], ['four', 'unavailable'],
     ]);
@@ -75,6 +75,12 @@ describe('search_web', () => {
     expect(asked).toHaveLength(2);
     const notAHost = await callTool(token, 'search_web', { queries: ['q1'], sites: ['https://a.test/path'] });
     expect(notAHost.isError).toBe(true);
+  });
+
+  it('asks a query with and without quotes separately, because the engine answers them differently', async () => {
+    const asked = stubSearxng(() => []);
+    await callTool(await seedToken(mcp, ['research']), 'search_web', { queries: ['"Ковалевский" уезд', '«Ковалевский» уезд', 'Ковалевский уезд'] });
+    expect(asked.map((p) => p.get('q'))).toEqual(['"Ковалевский" уезд', 'Ковалевский уезд']);
   });
 
   it('says so when the server has no search backend', async () => {

@@ -8,6 +8,7 @@ import {
 import { getCentralDb } from '@/lib/db-singleton';
 import { verifyMcpToken } from '@/lib/mcp/auth';
 import { MCP_INSTRUCTIONS, registerAncstraMcp } from '@/lib/mcp/server';
+import { skillCatalog } from '@/lib/mcp/skills';
 import { protectedResourceMetadataUrl, publicOrigin } from '@/lib/mcp/oauth';
 import { OAUTH_CORS_HEADERS } from '@/lib/mcp/oauth-http';
 
@@ -17,12 +18,12 @@ import { OAUTH_CORS_HEADERS } from '@/lib/mcp/oauth-http';
  * Settings → Labs, or with access tokens from the OAuth flow the claude.ai
  * connectors use (ADR-020); both resolve through `verifyMcpToken`. The
  * session proxy is bypassed for this path (see the matcher in proxy.ts).
- * See ADR-019.
+ * See ADR-019. The skills in `/skills` are served with the tools (ADR-023).
  */
-const mcp = createMcpHandler(() => {
+const mcp = createMcpHandler(async () => {
   const server = new McpServer(
     { name: 'ancstra', version: process.env.NEXT_PUBLIC_APP_VERSION ?? '0.0.0' },
-    { instructions: MCP_INSTRUCTIONS },
+    { instructions: MCP_INSTRUCTIONS, extensions: [await skillCatalog()] },
   );
   registerAncstraMcp(server);
   return server;

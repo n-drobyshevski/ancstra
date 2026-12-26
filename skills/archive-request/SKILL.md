@@ -1,6 +1,6 @@
 ---
 name: archive-request
-description: Draft a letter to an archive from a gap in the tree: who, the place under its names of the period, parish, years, and fond/opis/delo only if known. Drafts only; never sends. Use when a search ends with "a person is needed" or the user asks for an archive request. For finding the gap use research-question; for places and spellings use ancstra-genealogy.
+description: "Draft a letter to an archive from a gap in the tree: who, the place under its names of the period, parish, years, and fond/opis/delo only if known. Drafts only; never sends. Use when a search ends with \"a person is needed\" or the user asks for an archive request. For finding the gap use research-question; for places and spellings use ancstra-genealogy."
 ---
 
 # Archive request

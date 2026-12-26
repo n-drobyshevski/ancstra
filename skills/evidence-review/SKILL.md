@@ -1,6 +1,6 @@
 ---
 name: evidence-review
-description: Re-check evidence already saved in Ancstra: reread the excerpts, look for contrary evidence, check that sources are independent, and name the weakest link in a chain of generations. Use when the user asks "is this solid?", "check my research", "how sure are we?" or before a factsheet is promoted. Reports by default and edits only when asked. For building new factsheets use factsheet-builder; for running a new search use research-question.
+description: "Re-check evidence already saved in Ancstra: reread the excerpts, look for contrary evidence, check that sources are independent, and name the weakest link in a chain of generations. Use when the user asks \"is this solid?\", \"check my research\", \"how sure are we?\" or before a factsheet is promoted. Reports by default and edits only when asked. For building new factsheets use factsheet-builder; for running a new search use research-question."
 ---
 
 # Evidence review

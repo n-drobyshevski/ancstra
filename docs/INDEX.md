@@ -10,8 +10,7 @@
 - [Environments](architecture/environments.md) — `main` vs `dev` branches, Vercel scopes, Turso forks, env var matrix
 - [RBAC & Family Spaces](architecture/rbac-and-family-spaces.md) — narrative guide to roles, family-space isolation, and enforcement layers
 - [Information Architecture](design/information-architecture.md)
-- [Claude skill: ancstra-genealogy](../skills/ancstra-genealogy/README.md) — research skill for the Ancstra connector (install guide)
-- [Claude skills](../skills/README.md) — research-question, factsheet-builder, evidence-review, record-list-extraction, archive-request (each with install guide and test prompts)
+- [Claude skills](../skills/README.md) — the skills the connector serves, what each is for, and how to change one
 - [RBAC Roadmap](RBAC_ROADMAP.md) — cross-cutting RBAC work, sub-specs B + A shipped, D/C/E pending
 
 ## System Specs
@@ -77,6 +76,7 @@
 - [ADR-020: OAuth for the Claude app connector](architecture/decisions/020-mcp-oauth-connector.md)
 - [ADR-021: `tree:edit` scope for the Claude connector](architecture/decisions/021-mcp-tree-edit-scope.md)
 - [ADR-022: Live editing over server-sent events](architecture/decisions/022-live-editing.md)
+- [ADR-023: Skills served by the connector, and web search through it](architecture/decisions/023-skills-served-by-the-connector.md)
 
 ## Reference
 

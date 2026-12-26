@@ -38,9 +38,14 @@ export function pageKey(url: string): string {
   return url.trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/#.*$/, '').replace(/\/$/, '');
 }
 
-/** The same query whatever the case, quotes and spacing. */
+/** A query for comparing with the log, whatever the case, quotes and spacing: people log loosely. */
 export function queryKey(query: string): string {
   return query.toLowerCase().replace(/["'«»“”„]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/** What the engine sees. Quotes stay: with and without them it returns different pages. */
+function sentKey(query: string): string {
+  return query.toLowerCase().replace(/[«»“”„]/g, '"').replace(/\s+/g, ' ').trim();
 }
 
 const siteArg = z
@@ -61,7 +66,7 @@ function registerWebSearch(server: McpServer) {
           .array(z.string().trim().min(2).max(300))
           .min(1)
           .max(MAX_QUERIES)
-          .describe('Search terms, one spelling or angle each, e.g. ["Ковалевский Игуменский уезд", "Кавалеўскі Ігуменскі павет"]. Quotes keep words together.'),
+          .describe('Search terms, one spelling or angle each, e.g. ["\"Ковалевский\" Игуменский уезд", "\"Кавалеўскі\" Ігуменскі павет"]. Put the surname in quotes, or the engine may leave it out.'),
         sites: z
           .array(siteArg)
           .max(MAX_SITES)
@@ -78,7 +83,7 @@ function registerWebSearch(server: McpServer) {
       const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
       const personId = await subjectOf(fam.db, input.person_id, input.thread_id);
       if (personId) await assertPersons(fam.db, [personId]);
-      const queries = input.queries.filter((q, i, all) => all.findIndex((other) => queryKey(other) === queryKey(q)) === i);
+      const queries = input.queries.filter((q, i, all) => all.findIndex((other) => sentKey(other) === sentKey(q)) === i);
       const sites = [...new Set(input.sites?.map((s) => s.toLowerCase()))];
       if (queries.length * Math.max(sites.length, 1) > MAX_REQUESTS) {
         throw new McpToolError(`${queries.length} queries on ${sites.length} sites is too many for one call: queries × sites may be at most ${MAX_REQUESTS}.`);

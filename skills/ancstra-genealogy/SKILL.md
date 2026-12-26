@@ -1,6 +1,6 @@
 ---
 name: ancstra-genealogy
-description: Genealogy research with the Ancstra connector, especially Eastern European (Belarus, Lithuania, Poland, Russia, Ukraine) and Jewish ancestry. Use for finding records, parishes, metric books, revision lists, military losses, repression victims and surname spelling variants, and for saving sources and facts to the family tree. Requires the Ancstra connector.
+description: "Genealogy research with the Ancstra connector, especially Eastern European (Belarus, Lithuania, Poland, Russia, Ukraine) and Jewish ancestry. Use for finding records, parishes, metric books, revision lists, military losses, repression victims and surname spelling variants, and for saving sources and facts to the family tree. Requires the Ancstra connector."
 ---
 
 # Ancstra genealogy research
@@ -9,9 +9,11 @@ Use this with the Ancstra connector. The connector's own instructions cover the 
 
 ## Workflow
 
-The workflow lives in the `research-question` skill: a testable question, `get_research_brief`, a plan, searches with `log_search` after each, a stop rule, and a written answer. Follow it so the rules do not diverge. This skill adds the knowledge it needs: names, places, sources and evidence rules.
+The workflow lives in the `research-question` skill: a testable question, `get_research_brief`, a plan, searches logged with `log_search`, a stop rule, and a written answer. Follow it so the rules do not diverge. This skill adds the knowledge it needs: names, places, sources and evidence rules.
 
 Neighbouring skills:
+- `record-web-search`: which search tool, how to write the queries, how to log them.
+- `open-work`: no specific question; go through what is open in the family.
 - `factsheet-builder`: one source into factsheets.
 - `record-list-extraction`: a list of many people into one `save_family_group` call.
 - `evidence-review`: re-check what is saved.
@@ -132,18 +134,10 @@ Search tips:
 - Confidence: `high` when the source states the fact directly and is close to the event (a baptism record for a birth). `medium` when it states it but later or second-hand (an age on a revision list). `low` for inferences, name matches without other details, and guesses from a patronymic.
 - Never merge people on a name match alone. Check at least one more detail: place, age, parents, spouse.
 - When two sources disagree, save both and say so. Do not choose silently.
-- Record negative results. If you searched a database with a given spelling and found nothing, log it in the thread: what site, what query, what range. This stops the next search from repeating it. A negative result does not prove a record does not exist.
+- Record negative results with `log_search`: what site, what query, what range. A negative result does not prove a record does not exist.
 - Never research living people. If `get_person` shows only an id and "Living person", do not look for them, do not guess their name, and do not search for their relatives in a way that identifies them.
 - Save only what you read. Do not save a source you could not open.
 
 ## When a site blocks access
 
-Many of these sites block automated access (bot checks, captchas, 403).
-
-1. If fetching a URL fails, do not retry it, and do not try a proxy or a cached copy.
-2. Give the user the prefilled link from `get_research_links`, name the site, and say what to look for.
-3. Ask them to paste what they find: the record text, the page title and the URL.
-4. Call `save_source` with their pasted text as the excerpt and note that the user supplied it.
-5. Then continue with `add_facts` as normal.
-
-Some sites need a sign-in (FamilySearch, JewishGen). Tell the user so, and keep the request short: one link, one thing to look for.
+Do not retry or work around it. Give the user the prefilled link from `get_research_links`, say what to look for, and ask them to paste the record; then `save_source` with their text and a note that they supplied it. Some sites need a sign-in (FamilySearch, JewishGen); tell the user so.
