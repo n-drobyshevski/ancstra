@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useRef } from 'react';
 import type { Node } from '@xyflow/react';
 import type { Point } from '@/lib/tree/tween-positions';
+import type { HeldCards } from '@/lib/live/held-cards';
 import { wasCreatedHere } from '@/lib/live/tab';
 import { useLiveChanges, useLiveEnabled } from './live-updates';
 import { useLatest } from './use-node-tween';
@@ -30,7 +31,7 @@ export function layoutUpdate({ nodes, before, now, saves, unsaved }: {
   before: LayoutDataV2;
   now: LayoutDataV2;
   saves: boolean;
-  /** Cards whose move could not be saved yet. */
+  /** Cards on the move: not saved yet, or in someone else's hand. */
   unsaved: ReadonlySet<string>;
 }): LayoutUpdate {
   const positions = new Map<string, Point>();
@@ -53,7 +54,7 @@ export function layoutUpdate({ nodes, before, now, saves, unsaved }: {
  * Keeps the open layout in step with what others save to it, and decides who
  * saves the place of people new to the canvas.
  */
-export function useLiveLayout({ layoutId, initial, enabled, saves, saver, getNodes, onUpdate, onDeleted }: {
+export function useLiveLayout({ layoutId, initial, enabled, saves, saver, held, getNodes, onUpdate, onDeleted }: {
   layoutId: string | null;
   /** The layout as the page loaded it, as stored. */
   initial: string | null;
@@ -62,6 +63,8 @@ export function useLiveLayout({ layoutId, initial, enabled, saves, saver, getNod
   /** Whether this user's moves are saved. */
   saves: boolean;
   saver: LayoutSaver;
+  /** Cards other people are dragging. */
+  held: HeldCards;
   getNodes: () => Node[];
   onUpdate: (update: LayoutUpdate) => void;
   /** Someone deleted the open layout. */
@@ -106,8 +109,10 @@ export function useLiveLayout({ layoutId, initial, enabled, saves, saver, getNod
         const now = parseLayoutData(row.layoutData);
         const before = known.current ?? now;
         known.current = now;
+        held.saved(before.positions, now.positions);
         const nodes = getNodes();
-        options.onUpdate(layoutUpdate({ nodes, before, now, saves: options.saves, unsaved: saver.unsaved() }));
+        const unsaved = new Set([...saver.unsaved(), ...held.ids()]);
+        options.onUpdate(layoutUpdate({ nodes, before, now, saves: options.saves, unsaved }));
         // A card still on its way to the canvas gets its place in `arrived`.
         for (const n of nodes) if (now.positions[n.id]) provisional.current.delete(n.id);
       }
@@ -116,7 +121,7 @@ export function useLiveLayout({ layoutId, initial, enabled, saves, saver, getNod
     } finally {
       running.current = false;
     }
-  }, [saver, getOptions, getNodes]);
+  }, [saver, held, getOptions, getNodes]);
 
   useLiveChanges((changes) => {
     if (changes.some((c) => c.kind === 'layout' && !c.own && (!c.id || c.id === layoutId))) void sync();

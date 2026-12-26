@@ -50,3 +50,8 @@ export function layoutListChanged(familyId: string, request?: Request): void {
 export function groupsChanged(familyId: string): void {
   announce(familyId, { kind: 'groups' });
 }
+
+/** Photos are not cached on the server either. */
+export function photosChanged(familyId: string): void {
+  announce(familyId, { kind: 'photos' });
+}

@@ -1,7 +1,10 @@
-/** The body of `GET /api/live`: a family's changes, and who else is here, as server-sent events. */
+/**
+ * The body of `GET /api/live`: a family's changes, who else is here and what
+ * their canvas shows, as server-sent events.
+ */
 import { currentCursor, subscribe } from './bus';
-import { join, othersThan, type PresentUser } from './presence';
-import { LIVE_PING_MS, type ReceivedChange } from './protocol';
+import { join, motionsExcept, othersThan, type PresentUser } from './presence';
+import { LIVE_PING_MS, type MotionMessage, type ReceivedChange, type TabMotion } from './protocol';
 
 /**
  * Streams end after at most this long and the browser reconnects at once.
@@ -12,17 +15,20 @@ const MAX_AGE_MS = 5 * 60_000;
 /** This many unread messages means the browser is gone or stuck. */
 const MAX_UNREAD = 100;
 
-export function liveStream({ familyId, user, client, cursor, signal }: {
+export function liveStream({ familyId, user, client, cursor, movesCards = false, signal }: {
   familyId: string;
   user: PresentUser;
   /** The tab's own name, to mark the changes it made itself. */
   client: string | null;
   /** The last change the browser knows of, if any. */
   cursor: string | null;
+  /** Whether this user's drags are saved. */
+  movesCards?: boolean;
   signal: AbortSignal;
 }): ReadableStream<Uint8Array> {
   const encoder = new TextEncoder();
   let stop = () => {};
+  let sendMotion = () => {};
 
   return new ReadableStream<Uint8Array>({
     start(controller) {
@@ -57,6 +63,17 @@ export function liveStream({ familyId, user, client, cursor, signal }: {
         send('people', people);
       };
 
+      // A slow browser gets only the latest of each tab, once it has read the rest.
+      const waiting = new Map<number, TabMotion | null>();
+      sendMotion = () => {
+        if (waiting.size === 0 || (controller.desiredSize ?? 0) <= 0) return;
+        const message: MotionMessage = { tabs: [...waiting.values()].filter((m) => m !== null) };
+        const gone = [...waiting].filter(([, motion]) => motion === null).map(([tab]) => tab);
+        if (gone.length > 0) message.gone = gone;
+        waiting.clear();
+        send('motion', message);
+      };
+
       const unsubscribe = subscribe(familyId, {
         receive: ({ cursor: at, change, from }) => {
           const received: ReceivedChange = from !== null && from === client ? { ...change, own: true } : change;
@@ -74,10 +91,23 @@ export function liveStream({ familyId, user, client, cursor, signal }: {
       // Subscribed first, so nothing falls between this check and the stream.
       controller.enqueue(encoder.encode('retry: 1000\n\n'));
       const now = currentCursor(familyId);
-      send('hello', { missed: cursor !== now }, now);
+      const joined = client
+        ? join(familyId, user, client, {
+            onPeople: sendPeople,
+            onMotion: (tab, motion) => {
+              waiting.set(tab, motion);
+              sendMotion();
+            },
+          }, movesCards)
+        : null;
+      if (joined) leave = joined.leave;
+      send('hello', { missed: cursor !== now, you: user.id, ...(joined ? { ticket: joined.ticket } : {}) }, now);
       // Also when nobody else is here: the browser may still show who was before a gap.
       sendPeople();
-      if (client) leave = join(familyId, user, client, sendPeople);
+      send('motion', { all: true, tabs: motionsExcept(familyId, user.id) } satisfies MotionMessage);
+    },
+    pull() {
+      sendMotion();
     },
     cancel() {
       stop();

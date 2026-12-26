@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/nextjs';
+import { sampleTraces } from './lib/sentry/skip-motion';
 
 Sentry.init({
   dsn: process.env.SENTRY_DSN ?? process.env.NEXT_PUBLIC_SENTRY_DSN,
@@ -13,9 +14,9 @@ Sentry.init({
   environment: process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV,
 
   sendDefaultPii: true,
-  tracesSampleRate: process.env.SENTRY_TRACES_SAMPLE_RATE !== undefined
+  tracesSampler: sampleTraces(process.env.SENTRY_TRACES_SAMPLE_RATE !== undefined
     ? Number(process.env.SENTRY_TRACES_SAMPLE_RATE)
-    : process.env.NODE_ENV === 'development' ? 1.0 : 0.1,
+    : process.env.NODE_ENV === 'development' ? 1.0 : 0.1),
 
   // Attach local variable values to stack frames
   includeLocalVariables: true,

@@ -1,5 +1,5 @@
 import { z } from 'zod/v3';
-import { EDITABLE_FIELDS } from './live/protocol';
+import { EDITABLE_FIELDS, MAX_DRAGGED_CARDS } from './live/protocol';
 
 export const createPersonSchema = z.object({
   givenName: z.string().min(1, 'Given name is required'),
@@ -142,4 +142,20 @@ export const presenceSchema = z.object({
   client: z.string().min(1).max(MAX_CLIENT_NAME),
   personId: z.string().min(1).max(64).nullable(),
   field: z.enum(EDITABLE_FIELDS).nullable(),
+});
+
+const coordinate = z.number().finite();
+const point = z.tuple([coordinate, coordinate]);
+
+/** The body of a post to `/api/live/motion`; see Motion in lib/live/protocol. */
+export const motionSchema = z.object({
+  layoutId: z.string().min(1).max(64).nullable(),
+  cursor: point.nullable(),
+  view: z.tuple([coordinate, coordinate, coordinate.positive(), coordinate.positive()]).nullable(),
+  following: z.string().min(1).max(64).nullable(),
+  drag: z.object({
+    cards: z.record(z.string().min(1).max(64), point)
+      .refine((cards) => Object.keys(cards).length <= MAX_DRAGGED_CARDS),
+    done: z.boolean(),
+  }).nullable(),
 });

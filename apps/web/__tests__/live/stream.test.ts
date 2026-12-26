@@ -62,14 +62,14 @@ describe('live stream', () => {
   it('says whether changes were missed since the cursor', async () => {
     const before = currentCursor('fam-4');
     const hello = async (cursor: string | null) => (await open('fam-4', { cursor }).read())[0];
-    expect((await hello(before)).data).toEqual({ missed: false });
+    expect((await hello(before)).data).toMatchObject({ missed: false, you: 'u1', ticket: expect.any(String) });
     publish('fam-4', { kind: 'tree' });
     const late = await hello(before);
-    expect(late).toEqual({ id: currentCursor('fam-4'), event: 'hello', data: { missed: true } });
-    expect((await hello(late.id!)).data).toEqual({ missed: false });
+    expect(late).toMatchObject({ id: currentCursor('fam-4'), event: 'hello', data: { missed: true } });
+    expect((await hello(late.id!)).data).toMatchObject({ missed: false });
     // A cursor from before a server restart, or none at all.
-    expect((await hello('otherrun.0')).data).toEqual({ missed: true });
-    expect((await hello(null)).data).toEqual({ missed: true });
+    expect((await hello('otherrun.0')).data).toMatchObject({ missed: true });
+    expect((await hello(null)).data).toMatchObject({ missed: true });
   });
 
   it('stops listening when the browser leaves', async () => {

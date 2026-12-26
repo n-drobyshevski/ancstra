@@ -10,6 +10,7 @@ import { createFamilyDb } from '@ancstra/db';
 import { runFamilySchemaDDL } from '@ancstra/db/turso';
 import { requirePermission, type Permission, type Role } from '@ancstra/auth';
 import type { BaseContext } from '@/server/api/init';
+import { subscribe } from '@/lib/live/bus';
 
 /** Photos end to end below HTTP: the upload route, the image route and the tRPC router on one real database. */
 vi.mock('@/auth', () => ({ auth: vi.fn(async () => null) }));
@@ -220,4 +221,19 @@ it('adding and deleting are in the activity feed, tied to the person so living p
     ['media_uploaded', 'alive', 'Added a photo of Anna alive'],
     ['media_deleted', 'alive', 'Deleted a photo of Anna alive'],
   ]);
+});
+
+it('every change to a photo is announced to the family’s open trees', async () => {
+  const heard = vi.fn();
+  const stop = subscribe('f1', { receive: ({ change }) => heard(change.kind), close: () => {} });
+  try {
+    const { body } = await upload('dead', await image().jpeg().toBuffer());
+    expect(heard).toHaveBeenCalledTimes(1);
+    await as('owner').setPortrait({ personId: 'dead', photoId: body.id });
+    await as('owner').setCaption({ photoId: body.id, caption: 'Minsk' });
+    await as('owner').delete({ photoId: body.id });
+    expect(heard.mock.calls).toEqual([['photos'], ['photos'], ['photos'], ['photos']]);
+  } finally {
+    stop();
+  }
 });

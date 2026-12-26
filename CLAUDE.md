@@ -25,7 +25,7 @@
 - MCP (`/api/mcp`, ADR-019): Claude writes only to the research layer; `promote_factsheet` needs a token created with the `promote` scope
 - MCP OAuth (ADR-020): the Claude app connects via `/oauth/authorize` + `/api/oauth/*`; grants are `mcp_tokens` rows with 1h access tokens and rotating refresh tokens
 - MCP tree edits (ADR-021): tools that change the tree itself (create trees, import GEDCOM, edit/merge people, add photos, undo) need a token with the `tree:edit` scope, off by default and never added to old tokens or on refresh; the family role still applies; revoke the token or the connector in Settings → Labs
-- Live editing (ADR-022): every write to people, relationships, groups or layouts announces itself through `apps/web/lib/live/changed.ts`, never `revalidateTag` directly; the bus is in memory, so `ancstra-web` must stay at one replica
+- Live editing (ADR-022): every write to people, their photos, relationships, groups or layouts announces itself through `apps/web/lib/live/changed.ts`, never `revalidateTag` directly; the bus is in memory, so `ancstra-web` must stay at one replica
 
 ## Branch & Release Workflow
 
