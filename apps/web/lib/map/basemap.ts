@@ -13,7 +13,7 @@ export const BASEMAP_STYLE = process.env.NEXT_PUBLIC_MAP_STYLE || 'https://tiles
 export const RESTYLE_BASEMAP = !process.env.NEXT_PUBLIC_MAP_STYLE;
 
 /** On the map and what belongs to it. A style that stays light needs light pins in the dark theme too. */
-export const MAP_THEME_CLASS = RESTYLE_BASEMAP ? '' : 'light';
+export const MAP_THEME_CLASS = RESTYLE_BASEMAP ? '' : 'always-light';
 
 export const LABEL_FONT = ['Noto Sans Bold'];
 

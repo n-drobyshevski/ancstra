@@ -6,10 +6,11 @@
 @custom-variant dark (&:is(.dark *));
 
 /* Indigo Heritage palette — Ancstra design system.
-   `.light` keeps one part of the page light in the dark theme: a map whose
-   style we don't recolor. */
+   `.always-light` keeps one part of the page light in the dark theme: a map
+   whose style we don't recolor. Never call it `.light`: React Flow puts that
+   class on every canvas. */
 :root,
-.light {
+.always-light {
   --background: oklch(0.98 0.005 250);
   --foreground: oklch(0.15 0.01 250);
   --card: oklch(1.0 0 0);
@@ -475,7 +476,7 @@ body {
 /* Pins on the map. In each theme 1–4 stay apart for every pair, with normal and
    colorblind vision, and have 3:1 on the map's land color (lib/map/basemap.ts).
    Check them again before changing one. */
-:root, .light {
+:root, .always-light {
   --map-1: #3b5eb2;
   --map-2: #359b75;
   --map-3: #a33460;
@@ -493,7 +494,7 @@ body {
 }
 
 /* MapLibre's own buttons and credits, which come white with black pictures. */
-.dark .map-canvas:not(.light *) {
+.dark .map-canvas:not(.always-light *) {
   .maplibregl-ctrl-group {
     background: var(--card);
     box-shadow: 0 0 0 1px var(--border);
@@ -521,7 +522,7 @@ body {
    is the hue at ~10% over the canvas with a 1.5px border of the hue; the label
    chip is the hue at 20% (12% in dark) over the card with normal foreground text, so text
    contrast stays that of body text in both themes. */
-:root, .light {
+:root, .always-light {
   --group-sky: oklch(0.60 0.13 235);
   --group-moss: oklch(0.58 0.12 140);
   --group-amber: oklch(0.68 0.14 75);

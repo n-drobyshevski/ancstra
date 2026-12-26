@@ -83,7 +83,8 @@ Pins have their own values in the dark theme (`--map-1` to `--map-4` in
 `globals.css`), checked against the dark land.
 
 Another provider's style isn't recolored, so it must be light. The map and the
-strip under it then keep the class `light`, which gives them the light tokens.
+strip under it then keep the class `always-light`, which gives them the light
+tokens. It isn't called `light` because React Flow puts that class on every canvas.
 
 Roads show only from zoom 12: today's motorways say nothing about 1890.
 

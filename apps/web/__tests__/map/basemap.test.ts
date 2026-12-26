@@ -53,7 +53,7 @@ describe('the background map', () => {
     const same = other.styleBasemap(style, 'en', 'light');
     expect(find(same, 'waterway')).toEqual(find(style, 'waterway'));
     expect(find(same, 'highway_major_inner').minzoom).toBeUndefined();
-    expect(other.MAP_THEME_CLASS).toBe('light');
+    expect(other.MAP_THEME_CLASS).toBe('always-light');
   });
 
   it('shows modern roads and houses only close up', () => {
