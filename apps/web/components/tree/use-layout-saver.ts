@@ -52,6 +52,12 @@ export function useLayoutSaver({ layoutId, enabled, onMovesFailed }: {
     return id ? queue.save(id, change) : Promise.resolve(true);
   }, [queue, getTarget]);
 
+  /** Card colours. Phones save these too: unlike positions, they mean the same there. */
+  const saveColors = useCallback(
+    (id: string, colors: NonNullable<LayoutChange['colors']>) => queue.save(id, { colors }),
+    [queue],
+  );
+
   /** Sends waiting drags now, before switching to another layout. */
   const flush = useCallback(() => queue.flush(), [queue]);
 
@@ -60,8 +66,8 @@ export function useLayoutSaver({ layoutId, enabled, onMovesFailed }: {
   const unsaved = useCallback(() => queue.unsaved(), [queue]);
 
   return useMemo(
-    () => ({ move, fill, save, flush, settled, version, unsaved }),
-    [move, fill, save, flush, settled, version, unsaved],
+    () => ({ move, fill, save, saveColors, flush, settled, version, unsaved }),
+    [move, fill, save, saveColors, flush, settled, version, unsaved],
   );
 }
 export type LayoutSaver = ReturnType<typeof useLayoutSaver>;

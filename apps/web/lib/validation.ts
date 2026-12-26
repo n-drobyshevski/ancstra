@@ -1,4 +1,5 @@
 import { z } from 'zod/v3';
+import { TREE_GROUP_COLORS } from '@ancstra/db/vocab';
 import { EDITABLE_FIELDS, MAX_DRAGGED_CARDS } from './live/protocol';
 
 export const createPersonSchema = z.object({
@@ -126,10 +127,12 @@ export const patchLayoutSchema = z.object({
   positions: z.record(z.string().min(1), layoutPointSchema).optional(),
   fan: z.object({ cx: z.number().finite(), cy: z.number().finite() }).nullable().optional(),
   nodeStyle: z.enum(['wide', 'compact']).optional(),
+  /** Card colours by person; null takes a colour off. */
+  colors: z.record(z.string().min(1), z.enum(TREE_GROUP_COLORS).nullable()).optional(),
   /** 'fill' only adds people the layout doesn't have yet. */
   mode: z.enum(['set', 'fill']).optional(),
 }).refine(
-  ({ positions, fan, nodeStyle }) => positions !== undefined || fan !== undefined || nodeStyle !== undefined,
+  ({ positions, fan, nodeStyle, colors }) => [positions, fan, nodeStyle, colors].some((v) => v !== undefined),
   { message: 'At least one field must be provided' }
 );
 

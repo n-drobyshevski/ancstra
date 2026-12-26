@@ -37,7 +37,8 @@ export type ActivityAction =
   | 'family_settings_updated'
   | 'family_editor_defaults_updated'
   | 'family_created'
-  | 'tree_group_created' | 'tree_group_updated' | 'tree_group_deleted';
+  | 'tree_group_created' | 'tree_group_updated' | 'tree_group_deleted'
+  | 'tree_layout_updated';
 
 export type ContributionOperation = 'create' | 'update' | 'delete';
 export type ContributionStatus = 'pending' | 'approved' | 'rejected' | 'revision_requested';

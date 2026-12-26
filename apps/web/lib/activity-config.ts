@@ -7,6 +7,7 @@ import {
   ImageMinus,
   ImagePlus,
   Layers,
+  LayoutGrid,
   Link2,
   Mail,
   Merge,
@@ -133,6 +134,7 @@ export const ACTIVITY_ACTION_CONFIG: Record<string, ActivityActionConfig> = {
     badgeBgClass: 'bg-status-neutral-bg',
   },
   tree_group_created: { icon: Layers, color: 'text-status-info-text', badgeBgClass: 'bg-status-info-bg' },
+  tree_layout_updated: { icon: LayoutGrid, color: 'text-status-neutral-text', badgeBgClass: 'bg-status-neutral-bg' },
   tree_group_updated: { icon: Layers, color: 'text-status-neutral-text', badgeBgClass: 'bg-status-neutral-bg' },
   tree_group_deleted: { icon: Layers, color: 'text-status-warning-text', badgeBgClass: 'bg-status-warning-bg' },
 };
@@ -167,7 +169,7 @@ export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
   },
   {
     key: 'settings',
-    actions: ['family_settings_updated', 'tree_group_created', 'tree_group_updated', 'tree_group_deleted'],
+    actions: ['family_settings_updated', 'tree_group_created', 'tree_group_updated', 'tree_group_deleted', 'tree_layout_updated'],
   },
   {
     key: 'import',

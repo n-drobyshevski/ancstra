@@ -28,6 +28,7 @@ import {
   Home,
   Layers,
   Check,
+  Palette,
   Plus,
 } from 'lucide-react';
 import { ReverseActionDialog } from '@/components/inbox/reverse-action-dialog';
@@ -40,6 +41,8 @@ import {
   DropdownMenuItem,
   DropdownMenuGroup,
   DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSeparator,
   DropdownMenuShortcut,
   DropdownMenuSub,
@@ -50,7 +53,9 @@ import {
 import { RoleGate } from '@/components/auth/role-gate';
 import { formatShortcut } from '@/lib/tree/format-shortcut';
 import type { RelationType } from '@/components/person-link-dialog';
-import { groupHue } from '@/components/tree/groups/group-colors';
+import type { TreeGroupColor } from '@ancstra/db/vocab';
+import { GROUP_COLORS, groupHue } from '@/components/tree/groups/group-colors';
+import type { CardColors } from '@/components/tree/tree-utils';
 import type { TreeGroup } from '@/components/tree/groups/use-tree-groups';
 
 // ---------------------------------------------------------------------------
@@ -131,6 +136,53 @@ interface TreeContextMenuProps {
     onRemove: (group: TreeGroup, personIds: string[]) => void;
     onNew: (personIds: string[]) => void;
   };
+  /** Card colours: omitted for viewers, and while no layout is open to save them to. */
+  colorMenu?: {
+    colors: CardColors;
+    onSet: (personIds: string[], color: TreeGroupColor | null) => void;
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Card colour (single person and selection)
+// ---------------------------------------------------------------------------
+
+function ColorItems({ personIds, colorMenu, onClose }: {
+  personIds: string[];
+  colorMenu: NonNullable<TreeContextMenuProps['colorMenu']>;
+  onClose: () => void;
+}) {
+  const t = useTranslations('tree.contextMenu');
+  const tColors = useTranslations('tree.groups.colours');
+  const [first, ...others] = new Set(personIds.map((id) => colorMenu.colors[id] ?? 'none'));
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger>
+        <Palette />
+        <span>{t('cardColor')}</span>
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="min-w-40">
+        <DropdownMenuRadioGroup
+          value={others.length === 0 ? first : ''}
+          onValueChange={(v) => {
+            colorMenu.onSet(personIds, v === 'none' ? null : (v as TreeGroupColor));
+            onClose();
+          }}
+        >
+          <DropdownMenuRadioItem value="none">
+            <span aria-hidden className="size-3 shrink-0 rounded-full border border-muted-foreground" />
+            {t('noCardColor')}
+          </DropdownMenuRadioItem>
+          {GROUP_COLORS.map((c) => (
+            <DropdownMenuRadioItem key={c} value={c}>
+              <span aria-hidden className="size-3 shrink-0 rounded-full" style={{ backgroundColor: groupHue(c) }} />
+              {tColors(c)}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -370,6 +422,7 @@ function NodeItems({
   homePersonId,
   onSetHomePerson,
   groupMenu,
+  colorMenu,
 }: TreeContextMenuProps & { surface: { kind: 'node'; nodeId: string } }) {
   const router = useRouter();
   const t = useTranslations('tree.contextMenu');
@@ -556,6 +609,7 @@ function NodeItems({
       ) : null}
 
       {groupMenu && <GroupItems personIds={[person.id]} groupMenu={groupMenu} onClose={onClose} selection={false} />}
+      {colorMenu && <ColorItems personIds={[person.id]} colorMenu={colorMenu} onClose={onClose} />}
 
       <DropdownMenuSeparator />
 
@@ -661,6 +715,7 @@ function MultiSelectItems({
   onRequestBulkDelete,
   onExportSelection,
   groupMenu,
+  colorMenu,
   persons,
 }: TreeContextMenuProps & { trigger: ContextMenuTrigger }) {
   const t = useTranslations('tree.contextMenu');
@@ -677,6 +732,7 @@ function MultiSelectItems({
       {groupMenu && personIds.length > 0 && (
         <GroupItems personIds={personIds} groupMenu={groupMenu} onClose={onClose} selection />
       )}
+      {colorMenu && personIds.length > 0 && <ColorItems personIds={personIds} colorMenu={colorMenu} onClose={onClose} />}
       <RoleGate permission="tree:export">
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>

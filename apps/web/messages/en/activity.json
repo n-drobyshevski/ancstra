@@ -135,6 +135,7 @@
     "tree_group_created": "Created the tree group “{name}”",
     "tree_group_updated": "Updated the tree group “{name}”",
     "tree_group_deleted": "Deleted the tree group “{name}”",
+    "tree_layout_updated": "Changed the tree layout “{name}”",
     "redacted": "A family member had activity recorded"
   }
 }

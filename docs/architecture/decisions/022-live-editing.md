@@ -65,8 +65,10 @@ process and stay there.
 - **First layout:** the first visit to an unarranged tree saves one. The server
   creates it only if there is none (`onlyFirst`), so people who arrive together
   share it. Tabs already open switch to it.
-- **Hidden tabs** wait until they are visible. **Phones** ignore layouts, since
-  they lay the tree out themselves.
+- **Card colours** are part of the layout too (`colors`, by person id), so
+  everyone sees them. A colour someone chose beats the automatic colouring.
+- **Hidden tabs** wait until they are visible. **Phones** take only the card
+  colours from a layout, since they lay the tree out themselves.
 
 ### Presence informs, it doesn't lock
 

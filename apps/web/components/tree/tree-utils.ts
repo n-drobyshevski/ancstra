@@ -14,6 +14,7 @@ import { fanPoint, fanPolar, fanReach, type FanHub } from '@/lib/tree/fan-layout
 import type { ColorTone } from '@/lib/tree/coloring';
 import type { ColoringStyle } from '@/lib/tree/view-prefs-storage';
 import type { TreeTableFilters } from '@/lib/tree/search-params';
+import { TREE_GROUP_COLORS, type TreeGroupColor } from '@ancstra/db/vocab';
 
 const NODE_WIDTH = 240;
 const NODE_HEIGHT = 70;
@@ -707,6 +708,18 @@ export interface LayoutDataV2 {
   nodeStyle?: NodeStyle;
   /** Hub of the rings when the layout is arranged as a fan. */
   fan?: { cx: number; cy: number };
+  /** Card colours someone chose, by person id. */
+  colors?: CardColors;
+}
+
+export type CardColors = Record<string, TreeGroupColor>;
+
+const isColor = (v: unknown): v is TreeGroupColor => (TREE_GROUP_COLORS as readonly unknown[]).includes(v);
+
+function readColors(raw: unknown): CardColors | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const colors = Object.entries(raw).filter((e): e is [string, TreeGroupColor] => isColor(e[1]));
+  return colors.length > 0 ? Object.fromEntries(colors) : undefined;
 }
 
 function readFan(raw: unknown): LayoutDataV2['fan'] {
@@ -724,10 +737,12 @@ export function parseLayoutData(json: string): LayoutDataV2 {
   // New format: has a `positions` key that is an object of {x,y} values
   if (raw.positions && typeof raw.positions === 'object' && !Array.isArray(raw.positions)) {
     const fan = readFan(raw.fan);
+    const colors = readColors(raw.colors);
     return {
       positions: raw.positions,
       nodeStyle: raw.nodeStyle === 'compact' || raw.nodeStyle === 'wide' ? raw.nodeStyle : undefined,
       ...(fan ? { fan } : {}),
+      ...(colors ? { colors } : {}),
     };
   }
 
@@ -744,8 +759,14 @@ export function serializeLayoutData(
   positions: Record<string, { x: number; y: number }>,
   fan?: LayoutDataV2['fan'] | null,
   nodeStyle?: NodeStyle,
+  colors: CardColors = {},
 ): string {
-  const data: LayoutDataV2 = { positions, ...(fan ? { fan } : {}), ...(nodeStyle ? { nodeStyle } : {}) };
+  const data: LayoutDataV2 = {
+    positions,
+    ...(fan ? { fan } : {}),
+    ...(nodeStyle ? { nodeStyle } : {}),
+    ...(Object.keys(colors).length > 0 ? { colors } : {}),
+  };
   return JSON.stringify(data);
 }
 

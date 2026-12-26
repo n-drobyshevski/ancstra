@@ -70,6 +70,13 @@ describe('PATCH /api/layouts/[id]', () => {
     expect(revalidateTag).toHaveBeenCalledWith('tree-layouts', { expire: 0 });
   });
 
+  it('colours cards one by one, and takes a colour off', async () => {
+    await Promise.all([patch('l1', { colors: { a: 'moss' } }), patch('l1', { colors: { b: 'sky' } })]);
+    expect(await stored('l1')).toEqual({ positions: { a: { x: 1, y: 2 }, b: { x: 3, y: 4 } }, colors: { a: 'moss', b: 'sky' } });
+    expect((await patch('l1', { colors: { a: null } })).status).toBe(200);
+    expect((await stored('l1')).colors).toEqual({ b: 'sky' });
+  });
+
   it('leaves the fan and the card size alone when a card is dragged', async () => {
     await seed('l2', { positions: { a: { x: 1, y: 2 } }, fan: { cx: 5, cy: 6 }, nodeStyle: 'compact' });
     await patch('l2', { positions: { a: { x: 8, y: 8 } } });
@@ -107,6 +114,7 @@ describe('PATCH /api/layouts/[id]', () => {
     expect((await patch('l1', { positions: { a: { x: 'left', y: 1 } } })).status).toBe(400);
     expect((await patch('l1', { positions: { a: null } })).status).toBe(400);
     expect((await patch('l1', { nodeStyle: 'huge' })).status).toBe(400);
+    expect((await patch('l1', { colors: { a: 'neon' } })).status).toBe(400);
     expect(await stored('l1')).toEqual({ positions: { a: { x: 1, y: 2 }, b: { x: 3, y: 4 } } });
   });
 });

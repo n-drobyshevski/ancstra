@@ -1,8 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { revalidateTag } from 'next/cache';
-import { treeChanged } from '@/lib/live/changed';
+import { layoutChanged, treeChanged } from '@/lib/live/changed';
 import { z } from 'zod';
 import { createFamily, logActivity, requirePermission } from '@ancstra/auth';
+import { getBatch } from '@ancstra/db';
 import { maskDuplicate } from '../privacy';
 import { McpToolError, openFamily, requireConnectorAccess } from '../auth';
 import { TREE_EDIT_SCOPE } from '../token-constants';
@@ -168,7 +169,7 @@ export function registerTreeEditTools(server: McpServer) {
     {
       title: 'Undo a change batch',
       description:
-        'Take back one batch the connector made, by its batchId: an import, a promotion, an update_person edit, a merge or a photo. Added people and families leave the tree (soft delete) and relatives get their earlier families back; an edit gets its old values back; a merged person returns; a photo is deleted. Refused with the reasons, and nothing changed, when something in the batch was edited since or something outside it now depends on it. A batch can be undone once. Needs the tree:edit scope and an owner or admin role.',
+        'Take back one batch the connector made, by its batchId: an import, a promotion, an update_person edit, a merge, a photo or a layout change. Added people and families leave the tree (soft delete) and relatives get their earlier families back; an edit gets its old values back; a merged person returns; a photo is deleted; cards go back, except those someone changed since. Refused with the reasons, and nothing changed, when something in the batch was edited since or something outside it now depends on it. A batch can be undone once. Needs the tree:edit scope and an owner or admin role; for a layout, an editor role.',
       inputSchema: z.object({
         family: familyArg,
         batch_id: z.string().min(1),
@@ -176,8 +177,10 @@ export function registerTreeEditTools(server: McpServer) {
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
     },
     runTool('undo_batch', async (input, { centralDb, caller }) => {
-      // Owner and admin hold both permissions; the batch kind picks the one that matches the UI path.
-      const fam = await openFamily(centralDb, caller, input.family, 'person:delete', TREE_EDIT_SCOPE);
+      // The batch kind picks the permissions that match the UI path. Editors may
+      // undo a layout change; about any other batch they learn nothing.
+      const fam = await openFamily(centralDb, caller, input.family, 'person:edit', TREE_EDIT_SCOPE);
+      if ((await getBatch(fam.db, input.batch_id))?.kind !== 'layout') requirePermission(fam.role, 'person:delete');
       let outcome;
       try {
         const batch = await loadUndoableBatch(fam.db, input.batch_id);
@@ -191,6 +194,21 @@ export function registerTreeEditTools(server: McpServer) {
       }
       if (!outcome.undone) {
         throw new McpToolError(`Not undone; nothing was changed. ${outcome.blockers.join(' ')}`);
+      }
+
+      const { layout } = outcome;
+      if (layout) {
+        layoutChanged(fam.familyId, layout.id);
+        await logActivity(centralDb, {
+          familyId: fam.familyId,
+          userId: caller.userId,
+          action: 'tree_layout_updated',
+          entityType: 'tree_layout',
+          entityId: layout.id,
+          summary: `Undid a change to the tree layout “${layout.name}”`,
+          metadata: { name: layout.name, via: 'mcp', tokenId: caller.tokenId, batchId: input.batch_id, undoBatchId: outcome.undoBatchId },
+        });
+        return { undone: true, batchId: input.batch_id, undoBatchId: outcome.undoBatchId, restoredCards: outcome.restored, keptAsChangedSince: layout.keptAsChangedSince };
       }
 
       treeChanged(fam.familyId);
