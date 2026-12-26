@@ -27,6 +27,8 @@ import { FieldVisitors } from './presence-marks';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { personEditConflict, personFieldValues } from '@/lib/persons/edit-diff';
 import { SexControl, type Sex } from '@/components/persons/sex-control';
+import { UnconfirmedSwitch } from './unconfirmed-switch';
+import { useUnconfirmedActions } from './use-unconfirmed-actions';
 
 /* -------------------------------------------------------------------------- */
 /*  useInlineEdit                                                             */
@@ -293,6 +295,7 @@ export function DetailVitalInfo({
   const tSex = useTranslations('persons.editor');
   const locale = useLocale();
   const visitors = useVisitors(editState.forPerson);
+  const { mark, busy } = useUnconfirmedActions();
 
   if (isLoading) return <VitalSkeleton />;
   if (!fullPerson) return null;
@@ -341,7 +344,14 @@ export function DetailVitalInfo({
           </div>
         )}
       </dl>
-
+      {edit && (
+        <UnconfirmedSwitch
+          className="mt-3"
+          checked={Boolean(fullPerson.unconfirmed)}
+          onCheckedChange={(on) => void mark([fullPerson.id], on)}
+          disabled={editState.isSaving || busy.has(fullPerson.id)}
+        />
+      )}
     </section>
   );
 }

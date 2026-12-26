@@ -10,6 +10,13 @@ import commonMessages from '@/messages/en/common.json';
 
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
+const mutateAsync = vi.fn(async ({ personIds }: { personIds: string[] }) => ({ changed: personIds }));
+vi.mock('@/lib/trpc/client', () => ({
+  trpc: {
+    useUtils: () => ({ treeGroups: { list: { invalidate: vi.fn() } } }),
+    person: { setUnconfirmed: { useMutation: () => ({ mutateAsync: (input: { personIds: string[] }) => mutateAsync(input) }) } },
+  },
+}));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 const canEdit = { value: true };
 vi.mock('@/components/auth/role-gate', () => ({
@@ -88,6 +95,16 @@ describe('phone detail sheet: Edit', () => {
     expect(url).toBe('/api/persons/p1');
     expect(init.method).toBe('PUT');
     expect(JSON.parse(init.body as string)).toEqual({ birthDate: '2015', base: { birthDate: '' } });
+  });
+
+  it('Edit has a switch that marks someone as unconfirmed', async () => {
+    renderSheet();
+    expect(screen.queryByRole('switch')).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: /edit/i, pressed: false }));
+    const mark = screen.getByRole('switch', { name: /Unconfirmed/ });
+    expect(mark.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(mark);
+    await waitFor(() => expect(mutateAsync).toHaveBeenCalledWith({ personIds: ['p1'], unconfirmed: true }));
   });
 
   it('keeps Full page reachable as an icon link', async () => {

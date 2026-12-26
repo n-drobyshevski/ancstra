@@ -2414,8 +2414,9 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
             groups: groupsApi.groups,
             onAdd: async (group, personIds) => {
               try {
-                await groupsApi.addMembers(group.id, personIds);
-                toast.success(tGroups('toasts.added', { name: group.name }));
+                const { marked } = await groupsApi.addMembers(group.id, personIds);
+                // Marking them has its own message, with Undo; a second one would cover it.
+                if (marked.length === 0) toast.success(tGroups('toasts.added', { name: group.name }));
               } catch { /* toasted by the mutation */ }
             },
             onRemove: async (group, personIds) => {

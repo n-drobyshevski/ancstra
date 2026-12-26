@@ -15,6 +15,7 @@ vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
 
 import { createFamilyDb, ensureFamilySchema, type FamilyDatabase } from '@ancstra/db';
 import { runFamilySchemaDDL } from '@ancstra/db/turso';
+import { revalidateTag } from 'next/cache';
 import { PUT } from '@/app/api/persons/[id]/route';
 import { withAuth, logAndInvalidate } from '@/lib/auth/api-guard';
 
@@ -104,6 +105,18 @@ describe('PUT /api/persons/[id]', () => {
     await db.run(sql`UPDATE persons SET deleted_at = ${NOW} WHERE id = 'p1'`);
     expect((await put('p1', { notes: 'x' })).status).toBe(404);
     expect((await put('p1', {})).status).toBe(400);
+  });
+
+  it('sets and clears the unconfirmed mark', async () => {
+    const mark = async () => (await db.all<{ unconfirmed: number }>(sql`SELECT unconfirmed FROM persons WHERE id = 'p1'`))[0].unconfirmed;
+    vi.mocked(revalidateTag).mockClear();
+    const res = await put('p1', { unconfirmed: true, base: { unconfirmed: false } });
+    expect(await res.json()).toMatchObject({ unconfirmed: true });
+    expect(await mark()).toBe(1);
+    expect(vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag)).toContain('quality');
+
+    expect((await put('p1', { unconfirmed: false, base: { unconfirmed: true } })).status).toBe(200);
+    expect(await mark()).toBe(0);
   });
 
   describe('with `base`, the values the editor started from', () => {

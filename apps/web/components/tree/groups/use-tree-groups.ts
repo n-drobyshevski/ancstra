@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { trpc } from '@/lib/trpc/client';
 import { useHasPermission } from '@/lib/auth/use-has-permission';
 import { useLiveChanges } from '../live-updates';
+import { useUnconfirmedActions } from '../use-unconfirmed-actions';
 import type { TreeGroupColor, TreeGroupKind } from '@ancstra/db';
 
 export interface TreeGroup {
@@ -29,8 +30,9 @@ export interface NewGroupInput {
 
 /**
  * Tree groups for the canvas: the list (viewers read, editors write) and the
- * mutations, each refetching the list when done. Groups are not part of the
- * cached tree data, so there is no server cache to invalidate.
+ * mutations, each refetching the list when done. Joining a group called
+ * "Unconfirmed" also marks people, which changes the tree: it says so and
+ * offers to undo it.
  */
 export function useTreeGroups() {
   const t = useTranslations('tree.groups');
@@ -44,10 +46,16 @@ export function useTreeGroups() {
   });
   const onError = useCallback((err: { message: string }) => toast.error(err.message || t('saveFailed')), [t]);
 
-  const create = trpc.treeGroups.create.useMutation({ onSuccess: refresh, onError });
-  const update = trpc.treeGroups.update.useMutation({ onSuccess: refresh, onError });
+  const { tell } = useUnconfirmedActions();
+  const saved = useCallback(({ marked }: { marked: string[] }) => {
+    if (marked.length > 0) tell(marked, true);
+    return refresh();
+  }, [tell, refresh]);
+
+  const create = trpc.treeGroups.create.useMutation({ onSuccess: saved, onError });
+  const update = trpc.treeGroups.update.useMutation({ onSuccess: saved, onError });
   const remove = trpc.treeGroups.delete.useMutation({ onSuccess: refresh, onError });
-  const addMembers = trpc.treeGroups.addMembers.useMutation({ onSuccess: refresh, onError });
+  const addMembers = trpc.treeGroups.addMembers.useMutation({ onSuccess: saved, onError });
   const removeMembers = trpc.treeGroups.removeMembers.useMutation({ onSuccess: refresh, onError });
 
   const groups = useMemo<TreeGroup[]>(() => (query.data ?? []) as TreeGroup[], [query.data]);

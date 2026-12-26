@@ -61,6 +61,8 @@ export async function PUT(
     revalidateTag(`person-${id}`, 'max');
     treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');
+    // Data quality counts leave out people who are unconfirmed.
+    if (result.status === 'ok' && result.changed.includes('unconfirmed')) revalidateTag('quality', 'max');
     await logAndInvalidate(centralDb, ctx, {
       action: 'person_edited',
       entityType: 'person',
