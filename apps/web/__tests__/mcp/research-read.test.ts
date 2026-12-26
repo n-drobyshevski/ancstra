@@ -112,7 +112,7 @@ describe('get_thread', () => {
     const threadId = thread.data.threadId as string;
     const { factIds } = await sourceWithFacts(token, { threadId });
     const sheet = await callTool(token, 'build_factsheet', { title: 'Karl b. 1850', fact_ids: factIds, thread_id: threadId });
-    await callTool(token, 'log_search', { thread_id: threadId, source: 'archive', source_label: 'Testville State Archive', query: 'Exampleson 1850', outcome: 'found' });
+    await callTool(token, 'log_search', { thread_id: threadId, searches: [{ source: 'archive', source_label: 'Testville State Archive', query: 'Exampleson 1850', outcome: 'found' }] });
     for (let i = 0; i < 25; i++) {
       await mcp.familyDb.run(sql`INSERT INTO research_thread_events (id, thread_id, event_type, actor_id, reason, occurred_at) VALUES (${`ev-${i}`}, ${threadId}, 'note_added', 'u-alice', ${`note ${i}`}, ${`2030-01-01T00:00:${String(i).padStart(2, '0')}.000Z`})`);
     }

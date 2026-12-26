@@ -87,7 +87,7 @@ export async function isPersonDirtySincePromote(
 
 /**
  * Inner transaction body for unmerge. Caller MUST have already opened a
- * transaction (BEGIN IMMEDIATE) and is responsible for COMMIT/ROLLBACK.
+ * transaction and is responsible for COMMIT/ROLLBACK.
  *
  * Performs cluster + dirty checks, then deletes promotion artifacts.
  * Does NOT write the audit event — caller writes it (so audit can sit inside
@@ -149,79 +149,68 @@ export async function _unmergeFactsheetInTransaction(
   const now = new Date().toISOString();
   const deleted = { persons: 0, events: 0, names: 0, sources: 0, citations: 0 };
 
-  // 1. Find sources to delete via the citations that will be removed. We
-  //    capture source IDs BEFORE deleting citations because the citation
-  //    row is our only link back to the source.
-  //
-  //    Inclusive >= is intentional: citations CREATED at promotion are
-  //    artifacts of promotion and must be removed. Contrast with the dirty
-  //    check above, which uses strict > to allow rows that were created
-  //    AT promotion time to count as "not edited since".
+  // 1. Sources behind the citations that promotion wrote. Updating a person
+  //    from their factsheet moves `promoted_at` forward, so older citations are
+  //    recognised by the facts that point at them.
   const citationSourceIds = await db.all<{ source_id: string }>(sql`
     SELECT DISTINCT source_id FROM source_citations
-    WHERE person_id = ${personId} AND created_at >= ${promotedAt}
+    WHERE person_id = ${personId} AND (
+      created_at >= ${promotedAt}
+      OR id IN (SELECT source_citation_id FROM research_facts WHERE source_citation_id IS NOT NULL)
+    )
   `);
 
-  // 2. Let go of the citations and the person: the facts and the factsheet
-  //    reference them, and the database refuses to delete a row in use. The
-  //    facts become unsourced, the factsheet can be promoted again.
-  await db.run(sql`
-    UPDATE research_facts
-    SET source_citation_id = NULL, updated_at = ${now}
-    WHERE factsheet_id = ${input.factsheetId}
-      AND source_citation_id IS NOT NULL
-  `);
-  await db.run(sql`
-    UPDATE factsheets
-    SET status = 'ready',
-        promoted_person_id = NULL,
-        promoted_at = NULL,
-        updated_at = ${now}
-    WHERE id = ${input.factsheetId}
-  `);
+  // 2. Let go of everything the schema will not delete along with the person.
+  await releasePerson(db, personId, now);
 
-  // 3. Delete citations (FK dependency: citations → sources).
-  const citDel = await db.run(sql`
-    DELETE FROM source_citations
-    WHERE person_id = ${personId} AND created_at >= ${promotedAt}
-  `);
+  // 3. Citations go before sources, and a source goes only when nothing else
+  //    uses it: another person's citation, or a saved research item.
+  const citDel = await db.run(sql`DELETE FROM source_citations WHERE person_id = ${personId}`);
   deleted.citations = readChanges(citDel);
-
-  // 4. Delete the sources that backed those citations — but ONLY if no other
-  //    citation still references them. Production schema has ON DELETE CASCADE
-  //    from source_citations to sources, so an unguarded DELETE would cascade
-  //    and destroy citations belonging to other persons (e.g. a shared census
-  //    record cited on two different promoted factsheets). The NOT EXISTS
-  //    check is sufficient because step 3 already removed THIS person's
-  //    citations — any remaining citations belong to other persons (or
-  //    no person at all, person_id IS NULL).
   for (const { source_id } of citationSourceIds) {
     const srcDel = await db.run(sql`
       DELETE FROM sources
       WHERE id = ${source_id}
-        AND NOT EXISTS (
-          SELECT 1 FROM source_citations
-          WHERE source_id = ${source_id}
-        )
+        AND NOT EXISTS (SELECT 1 FROM source_citations WHERE source_id = ${source_id})
+        AND NOT EXISTS (SELECT 1 FROM research_items WHERE promoted_source_id = ${source_id})
     `);
     deleted.sources += readChanges(srcDel);
   }
 
-  // 5. Delete events (depends on persons via person_id, but no FK in our
+  // 4. Delete events (depends on persons via person_id, but no FK in our
   //    schema; safe to delete before persons).
   const evDel = await db.run(sql`DELETE FROM events WHERE person_id = ${personId}`);
   deleted.events = readChanges(evDel);
 
-  // 6. Delete person_names. CASCADE on persons would also handle this but we
+  // 5. Delete person_names. CASCADE on persons would also handle this but we
   //    do it explicitly for accurate `deleted.names` count.
   const nameDel = await db.run(sql`DELETE FROM person_names WHERE person_id = ${personId}`);
   deleted.names = readChanges(nameDel);
 
-  // 7. Delete the person row itself.
+  // 6. Delete the person row itself.
   const personDel = await db.run(sql`DELETE FROM persons WHERE id = ${personId}`);
   deleted.persons = readChanges(personDel);
 
   return { deleted, personId, promotedAt };
+}
+
+/**
+ * Drop every reference that would stop a person from being deleted (foreign
+ * keys without ON DELETE). Factsheets that point at them, including ones whose
+ * facts were added to the same person later, can be added to the tree again.
+ */
+export async function releasePerson(db: Database, personId: string, now: string): Promise<void> {
+  const citations = sql`SELECT id FROM source_citations WHERE person_id = ${personId}`;
+  await db.run(sql`
+    UPDATE research_facts SET source_citation_id = NULL, updated_at = ${now} WHERE source_citation_id IN (${citations})
+  `);
+  await db.run(sql`
+    UPDATE relationship_justifications SET source_citation_id = NULL WHERE source_citation_id IN (${citations})
+  `);
+  await db.run(sql`
+    UPDATE factsheets SET status = 'ready', promoted_person_id = NULL, promoted_at = NULL, updated_at = ${now}
+    WHERE promoted_person_id = ${personId}
+  `);
 }
 
 /**
@@ -248,7 +237,6 @@ export async function unmergeFactsheet(
     });
 
     // Audit log — inside the transaction so row mutations + audit are atomic.
-    // The person is gone, so their id goes into the payload.
     await logReverseEvent({
       db: tx,
       eventType: 'factsheet_unmerged',
@@ -256,6 +244,7 @@ export async function unmergeFactsheet(
       actorId: input.actorId,
       threadId: input.threadId ?? null,
       factsheetId: input.factsheetId,
+      // The person is gone, so the event can only name them in its payload.
       payload: { previousPersonId: result.personId },
     });
 

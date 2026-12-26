@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { resolveName } from '../facts/name-from-facts';
 import { nameWords, relativeNameScore } from './duplicate-check';
+import { PROPOSAL_FACTSHEET_IDS } from './relationship-proposals';
 import { factsheetLinks, factsheets, researchFacts } from '@ancstra/db';
 import type { Database, RelationshipType } from '@ancstra/db';
 
@@ -52,7 +53,8 @@ export async function deleteFactsheetLink(db: Database, linkId: string) {
 
 /**
  * BFS traversal to find all connected factsheets in a cluster.
- * Used for family unit promotion.
+ * Used for family unit promotion. A dismissed factsheet is listed but leads
+ * no further: whoever is linked only through it is not part of the family.
  */
 export async function getFactsheetCluster(db: Database, startId: string): Promise<string[]> {
   const visited = new Set<string>();
@@ -62,6 +64,10 @@ export async function getFactsheetCluster(db: Database, startId: string): Promis
     const current = queue.shift()!;
     if (visited.has(current)) continue;
     visited.add(current);
+    if (current !== startId) {
+      const [sheet] = await db.select({ status: factsheets.status }).from(factsheets).where(eq(factsheets.id, current)).all();
+      if (sheet?.status === 'dismissed') continue;
+    }
 
     const links = await db.select()
       .from(factsheetLinks)
@@ -144,8 +150,9 @@ export async function suggestFactsheetLinks(db: Database, factsheetId: string): 
   }
   const mine = byFactsheet.get(factsheetId) ?? [];
 
+  // A relationship proposal holds two people of the tree; it is nobody's relative.
   const sheets = await db.select().from(factsheets)
-    .where(sql`${factsheets.id} != ${factsheetId} AND ${factsheets.status} != 'dismissed'`)
+    .where(sql`${factsheets.id} != ${factsheetId} AND ${factsheets.status} != 'dismissed' AND ${factsheets.id} NOT IN (${PROPOSAL_FACTSHEET_IDS})`)
     .all();
   const linked = new Set((await getFactsheetLinks(db, factsheetId)).flatMap((l) => [l.fromFactsheetId, l.toFactsheetId]));
   const nameOf = (facts: typeof rows) => resolveName(facts);

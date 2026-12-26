@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { assignFactToFactsheet, removeFactFromFactsheet } from '@ancstra/research';
 
 export async function POST(
@@ -19,8 +19,7 @@ export async function POST(
     await assignFactToFactsheet(familyDb, body.factId, factsheetId);
 
     // Detail (facts list) and list (factCount) both change.
-    revalidateTag(`factsheet-${factsheetId}`, 'max');
-    revalidateTag('factsheets-list', 'max');
+    researchChanged({ factsheets: [factsheetId] });
 
     return NextResponse.json({ success: true });
   } catch (err) {
@@ -45,8 +44,7 @@ export async function DELETE(
 
     await removeFactFromFactsheet(familyDb, body.factId);
 
-    revalidateTag(`factsheet-${factsheetId}`, 'max');
-    revalidateTag('factsheets-list', 'max');
+    researchChanged({ factsheets: [factsheetId] });
 
     return NextResponse.json({ success: true });
   } catch (err) {

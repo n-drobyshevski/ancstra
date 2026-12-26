@@ -1,24 +1,24 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect } from 'react';
 import { Handle, Position } from '@xyflow/react';
-import { Loader2, X, Users } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { toast } from 'sonner';
+import { useFactTypeLabel, useFactValue } from '@/components/research/shared/labels';
+import { FactsheetStatusLabel } from '@/components/research/shared/status-label';
+import { ActionError } from '@/components/research/shared/use-action';
+import { Button } from '@/components/ui/button';
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from '@/components/ui/tooltip';
-import { Button } from '@/components/ui/button';
-import { toast } from 'sonner';
-import { FACTSHEET_STATUS_CONFIG } from '@/lib/research/constants';
-import { cn } from '@/lib/utils';
 import {
   useFactsheetDetail,
   useFactsheetDuplicates,
   promoteFactsheet,
-  type DuplicateMatch,
 } from '@/lib/research/factsheet-client';
 
 interface DraftFactsheetNodeData {
@@ -28,13 +28,18 @@ interface DraftFactsheetNodeData {
   [key: string]: unknown;
 }
 
+const PREVIEW_FACTS = 3;
+
+/** A factsheet dropped on the tree: add it as a person, or its facts to someone already there. */
 export function DraftFactsheetNode({ data }: { data: DraftFactsheetNodeData }) {
   const { factsheetId, onPromoted, onCancel } = data;
   const t = useTranslations('tree.draftFactsheet');
   const tHandles = useTranslations('tree.node.handles');
+  const label = useFactTypeLabel();
+  const valueText = useFactValue();
   const { detail, isLoading } = useFactsheetDetail(factsheetId);
-  const { matches, isLoading: dupsLoading } = useFactsheetDuplicates(factsheetId, true);
-  const [promoting, setPromoting] = useState(false);
+  const { matches, isLoading: matching } = useFactsheetDuplicates(factsheetId, true);
+  const [adding, setAdding] = useState(false);
 
   // Escape key cancels
   useEffect(() => {
@@ -45,36 +50,27 @@ export function DraftFactsheetNode({ data }: { data: DraftFactsheetNodeData }) {
     return () => document.removeEventListener('keydown', handler);
   }, [onCancel]);
 
-  const handlePromote = useCallback(async (mergeInto?: DuplicateMatch) => {
-    setPromoting(true);
-    try {
-      const reason = 'Promoted from the tree';
-      const withFamily = !mergeInto && (detail?.links.length ?? 0) > 0;
-      await promoteFactsheet(factsheetId, mergeInto
-        ? { mode: 'merge', mergeTargetPersonId: mergeInto.personId, reason }
-        : { mode: 'create', cluster: withFamily, reason });
-      toast.success(mergeInto ? t('personMerged') : withFamily ? t('familyPromoted') : t('personCreated'));
-      onPromoted();
-    } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : t('promotionFailed'));
-    } finally {
-      setPromoting(false);
-    }
-  }, [factsheetId, detail, onPromoted, t]);
-
   if (isLoading || !detail) {
-    return (
-      <div className="w-[240px] rounded-lg border bg-card p-4 shadow-md flex items-center justify-center gap-2 text-xs text-muted-foreground">
-        <Loader2 className="size-3 animate-spin" />
-        {t('loading')}
-      </div>
-    );
+    return <div className="w-[240px] rounded-lg border bg-card p-4 text-xs text-muted-foreground shadow-md">{t('loading')}</div>;
   }
 
-  const statusCfg = FACTSHEET_STATUS_CONFIG[detail.status] ?? FACTSHEET_STATUS_CONFIG.draft;
-  const keyFacts = detail.facts.slice(0, 3);
   const hasLinks = detail.links.length > 0;
-  const topMatch = matches[0];
+  const match = matches[0];
+  const matchName = match ? [match.givenName, match.surname].filter(Boolean).join(' ') : '';
+
+  const add = async (input: Parameters<typeof promoteFactsheet>[1], done: string) => {
+    setAdding(true);
+    try {
+      await promoteFactsheet(factsheetId, input, 'Added from the tree');
+      toast.success(done);
+      onPromoted();
+    } catch (err) {
+      const code = err instanceof ActionError ? err.code : null;
+      toast.error(t(code === 'FactsheetNotPromotable' ? 'notReady' : code === 'ClusterFamilyInvalid' ? 'linksWrong' : 'failed'));
+    } finally {
+      setAdding(false);
+    }
+  };
 
   return (
     <TooltipProvider delayDuration={300}>
@@ -91,96 +87,52 @@ export function DraftFactsheetNode({ data }: { data: DraftFactsheetNodeData }) {
         <TooltipContent side="bottom" className="text-xs">{tHandles('children')}</TooltipContent>
       </Tooltip>
 
-      <div className="w-[240px] rounded-lg border-2 border-dashed border-primary/40 bg-card p-3 shadow-md space-y-2.5 nowheel">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium truncate">{detail.title}</p>
-            <p className="text-[10px] text-muted-foreground">
-              {t('factsCount', { count: detail.facts.length })}
-              {hasLinks && ` · ${t('linksCount', { count: detail.links.length })}`}
-            </p>
-          </div>
-          <span className={cn('shrink-0 rounded px-1.5 py-0.5 text-[9px] font-medium', statusCfg.className)}>
-            {statusCfg.label}
-          </span>
+      <div className="nowheel w-[240px] space-y-3 rounded-lg border border-dashed border-primary bg-card p-3 text-xs shadow-md">
+        <div className="flex items-start justify-between gap-2">
+          <p className="min-w-0 text-sm font-medium wrap-break-word">{detail.title}</p>
+          <Button variant="ghost" size="icon-xs" onClick={onCancel} aria-label={t('cancelAriaLabel')}><X /></Button>
         </div>
+        {detail.status === 'ready' && <FactsheetStatusLabel status="ready" />}
 
-        {/* Key facts preview */}
-        {keyFacts.length > 0 && (
-          <div className="space-y-0.5">
-            {keyFacts.map((f) => (
-              <div key={f.id} className="flex items-center gap-1.5 text-[10px]">
-                <span className="text-muted-foreground uppercase w-16 shrink-0 truncate">
-                  {f.factType.replace(/_/g, ' ')}
-                </span>
-                <span className="truncate">{f.factValue}</span>
-              </div>
-            ))}
-          </div>
+        {detail.facts.length === 0
+          ? <p className="text-muted-foreground">{t('factsCount', { count: 0 })}</p>
+          : (
+            <dl className="space-y-0.5">
+              {detail.facts.slice(0, PREVIEW_FACTS).map((f) => (
+                <div key={f.id} className="flex gap-2">
+                  <dt className="w-20 shrink-0 truncate text-muted-foreground">{label(f.factType)}</dt>
+                  <dd className="truncate">{valueText(f.factType, f.factValue)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        {detail.facts.length > PREVIEW_FACTS && (
+          <p className="text-muted-foreground">{t('more', { count: detail.facts.length - PREVIEW_FACTS })}</p>
         )}
 
-        {/* Family unit indicator */}
-        {hasLinks && (
-          <div className="flex items-center gap-1.5 text-[10px] text-primary">
-            <Users className="size-3" />
-            {t('partOfFamily', { count: detail.links.length })}
-          </div>
-        )}
-
-        {/* Duplicate warning */}
-        {dupsLoading && (
-          <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-            <Loader2 className="size-3 animate-spin" />
-            {t('checkingDuplicates')}
-          </div>
-        )}
-        {!dupsLoading && topMatch && (
-          <div className="rounded-md border border-amber-500/30 bg-amber-500/5 p-2 text-[10px]">
-            <p className="text-amber-500 font-medium mb-1">
-              {t('possibleMatch', {
-                name: `${topMatch.givenName} ${topMatch.surname}`,
-                score: Math.round(topMatch.score * 100),
-              })}
-            </p>
+        {matching && <p className="text-muted-foreground">{t('checkingDuplicates')}</p>}
+        {match && (
+          <div className="space-y-1.5">
+            <p>{t('possibleMatch', { name: matchName, score: Math.round(match.score * 100) })}</p>
             <Button
               variant="outline"
               size="sm"
-              className="h-6 text-[10px] w-full"
-              disabled={promoting}
-              onClick={() => handlePromote(topMatch)}
+              className="h-auto min-h-7 w-full whitespace-normal"
+              disabled={adding}
+              onClick={() => add({ mergeInto: match.personId }, t('merged', { name: matchName }))}
             >
               {t('mergeIntoThis')}
             </Button>
           </div>
         )}
-
-        {/* Actions */}
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            className="flex-1 h-8 text-xs bg-green-600 hover:bg-green-700 text-white"
-            disabled={promoting}
-            onClick={() => handlePromote()}
-          >
-            {promoting ? (
-              <><Loader2 className="mr-1 size-3 animate-spin" />{t('promoting')}</>
-            ) : hasLinks ? (
-              t('promoteFamily')
-            ) : (
-              t('createPerson')
-            )}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 w-8 p-0"
-            onClick={onCancel}
-            aria-label={t('cancelAriaLabel')}
-          >
-            <X className="size-3.5" />
-          </Button>
-        </div>
+        <Button
+          size="sm"
+          className="h-auto min-h-7 w-full whitespace-normal"
+          disabled={adding}
+          onClick={() => add({ withLinked: hasLinks }, t('added'))}
+        >
+          {t(adding ? 'adding' : hasLinks ? 'addWithLinked' : 'addPerson')}
+        </Button>
       </div>
     </TooltipProvider>
   );

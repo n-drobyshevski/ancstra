@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { eq } from 'drizzle-orm';
 import { researchFacts, type FamilyDatabase } from '@ancstra/db';
 import { updateFact, deleteFact } from '@ancstra/research';
@@ -20,7 +21,7 @@ export async function GET(
   try {
     const { familyDb } = await withAuth('ai:research', request);
     const { id } = await params;
-    const fact = getFact(familyDb, id);
+    const fact = await getFact(familyDb, id);
 
     if (!fact) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
@@ -43,7 +44,7 @@ export async function PATCH(
     const { id } = await params;
     const body = await request.json();
 
-    const existing = getFact(familyDb, id);
+    const existing = await getFact(familyDb, id);
     if (!existing) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
@@ -58,10 +59,12 @@ export async function PATCH(
       }
     }
 
-    const updated = updateFact(familyDb, id, {
+    const updated = await updateFact(familyDb, id, {
       factValue: body.factValue,
       confidence: body.confidence,
     });
+
+    researchChanged({ factsheets: [existing.factsheetId] });
 
     return NextResponse.json(updated);
   } catch (err) {
@@ -79,12 +82,14 @@ export async function DELETE(
     const { familyDb } = await withAuth('ai:research', request);
     const { id } = await params;
 
-    const existing = getFact(familyDb, id);
+    const existing = await getFact(familyDb, id);
     if (!existing) {
       return NextResponse.json({ error: 'Not found' }, { status: 404 });
     }
 
-    deleteFact(familyDb, id);
+    await deleteFact(familyDb, id);
+    researchChanged({ factsheets: [existing.factsheetId] });
+
     return NextResponse.json({ success: true });
   } catch (err) {
     try { return handleAuthError(err); } catch { /* not an auth error */ }

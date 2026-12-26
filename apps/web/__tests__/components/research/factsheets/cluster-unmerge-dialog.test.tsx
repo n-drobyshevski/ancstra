@@ -92,8 +92,19 @@ describe('ClusterUnmergeDialog', () => {
   it('falls back to personId when person name is missing', () => {
     const members: ClusterMember[] = [
       { factsheetId: 'F1', factsheetTitle: 'Anon hypothesis', personId: 'P-ANON', personGivenName: null, personSurname: null },
+      { factsheetId: 'F2', factsheetTitle: 'Other', personId: 'P-2', personGivenName: 'Bo', personSurname: 'Holm' },
     ];
     renderDialog({ members, edgeCount: { families: 0, children: 0 } });
     expect(screen.getByText('P-ANON')).toBeDefined();
+  });
+
+  it('leaves the list out when only one person was added', () => {
+    const members: ClusterMember[] = [
+      { factsheetId: 'F1', factsheetTitle: 'Bo Holm, b. 1850', personId: 'P-1', personGivenName: 'Bo', personSurname: 'Holm' },
+    ];
+    renderDialog({ members, edgeCount: { families: 0, children: 1 } });
+    expect(screen.getByRole('dialog', { name: 'Unmerge cluster' })).toBeDefined();
+    expect(screen.queryByText('Bo Holm, b. 1850')).toBeNull();
+    expect(screen.queryByText(/children rows/)).toBeNull();
   });
 });

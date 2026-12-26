@@ -26,6 +26,7 @@ vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
 import { POST } from '@/app/api/research/facts/[id]/reset/route';
 import { withAuth } from '@/lib/auth/api-guard';
 import { revalidateTag } from 'next/cache';
+import { expectedRevalidateProfile } from '../../../helpers/revalidate-profile';
 
 // ---------------------------------------------------------------------------
 // Minimal DDL — factsheets + research_facts + research_thread_events.
@@ -301,9 +302,8 @@ describe('POST /api/research/facts/:id/reset', () => {
     expect(tags).toContain('factsheet-count');
     expect(tags).toContain('inbox-count');
 
-    // All calls must use 'max' as second argument
-    for (const [, second] of calls) {
-      expect(second).toBe('max');
+    for (const [tag, second] of calls) {
+      expect(second).toEqual(expectedRevalidateProfile(tag));
     }
   });
 });

@@ -3,7 +3,6 @@ import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { FACTSHEET_STATUSES, FACT_SEX_VALUES, FACT_TYPES, factsheets, persons, researchFacts, researchItems, researchLinkPins, researchLinks, researchThreadEvents, researchThreads } from '@ancstra/db';
-import { SEARCH_OUTCOMES, SEARCH_PROVIDER_KINDS } from '@ancstra/db/vocab';
 import { executeProposeRelationship } from '@ancstra/ai';
 import {
   assignFactToFactsheet,
@@ -32,17 +31,17 @@ import {
 } from '@ancstra/research';
 import { parseDateToSort } from '@ancstra/shared';
 import { CATEGORY_LABELS, REGION_LABELS, RESEARCH_LINKS, buildLinkUrl, type LinkContext } from '@ancstra/research/links';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { assemblePersonDetail } from '@/lib/queries';
 import { parseYear, personLinkContext } from '@/lib/research/link-context';
 import type { FamilyDatabase } from '@ancstra/db';
 import { McpToolError, openFamily } from '../auth';
 import { runTool } from '../tool-kit';
-import { CreateSearchAttemptSchema } from '@/lib/validators/search-attempts';
-import { insertSearchAttempt, listSearchAttempts } from '@/lib/research/search-attempts';
+import { listSearchAttempts } from '@/lib/research/search-attempts';
 import { assertNotLiving, maskDuplicate } from '../privacy';
 import {
   ADDITIVE, CONFIDENCE, DATE_FACT_TYPES, FACT_TYPE_HELP, NAME_FORMAT_HELP, READ_ONLY, assertThread, familyArg,
-  decodeCursor, encodeCursor, isSexValue, logThreadEvent, revalidateResearch, threadArg,
+  decodeCursor, encodeCursor, isSexValue, logThreadEvent, threadArg,
 } from './shared';
 import { searchLogView } from './views';
 import { reviewView } from './review';
@@ -61,7 +60,8 @@ export async function assertPersons(db: FamilyDatabase, ids: string[]) {
   await assertNotLiving(db, unique);
 }
 
-async function assertFactsheets(db: FamilyDatabase, ids: string[]) {
+/** `linking`: relatives in the tree may be one side of a link, but not both. */
+async function assertFactsheets(db: FamilyDatabase, ids: string[], { linking = false } = {}) {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return;
   const found = await db
@@ -71,7 +71,11 @@ async function assertFactsheets(db: FamilyDatabase, ids: string[]) {
     .all();
   const missing = unique.filter((id) => !found.some((r) => r.id === id));
   if (missing.length > 0) throw new McpToolError(`Unknown factsheet id(s): ${missing.join(', ')}.`);
-  const closed = found.filter((r) => r.status === 'promoted' || r.status === 'merged' || r.status === 'dismissed');
+  const inTree = found.filter((r) => r.status === 'promoted' || r.status === 'merged');
+  if (linking && inTree.length === found.length) {
+    throw new McpToolError('Both factsheets are in the tree already. Use propose_relationship with their person ids.');
+  }
+  const closed = [...found.filter((r) => r.status === 'dismissed'), ...(linking ? [] : inTree)];
   if (closed.length > 0) {
     throw new McpToolError(`Factsheet ${closed[0].id} is ${closed[0].status} and can no longer change.`);
   }
@@ -252,14 +256,15 @@ export function registerResearchTools(server: McpServer) {
         }),
         input.thread_id
           ? getThread(fam.db, input.thread_id).then((t) => (t ? [t] : []))
-          : input.person_id ? getThreadsForPerson(fam.db, input.person_id) : listThreads(fam.db, { status: 'active' }),
+          : input.person_id ? getThreadsForPerson(fam.db, input.person_id) : listThreads(fam.db),
         input.person_id || input.thread_id
           ? listSearchAttempts(fam.db, { personId: input.person_id, threadId: input.thread_id, limit: SEARCH_LOG_CAP })
           : null,
       ]);
+      // Threads of the whole family: the open ones, or any that match the text.
       const threads = needle
         ? allThreads.filter((t) => `${t.title} ${'summary' in t ? t.summary ?? '' : ''}`.toLowerCase().includes(needle))
-        : allThreads;
+        : input.person_id || input.thread_id ? allThreads : allThreads.filter((t) => t.status === 'active' || t.status === 'paused');
       const hasMore = items.length > limit || sheets.length > limit || threads.length > offset + limit;
       return {
         sources: items.slice(0, limit).map((i) => ({
@@ -273,69 +278,6 @@ export function registerResearchTools(server: McpServer) {
         nextCursor: hasMore ? encodeCursor({ o: offset + limit }) : null,
         ...(searchLog ? { searchLog: searchLogView(searchLog) } : {}),
       };
-    }),
-  );
-
-  server.registerTool(
-    'log_search',
-    {
-      title: 'Log a search',
-      description:
-        'Record a search you ran, in the person\'s search log, so nobody repeats it. Log EVERY search, including ones that found nothing, with the query exactly as you ran it. A "negative" or "inconclusive" outcome needs notes saying what you looked at. Give person_id, or a thread_id whose thread was started for a person. Pass research_item_id (from save_source) when the search produced a saved source.',
-      inputSchema: z.object({
-        family: familyArg,
-        person_id: z.string().optional().describe('Tree person the search was about. Defaults to the thread\'s person.'),
-        thread_id: threadArg,
-        source: z.enum(SEARCH_PROVIDER_KINDS).describe('Kind of place searched; use "archive", "library", "family" or "other" with source_label for anything else.'),
-        source_label: z.string().min(1).max(200).optional().describe('Name of the site or archive, e.g. "Testville State Archive".'),
-        query: z.string().max(1000).optional().describe('The search terms exactly as run.'),
-        outcome: z.enum(SEARCH_OUTCOMES),
-        notes: z.string().max(2000).optional().describe('What you saw. Required for negative or inconclusive outcomes.'),
-        research_item_id: z.string().uuid().optional().describe('Saved source this search produced (from save_source).'),
-        searched_at: z.string().optional().describe('When the search was run (ISO date or datetime). Defaults to now.'),
-      }),
-      annotations: ADDITIVE,
-    },
-    runTool('log_search', async (input, { centralDb, caller }) => {
-      const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
-      await assertThread(fam.db, input.thread_id);
-      let personId = input.person_id;
-      if (!personId && input.thread_id) {
-        const thread = await fam.db
-          .select({ seedPersonId: researchThreads.seedPersonId })
-          .from(researchThreads)
-          .where(eq(researchThreads.id, input.thread_id))
-          .get();
-        personId = thread?.seedPersonId ?? undefined;
-      }
-      if (!personId) {
-        throw new McpToolError('Say which person the search was about: pass person_id (this thread has no person of its own).');
-      }
-      await assertPersons(fam.db, [personId]);
-      const parsed = CreateSearchAttemptSchema.safeParse({
-        threadId: input.thread_id ?? null,
-        researchItemId: input.research_item_id ?? null,
-        providerKind: input.source,
-        providerLabel: input.source_label ?? null,
-        query: input.query ?? null,
-        searchedAt: input.searched_at ?? new Date(),
-        outcome: input.outcome,
-        notes: input.notes ?? null,
-      });
-      if (!parsed.success) {
-        throw new McpToolError(parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; '));
-      }
-      const row = await insertSearchAttempt(fam.db, { personId, userId: caller.userId, data: parsed.data });
-      revalidateTag(`search-attempts:person:${personId}`, 'max');
-      await logThreadEvent(fam.db, input.thread_id, {
-        eventType: 'note_added',
-        actorId: caller.userId,
-        personId,
-        researchItemId: input.research_item_id,
-        reason: `Searched ${row.providerLabel ?? row.providerKind}: ${row.outcome}`,
-        payload: { via: 'mcp', kind: 'search_logged', searchAttemptId: row.id },
-      });
-      return { id: row.id, personId, outcome: row.outcome };
     }),
   );
 
@@ -429,7 +371,7 @@ export function registerResearchTools(server: McpServer) {
         personId: input.person_id,
         payload: { via: 'mcp' },
       });
-      revalidateTag('threads-list', 'max');
+      researchChanged();
       return { threadId: thread.id, title: thread.title };
     }),
   );
@@ -439,7 +381,7 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Save a source',
       description:
-        'Save one passage you relied on, with a verbatim excerpt of the text that supports your claims. Every fact must point to a saved source. One page may hold several records (forum posts, register entries): call this once per passage, each with its own excerpt and a locator. Returns status "created" (new URL), "added_excerpt" (this URL was saved before, but this excerpt is new, so it gets its own source id) or "exists" (the same excerpt of this URL is already saved: its id is returned and title, notes, locator, source_kind and derived_from_source_id are not changed; use update_source for those). Say what kind of source it is with source_kind (primary, derivative or authored) and, for a reprint or index of a document you already saved, derived_from_source_id: this is how independent corroboration is counted.',
+        'Save one passage you relied on, word for word. Every fact must point to a saved source. A page with several records (a forum thread, a register) needs one call per passage, each with its locator. status is "created"; "added_excerpt" (the URL was saved before, this passage is new and gets its own id); or "exists" (this passage is saved already: its id is returned and nothing changes; correct it with update_source). source_kind and, for a reprint or index of a saved document, derived_from_source_id decide how independent sources are counted.',
       inputSchema: z.object({
         family: familyArg,
         title: z.string().min(3).max(300).describe('What the record is, e.g. "1900 US Census, Cook County, IL, ED 1023, sheet 5A".'),
@@ -573,7 +515,7 @@ export function registerResearchTools(server: McpServer) {
           payload: { via: 'mcp' },
         });
       }
-      revalidateResearch();
+      researchChanged();
       // `facts` is in input order; `factIds` stays for older callers.
       return {
         factIds: created.map((f) => f.id),
@@ -659,7 +601,7 @@ export function registerResearchTools(server: McpServer) {
         // The check applies when a factsheet is being set to ready, not to ones that already are.
         const { blocking } = await reviewFactsheet(fam.db, factsheetId);
         if (blocking.length > 0) {
-          revalidateResearch();
+          researchChanged();
           revalidateTag(`factsheet-${factsheetId}`, 'max');
           throw new McpToolError(
             `Factsheet ${factsheetId} was saved as a draft but not marked ready: ${blocking.length} blocking issue${blocking.length === 1 ? '' : 's'}.\n${describeBlocking(blocking)}\nFix them (update_facts, resolve_conflict, …) and call build_factsheet with ready=true again; build_factsheet with check_only=true shows the review without writing.`,
@@ -667,7 +609,7 @@ export function registerResearchTools(server: McpServer) {
         }
         await updateFactsheet(fam.db, factsheetId, { status: 'ready' });
       }
-      revalidateResearch();
+      researchChanged();
       revalidateTag(`factsheet-${factsheetId}`, 'max');
 
       const [conflicts, duplicates] = await Promise.all([
@@ -688,7 +630,7 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Link two factsheets',
       description:
-        'Record a family relationship between two factsheets. For parent_child, from is the parent and to is the child. Linked factsheets can later be promoted together as a family unit.',
+        'Record a family relationship between two factsheets. For parent_child, from is the parent and to is the child. One of the two may be in the tree already (promoted or merged): promoting the other then links it to that person.',
       inputSchema: z.object({
         family: familyArg,
         from_factsheet_id: z.string().min(1),
@@ -706,7 +648,7 @@ export function registerResearchTools(server: McpServer) {
         throw new McpToolError('A factsheet cannot be linked to itself.');
       }
       await assertThread(fam.db, input.thread_id);
-      await assertFactsheets(fam.db, [input.from_factsheet_id, input.to_factsheet_id]);
+      await assertFactsheets(fam.db, [input.from_factsheet_id, input.to_factsheet_id], { linking: true });
       let link;
       try {
         link = await createFactsheetLink(fam.db, {
@@ -727,7 +669,7 @@ export function registerResearchTools(server: McpServer) {
         linkId: link.id,
         payload: { via: 'mcp', to: input.to_factsheet_id, relationship: input.relationship },
       });
-      revalidateResearch();
+      researchChanged();
       return { linkId: link.id };
     }),
   );
@@ -764,7 +706,7 @@ export function registerResearchTools(server: McpServer) {
         actorId: caller.userId,
       });
       if (!result.factsheetId) throw new McpToolError(result.message);
-      revalidateResearch();
+      researchChanged();
       return { factsheetId: result.factsheetId, status: result.status, message: result.message };
     }),
   );

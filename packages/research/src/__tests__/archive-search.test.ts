@@ -213,11 +213,12 @@ describe('DomainSearchProvider', () => {
     return { name: 'Mock', search: vi.fn(async () => rows), healthCheck: async () => true };
   }
 
-  it('prefixes the query with site: operators and quotes the name', async () => {
+  it('quotes the name and passes the sites to the backend', async () => {
     const ad = adapter([]);
     const p = new DomainSearchProvider(ad, ['forum.vgd.ru', 'lubgens.eu']);
     await p.searchStrict({ givenName: 'Jan', surname: 'Nowak', freeText: 'Gomel' });
-    expect(ad.search.mock.calls[0]![0]).toBe('(site:forum.vgd.ru OR site:lubgens.eu) "Jan Nowak" Gomel');
+    expect(ad.search.mock.calls[0]![0]).toBe('"Jan Nowak" Gomel');
+    expect(ad.search.mock.calls[0]![2]).toMatchObject({ sites: ['forum.vgd.ru', 'lubgens.eu'] });
   });
 
   it('drops results from other hosts (engines that ignore site:) and duplicates', async () => {

@@ -1,16 +1,19 @@
 // @vitest-environment jsdom
-/** What each promote button sends. The server refuses a request without a reason. */
+/** What each "add to tree" button sends. The server refuses a request without a reason. */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { ReactFlowProvider } from '@xyflow/react';
+import type { ComponentProps, ReactNode } from 'react';
+import factsheetMessages from '@/messages/en/factsheet.json';
+import researchMessages from '@/messages/en/research.json';
 import treeMessages from '@/messages/en/tree.json';
 
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock('sonner', () => ({ toast }));
-vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }));
+vi.mock('@/i18n/navigation', () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }), Link: 'a' }));
 
-const match = { personId: 'p9', givenName: 'Ada', surname: 'Holm', score: 0.9, matchedFields: ['name'] };
+const match = { personId: 'p9', givenName: 'Ada', surname: 'Holm', score: 0.9, matched: ['name'], contradicts: [], matchedFields: ['name'] };
 vi.mock('@/lib/research/factsheet-client', async (original) => ({
   ...(await original<typeof import('@/lib/research/factsheet-client')>()),
   useFactsheetDetail: () => ({ detail: { id: 'f1', title: 'Ada Holm', status: 'ready', facts: [], links: [{ id: 'l1' }] }, isLoading: false }),
@@ -18,85 +21,110 @@ vi.mock('@/lib/research/factsheet-client', async (original) => ({
 }));
 
 import { DraftFactsheetNode } from '@/components/tree/draft-factsheet-node';
-import { FamilyPromoteModal } from '@/components/research/factsheets/family-promote-modal';
-import { FactsheetPromote } from '@/components/research/factsheets/factsheet-promote';
-import type { FactsheetWithCounts } from '@/lib/research/factsheet-client';
+import { AddToTreeDialog } from '@/components/research/factsheets/add-to-tree-dialog';
 
 const fetchMock = vi.fn();
-const answer = (status: number, body: unknown) => fetchMock.mockResolvedValue(new Response(JSON.stringify(body), { status }));
-const sent = () => fetchMock.mock.calls.map(([url, init]) => ({ url, ...JSON.parse(init.body) }));
+let refusal: { status: number; body: unknown } | null;
+const URL = '/api/research/factsheets/f1/promote';
+const sent = () => fetchMock.mock.calls.filter(([url]) => url === URL).map(([, init]) => JSON.parse(init.body));
 
 beforeEach(() => {
   vi.clearAllMocks();
-  fetchMock.mockReset();
+  refusal = null;
+  fetchMock.mockImplementation(async (url: string) => {
+    if (url.endsWith('/duplicates')) return new Response(JSON.stringify({ matches: [match] }));
+    return new Response(JSON.stringify(refusal?.body ?? {}), { status: refusal?.status ?? 200 });
+  });
   vi.stubGlobal('fetch', fetchMock);
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-const sheet = (id: string, status: string) => ({ id, title: id, status, factCount: 1, conflictCount: 0 }) as unknown as FactsheetWithCounts;
-
-describe('Promote Family Unit dialog', () => {
-  it('sends the group once, with a reason, starting from someone not in the tree', async () => {
-    answer(200, { personsCreated: 2 });
-    const onPromoted = vi.fn();
-    render(<FamilyPromoteModal open onClose={vi.fn()} onPromoted={onPromoted} factsheets={[sheet('f0', 'promoted'), sheet('f1', 'ready'), sheet('f2', 'ready')]} />);
-    fireEvent.click(screen.getByRole('button', { name: /Promote 2 to Tree/ }));
-    await waitFor(() => expect(onPromoted).toHaveBeenCalled());
-    expect(sent()).toEqual([{ url: '/api/research/factsheets/f1/promote', mode: 'create', cluster: true, reason: expect.stringMatching(/\S/) }]);
-    expect(toast.success).toHaveBeenCalledWith('Promoted 2 factsheets as family unit');
-  });
-
-  it('shows why the server refused', async () => {
-    answer(422, { error: 'ClusterFamilyInvalid', message: '"Kid" is linked to 3 parents.' });
-    render(<FamilyPromoteModal open onClose={vi.fn()} onPromoted={vi.fn()} factsheets={[sheet('f1', 'ready')]} />);
-    fireEvent.click(screen.getByRole('button', { name: /Promote 1 to Tree/ }));
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('"Kid" is linked to 3 parents.'));
-  });
-});
+const shown = (children: ReactNode) => render(
+  <NextIntlClientProvider locale="en" messages={{ tree: treeMessages, factsheet: factsheetMessages, research: researchMessages }}>{children}</NextIntlClientProvider>,
+);
 
 describe('draft card on the tree', () => {
-  const show = (onPromoted: () => void) => render(
-    <NextIntlClientProvider locale="en" messages={{ tree: treeMessages }}>
-      <ReactFlowProvider><DraftFactsheetNode data={{ factsheetId: 'f1', onPromoted, onCancel: vi.fn() }} /></ReactFlowProvider>
-    </NextIntlClientProvider>,
+  const show = (onPromoted: () => void) => shown(
+    <ReactFlowProvider><DraftFactsheetNode data={{ factsheetId: 'f1', onPromoted, onCancel: vi.fn() }} /></ReactFlowProvider>,
   );
 
   it('adds a linked factsheet with its family', async () => {
-    answer(200, { personsCreated: 2 });
     const onPromoted = vi.fn();
     show(onPromoted);
-    fireEvent.click(screen.getByRole('button', { name: 'Promote Family' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add with linked factsheets' }));
     await waitFor(() => expect(onPromoted).toHaveBeenCalled());
-    expect(sent()).toEqual([{ url: '/api/research/factsheets/f1/promote', mode: 'create', cluster: true, reason: expect.stringMatching(/\S/) }]);
+    expect(sent()).toEqual([{ mode: 'create', cluster: true, reason: expect.stringMatching(/\S/) }]);
   });
 
   it('merges into the person it matched, without the family', async () => {
-    answer(200, { mode: 'first', personId: 'p9' });
     const onPromoted = vi.fn();
     show(onPromoted);
-    fireEvent.click(screen.getByRole('button', { name: 'Merge into this person' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add the facts to them' }));
     await waitFor(() => expect(onPromoted).toHaveBeenCalled());
-    expect(sent()).toEqual([{ url: '/api/research/factsheets/f1/promote', mode: 'merge', mergeTargetPersonId: 'p9', reason: expect.stringMatching(/\S/) }]);
-    expect(toast.success).toHaveBeenCalledWith('Merged into the person');
+    expect(sent()).toEqual([{ mode: 'merge', mergeTargetPersonId: 'p9', reason: expect.stringMatching(/\S/) }]);
+    expect(toast.success).toHaveBeenCalledWith('Facts added to Ada Holm');
+  });
+
+  it('says that the links are the problem when the server refuses them', async () => {
+    refusal = { status: 422, body: { error: 'ClusterFamilyInvalid', message: '"Kid" is linked to 3 parents.' } };
+    show(vi.fn());
+    fireEvent.click(screen.getByRole('button', { name: 'Add with linked factsheets' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(treeMessages.draftFactsheet.linksWrong));
   });
 });
 
-describe('factsheet page', () => {
+describe('add to tree dialog', () => {
+  type Sheet = ComponentProps<typeof AddToTreeDialog>['sheet'];
+  const sheet: Sheet = {
+    id: 'f1', title: 'Ada Holm',
+    cluster: [{ id: 'f1', title: 'Ada Holm', blocked: null }, { id: 'f2', title: 'Bo Holm', blocked: null }],
+    relatives: [], linkProblems: { alone: [], together: [] },
+  };
+  const show = async (over: Partial<Sheet> = {}) => {
+    const onOpenChange = vi.fn();
+    shown(<AddToTreeDialog sheet={{ ...sheet, ...over }} open onOpenChange={onOpenChange} />);
+    await screen.findByRole('radio', { name: /Ada Holm/ });
+    return onOpenChange;
+  };
+  const submit = () => screen.getByRole('button', { name: 'Add to tree' }) as HTMLButtonElement;
+
+  it('waits for a choice when someone in the tree looks the same', async () => {
+    await show();
+    expect(submit().disabled).toBe(true);
+    fireEvent.click(screen.getByRole('radio', { name: 'A new person' }));
+    expect(submit().disabled).toBe(false);
+  });
+
+  it('adds the linked factsheets only when asked to', async () => {
+    const onOpenChange = await show();
+    fireEvent.click(screen.getByRole('radio', { name: 'A new person' }));
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(submit());
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(sent()).toEqual([{ mode: 'create', cluster: true, reason: expect.stringMatching(/\S/) }]);
+  });
+
   it('merges only this factsheet, also when it has links', async () => {
-    answer(200, { mode: 'first', personId: 'p9' });
-    const onPromoted = vi.fn();
-    render(
-      <FactsheetPromote
-        factsheetId="f1" factCount={1} unresolvedConflicts={[]} hasLinks expanded onExpandedChange={vi.fn()}
-        onPromoted={onPromoted} onRequestClusterUnmerge={vi.fn()}
-      />,
-    );
-    fireEvent.click(screen.getByRole('button', { name: 'Check for Matches' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Merge into this' }));
-    expect(screen.queryByText(/family unit/)).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm Promote' }));
-    await waitFor(() => expect(onPromoted).toHaveBeenCalled());
-    expect(sent()).toEqual([expect.objectContaining({ mode: 'merge', mergeTargetPersonId: 'p9', cluster: false })]);
-    expect(toast.success).toHaveBeenCalledWith('Merged into the person');
+    const onOpenChange = await show();
+    fireEvent.click(screen.getByRole('radio', { name: 'A new person' }));
+    fireEvent.click(screen.getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('radio', { name: /Ada Holm/ }));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    fireEvent.click(submit());
+    await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
+    expect(sent()).toEqual([{ mode: 'merge', mergeTargetPersonId: 'p9', cluster: false, reason: expect.stringMatching(/\S/) }]);
+  });
+
+  it('names the relatives in the tree, and says which links stand in the way', async () => {
+    await show({
+      relatives: [{ id: 'f3', title: 'Cy Holm' }],
+      linkProblems: { alone: [], together: [{ kind: 'parents', child: 'Bo Holm', parents: ['Di', 'Ed', 'Flo'], inTree: 0 }] },
+    });
+    fireEvent.click(screen.getByRole('radio', { name: 'A new person' }));
+    expect(screen.getByText('The new person is linked to “Cy Holm”, who is already in the tree.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('checkbox'));
+    expect(screen.getByRole('alert').textContent).toBe('“Bo Holm” is linked to too many parents: “Di”, “Ed”, and “Flo”. Two at most can stay.');
+    expect(submit().disabled).toBe(true);
   });
 });

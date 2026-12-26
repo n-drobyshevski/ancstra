@@ -17,6 +17,7 @@ type Messages = {
   rubric: typeof import('./messages/en/rubric.json');
   factsheet: typeof import('./messages/en/factsheet.json');
   inbox: typeof import('./messages/en/inbox.json');
+  research: typeof import('./messages/en/research.json');
 };
 
 declare module 'next-intl' {

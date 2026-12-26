@@ -100,6 +100,7 @@ const DDL = `
     updated_at TEXT NOT NULL,
     version INTEGER NOT NULL DEFAULT 1
   );
+  CREATE TABLE relationship_justifications (id TEXT PRIMARY KEY, source_citation_id TEXT);
   CREATE TABLE source_citations (
     id TEXT PRIMARY KEY,
     source_id TEXT NOT NULL,

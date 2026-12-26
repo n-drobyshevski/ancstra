@@ -5,6 +5,7 @@ import { listFactsheetsWithCounts } from '../../factsheets/queries';
 import { analyzeFacts, MULTI_VALUED_TYPES } from '../../facts/conflict-rules';
 
 const DDL = `
+  CREATE TABLE persons (id TEXT PRIMARY KEY);
   CREATE TABLE factsheets (
     id TEXT PRIMARY KEY, title TEXT NOT NULL,
     entity_type TEXT NOT NULL DEFAULT 'person', status TEXT NOT NULL DEFAULT 'draft', notes TEXT,

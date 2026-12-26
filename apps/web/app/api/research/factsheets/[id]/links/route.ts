@@ -1,12 +1,24 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
+import { z } from 'zod/v3';
+import { RELATIONSHIP_TYPES } from '@ancstra/db';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { researchChanged } from '@/lib/cache/research-changed';
 import {
   getFactsheetLinks,
   createFactsheetLink,
   deleteFactsheetLink,
   suggestFactsheetLinks,
 } from '@ancstra/research';
+
+/** For parent_child the parent is the factsheet in the URL and the child is `toFactsheetId`. */
+const linkSchema = z.object({
+  toFactsheetId: z.string().min(1),
+  relationshipType: z.enum(RELATIONSHIP_TYPES),
+  sourceFactId: z.string().nullish(),
+  confidence: z.enum(['high', 'medium', 'low']).optional(),
+  sourceHandle: z.string().nullish(),
+  targetHandle: z.string().nullish(),
+});
 
 export async function GET(
   request: Request,
@@ -38,29 +50,27 @@ export async function POST(
   try {
     const { familyDb } = await withAuth('ai:research', request);
     const { id: fromFactsheetId } = await params;
-    const body = await request.json();
-
-    if (!body.toFactsheetId || !body.relationshipType) {
-      return NextResponse.json(
-        { error: 'toFactsheetId and relationshipType are required' },
-        { status: 400 },
-      );
+    const parsed = linkSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success || parsed.data.toFactsheetId === fromFactsheetId) {
+      return NextResponse.json({ error: 'toFactsheetId of another factsheet and relationshipType are required' }, { status: 400 });
+    }
+    const { toFactsheetId, relationshipType, sourceFactId, confidence, sourceHandle, targetHandle } = parsed.data;
+    const known = await getFactsheetLinks(familyDb, fromFactsheetId);
+    if (known.some((l) => l.fromFactsheetId === toFactsheetId || l.toFactsheetId === toFactsheetId)) {
+      return NextResponse.json({ error: 'These factsheets are already linked', code: 'duplicate' }, { status: 409 });
     }
 
     const result = await createFactsheetLink(familyDb, {
       fromFactsheetId,
-      toFactsheetId: body.toFactsheetId,
-      relationshipType: body.relationshipType,
-      sourceFactId: body.sourceFactId,
-      confidence: body.confidence,
-      sourceHandle: typeof body.sourceHandle === 'string' ? body.sourceHandle : null,
-      targetHandle: typeof body.targetHandle === 'string' ? body.targetHandle : null,
+      toFactsheetId,
+      relationshipType,
+      sourceFactId: sourceFactId ?? undefined,
+      confidence,
+      sourceHandle,
+      targetHandle,
     });
 
-    revalidateTag('factsheet-links', 'max');
-    revalidateTag(`factsheet-${fromFactsheetId}`, 'max');
-    revalidateTag(`factsheet-${body.toFactsheetId}`, 'max');
-    revalidateTag('factsheets-list', 'max');
+    researchChanged({ factsheets: [fromFactsheetId, toFactsheetId] });
 
     return NextResponse.json(result, { status: 201 });
   } catch (err) {
@@ -83,9 +93,7 @@ export async function DELETE(request: Request) {
 
     await deleteFactsheetLink(familyDb, body.linkId);
 
-    revalidateTag('factsheet-links', 'max');
-    revalidateTag('factsheets-list', 'max');
-    revalidateTag('factsheets', 'max');
+    researchChanged();
 
     return NextResponse.json({ success: true });
   } catch (err) {

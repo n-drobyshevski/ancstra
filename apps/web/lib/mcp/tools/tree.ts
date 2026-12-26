@@ -175,9 +175,7 @@ export function registerTreeTools(server: McpServer) {
     {
       title: 'Search record archives',
       description:
-        'Query genealogy archives your own web search does not index well. Automated sources: US National Archives catalog (nara), Chronicling America historic newspapers 1756-1963 (chronicling_america), WikiTree (wikitree) and, when the server has a web-search backend, forums and memory-book sites (domain_search; depends on which engines that backend runs, so an empty answer is weak evidence). ' +
-        'Every source answers with its own status: found, empty (asked, nothing there), unavailable (could not ask; not the same as empty) or manual. Manual sources cannot be queried by the app (captcha, login, bot check, robots.txt or no API): pass region (by-lt, ru-ua, pl, global) plus given_name/surname to get a ready-made prefilled search URL for each one and open it yourself. ' +
-        'surname_variants are spellings YOU supply (at most 3, e.g. other-language or pre-1918 forms); none are generated. Results are leads; save the ones you rely on with save_source.',
+        'Query record archives directly: US National Archives (nara), Chronicling America newspapers 1756-1963 (chronicling_america), WikiTree (wikitree), and genealogy forums and memory books (domain_search). Each source answers found, empty, unavailable (could not ask, which is not the same as empty) or manual: a database the app may not query, for which region plus given_name and surname return a prefilled URL to open yourself. surname_variants are spellings you supply, at most 3; none are generated. Results are leads; save the ones you rely on with save_source.',
       inputSchema: z.object({
         family: familyArg,
         query: z.string().min(2).max(200),

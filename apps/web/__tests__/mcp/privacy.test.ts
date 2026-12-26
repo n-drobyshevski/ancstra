@@ -190,6 +190,13 @@ const SCENARIOS: Record<string, Scenario> = {
     return [];
   },
 
+  search_web: async (call) => {
+    const res = await call('search_web', { queries: ['Exampleson'], person_id: LIVING });
+    expect(res.isError).toBe(true);
+    expect(res.text).toBe(REFUSAL);
+    return [];
+  },
+
   get_research_links: async (call) => {
     await call('get_research_links', { person_id: LIVING });
     await call('get_research_links', { person_id: FATHER });
@@ -225,10 +232,10 @@ const SCENARIOS: Record<string, Scenario> = {
   },
 
   log_search: async (call) => {
-    const res = await call('log_search', { person_id: LIVING, source: 'archive', query: 'Ivan', outcome: 'found' });
+    const res = await call('log_search', { person_id: LIVING, searches: [{ source: 'archive', query: 'Ivan', outcome: 'found' }] });
     expect(res.isError).toBe(true);
     expect(res.text).toBe(REFUSAL);
-    const ok = await call('log_search', { person_id: FATHER, source: 'archive', query: 'Karl Exampleson', outcome: 'found' });
+    const ok = await call('log_search', { person_id: FATHER, searches: [{ source: 'archive', query: 'Karl Exampleson', outcome: 'found' }] });
     expect(ok.isError).toBe(false);
     await call('list_research', { person_id: FATHER });
     return [];
@@ -323,13 +330,14 @@ const SCENARIOS: Record<string, Scenario> = {
   get_research_brief: async (call) => {
     const { threadId, sourceId } = await baseline(call);
     await lookAlikeFactsheet(call, sourceId);
-    await call('log_search', { person_id: FATHER, source: 'archive', source_label: 'Testville State Archive', query: 'Karl Exampleson', outcome: 'negative', notes: 'Nothing.' });
+    await call('log_search', { person_id: FATHER, searches: [{ source: 'archive', source_label: 'Testville State Archive', query: 'Karl Exampleson', outcome: 'negative', notes: 'Nothing.' }] });
     const father = await call('get_research_brief', { person_id: FATHER }); // child and spouse are living
     expect(father.data.relatives).toContainEqual({ id: LIVING, relationship: 'child', living: true });
     await call('get_research_brief', { person_id: SPOUSE }); // spouse of a living person
     await call('get_research_brief', { thread_id: threadId });
     // A living person's own factsheet, thread and tag never reach the brief.
     await mcp.familyDb.run(sql`INSERT INTO research_threads (id, title, status, seed_person_id, created_by, created_at, updated_at) VALUES ('t-live-brief', 'Seeded live', 'active', ${LIVING}, 'u-alice', ${NOW}, ${NOW})`);
+    await call('get_research_brief', {});
     for (const args of [{ person_id: LIVING }, { person_id: LIVING_STALE }, { thread_id: 't-live-brief' }]) {
       const res = await call('get_research_brief', args);
       expect(res.isError).toBe(true);

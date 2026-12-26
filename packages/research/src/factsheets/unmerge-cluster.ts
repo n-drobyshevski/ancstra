@@ -142,11 +142,18 @@ export async function unmergeFactsheetCluster(
         ) WHERE id IS NOT NULL AND id NOT IN ${ids}
       `)).map((r) => r.id);
 
+      // Siblings whose parents are unknown sit in a family without partners.
+      // It is the group's own when all its children are.
       const touching = await tx.all<{ id: string; shared: number }>(sql`
         SELECT id,
           (partner1_id IS NOT NULL AND partner1_id NOT IN ${ids})
           OR (partner2_id IS NOT NULL AND partner2_id NOT IN ${ids}) AS shared
         FROM families WHERE partner1_id IN ${ids} OR partner2_id IN ${ids}
+        UNION ALL
+        SELECT f.id, 0 FROM families f
+        WHERE f.partner1_id IS NULL AND f.partner2_id IS NULL
+          AND f.id IN (SELECT family_id FROM children WHERE person_id IN ${ids})
+          AND NOT EXISTS (SELECT 1 FROM children c WHERE c.family_id = f.id AND c.person_id NOT IN ${ids})
       `);
       const own = sql`(SELECT value FROM json_each(${JSON.stringify(touching.filter((f) => !f.shared).map((f) => f.id))}))`;
       const shared = sql`(SELECT value FROM json_each(${JSON.stringify(touching.filter((f) => f.shared).map((f) => f.id))}))`;

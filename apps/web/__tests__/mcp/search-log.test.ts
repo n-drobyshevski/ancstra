@@ -26,20 +26,13 @@ const NOTES_MESSAGE = 'notes required for negative or inconclusive outcomes';
 describe('log_search', () => {
   it('writes an attempt that the Research log query returns, and revalidates the person tag', async () => {
     const token = await seedToken();
-    const res = await callTool(token, 'log_search', {
-      person_id: 'p-karl',
-      source: 'archive',
-      source_label: 'Testville State Archive',
-      query: 'Exampleson Karl 1850',
-      outcome: 'negative',
-      notes: 'No entry in the 1850 register',
-    });
+    const res = await callTool(token, 'log_search', { person_id: 'p-karl', searches: [{ source: 'archive', source_label: 'Testville State Archive', query: 'Exampleson Karl 1850', outcome: 'negative', notes: 'No entry in the 1850 register' }] });
     expect(res.isError).toBe(false);
-    expect(res.data).toMatchObject({ personId: 'p-karl', outcome: 'negative' });
+    expect(res.data).toMatchObject({ personId: 'p-karl', logged: [{ outcome: 'negative' }] });
     const { items } = await listSearchAttempts(mcp.familyDb, { personId: 'p-karl', limit: 50 });
     expect(items).toHaveLength(1);
     expect(items[0]).toMatchObject({
-      id: res.data.id, personId: 'p-karl', providerKind: 'archive', providerLabel: 'Testville State Archive',
+      id: res.data.logged[0].id, personId: 'p-karl', providerKind: 'archive', providerLabel: 'Testville State Archive',
       query: 'Exampleson Karl 1850', outcome: 'negative', notes: 'No entry in the 1850 register', createdBy: 'u-alice',
     });
     expect(revalidateTag).toHaveBeenCalledWith('search-attempts:person:p-karl', 'max');
@@ -47,14 +40,29 @@ describe('log_search', () => {
 
   it('rejects a negative outcome without notes with the UI validator message', async () => {
     const token = await seedToken();
-    const res = await callTool(token, 'log_search', { person_id: 'p-karl', source: 'ancestry', query: 'karl', outcome: 'inconclusive' });
+    const res = await callTool(token, 'log_search', { person_id: 'p-karl', searches: [{ source: 'ancestry', query: 'karl', outcome: 'inconclusive' }] });
     expect(res.isError).toBe(true);
     expect(res.text).toContain(NOTES_MESSAGE);
   });
 
+  it('saves several searches in one call, or none when one of them is wrong', async () => {
+    const token = await seedToken();
+    const count = async () => (await listSearchAttempts(mcp.familyDb, { personId: 'p-karl', limit: 50 })).items.length;
+    const before = await count();
+    const good = { source: 'other', source_label: 'Web search', query: 'Exampleson Testville', outcome: 'negative', notes: 'Only namesakes.' };
+    const bad = await callTool(token, 'log_search', { person_id: 'p-karl', searches: [good, { ...good, notes: undefined }] });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toContain(`searches[1].notes: ${NOTES_MESSAGE}`);
+    expect(await count()).toBe(before);
+
+    const ok = await callTool(token, 'log_search', { person_id: 'p-karl', searches: [good, { ...good, query: 'Exampleson forum' }] });
+    expect(ok.data.logged.map((l: { query: string }) => l.query)).toEqual(['Exampleson Testville', 'Exampleson forum']);
+    expect(await count()).toBe(before + 2);
+  });
+
   it('takes the person from the thread seed person and logs a thread event', async () => {
     const token = await seedToken();
-    const res = await callTool(token, 'log_search', { thread_id: SEEDED, source: 'familysearch', query: 'karl exampleson', outcome: 'found' });
+    const res = await callTool(token, 'log_search', { thread_id: SEEDED, searches: [{ source: 'familysearch', query: 'karl exampleson', outcome: 'found' }] });
     expect(res.isError).toBe(false);
     expect(res.data.personId).toBe('p-karl');
     const events = await mcp.familyDb.all<{ event_type: string }>(sql`SELECT event_type FROM research_thread_events WHERE thread_id = ${SEEDED} AND event_type = 'note_added'`);
@@ -63,22 +71,22 @@ describe('log_search', () => {
 
   it('explains when neither person_id nor the thread gives a person', async () => {
     const token = await seedToken();
-    const res = await callTool(token, 'log_search', { thread_id: NO_SEED, source: 'familysearch', outcome: 'found' });
+    const res = await callTool(token, 'log_search', { thread_id: NO_SEED, searches: [{ source: 'familysearch', outcome: 'found' }] });
     expect(res.isError).toBe(true);
     expect(res.text).toMatch(/person_id/);
-    const none = await callTool(token, 'log_search', { source: 'familysearch', outcome: 'found' });
+    const none = await callTool(token, 'log_search', { searches: [{ source: 'familysearch', outcome: 'found' }] });
     expect(none.isError).toBe(true);
   });
 
   it('rejects an unknown thread', async () => {
     const token = await seedToken();
-    const res = await callTool(token, 'log_search', { person_id: 'p-karl', thread_id: '33333333-3333-4333-8333-333333333333', source: 'other', outcome: 'found' });
+    const res = await callTool(token, 'log_search', { person_id: 'p-karl', thread_id: '33333333-3333-4333-8333-333333333333', searches: [{ source: 'other', outcome: 'found' }] });
     expect(res.isError).toBe(true);
   });
 
   it('refuses a living person', async () => {
     const token = await seedToken();
-    const res = await callTool(token, 'log_search', { person_id: 'p-live', source: 'archive', outcome: 'found' });
+    const res = await callTool(token, 'log_search', { person_id: 'p-live', searches: [{ source: 'archive', outcome: 'found' }] });
     expect(res.isError).toBe(true);
     expect(res.text).toBe('This person may be living. Ancstra does not research living people through the connector.');
   });
@@ -89,10 +97,7 @@ describe('list_research with person_id', () => {
     const token = await seedToken();
     await mcp.familyDb.run(sql`DELETE FROM search_attempts`);
     for (let i = 0; i < 52; i++) {
-      await callTool(token, 'log_search', {
-        person_id: 'p-karl', source: 'wikitree', query: `q${i}`, outcome: 'found',
-        searched_at: new Date(Date.UTC(2020, 0, 1, 0, i)).toISOString(),
-      });
+      await callTool(token, 'log_search', { person_id: 'p-karl', searches: [{ source: 'wikitree', query: `q${i}`, outcome: 'found', searched_at: new Date(Date.UTC(2020, 0, 1, 0, i)).toISOString() }] });
     }
     const res = await callTool(token, 'list_research', { person_id: 'p-karl' });
     expect(res.data.searchLog.items).toHaveLength(50);

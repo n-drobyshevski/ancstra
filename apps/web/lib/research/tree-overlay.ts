@@ -41,10 +41,10 @@ export function useTreeOverlay(threadId: string | null) {
         if (cancelled) return;
         const touchedPersonIds = new Set<string>(personsBody.personIds ?? []);
         const firstSeenAt = new Map<string, string>();
-        for (const e of (eventsBody.events ?? []) as Array<{ personId: string | null; occurredAt: string }>) {
-          if (!e.personId) continue;
-          const prev = firstSeenAt.get(e.personId);
-          if (!prev || e.occurredAt < prev) firstSeenAt.set(e.personId, e.occurredAt);
+        for (const e of (eventsBody.events ?? []) as Array<{ person: { id: string } | null; occurredAt: string }>) {
+          if (!e.person) continue;
+          const prev = firstSeenAt.get(e.person.id);
+          if (!prev || e.occurredAt < prev) firstSeenAt.set(e.person.id, e.occurredAt);
         }
         setData({ touchedPersonIds, firstSeenAt });
       })

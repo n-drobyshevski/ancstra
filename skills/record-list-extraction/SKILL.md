@@ -1,6 +1,6 @@
 ---
 name: record-list-extraction
-description: Turn a revision list (ревизская сказка), a szlachta list, a household or family list into people, facts and links with one save_family_group call. Use when one document names several people of one household or village. For one person from one record use factsheet-builder; for the overall research order use research-question; for checking the result use evidence-review.
+description: "Turn a revision list (ревизская сказка), a szlachta list, a household or family list into people, facts and links with one save_family_group call. Use when one document names several people of one household or village. For one person from one record use factsheet-builder; for the overall research order use research-question; for checking the result use evidence-review."
 ---
 
 # Record list extraction

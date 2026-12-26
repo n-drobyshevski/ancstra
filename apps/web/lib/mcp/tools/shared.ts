@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { revalidateTag } from 'next/cache';
 import { eq } from 'drizzle-orm';
 import { FACT_SEX_VALUES, researchThreads, type FamilyDatabase } from '@ancstra/db';
 import { addEvent, type AddEventInput } from '@ancstra/research';
@@ -58,13 +57,6 @@ export const DATE_FACT_TYPES = new Set<string>(['birth_date', 'death_date', 'mar
 export const CONFIDENCE = z
   .enum(['high', 'medium', 'low'])
   .describe('high: the source states it directly and is near the event. medium: stated, but late or secondary. low: inferred or uncertain.');
-
-export function revalidateResearch() {
-  revalidateTag('factsheets-list', 'max');
-  revalidateTag('factsheet-count', 'max');
-  revalidateTag('factsheets', 'max');
-  revalidateTag('threads-list', 'max');
-}
 
 /** Opaque pagination cursor: JSON in base64url. `decodeCursor` throws an McpToolError on garbage. */
 export function encodeCursor(value: unknown): string {

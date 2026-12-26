@@ -1,66 +1,65 @@
 'use client';
 
-import { Loader2 } from 'lucide-react';
+import { useFormatter, useTranslations } from 'next-intl';
+import { formatDay } from '@/components/research/shared/dates';
+import { textLink } from '@/components/research/shared/person-link';
+import { useAction } from '@/components/research/shared/use-action';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Link } from '@/i18n/navigation';
 import { useActiveThread } from '@/lib/research/active-thread';
 import { useThreadList } from '@/lib/research/use-thread-list';
-import { cn } from '@/lib/utils';
 
 /**
- * Compact list of all research threads for use in the tree right-sidebar's
- * "Threads" tab. Click a row to set that thread active. The currently active
- * thread (per the active-thread cookie) gets a subtle highlight.
- *
- * Backed by the shared `useThreadList` hook so the panel, the full
- * `/research/threads` page, and the `ThreadHeaderBar` quick-switcher all
- * read from one consistent fetch shape.
+ * Open threads beside the tree. Working on one highlights the people it has
+ * touched on the canvas.
  */
 export function ThreadsSidebarPanel() {
-  const { thread: activeThread, setActive } = useActiveThread();
-  const { threads, loading } = useThreadList();
+  const t = useTranslations('research.threads');
+  const format = useFormatter();
+  const { thread: current, setActive } = useActiveThread();
+  const { threads, loading, error, refetch } = useThreadList({ status: 'active' });
+  const { pending, run } = useAction();
 
   if (loading) {
+    return <div className="space-y-4 px-3 py-3" aria-busy="true">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-9 w-full" />)}</div>;
+  }
+  if (error) {
     return (
-      <div className="px-3 py-4 text-xs text-muted-foreground">
-        <Loader2 className="size-3 animate-spin inline mr-2" />
-        Loading…
+      <div className="space-y-2 px-3 py-3 text-sm">
+        <p>{t('loadFailed')}</p>
+        <Button variant="outline" onClick={() => void refetch()}>{t('timeline.retry')}</Button>
       </div>
     );
   }
-
-  if (!threads || threads.length === 0) {
-    return (
-      <div className="px-3 py-4 text-xs text-muted-foreground">
-        No research threads yet. Right-click a person on the canvas to start one.
-      </div>
-    );
-  }
-
   return (
-    <ul className="px-2 py-2 space-y-1">
-      {threads.map(t => {
-        const isActive = activeThread?.id === t.id;
-        return (
-          <li key={t.id}>
-            <button
-              type="button"
-              onClick={async () => {
-                try { await setActive(t.id); } catch (err) { console.error(err); }
-              }}
-              className={cn(
-                'w-full text-left rounded border px-2 py-1.5 text-xs transition-colors',
-                isActive
-                  ? 'border-amber-400/70 bg-amber-50/40 dark:bg-amber-900/20'
-                  : 'hover:bg-muted/50',
-              )}
-            >
-              <div className="font-medium truncate">{t.title}</div>
-              <div className="text-[10px] text-muted-foreground">
-                {t.status} · {new Date(t.updatedAt).toLocaleDateString()}
-              </div>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <div className="px-3 py-1">
+      {!threads?.length
+        ? <p className="py-2 text-sm text-muted-foreground">{t('sidebarEmpty')}</p>
+        : (
+          <ul className="divide-y divide-border">
+            {threads.map((thread) => {
+              const isCurrent = current?.id === thread.id;
+              return (
+                <li key={thread.id} className="py-2.5">
+                  <Link href={`/research/threads/${thread.id}`} className={`${textLink} text-sm font-medium wrap-break-word`}>{thread.title}</Link>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{t('lastActivity', { date: formatDay(format, thread.updatedAt) })}</p>
+                  <Button
+                    size="sm"
+                    variant={isCurrent ? 'secondary' : 'outline'}
+                    className="mt-1.5"
+                    aria-pressed={isCurrent}
+                    disabled={pending}
+                    onClick={() => run(() => setActive(isCurrent ? null : thread.id), { refresh: false })}
+                  >
+                    {t(isCurrent ? 'hideOnTree' : 'showOnTree')}
+                  </Button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      <Link href="/research/threads" className={`${textLink} my-2 inline-block text-sm`}>{t('current.all')}</Link>
+    </div>
   );
 }

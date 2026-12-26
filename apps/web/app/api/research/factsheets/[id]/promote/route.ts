@@ -2,11 +2,14 @@ import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { sql } from 'drizzle-orm';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { treeChanged } from '@/lib/live/changed';
 import {
   promoteSingleFactsheet,
   promoteFactsheetCluster,
+  FactsheetNotPromotableError,
   ClusterFamilyError,
+  withRelativesInTree,
   getClusterMembership,
   isPersonDirtySincePromote,
   computePatchDiff,
@@ -43,16 +46,9 @@ export async function POST(
     // group instead would create that person a second time.
     // -----------------------------------------------------------------------
     if (body.cluster === true && body.mode !== 'merge') {
-      try {
-        const result = await promoteFactsheetCluster(familyDb, factsheetId, ctx.userId, threadId);
-        revalidateAll(factsheetId, ctx.familyId, request);
-        return NextResponse.json(result);
-      } catch (err) {
-        if (err instanceof ClusterFamilyError) {
-          return NextResponse.json({ error: 'ClusterFamilyInvalid', message: err.message }, { status: 422 });
-        }
-        throw err;
-      }
+      const result = await promoteFactsheetCluster(familyDb, factsheetId, ctx.userId, threadId);
+      revalidateAll(factsheetId, ctx.familyId, request);
+      return NextResponse.json(result);
     }
 
     // -----------------------------------------------------------------------
@@ -95,13 +91,17 @@ export async function POST(
       if (mode === 'merge' && !body.mergeTargetPersonId) {
         return NextResponse.json({ error: 'mergeTargetPersonId required for merge mode' }, { status: 400 });
       }
-      const result = await promoteSingleFactsheet(familyDb, {
-        factsheetId,
-        mode,
-        mergeTargetPersonId: body.mergeTargetPersonId,
-        userId: ctx.userId,
-        threadId,
-      });
+      // A new person is linked to the relatives who are in the tree already.
+      const hasRelatives = mode === 'create' && (await withRelativesInTree(familyDb, factsheetId)).length > 1;
+      const result = hasRelatives
+        ? (await promoteFactsheetCluster(familyDb, factsheetId, ctx.userId, threadId, { onlyThis: true })).results[0]!
+        : await promoteSingleFactsheet(familyDb, {
+            factsheetId,
+            mode,
+            mergeTargetPersonId: body.mergeTargetPersonId,
+            userId: ctx.userId,
+            threadId,
+          });
       revalidateAll(factsheetId, ctx.familyId, request);
       return NextResponse.json({
         mode: 'first',
@@ -226,6 +226,15 @@ export async function POST(
         { status: 400 },
       );
     }
+    if (err instanceof ClusterFamilyError) {
+      return NextResponse.json({ error: 'ClusterFamilyInvalid', message: err.message }, { status: 422 });
+    }
+    if (err instanceof FactsheetNotPromotableError) {
+      return NextResponse.json(
+        { error: 'FactsheetNotPromotable', message: err.message, blockers: err.blockers },
+        { status: 422 },
+      );
+    }
     try { return handleAuthError(err); } catch { /* not auth */ }
     console.error('[factsheets/[id]/promote POST]', err);
     return NextResponse.json({ error: String(err) }, { status: 500 });
@@ -235,9 +244,5 @@ export async function POST(
 function revalidateAll(factsheetId: string, familyId: string, request: Request) {
   treeChanged(familyId, request);
   revalidateTag('dashboard-stats', 'max');
-  revalidateTag('factsheets', 'max');
-  revalidateTag('factsheets-list', 'max');
-  revalidateTag(`factsheet-${factsheetId}`, 'max');
-  revalidateTag('factsheet-count', 'max');
-  revalidateTag('inbox-count', 'max');
+  researchChanged({ factsheets: [factsheetId] });
 }

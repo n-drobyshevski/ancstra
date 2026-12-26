@@ -1,3 +1,4 @@
+import { researchChanged } from '@/lib/cache/research-changed';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { sql } from 'drizzle-orm';
@@ -16,7 +17,7 @@ import {
 import { McpToolError, openFamily } from '../auth';
 import { livingPersonIds, maskPersonsById } from '../privacy';
 import { runTool } from '../tool-kit';
-import { READ_ONLY, familyArg, revalidateResearch } from './shared';
+import { READ_ONLY, familyArg } from './shared';
 
 const MAX_CANDIDATES = 50;
 const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -80,7 +81,7 @@ export function registerCandidateTools(server: McpServer) {
         throw new McpToolError(`Nothing was changed. ${errors.length} problem${errors.length === 1 ? '' : 's'}:\n${errors.map((e) => `- ${e}`).join('\n')}`);
       }
       await withFamilyTransaction(fam.db, (tx) => applyCandidateChanges(tx, input.thread_id, input.role, changes, caller.userId));
-      if (changes.length > 0) revalidateResearch();
+      if (changes.length > 0) researchChanged();
       const all = await fam.db.all<{ factsheet_id: string; status: string; reason: string | null }>(
         sql`SELECT factsheet_id, status, reason FROM thread_candidates WHERE thread_id = ${input.thread_id} AND role = ${input.role} ORDER BY created_at, id`,
       );
@@ -98,7 +99,7 @@ export function registerCandidateTools(server: McpServer) {
     {
       title: 'Compare the candidates of a research thread',
       description:
-        'For one role in a thread, a table per candidate: its facts (type, value, confidence, source ids, independentSources), contradictions with the target (for same_person, using the same conflict rules as get_factsheet), and date checks between candidate and target. Each check is impossible, unlikely, ok or unknown (a missing or loose date is unknown). Parent: born after the child; younger than 12 or older than 70 (father) / 55 (mother) at the birth; a mother dead before the birth, a father dead more than a year before. Spouse: married before 12. The target is a factsheet (target_factsheet_id) or a tree person (target_person_id); without either, the thread\'s own seed is used. A living target person is shown as an id only and none of their dates are used. This tool never picks a winner: it states what the facts allow, and you decide. Rejected candidates are included, with their reason.',
+        'For one role in a thread, a table per candidate: its facts, contradictions with the target (same_person only) and date checks against the target (impossible, unlikely, ok, unknown), such as a parent born after the child or a mother dead before the birth. The target is target_factsheet_id, target_person_id or, without either, the thread\'s own seed; of a living target only the id is used. It never picks a winner. Rejected candidates are included with their reason.',
       inputSchema: z.object({
         family: familyArg,
         thread_id: z.string().min(1),

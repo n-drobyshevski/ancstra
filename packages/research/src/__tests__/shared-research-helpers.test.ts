@@ -72,7 +72,7 @@ describe('thread lifecycle reasons', () => {
     await resumeThread(d(), t.id, 'u1');
     const events = await getThreadTimeline(d(), t.id);
     expect(events.map((e) => [e.eventType, e.reason])).toEqual(expect.arrayContaining([
-      ['thread_paused', 'Waiting for a letter'], ['note_added', 'Letter arrived'], ['note_added', 'Resumed from paused'],
+      ['thread_paused', 'Waiting for a letter'], ['note_added', 'Letter arrived'], ['note_added', null],
     ]));
   });
 });

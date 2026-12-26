@@ -1,46 +1,28 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
+import { z } from 'zod/v3';
+import { batchDismissFactsheets } from '@ancstra/research';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
-import { batchDismissFactsheets, batchLinkFactsheets } from '@ancstra/research';
-import { RELATIONSHIP_TYPES, type RelationshipType } from '@ancstra/db';
+import { researchChanged } from '@/lib/cache/research-changed';
+import { treeChanged } from '@/lib/live/changed';
 
+const bodySchema = z.object({
+  action: z.literal('dismiss'),
+  factsheetIds: z.array(z.string().min(1)).min(1).max(500),
+});
+
+/** Dismiss several open factsheets. Ones already in the tree are left alone; `dismissed` lists the rest. */
 export async function POST(request: Request) {
   try {
-    const { familyDb } = await withAuth('ai:research', request);
-    const body = await request.json();
-    const { action, factsheetIds, relationshipType } = body as {
-      action: 'dismiss' | 'link';
-      factsheetIds: string[];
-      relationshipType?: string;
-    };
-
-    if (!action || !Array.isArray(factsheetIds) || factsheetIds.length === 0) {
-      return NextResponse.json({ error: 'action and factsheetIds required' }, { status: 400 });
+    const { familyDb, ctx } = await withAuth('ai:research', request);
+    const parsed = bodySchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
+      return NextResponse.json({ error: 'action "dismiss" and factsheetIds are required' }, { status: 400 });
     }
-
-    if (action === 'dismiss') {
-      await batchDismissFactsheets(familyDb, factsheetIds);
-      revalidateTag('factsheets-list', 'max');
-      revalidateTag('factsheet-count', 'max');
-      revalidateTag('factsheets', 'max');
-      return NextResponse.json({ dismissed: factsheetIds.length });
-    }
-
-    if (action === 'link') {
-      if (!relationshipType) {
-        return NextResponse.json({ error: 'relationshipType required for link action' }, { status: 400 });
-      }
-      if (!(RELATIONSHIP_TYPES as readonly string[]).includes(relationshipType)) {
-        return NextResponse.json({ error: 'invalid relationshipType' }, { status: 400 });
-      }
-      await batchLinkFactsheets(familyDb, factsheetIds, relationshipType as RelationshipType);
-      revalidateTag('factsheets-list', 'max');
-      revalidateTag('factsheet-links', 'max');
-      revalidateTag('factsheets', 'max');
-      return NextResponse.json({ linked: factsheetIds.length });
-    }
-
-    return NextResponse.json({ error: 'unknown action' }, { status: 400 });
+    const dismissed = await batchDismissFactsheets(familyDb, parsed.data.factsheetIds);
+    researchChanged({ factsheets: dismissed });
+    // Open relationship proposals are drawn on the tree.
+    treeChanged(ctx.familyId, request);
+    return NextResponse.json({ dismissed });
   } catch (err) {
     try { return handleAuthError(err); } catch { /* not auth */ }
     console.error('[factsheets-batch POST]', err);

@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
 import { requireReason, ReasonRequiredError } from '@ancstra/research';
 import { getActiveThreadIdFromCookies } from '@/lib/research/active-thread-server';
@@ -19,9 +18,6 @@ export async function POST(
       familyId: ctx.familyId,
       target: 'families', rowId: id, reason, actorId: ctx.userId, threadId,
     });
-    // disputeFamilyRow announces the change and expires the inbox count. The count
-    // is repeated here because inbox-revalidate-tag.test.ts looks for it in the route.
-    revalidateTag('inbox-count', 'max');
     return result;
   } catch (err) {
     try { return handleAuthError(err); } catch { /* not auth */ }

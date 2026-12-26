@@ -77,6 +77,10 @@ const nextConfig: NextConfig = {
     position: 'bottom-right',
   },
   turbopack: {
+    rules: {
+      // lib/mcp/skills.ts reads the connector's skills into the bundle as text.
+      '*.md': { condition: { query: '?raw' }, type: 'text' },
+    },
     ignoreIssue: [
       // Stale `.next/dev/cache/` symlinks from earlier `next dev` runs trip
       // the NFT trace during `next build` on Windows. Cache is dev-only and

@@ -1,16 +1,14 @@
 import { NextResponse } from 'next/server';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
 import { getThread } from '@ancstra/research';
+import { activeThreadCookie, getActiveThreadIdFromCookies } from '@/lib/research/active-thread-server';
 
-const cookieName = (familyId: string) => `act-thread-${familyId}`;
 
 export async function GET(request: Request) {
   try {
     const { familyDb, ctx } = await withAuth('ai:research', request);
-    const cookieHeader = request.headers.get('cookie') ?? '';
-    const match = cookieHeader.match(new RegExp(`${cookieName(ctx.familyId)}=([^;]+)`));
-    if (!match) return NextResponse.json({ thread: null });
-    const thread = await getThread(familyDb, match[1]);
+    const id = await getActiveThreadIdFromCookies(ctx.familyId);
+    const thread = id ? await getThread(familyDb, id) : null;
     if (!thread || thread.status !== 'active') return NextResponse.json({ thread: null });
     return NextResponse.json({ thread });
   } catch (err) {
@@ -36,7 +34,7 @@ export async function PUT(request: Request) {
     }
 
     const res = NextResponse.json({ threadId, thread });
-    const name = cookieName(ctx.familyId);
+    const name = activeThreadCookie(ctx.familyId);
     if (threadId) {
       res.cookies.set(name, threadId, {
         httpOnly: true, sameSite: 'lax', secure: process.env.NODE_ENV === 'production',

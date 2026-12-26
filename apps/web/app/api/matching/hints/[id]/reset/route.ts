@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { sql } from 'drizzle-orm';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { logReverseEvent, requireReason, ReasonRequiredError } from '@ancstra/research';
 import { getActiveThreadIdFromCookies } from '@/lib/research/active-thread-server';
 
@@ -48,7 +49,7 @@ export async function POST(
     }
 
     revalidateTag(`hints-person-${hint.person_id}`, 'max');
-    revalidateTag('inbox-count', 'max');
+    researchChanged({ thread: threadId });
 
     return NextResponse.json({ success: true });
   } catch (err) {

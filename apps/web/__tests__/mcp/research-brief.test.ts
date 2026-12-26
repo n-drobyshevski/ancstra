@@ -26,7 +26,7 @@ const mcp = setupMcpFamily({
     for (const id of ['p-karl', 'p-piotr', 'p-child', 'p-pl', 'p-pl-late', 'p-nowhere']) await refreshSummary(db, id);
   },
   beforeEachTest: async ({ familyDb }) => {
-    for (const t of ['research_thread_events', 'search_attempts', 'research_facts', 'factsheet_links', 'research_item_persons', 'factsheets', 'research_items', 'research_threads']) {
+    for (const t of ['research_thread_events', 'search_attempts', 'research_facts', 'factsheet_links', 'research_item_persons', 'factsheets', 'research_items', 'research_threads', 'match_candidates']) {
       await familyDb.run(sql.raw(`DELETE FROM ${t}`));
     }
   },
@@ -63,8 +63,8 @@ describe('get_research_brief', () => {
   it('describes one person: subject, known, relatives, gaps, open work, searched, not searched', async () => {
     const token = await seedToken();
     const { threadId, sheetId, sourceId } = await seedResearch(token);
-    await callTool(token, 'log_search', { person_id: 'p-karl', source: 'archive', source_label: 'jankaby.com', query: 'Exampleson Karl', outcome: 'negative', notes: 'No entry for 1850.', searched_at: '2025-03-01' });
-    await callTool(token, 'log_search', { person_id: 'p-karl', source: 'familysearch', query: 'Karl Exampleson 1850', outcome: 'found', searched_at: '2025-04-01' });
+    await callTool(token, 'log_search', { person_id: 'p-karl', searches: [{ source: 'archive', source_label: 'jankaby.com', query: 'Exampleson Karl', outcome: 'negative', notes: 'No entry for 1850.', searched_at: '2025-03-01' }] });
+    await callTool(token, 'log_search', { person_id: 'p-karl', searches: [{ source: 'familysearch', query: 'Karl Exampleson 1850', outcome: 'found', searched_at: '2025-04-01' }] });
     // A saved page from a host the catalogue also lists.
     await source(token, { url: 'https://db.zhnivo.com/by/nobility/?q=Exampleson' });
 
@@ -181,11 +181,71 @@ describe('get_research_brief', () => {
     expect(res.data.subject.id).toBe('p-karl');
   });
 
-  it('needs exactly one of person_id, thread_id, factsheet_id', async () => {
+  it('lists what is open in the whole family when no id is given', async () => {
     const token = await seedToken();
-    const none = await callTool(token, 'get_research_brief', {});
-    expect(none.isError).toBe(true);
-    expect(none.text).toContain('exactly one');
+    const { threadId, sheetId, sourceId } = await seedResearch(token);
+    const paused = await callTool(token, 'start_thread', { title: 'Which parish covers Testville?' });
+    await callTool(token, 'update_thread', { thread_id: paused.data.threadId, status: 'paused', reason: 'Waiting for an archive reply.' });
+    const done = await callTool(token, 'start_thread', { title: 'Answered already' });
+    await callTool(token, 'update_thread', { thread_id: done.data.threadId, status: 'resolved', summary: 'Yes.', reason: 'Answered.' });
+    await callTool(token, 'add_facts', {
+      source_id: sourceId,
+      facts: [
+        { type: 'death_date', value: '1889', confidence: 'medium', person_id: 'p-piotr' },
+        { type: 'death_date', value: '1901', confidence: 'medium', person_id: 'p-piotr' },
+      ],
+    });
+    const proposal = await callTool(token, 'propose_relationship', { person1_id: 'p-pl', person2_id: 'p-karl', relationship: 'sibling', evidence: 'Both named in one register.', confidence: 0.5 });
+    await callTool(token, 'log_search', { person_id: 'p-karl', thread_id: threadId, searches: [{ source: 'other', source_label: 'web', query: 'Exampleson Minsk', outcome: 'negative', notes: 'Nothing relevant.' }] });
+    await mcp.familyDb.run(sql`INSERT INTO match_candidates (id, person_id, source_system, external_id, external_data, match_score, match_status, created_at) VALUES
+      ('mc-1', 'p-karl', 'wikitree', 'W-1', '{"title":"Karl Exampleson","url":"https://example.org/w1"}', 0.8, 'pending', ${NOW}),
+      ('mc-live', 'p-child', 'wikitree', 'W-2', ${JSON.stringify({ title: `Ivan ${LIVING_SURNAME}` })}, 0.9, 'pending', ${NOW})`);
+    // Work the app has on a living person stays out.
+    await mcp.familyDb.run(sql`INSERT INTO research_threads (id, title, status, seed_person_id, created_by, created_at, updated_at) VALUES ('t-live', ${`Where is ${LIVING_SURNAME}?`}, 'active', 'p-child', 'u-alice', ${NOW}, ${NOW})`);
+    await mcp.familyDb.run(sql`INSERT INTO factsheets (id, title, entity_type, status, created_by, created_at, updated_at) VALUES ('fs-live', ${LIVING_SURNAME}, 'person', 'draft', 'u-alice', ${NOW}, ${NOW})`);
+    await mcp.familyDb.run(sql`INSERT INTO research_facts (id, person_id, factsheet_id, fact_type, fact_value, confidence, extraction_method, created_at, updated_at) VALUES ('f-live', 'p-child', 'fs-live', 'name', ${LIVING_SURNAME}, 'low', 'manual', ${NOW}, ${NOW})`);
+
+    const res = await callTool(token, 'get_research_brief', {});
+    expect(res.isError).toBe(false);
+    expect(res.text).not.toContain(LIVING_SURNAME);
+    const b = res.data;
+    expect(b.subject).toEqual({ kind: 'family', name: 'Testovas', people: 6 });
+    expect(b.open_work.threads.map((t: { id: string }) => t.id).sort()).toEqual([threadId, paused.data.threadId].sort());
+    expect(b.open_work.threads.find((t: { id: string }) => t.id === threadId)).toMatchObject({ status: 'active', personId: 'p-karl', searches: 1 });
+    expect(b.open_work.proposals).toEqual([{
+      factsheetId: proposal.data.factsheetId, relationship: 'sibling',
+      person1: expect.objectContaining({ id: expect.any(String), name: expect.any(String) }), person2: expect.objectContaining({ id: expect.any(String) }),
+    }]);
+    expect(b.open_work.conflicts).toHaveLength(2);
+    expect(b.open_work.conflicts).toEqual(expect.arrayContaining([
+      { person: { id: 'p-karl', name: 'Karl Exampleson' }, type: 'birth_date', values: expect.any(Array) },
+      {
+        person: { id: 'p-piotr', name: 'Piotr Exampleson' }, type: 'death_date',
+        values: expect.arrayContaining([expect.objectContaining({ value: '1889' }), expect.objectContaining({ value: '1901' })]),
+      },
+    ]));
+    expect(b.open_work.factsheets).toEqual([expect.objectContaining({ id: sheetId, title: 'Karl, miller', status: 'draft', facts: 3, conflicts: 1 })]);
+    expect(b.open_work.hints).toEqual([{ person: { id: 'p-karl', name: 'Karl Exampleson' }, source: 'wikitree', record: 'Karl Exampleson', url: 'https://example.org/w1', score: 0.8 }]);
+    expect(b.gaps.length).toBeGreaterThan(0);
+    expect(b.searched).toEqual([expect.objectContaining({ query: 'Exampleson Minsk', outcome: 'negative', personId: 'p-karl', threadId })]);
+    expect(b.counts).toMatchObject({ 'open_work.factsheets': 1, 'open_work.hints': 1 });
+  });
+
+  it('briefs a thread that was started without a person', async () => {
+    const token = await seedToken();
+    const thread = await callTool(token, 'start_thread', { title: 'Which parish covers Testville?' });
+    const id = thread.data.threadId;
+    const facts = await callTool(token, 'add_facts', { source_id: await source(token), facts: [{ type: 'name', value: 'Anton Sampleman', confidence: 'medium' }] });
+    const sheet = await callTool(token, 'build_factsheet', { title: 'Anton Sampleman', fact_ids: facts.data.factIds, thread_id: id });
+    await callTool(token, 'log_search', { thread_id: id, person_id: 'p-karl', searches: [{ source: 'other', source_label: 'web', query: 'Testville parish', outcome: 'found' }] });
+    const res = await callTool(token, 'get_research_brief', { thread_id: id });
+    expect(res.data.subject).toMatchObject({ kind: 'thread', id, title: 'Which parish covers Testville?', status: 'active' });
+    expect(res.data.open_work.factsheets).toEqual([expect.objectContaining({ id: sheet.data.factsheetId, facts: 1 })]);
+    expect(res.data.searched).toEqual([expect.objectContaining({ query: 'Testville parish' })]);
+  });
+
+  it('takes at most one of person_id, thread_id, factsheet_id', async () => {
+    const token = await seedToken();
     const two = await callTool(token, 'get_research_brief', { person_id: 'p-karl', thread_id: 'x' });
     expect(two.isError).toBe(true);
     expect((await callTool(token, 'get_research_brief', { person_id: 'p-missing' })).isError).toBe(true);

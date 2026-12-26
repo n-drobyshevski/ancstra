@@ -477,21 +477,21 @@
     "networkError": "Network error"
   },
   "draftFactsheet": {
-    "loading": "Loading factsheet...",
-    "factsCount": "{count, plural, one {# fact} other {# facts}}",
-    "linksCount": "{count, plural, one {# link} other {# links}}",
-    "partOfFamily": "Part of family unit ({count} linked)",
-    "checkingDuplicates": "Checking duplicates...",
-    "possibleMatch": "Possible match: {name} ({score}%)",
-    "mergeIntoThis": "Merge into this person",
-    "promoting": "Promoting...",
-    "promoteFamily": "Promote Family",
-    "createPerson": "Create Person",
+    "loading": "Loading factsheet…",
+    "factsCount": "{count, plural, =0 {No facts} one {# fact} other {# facts}}",
+    "more": "{count, plural, one {# more fact} other {# more facts}}",
+    "checkingDuplicates": "Looking for the same person in the tree…",
+    "possibleMatch": "{name} may already be in the tree: {score}% match.",
+    "mergeIntoThis": "Add the facts to them",
+    "addPerson": "Add as a new person",
+    "addWithLinked": "Add with linked factsheets",
+    "adding": "Adding…",
+    "added": "Added to the tree",
+    "merged": "Facts added to {name}",
     "cancelAriaLabel": "Cancel",
-    "familyPromoted": "Family unit promoted",
-    "personCreated": "Person created",
-    "personMerged": "Merged into the person",
-    "promotionFailed": "Promotion failed"
+    "notReady": "This factsheet can’t be added yet. Settle its conflicts on the Factsheets page.",
+    "failed": "That didn’t work. Try again.",
+    "linksWrong": "The links of this factsheet can’t be a family. Correct them on the Factsheets page."
   },
   "node": {
     "handles": {

@@ -1,11 +1,11 @@
 ---
 name: research-question
-description: The workflow for answering one genealogy question with the Ancstra connector, from a testable question to a written answer with its reliability. Use when the user asks "who were the parents of…", "where was … born", "is X the same person as Y", or any question that needs more than one search. For turning one document into factsheets use factsheet-builder; for re-checking evidence already saved use evidence-review; for lists of many people use record-list-extraction; for writing to an archive use archive-request; for names, spellings and Eastern European sources use ancstra-genealogy.
+description: "The workflow for answering one genealogy question with the Ancstra connector, from a testable question to a written answer with its reliability. Use when the user asks \"who were the parents of…\", \"where was … born\", \"is X the same person as Y\", or any question that needs more than one search. For turning one document into factsheets use factsheet-builder; for re-checking evidence already saved use evidence-review; for lists of many people use record-list-extraction; for writing to an archive use archive-request; for names, spellings and Eastern European sources use ancstra-genealogy; for running the searches use record-web-search; when there is no specific question use open-work."
 ---
 
 # Research question
 
-This skill owns the order of work. `ancstra-genealogy` says where to look and how names vary; this skill says what to do and when to stop. Never type a URL from memory: `get_research_links` gives them.
+This skill owns the order of work. `ancstra-genealogy` says where to look and how names vary, `record-web-search` how to run the searches; this skill says what to do and when to stop. Never type a URL from memory: `get_research_links` gives them.
 
 ## 1. Phrase a testable question and open a thread
 
@@ -33,10 +33,11 @@ Write the plan in the chat, short:
 
 ## 4. Search, and log every search
 
-- Your own web search first. Then `get_research_links` with `person_id` (filter by `region` or `category`), then `search_record_archives` for the archives it covers.
-- Try spellings one at a time (see `ancstra-genealogy`).
-- After each search call `log_search` with `thread_id`, `source`, `source_label`, the exact `query` and `outcome`: `found`, `negative` or `inconclusive`. A negative or inconclusive result needs `notes` saying what you looked at (site, years, spelling). Empty results are logged too: they stop the next search from repeating them.
-- When a search finds a record you rely on, `save_source` with an exact excerpt, then pass `research_item_id` to `log_search`. Turn the source into facts with `factsheet-builder` (one person) or `record-list-extraction` (a list).
+`record-web-search` has the details. In short:
+
+- Send all spellings of one search in one `search_web` call; use your own web search for English pages, `get_research_links` with `person_id` for databases with their own search form, and `search_record_archives` for the archives it covers.
+- After each round, one `log_search` call with every query you ran, its `outcome` (`found`, `negative` or `inconclusive`) and, unless something was found, `notes` on what you looked at (site, years, spelling). Empty results are logged too: they stop the next search from repeating them.
+- When a search finds a record you rely on, `save_source` with an exact excerpt first, so that `log_search` can carry its `research_item_id`. Turn the source into facts with `factsheet-builder` (one person) or `record-list-extraction` (a list).
 - If a site blocks access, give the user the prefilled link and ask them to paste the record. Never save a page you could not read.
 
 ## 5. Stop rule

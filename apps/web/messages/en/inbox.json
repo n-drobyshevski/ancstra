@@ -1,4 +1,65 @@
 {
+  "title": "Inbox",
+  "tabs": {
+    "label": "Show",
+    "all": "All",
+    "ai_proposal": "Relationships",
+    "conflict": "Conflicts",
+    "hint": "Record matches",
+    "factsheet_draft": "Factsheets"
+  },
+  "filter": {
+    "thread": "Only from the thread “{title}”",
+    "person": "Only about {name}",
+    "none": "Only items without a thread",
+    "clear": "Show everything"
+  },
+  "more": "Show more",
+  "empty": {
+    "title": "Nothing to decide",
+    "body": "Relationships and facts found in research, and records that may match people in your tree, wait here for your decision.",
+    "threads": "Go to threads"
+  },
+  "emptyFiltered": "Nothing here matches this filter.",
+  "proposal": {
+    "parent_child": "Is <one></one> a parent of <two></two>?",
+    "partner": "Were <one></one> and <two></two> a couple?",
+    "sibling": "Were <one></one> and <two></two> siblings?",
+    "source": "Source: <link>{title}</link>",
+    "accept": "Add to tree",
+    "decline": "Decline",
+    "accepted": "Added to the tree",
+    "declined": "Declined",
+    "reopened": "Back in the inbox",
+    "missing": "One of these people is no longer in the tree, so this can only be declined.",
+    "errors": {
+      "closed": "Someone has already decided this.",
+      "person_missing": "One of these people is no longer in the tree.",
+      "cycle": "This would make someone their own ancestor.",
+      "too_many_parents": "The child already has two parents in the tree. Change them there first."
+    }
+  },
+  "conflict": {
+    "question": "<person></person>: which {field} is right?"
+  },
+  "hint": {
+    "question": "Is this record about <person></person>?",
+    "died": "died {date}",
+    "born": "born {date}",
+    "match": "{percent}% match",
+    "yes": "Same person",
+    "no": "Someone else",
+    "saidYes": "Marked as the same person",
+    "saidNo": "Marked as someone else",
+    "undone": "Back in the inbox"
+  },
+  "factsheet": {
+    "ready": "Ready to add to the tree",
+    "draft": "Draft",
+    "conflicts": "{count, plural, one {# conflict to settle} other {# conflicts to settle}}",
+    "facts": "{count, plural, =0 {no facts yet} one {# fact} other {# facts}}",
+    "open": "Open"
+  },
   "row": {
     "clusterMember": "Cluster member"
   },
@@ -6,6 +67,7 @@
     "reason": "Reason (required)",
     "placeholder": "Why are you reverting this?",
     "cancel": "Cancel",
-    "working": "Working…"
+    "working": "Working…",
+    "failed": "That didn’t work. Try again."
   }
 }

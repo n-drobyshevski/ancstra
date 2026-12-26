@@ -1,4 +1,4 @@
-import type { WebSearchAdapter, WebSearchResult } from './types';
+import type { WebSearchAdapter, WebSearchOptions, WebSearchResult } from './types';
 
 /** Asks `backup` only when `primary` fails. An empty answer is an answer. */
 export class FallbackSearchAdapter implements WebSearchAdapter {
@@ -11,11 +11,11 @@ export class FallbackSearchAdapter implements WebSearchAdapter {
     this.name = `${primary.name}, then ${backup.name}`;
   }
 
-  async search(query: string, limit?: number): Promise<WebSearchResult[]> {
+  async search(query: string, limit?: number, options?: WebSearchOptions): Promise<WebSearchResult[]> {
     try {
-      return await this.primary.search(query, limit);
+      return await this.primary.search(query, limit, options);
     } catch {
-      return this.backup.search(query, limit);
+      return this.backup.search(query, limit, options);
     }
   }
 

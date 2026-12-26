@@ -15,6 +15,10 @@ export { createThread } from './create';
 export { addEvent, recordEvent, getThreadTimeline, getThreadTimelinePage } from './events';
 export { listThreads, getThread, getPersonsTouchedByThread, getThreadsForPerson } from './queries';
 export type { ThreadTouchSummary } from './queries';
+export { listThreadsWithCounts, getThreadOverview, getThreadFeed, describeEvents, namePersons, THREAD_EVENT_KINDS } from './overview';
+export type {
+  NamedPerson, ThreadListEntry, ThreadOverview, ThreadFactsheet, ThreadCandidate, ThreadSearch, ThreadFeedEvent, ThreadEventKind,
+} from './overview';
 export { listCandidates, planCandidateChanges, applyCandidateChanges, compareCandidates, datesFromFacts, threadExists } from './candidates';
 export type { CandidateItem, CandidateRow, PlannedCandidateChange, CandidateComparison, TargetData, FactLike } from './candidates';
 export { checkParentChild, checkSpouses, checkLifespan } from './candidate-checks';

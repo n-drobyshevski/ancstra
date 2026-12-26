@@ -17,6 +17,7 @@ export const NAMESPACES = [
   'rubric',
   'factsheet',
   'inbox',
+  'research',
 ] as const;
 
 export type Namespace = (typeof NAMESPACES)[number];

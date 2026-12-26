@@ -145,7 +145,7 @@ describe('POST /api/research/factsheets/:id/detach', () => {
   // Cache revalidation
   // -------------------------------------------------------------------------
 
-  it('calls revalidateTag with (inbox-count, max) on success', async () => {
+  it('refreshes the inbox count on success', async () => {
     authSuccess();
     vi.mocked(softDetachFactsheet).mockResolvedValue({
       factsheetId: 'fs-1',
@@ -154,11 +154,8 @@ describe('POST /api/research/factsheets/:id/detach', () => {
     await POST(makeRequest({ reason: 'breaking link' }), { params: PARAMS });
 
     const calls = vi.mocked(revalidateTag).mock.calls;
-    const inboxCall = calls.find(([tag]) => tag === 'inbox-count');
-    expect(inboxCall).toBeDefined();
-    expect(inboxCall![1]).toBe('max');
+    expect(calls.map(([tag]) => tag)).toContain('inbox-count');
 
-    // 'max' everywhere except the tree's tags, which expire immediately
     for (const [tag, second] of calls) {
       expect(second).toEqual(expectedRevalidateProfile(tag));
     }

@@ -149,10 +149,7 @@ describe('a research question, end to end', () => {
     expect((await call('review_factsheet', { factsheet_id: sheetA })).data.blocking).toEqual([]);
 
     // 7. The search that found nothing, and the report.
-    await call('log_search', {
-      thread_id: threadId, person_id: 'p-pyotr', source: 'archive', source_label: 'Testovka parish register 1840-1860', query: 'Testov Ivan',
-      outcome: 'negative', notes: 'No second Ivan Testov appears in the baptisms of 1840-1860.',
-    });
+    await call('log_search', { thread_id: threadId, person_id: 'p-pyotr', searches: [{ source: 'archive', source_label: 'Testovka parish register 1840-1860', query: 'Testov Ivan', outcome: 'negative', notes: 'No second Ivan Testov appears in the baptisms of 1840-1860.' }] });
     await call('update_thread', { thread_id: threadId, summary: 'Pyotr\'s father was Ivan Testov, born 1850 (register entry 14); the Ivan born 1890 is too young.' });
     const report = await call('export_report', { thread_id: threadId });
     expect(report.isError).toBe(false);

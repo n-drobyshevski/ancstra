@@ -19,9 +19,10 @@ import { IMMEDIATE_TAGS } from '../helpers/revalidate-profile';
  *   2. The second argument is the string literal 'max'. (Allowing a
  *      different profile would be a deliberate decision deserving a
  *      separate code change + this test update.)
- *      The one such decision: the tree's tags ('tree-data', 'persons', 'tree-layouts')
- *      expire immediately with `{ expire: 0 }`, so the router.refresh()
- *      after an edit shows it (see tree-invalidation.test.ts).
+ *      Two such decisions: the tree's tags ('tree-data', 'persons', 'tree-layouts')
+ *      and the research tags expire immediately with `{ expire: 0 }`, so the
+ *      router.refresh() after an edit shows it (see tree-invalidation.test.ts
+ *      and lib/cache/research-changed.ts, the one place that loops over tags).
  *
  * Both halves trip if someone yo-yo's the pattern again or copies a
  * single-arg call from older code.
@@ -30,6 +31,7 @@ import { IMMEDIATE_TAGS } from '../helpers/revalidate-profile';
  */
 
 const APPS_WEB = join(__dirname, '..', '..');
+const RESEARCH_CHANGED = join('lib', 'cache', 'research-changed.ts');
 const SCAN_ROOTS = ['app', 'lib', 'server', 'components'];
 
 function* walkTsFiles(dir: string): Generator<string> {
@@ -73,7 +75,7 @@ function findRevalidateTagCalls(filePath: string): CallSite[] {
         const secondArg = node.arguments[1];
         const secondArgText = secondArg ? secondArg.getText(sf) : null;
         const firstArg = node.arguments[0];
-        const immediateTag = !!firstArg && ts.isStringLiteral(firstArg) && IMMEDIATE_TAGS.has(firstArg.text);
+        const immediateTag = filePath.endsWith(RESEARCH_CHANGED) || (!!firstArg && ts.isStringLiteral(firstArg) && IMMEDIATE_TAGS.has(firstArg.text));
         const isExpireZero = !!secondArg && secondArg.getText(sf).replace(/\s+/g, '') === '{expire:0}';
         const secondArgIsMaxLiteral =
           (!!secondArg && ts.isStringLiteral(secondArg) && secondArg.text === 'max') ||

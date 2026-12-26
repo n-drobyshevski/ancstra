@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { registerTreeTools } from './tools/tree';
 import { registerBriefTool } from './tools/brief';
+import { registerSearchTools } from './tools/searches';
 import { registerResearchTools } from './tools/research';
 import { registerPromoteTools } from './tools/promote';
 import { registerResearchReadTools } from './tools/research-read';
@@ -18,19 +19,20 @@ import { registerPhotoTools } from './tools/photos';
  * Sent to the client on initialize. Short on purpose: the rules that matter
  * are also enforced by the tools themselves.
  */
-export const MCP_INSTRUCTIONS = `Ancstra holds the user's family tree and their genealogy research. Use your own web search to find records; use these tools to read the tree and to save what you find.
+export const MCP_INSTRUCTIONS = `Ancstra holds the user's family tree and their genealogy research. Use these tools to read the tree, to find records and to save what you find.
 
-1. Start with get_research_brief (person_id, thread_id or factsheet_id; search_people finds the id). For a multi-step question, start_thread and pass thread_id to every later call.
-2. Search: your own web search first, then get_research_links (archives your search misses) and search_record_archives. Call log_search after every search, including empty ones, so nobody repeats it.
+1. Start with get_research_brief: without an id it lists what is open in the family; with a person_id, thread_id or factsheet_id (search_people finds the id) it says what is known, searched and missing. For a multi-step question, start_thread and pass thread_id to every later call.
+2. Search: search_web for Russian, Belarusian, Ukrainian and Polish queries and for forums, with all spellings in one call; your own web search for the rest; get_research_links for databases that search engines do not see; search_record_archives. After a round, one log_search call lists every query, also the empty ones, so nobody repeats them.
 3. save_source for every page or record you rely on, with an exact excerpt. A fact without a saved source cannot be recorded.
 4. add_facts: one claim per fact, in the source's own wording, each with a quote. Mark inferences, and kinship guessed from a patronymic, "low". A document that lists several people: save_family_group.
 5. build_factsheet and link_factsheets for people not yet in the tree; propose_relationship for two people already in it. Run review_factsheet before marking a factsheet ready. Never promote_factsheet unless the user asked in this conversation.
 6. Tree changes (update_person, add_photo, merge_people, import_gedcom, create_family, undo_batch, and tree groups, the frames on the canvas) only when the user asked for them, with a preview first. Everything else writes only to the research layer.
 7. Living people are shown only as an id. Do not research them.
-8. Skills hold the detail: research-question, factsheet-builder, evidence-review, record-list-extraction, archive-request, ancstra-genealogy. When you finish, report what you saved with the ids, what conflicts remain, and what you could not verify.`;
+8. Skills hold the detail: open-work (no specific question), research-question, record-web-search, ancstra-genealogy (names, places, sources), factsheet-builder, record-list-extraction, evidence-review, archive-request. When you finish, report what you saved with the ids, what conflicts remain, and what you could not verify.`;
 
 export function registerAncstraMcp(server: McpServer) {
   registerTreeTools(server);
+  registerSearchTools(server);
   registerResearchTools(server);
   registerResearchReadTools(server);
   registerBriefTool(server);

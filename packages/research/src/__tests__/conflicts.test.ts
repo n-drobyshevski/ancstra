@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as schema from '@ancstra/db/schema';
 import { createTestCentralDb, type TestCentralDb } from '@ancstra/db/test-fixtures';
 import { createFact } from '../facts/queries';
-import { detectConflicts, analyzePersonFacts, resolveConflict, MULTI_VALUED_TYPES } from '../facts/conflicts';
+import { detectConflicts, analyzePersonFacts, MULTI_VALUED_TYPES } from '../facts/conflicts';
 
 let sqlite: import('better-sqlite3').Database;
 let db: TestCentralDb;
@@ -52,6 +52,7 @@ beforeEach(() => {
       created_at TEXT NOT NULL,
       version INTEGER NOT NULL DEFAULT 1
     );
+    CREATE TABLE factsheets (id TEXT PRIMARY KEY, entity_type TEXT NOT NULL, status TEXT NOT NULL);
     CREATE TABLE search_providers (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
@@ -270,40 +271,5 @@ describe('Conflict Detection', () => {
 
     const conflicts = await detectConflicts(db as any, 'person-1');
     expect(conflicts).toHaveLength(0);
-  });
-});
-
-describe('Conflict Resolution', () => {
-  it('resolveConflict sets winner to high + uncontested, loser to low + contested', async () => {
-    const factA = await createFact(db as any, {
-      personId: 'person-1',
-      factType: 'birth_date',
-      factValue: '1850-03-15',
-      confidence: 'medium',
-      researchItemId: 'item-1',
-      provenance: 'derived',
-    });
-    const factB = await createFact(db as any, {
-      personId: 'person-1',
-      factType: 'birth_date',
-      factValue: '1851-06-20',
-      confidence: 'low',
-      researchItemId: 'item-2',
-      provenance: 'derived',
-    });
-
-    await resolveConflict(db as any, factA.id, factB.id);
-
-    const facts = sqlite
-      .prepare('SELECT id, confidence, contested FROM research_facts ORDER BY id')
-      .all() as any[];
-    const winner = facts.find((f: any) => f.id === factA.id);
-    const loser = facts.find((f: any) => f.id === factB.id);
-
-    // Bundle A 2026-05-23: 'disputed' was replaced by low + contested=1.
-    expect(winner.confidence).toBe('high');
-    expect(winner.contested).toBe(0);
-    expect(loser.confidence).toBe('low');
-    expect(loser.contested).toBe(1);
   });
 });

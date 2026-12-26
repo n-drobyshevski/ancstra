@@ -1,0 +1,256 @@
+{
+  "factType": {
+    "name": "Полное имя",
+    "given_name": "Имя",
+    "surname": "Фамилия",
+    "sex": "Пол",
+    "birth_date": "Дата рождения",
+    "birth_place": "Место рождения",
+    "death_date": "Дата смерти",
+    "death_place": "Место смерти",
+    "marriage_date": "Дата брака",
+    "marriage_place": "Место брака",
+    "residence": "Место жительства",
+    "occupation": "Занятие",
+    "immigration": "Иммиграция",
+    "military_service": "Военная служба",
+    "religion": "Вероисповедание",
+    "ethnicity": "Национальность",
+    "parent_name": "Родитель",
+    "spouse_name": "Супруг(а)",
+    "sibling_name": "Брат или сестра",
+    "child_name": "Ребёнок",
+    "other": "Другое"
+  },
+  "sexValue": {
+    "M": "Мужской",
+    "F": "Женский",
+    "U": "Неизвестен"
+  },
+  "confidence": {
+    "high": "Высокая уверенность",
+    "medium": "Средняя уверенность",
+    "low": "Низкая уверенность",
+    "unknown": "Уверенность не указана"
+  },
+  "factsheetStatus": {
+    "draft": "Черновик",
+    "ready": "Готова",
+    "promoted": "В дереве",
+    "merged": "В дереве",
+    "dismissed": "Отклонена"
+  },
+  "threadStatus": {
+    "active": "Открыта",
+    "paused": "На паузе",
+    "resolved": "Решена",
+    "abandoned": "Оставлена"
+  },
+  "linkedAs": {
+    "parent": "Родитель",
+    "child": "Ребёнок",
+    "spouse": "Супруг(а)",
+    "partner": "Партнёр",
+    "sibling": "Брат или сестра"
+  },
+  "candidateRole": {
+    "parent": "Родитель",
+    "spouse": "Супруг(а)",
+    "child": "Ребёнок",
+    "sibling": "Брат или сестра",
+    "same_person": "Тот же человек"
+  },
+  "candidateStatus": {
+    "open": "Не решено",
+    "likely": "Вероятно",
+    "rejected": "Исключён"
+  },
+  "searchOutcome": {
+    "found": "Найдено",
+    "negative": "Ничего не найдено",
+    "inconclusive": "Неясно"
+  },
+  "person": {
+    "unnamed": "Человек без имени",
+    "born": "р. {year}",
+    "died": "ум. {year}",
+    "removed": "больше не в дереве"
+  },
+  "conflict": {
+    "keep": "Оставить это значение",
+    "keeping": "Сохраняем…",
+    "choose": "Выберите верное значение",
+    "kept": "Сохранено",
+    "stale": "Эти факты изменились. Обновите страницу.",
+    "noSource": "Без источника",
+    "none": "Разногласий нет. Сохранённые факты об этом человеке согласуются."
+  },
+  "failed": "Не получилось. Попробуйте ещё раз.",
+  "forbidden": "Ваша роль в этой семье не позволяет это сделать.",
+  "undo": "Отменить",
+  "cancel": "Отмена",
+  "save": "Сохранить",
+  "saving": "Сохраняем…",
+  "relation": {
+    "parent_child": "<one></one> (родитель) и <two></two> (ребёнок)",
+    "partner": "<one></one> и <two></two>: пара",
+    "sibling": "<one></one> и <two></two>: братья и сёстры"
+  },
+  "threads": {
+    "title": "Темы исследований",
+    "intro": "В теме собраны вопрос, поиски по нему и всё, что нашлось.",
+    "new": "Новая тема",
+    "search": "Искать по названию",
+    "about": "О ком: {name}",
+    "counts": {
+      "sources": "{count, plural, one {# источник} few {# источника} many {# источников} other {# источника}}",
+      "searches": "{count, plural, one {# поиск} few {# поиска} many {# поисков} other {# поиска}}",
+      "factsheets": "{count, plural, one {# карточка} few {# карточки} many {# карточек} other {# карточки}}",
+      "toDecide": "ждут решения: {count}"
+    },
+    "lastActivity": "Последнее действие {date}",
+    "emptyTitle": "Тем пока нет",
+    "emptyBody": "Начните с вопроса, на который хотите ответить. Например: «Кто были родители Анны?»",
+    "noneInStatus": "Здесь пусто.",
+    "noMatch": "Нет тем с «{query}» в названии.",
+    "showAll": "Показать все",
+    "create": {
+      "title": "Новая тема",
+      "question": "Вопрос",
+      "questionPlaceholder": "Кто были родители Анны?",
+      "person": "О ком (необязательно)",
+      "personPlaceholder": "Искать в дереве",
+      "personNone": "Никого не нашли",
+      "personClear": "Убрать: {name}",
+      "summary": "Что уже известно (необязательно)",
+      "submit": "Создать",
+      "creating": "Создаём…"
+    },
+    "notFoundTitle": "Тема не найдена",
+    "notFoundBody": "Возможно, она относится к другому дереву.",
+    "back": "Темы исследований",
+    "rename": "Переименовать",
+    "titleLabel": "Название темы",
+    "actions": "Действия с темой",
+    "pause": "Поставить на паузу",
+    "resolve": "Решено",
+    "abandon": "Оставить",
+    "reopen": "Открыть снова",
+    "started": "Начата {date}",
+    "current": {
+      "start": "Работать над темой",
+      "stop": "Закончить работу",
+      "bar": "В работе",
+      "switch": "Сменить тему",
+      "all": "Все темы",
+      "none": "Открытых тем нет."
+    },
+    "status": {
+      "pauseTitle": "Поставить на паузу",
+      "pauseBody": "Тема останется в списке «На паузе».",
+      "pauseReason": "Чего вы ждёте? (необязательно)",
+      "resolveTitle": "Вопрос решён",
+      "resolveBody": "На вопрос есть ответ.",
+      "resolveReason": "Какой ответ? (необязательно)",
+      "abandonTitle": "Оставить тему",
+      "abandonBody": "Ответа не найти или он больше не нужен. Ничего не удалится.",
+      "abandonReason": "Почему? (необязательно)",
+      "reopenTitle": "Открыть снова",
+      "reopenBody": "Тема вернётся в открытые.",
+      "reopenReason": "Что изменилось? (необязательно)"
+    },
+    "summary": {
+      "title": "Выводы",
+      "empty": "Пока ничего не записано.",
+      "add": "Записать выводы",
+      "edit": "Изменить",
+      "label": "Выводы на сегодня"
+    },
+    "decide": {
+      "title": "Ждут решения",
+      "link": "{count, plural, one {# решение} few {# решения} many {# решений} other {# решения}} во входящих",
+      "none": "Ничего не ждёт."
+    },
+    "factsheets": {
+      "title": "Карточки фактов",
+      "none": "В этой теме ещё нет карточек."
+    },
+    "candidates": {
+      "title": "Кандидаты"
+    },
+    "people": {
+      "title": "Люди",
+      "none": "Пока никого из дерева."
+    },
+    "searches": {
+      "title": "Поиски",
+      "none": "Поисков пока не записано."
+    },
+    "timeline": {
+      "title": "Хронология",
+      "none": "Пока ничего не происходило.",
+      "older": "Показать раньше",
+      "loading": "Загружаем…",
+      "retry": "Ещё раз",
+      "notePlaceholder": "Что вы нашли или решили?",
+      "noteLabel": "Новая заметка",
+      "addNote": "Добавить заметку",
+      "byAssistant": "(ассистент)",
+      "more": "ещё {count}"
+    },
+    "event": {
+      "thread_started": "Тема начата",
+      "item_attached": "Сохранён источник",
+      "fact_extracted": "Записан факт",
+      "factsheet_created": "Создана карточка",
+      "factsheet_linked": "Карточки связаны",
+      "mention_followed": "Проверено упомянутое имя",
+      "conflict_resolved": "Разногласие решено",
+      "duplicate_resolved": "Дубликат решён",
+      "factsheet_promoted": "Добавлено в дерево",
+      "note_added": "Заметка",
+      "thread_paused": "Пауза",
+      "thread_resolved": "Решена",
+      "thread_abandoned": "Оставлена",
+      "search_logged": "Поиск",
+      "fact_corrected": "Факт исправлен",
+      "fact_updated": "Факт обновлён",
+      "factsheet_unlinked": "Связь карточек убрана",
+      "factsheet_dismissed": "Карточка отклонена",
+      "source_updated": "Источник обновлён",
+      "relationship_accepted": "Родство добавлено в дерево",
+      "relationship_declined": "Родство отклонено",
+      "relationship_reopened": "Родство снова на рассмотрении",
+      "thread_resumed": "Открыта снова",
+      "mention_extracted": "В источнике найдено имя",
+      "relationship_proposed": "Предложено родство",
+      "factsheet_unmerged": "Убрано из древа",
+      "factsheet_restored": "Карточка восстановлена",
+      "hint_reset": "Совпадение снова открыто",
+      "factsheet_detached": "Карточка отвязана от человека",
+      "factsheet_force_repromoted": "Человек обновлён по карточке",
+      "fact_unaccepted": "Факт больше не принят",
+      "fact_unrejected": "Отклонённый факт возвращён",
+      "gedcom_disputed": "Импортированное значение оспорено",
+      "factsheet_patched": "Карточка изменена после переноса в древо",
+      "unknown": "Изменение"
+    },
+    "aboutPerson": "О человеке: <person></person>",
+    "filterLabel": "Показать",
+    "loadFailed": "Не удалось загрузить темы.",
+    "sidebarEmpty": "Открытых тем нет. Чтобы начать тему, щёлкните человека на древе правой кнопкой.",
+    "showOnTree": "Показать на древе",
+    "hideOnTree": "Показана на древе",
+    "ofPerson": {
+      "title": "Темы об этом человеке",
+      "none": "Этот человек не встречался ни в одной теме."
+    },
+    "filter": {
+      "all": "Все",
+      "active": "Открытые",
+      "paused": "На паузе",
+      "resolved": "Решённые",
+      "abandoned": "Оставленные"
+    }
+  }
+}

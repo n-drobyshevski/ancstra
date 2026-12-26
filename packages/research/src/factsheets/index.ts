@@ -35,13 +35,27 @@ export type { DuplicateMatch, DuplicateScore, PersonRecord, Relatives } from './
 export {
   promoteSingleFactsheet,
   promoteFactsheetCluster,
+  withRelativesInTree,
+  FactsheetNotPromotableError,
   _promoteSingleFactsheetInTransaction,
 } from './promote';
 export type { PromoteSingleInput, PromoteSingleResult, PromoteClusterResult } from './promote';
 
-export { clusterFamilyBlockers, ClusterFamilyError } from './cluster-families';
+export {
+  listRelationshipProposals, countRelationshipProposals,
+  getRelationshipProposal,
+  isRelationshipProposal,
+  markProposalAccepted,
+  declineRelationshipProposal,
+  reopenRelationshipProposal,
+  ProposalClosedError,
+} from './relationship-proposals';
+export type { RelationshipProposal, ProposedRelation, ProposalPerson } from './relationship-proposals';
 
-export { batchDismissFactsheets, batchLinkFactsheets } from './batch';
+export { clusterFamilyBlockers, ClusterFamilyError } from './cluster-families';
+export type { LinkProblem } from './cluster-families';
+
+export { batchDismissFactsheets } from './batch';
 
 export {
   unmergeFactsheet,
@@ -94,3 +108,6 @@ export type {
 
 export { reviewFactsheet, livingPersonsOfFactsheets, describeBlocking } from './review';
 export type { Issue, IssueSeverity, FactsheetReview } from './review';
+
+export { getFactsheetView, listFactsheetEntries, listSpareFacts } from './view';
+export type { FactsheetView, FactView, FactsheetLinkView, LinkedAs, ClusterMemberView, FactsheetEntry, LinkSuggestionView, SpareFact, TreeCluster } from './view';

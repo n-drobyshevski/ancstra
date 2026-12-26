@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { revalidateTag } from 'next/cache';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { NextResponse } from 'next/server';
 import type { FamilyDatabase } from '@ancstra/db';
 import { logReverseEvent } from '@ancstra/research';
@@ -79,7 +79,7 @@ export async function disputeFamilyRow(
   }
 
   treeChanged(args.familyId);
-  revalidateTag('inbox-count', 'max');
+  researchChanged({ thread: args.threadId });
 
   return NextResponse.json({ success: true });
 }

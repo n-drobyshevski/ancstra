@@ -1,3 +1,4 @@
+import { researchChanged } from '@/lib/cache/research-changed';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
@@ -20,7 +21,7 @@ import { runTool } from '../tool-kit';
 import { McpToolError } from '../auth';
 import {
   CONFIDENCE, DATE_FACT_TYPES, FACT_TYPE_HELP, NAME_FORMAT_HELP, familyArg, isSexValue, logThreadEvent,
-  revalidateResearch, threadArg,
+  threadArg,
 } from './shared';
 
 const MAX_PEOPLE = 50;
@@ -235,12 +236,10 @@ export function registerFamilyGroupTool(server: McpServer) {
     {
       title: 'Save a family group from one source',
       description:
-        'Save everything one document says about a group of related people in one call: the source, each person as a factsheet, their facts and the family links between them. Use it when a single record lists several people: a census or revision-list household, a family list, a metric (birth/marriage/death) record naming the parents. It never changes the tree; the factsheets stay drafts for the user to review. ' +
-        'Give each person a ref of your own (e.g. "father"); links refer to people by ref. For parent_child, from_ref is the parent and to_ref the child; spouse and sibling have no direction. A person needs at least one fact; put names, sex, dates and places each in their own fact, in the source\'s own wording. ' + NAME_FORMAT_HELP + ' ' +
-        'All input is checked first: if anything is wrong (duplicate or unknown refs, a person linked to themselves, parent cycles, bad sex values, invalid facts) the reply lists every problem with its path, e.g. people[3].ref or links[2], and nothing is saved. Otherwise everything is saved in one transaction or not at all. ' +
-        'The source is either {id} of one saved earlier, or {title, url?, excerpt, locator?, source_kind?, derived_from_source_id?} for a new one; an excerpt of a URL that was already saved is reused, not duplicated (and keeps its kind). Each fact may carry a quote (exact words of the excerpt, whitespace ignored); a fact with confidence "high" must have one. ' +
-        'Pass idempotency_key to make retries safe: the same key with the same input returns the first result and writes nothing; the same key with different input is an error. Keys live in the family database for 7 days per account and tool. Without a key, repeating the call saves a second copy of the people, facts and links. ' +
-        'Returns sourceId, sourceStatus (created, added_excerpt or exists), people [{ref, factsheetId, factIds}], links [{from_ref, to_ref, linkId}], conflicts (facts of one person that really disagree) and lookAlikes (people in the tree who may be the same; living people appear as id and score only).',
+        'Save what one document says about several related people in one call: the source, a factsheet per person, their facts and the links between them. For a census or revision-list household, a family list, or a register entry that names the parents. It never changes the tree; the factsheets stay drafts. ' +
+        'Give each person a ref of your own (e.g. "father"); links use the refs, and for parent_child from_ref is the parent. Names, sex, dates and places each go in their own fact, in the source\'s wording, with its exact words as quote (required for confidence "high"). ' + NAME_FORMAT_HELP + ' ' +
+        'source is the id of a saved one, or title and excerpt of a new one. All input is checked first: either everything is saved, or every problem is listed with its path (people[3].ref) and nothing is. Pass idempotency_key so that a retry does not save a second copy (remembered for 7 days). ' +
+        'Returns the ids by ref, conflicts (facts of one person that disagree) and lookAlikes (people in the tree who may be the same).',
       inputSchema: inputShape,
       annotations: {
         title: 'Save a family group from one source',
@@ -406,7 +405,7 @@ export function registerFamilyGroupTool(server: McpServer) {
           reason: `save_family_group: ${result.people.length} people, ${result.links.length} links`,
           payload: { via: 'mcp', tool: 'save_family_group', factsheetIds: result.people.map((p) => p.factsheetId) },
         });
-        revalidateResearch();
+        researchChanged();
       }
       return result;
     }),

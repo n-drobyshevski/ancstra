@@ -3,6 +3,14 @@ import type { SearchAttemptRow } from '@/lib/research/search-attempts';
 
 const SEARCH_NOTES_CAP = 300;
 
+const TEXT_CAP = 200;
+
+/** Long text cut to `cap` characters, with an ellipsis. */
+export function clip(text: string | null | undefined, cap = TEXT_CAP): string | null {
+  if (!text) return null;
+  return text.length > cap ? `${text.slice(0, cap)}…` : text;
+}
+
 export function searchLogView(log: { items: SearchAttemptRow[]; hasMore: boolean }) {
   return {
     items: log.items.map((a) => ({

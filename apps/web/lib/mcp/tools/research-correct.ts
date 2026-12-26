@@ -1,5 +1,5 @@
+import { researchChanged } from '@/lib/cache/research-changed';
 import type { McpServer } from '@modelcontextprotocol/server';
-import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import {
@@ -23,7 +23,7 @@ import { parseDateToSort } from '@ancstra/shared';
 import { McpToolError, openFamily } from '../auth';
 import { LIVING_REFUSAL, livingPersonIds } from '../privacy';
 import { runTool } from '../tool-kit';
-import { DATE_FACT_TYPES, assertThread, familyArg, isSexValue, revalidateResearch, threadArg } from './shared';
+import { DATE_FACT_TYPES, assertThread, familyArg, isSexValue, threadArg } from './shared';
 import { factViews } from './research-read';
 import { loadSources, quoteArg, quoteProblems } from './evidence';
 
@@ -65,8 +65,7 @@ function fail(errors: string[]): never {
 }
 
 function afterWrite(sheetIds: Array<string | null | undefined>) {
-  revalidateResearch();
-  for (const id of new Set(sheetIds)) if (id) revalidateTag(`factsheet-${id}`, 'max');
+  researchChanged({ factsheets: sheetIds });
 }
 
 // What the tool advertises. Loose on purpose: every problem is reported with
@@ -90,8 +89,7 @@ export function registerResearchCorrectTools(server: McpServer) {
     {
       title: 'Correct saved facts',
       description:
-        `Correct up to ${MAX_CHANGES} saved facts in one call. Per change, give fact_id and any of: confidence (high/medium/low; high needs a quote, sent here or already stored on the fact); quote (the exact words of the fact's source, checked against its excerpt: only whitespace is ignored); factsheet_id (move the fact to that factsheet) or unassign: true (take it out of its factsheet; the fact stays); contested: true (mark it disputed, needs reason); value (the corrected wording, needs reason; the old value is kept in the thread timeline, or on the fact when it has no thread, and shown by get_source as corrections). ` +
-        'All changes are checked first: if anything is wrong the reply lists every problem as changes[i] and nothing is changed; otherwise all are applied together. Facts that were promoted to the tree cannot change here (use update_person). Pass thread_id to log the work in a thread; otherwise the fact\'s own thread is used.',
+        `Correct up to ${MAX_CHANGES} saved facts in one call: confidence (high needs a quote), quote (the exact words of the source), value (the corrected wording, needs reason; the old one is kept), contested (needs reason), factsheet_id to move the fact, or unassign to take it out of its factsheet. All changes are checked first: either all are applied, or every problem is listed as changes[i] and nothing is. Facts promoted to the tree are corrected with update_person.`,
       inputSchema: z.object({
         family: familyArg,
         thread_id: threadArg,
@@ -266,11 +264,11 @@ export function registerResearchCorrectTools(server: McpServer) {
     {
       title: 'Resolve a conflict between facts',
       description:
-        'Decide a conflict inside one factsheet: accept_fact_id is the value you keep, reject_fact_ids are the disagreeing facts of the same type. Rejected facts stay in the database marked rejected (never deleted) and no longer block promotion. A reason is required and kept in the thread timeline (or on the factsheet when it has no thread). Not for promoted factsheets (use update_person).',
+        'Decide a conflict between saved facts: accept_fact_id is the value you keep, reject_fact_ids are the disagreeing facts of the same type. Pass factsheet_id for facts of one factsheet; leave it out for facts attached to one person of the tree (the conflicts in get_research_brief). Rejected facts are marked, never deleted, and no longer block promotion. The reason is kept in the timeline. Changes no tree data: a promoted value is corrected with update_person.',
       inputSchema: z.object({
         family: familyArg,
         thread_id: threadArg,
-        factsheet_id: z.string().min(1),
+        factsheet_id: z.string().min(1).optional(),
         accept_fact_id: z.string().min(1),
         reject_fact_ids: z.array(z.string().min(1)).min(1).max(20),
         reason: z.string().min(1).max(1000).describe('Why this value wins.'),
@@ -283,11 +281,11 @@ export function registerResearchCorrectTools(server: McpServer) {
       if (input.thread_id) await assertThread(fam.db, input.thread_id);
       const reason = input.reason.trim();
       if (!reason) errors.push('reason: required.');
-      const sheet = (await loadSheets(fam.db, [input.factsheet_id])).get(input.factsheet_id);
-      if (!sheet) throw new McpToolError(`No factsheet ${input.factsheet_id}.`);
-      const block = factsheetBlocker(sheet);
+      const sheet = input.factsheet_id ? (await loadSheets(fam.db, [input.factsheet_id])).get(input.factsheet_id) : null;
+      if (sheet === undefined) throw new McpToolError(`No factsheet ${input.factsheet_id}.`);
+      const block = sheet && factsheetBlocker(sheet);
       if (block) throw new McpToolError(block);
-      if (sheet.status === 'dismissed') throw new McpToolError(`Factsheet ${sheet.id} is dismissed and can no longer change.`);
+      if (sheet?.status === 'dismissed') throw new McpToolError(`Factsheet ${sheet.id} is dismissed and can no longer change.`);
 
       const rejects = [...new Set(input.reject_fact_ids)];
       if (rejects.includes(input.accept_fact_id)) errors.push('reject_fact_ids: must not include accept_fact_id.');
@@ -299,27 +297,30 @@ export function registerResearchCorrectTools(server: McpServer) {
       for (const id of ids) {
         const f = byId.get(id);
         if (!f) errors.push(`${id}: no such fact.`);
-        else if (f.factsheetId !== sheet.id) errors.push(`${id}: not a fact of factsheet ${sheet.id}.`);
+        else if (sheet && f.factsheetId !== sheet.id) errors.push(`${id}: not a fact of factsheet ${sheet.id}.`);
+        else if (!sheet && !f.personId) errors.push(`${id}: not attached to a person of the tree; pass factsheet_id.`);
+        else if (!sheet && accepted && f.personId !== accepted.personId) errors.push(`${id}: is about another person than ${accepted.id}.`);
         else if (accepted && f.factType !== accepted.factType) errors.push(`${id}: is a ${f.factType} fact, not ${accepted.factType}; a conflict is between facts of one type.`);
         if (f?.personId && living.has(f.personId)) errors.push(`${id}: ${LIVING_REFUSAL}`);
       }
       if (errors.length > 0) fail(errors);
 
-      const threadId = input.thread_id ?? sheet.createdThreadId ?? null;
+      const threadId = input.thread_id ?? sheet?.createdThreadId ?? null;
+      const about = sheet ? { factsheetId: sheet.id } : { personId: accepted!.personId! };
       await withFamilyTransaction(fam.db, async (tx) => {
         await resolveFactsheetConflict(tx, input.accept_fact_id, rejects);
         await recordEvent(tx, {
           threadId,
           eventType: 'conflict_resolved',
           actorId: caller.userId,
-          factsheetId: sheet.id,
+          ...about,
           researchFactId: input.accept_fact_id,
           reason,
           payload: { via: 'mcp', acceptedFactId: input.accept_fact_id, rejectedFactIds: rejects, factType: accepted!.factType },
         });
       });
-      afterWrite([sheet.id]);
-      return { factsheetId: sheet.id, accepted: input.accept_fact_id, rejected: rejects };
+      afterWrite(sheet ? [sheet.id] : facts.map((f) => f.factsheetId));
+      return { ...about, accepted: input.accept_fact_id, rejected: rejects };
     }),
   );
 
@@ -387,7 +388,6 @@ export function registerResearchCorrectTools(server: McpServer) {
         });
       });
       afterWrite([found.fromFactsheetId, found.toFactsheetId]);
-      revalidateTag('factsheet-links', 'max');
       return { removed: { linkId: found.id, from: found.fromFactsheetId, to: found.toFactsheetId, relationship: found.relationshipType } };
     }),
   );
@@ -430,7 +430,6 @@ export function registerResearchCorrectTools(server: McpServer) {
         });
       });
       afterWrite([sheet.id]);
-      revalidateTag('inbox-count', 'max');
       return { factsheetId: sheet.id, status: 'dismissed' };
     }),
   );

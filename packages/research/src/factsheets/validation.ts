@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { Database } from '@ancstra/db';
 import { analyzeFacts, isUnresolved, type FactFinding, type RuleFact } from '../facts/conflict-rules';
+import { isRelationshipProposal } from './relationship-proposals';
 
 export interface FactsheetConflict {
   factType: string;
@@ -139,6 +140,16 @@ export async function isFactsheetPromotable(
 
   if (sheets[0].status === 'dismissed') {
     return { promotable: false, blockers: ['Factsheet is dismissed'], conflicts: [], compatible: [] };
+  }
+
+  if (await isRelationshipProposal(db, factsheetId)) {
+    // Promoting it would add an unnamed person instead of the relationship.
+    return {
+      promotable: false,
+      blockers: ['Factsheet proposes a relationship between two people already in the tree; accept or decline it in the Inbox'],
+      conflicts: [],
+      compatible: [],
+    };
   }
 
   // Check for unresolved conflicts

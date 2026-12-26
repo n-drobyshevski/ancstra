@@ -82,6 +82,7 @@ const NORMAL_DDL = `
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+  CREATE TABLE relationship_justifications (id TEXT PRIMARY KEY, source_citation_id TEXT);
   CREATE TABLE source_citations (
     id TEXT PRIMARY KEY,
     source_id TEXT NOT NULL REFERENCES sources(id),
@@ -97,7 +98,8 @@ const NORMAL_DDL = `
     status TEXT NOT NULL DEFAULT 'collected',
     created_by TEXT NOT NULL,
     created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
+    updated_at TEXT NOT NULL,
+    promoted_source_id TEXT
   );
   CREATE TABLE research_facts (
     id TEXT PRIMARY KEY,

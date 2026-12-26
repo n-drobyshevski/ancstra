@@ -35,5 +35,5 @@ export async function resumeThread(db: Database, threadId: string, actorId: stri
     .set({ status: 'active', updatedAt: now, closedAt: null })
     .where(eq(researchThreads.id, threadId))
     .run();
-  await addEvent(db, { threadId, eventType: 'note_added', actorId, reason: reason ?? 'Resumed from paused' });
+  await addEvent(db, { threadId, eventType: 'note_added', actorId, reason, payload: { kind: 'thread_resumed' } });
 }

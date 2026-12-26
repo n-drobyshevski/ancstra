@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { cascade } from '@ancstra/research';
 import { RELATIONSHIP_TYPES, type RelationshipType } from '@ancstra/db';
 
@@ -32,9 +32,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       confidence: body.confidence,
     });
 
-    revalidateTag('factsheets-list', 'max');
-    revalidateTag('factsheet-count', 'max');
-    revalidateTag(`thread:${threadId}`, 'max');
+    researchChanged({ thread: threadId });
 
     return NextResponse.json(result, { status: 201 });
   } catch (err) {

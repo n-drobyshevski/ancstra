@@ -3,6 +3,7 @@ import { groupBlockers, planClusterFamilies, type FamilyLink, type TreeFamily } 
 
 const spouse = (a: string, b: string): FamilyLink => ({ from: a, to: b, relationshipType: 'spouse' });
 const parent = (p: string, c: string): FamilyLink => ({ from: p, to: c, relationshipType: 'parent_child' });
+const sibling = (a: string, b: string): FamilyLink => ({ from: a, to: b, relationshipType: 'sibling' });
 const family = (id: string, partner1: string | null, partner2: string | null, ...children: string[]): TreeFamily => ({ id, partner1, partner2, children });
 
 /**
@@ -13,7 +14,7 @@ const family = (id: string, partner1: string | null, partner2: string | null, ..
 const plan = (links: FamilyLink[], tree: TreeFamily[] = []) =>
   planClusterFamilies(links, tree)
     .map((f) => {
-      const partners = [f.partner1, f.partner2 ?? '-'].map((p) => (p === f.joins ? `${p}!` : p)).sort().join('+');
+      const partners = [f.partner1 ?? '-', f.partner2 ?? '-'].map((p) => (p === f.joins ? `${p}!` : p)).sort().join('+');
       const kids = f.children.map((c) => (c.from && c.from !== f.id ? `${c.person}<${c.from}` : c.person)).sort().join(', ');
       return `${f.id ? `${f.id}=` : ''}${partners}: ${kids}`;
     })
@@ -76,13 +77,25 @@ describe('planClusterFamilies', () => {
     );
   });
 
-  it('makes nothing of sibling and partner links, or of a factsheet linked to itself', () => {
-    expect(planClusterFamilies([
-      { from: 'a', to: 'b', relationshipType: 'sibling' },
-      { from: 'a', to: 'c', relationshipType: 'partner' },
-      spouse('a', 'a'),
-      parent('a', 'a'),
-    ])).toEqual([]);
+  it('makes nothing of a factsheet linked to itself', () => {
+    expect(planClusterFamilies([spouse('a', 'a'), parent('a', 'a'), sibling('a', 'a')])).toEqual([]);
+  });
+
+  it('counts partners as a couple', () => {
+    expectPlan([{ from: 'a', to: 'b', relationshipType: 'partner' }, spouse('b', 'a'), parent('a', 'kid')], ['a+b: kid']);
+  });
+
+  it('gives siblings with unknown parents one family', () => {
+    expectPlan([sibling('a', 'b'), sibling('c', 'd'), sibling('b', 'c')], ['-+-: a, b, c, d']);
+  });
+
+  it('gives a sibling the parents of the others', () => {
+    expectPlan([parent('dad', 'a'), parent('mum', 'a'), sibling('a', 'b'), sibling('b', 'c')], ['dad+mum: a, b, c']);
+  });
+
+  it('leaves half-siblings with their own parents and does not guess for a third', () => {
+    expectPlan([parent('dad', 'a'), parent('max', 'b'), sibling('a', 'b')], ['-+dad: a', '-+max: b']);
+    expectPlan([parent('dad', 'a'), parent('max', 'b'), sibling('a', 'c'), sibling('b', 'c')], ['-+dad: a', '-+max: b']);
   });
 });
 
@@ -105,6 +118,12 @@ describe('planClusterFamilies with people already in the tree', () => {
 
   it('keeps the children of a lone parent in the tree together', () => {
     expectPlan([parent('mum', 'new')], ['F1=-+mum: new'], [family('F1', null, 'mum', 'kid')]);
+  });
+
+  it('adds a new sibling to the family of the one in the tree', () => {
+    expectPlan([sibling('a', 'new')], ['F1=dad+mum: new'], [family('F1', 'dad', 'mum', 'a')]);
+    expectPlan([sibling('a', 'new')], ['F1=-+-: new'], [family('F1', null, null, 'a', 'b')]);
+    expectPlan([sibling('a', 'b')], [], [family('F1', null, null, 'a', 'b')]);
   });
 
   it('creates a family for new parents of someone in the tree', () => {
@@ -149,5 +168,12 @@ describe('groupBlockers', () => {
     expect(blockers([parent('a', 'b'), parent('b', 'a'), parent('gran', 'a'), parent('b', 'kid')])).toEqual([circle]);
     // a is b's grandparent in the tree
     expect(blockers([parent('b', 'a')], [], [['a', 'b']])).toEqual([circle]);
+  });
+
+  it('notices a circle that only a sibling link closes', () => {
+    // b gets a's parent dad, and is dad's parent.
+    expect(blockers([parent('dad', 'a'), sibling('a', 'b'), parent('b', 'dad')])).toEqual([
+      expect.stringMatching(/"b".*"dad"|"dad".*"b"/),
+    ]);
   });
 });

@@ -1,7 +1,9 @@
-import { sql, eq } from 'drizzle-orm';
+import { sql, inArray } from 'drizzle-orm';
 import { researchFacts } from '@ancstra/db';
 import type { Database } from '@ancstra/db';
 import { analyzeFacts, type RuleFact } from './conflict-rules';
+import { IS_PERSON_FACT } from './person-facts';
+import { resolveFactsheetConflict } from '../factsheets/validation';
 
 export interface ConflictPair {
   factType: string;
@@ -34,11 +36,11 @@ export async function analyzePersonFacts(
   personId: string,
 ): Promise<{ conflicts: ConflictPair[]; compatible: ConflictPair[] }> {
   const rows = await db.all<PersonFactRow & { accepted: number | null }>(sql`
-    SELECT id, fact_type AS factType, fact_value AS factValue, confidence,
-           research_item_id AS researchItemId, accepted
-    FROM research_facts
-    WHERE person_id = ${personId}
-    ORDER BY id
+    SELECT f.id, f.fact_type AS factType, f.fact_value AS factValue, f.confidence,
+           f.research_item_id AS researchItemId, f.accepted
+    FROM research_facts f
+    WHERE f.person_id = ${personId} AND ${IS_PERSON_FACT}
+    ORDER BY f.id
   `);
   const facts = rows.map((r) => ({ ...r, accepted: r.accepted === null ? null : r.accepted === 1 }));
   const { conflicts, compatible } = analyzeFacts(facts);
@@ -58,21 +60,25 @@ export async function analyzePersonFacts(
 }
 
 /**
- * Resolve a conflict by setting the winner's confidence to 'high'
- * and the loser to 'low' + contested=true.
- *
- * Bundle A 2026-05-23: `'disputed'` collapsed a state into a confidence
- * level; the replacement is the orthogonal `contested` boolean alongside
- * a 'low' confidence. See spec §3.2.
+ * Settle a disagreement between facts about a person: one value is right, the
+ * others are not. Facts of different people or kinds are refused.
  */
-export async function resolveConflict(db: Database, winnerFactId: string, loserFactId: string): Promise<void> {
-  await db.update(researchFacts)
-    .set({ confidence: 'high', contested: false, updatedAt: new Date().toISOString() })
-    .where(eq(researchFacts.id, winnerFactId))
-    .run();
+export async function acceptPersonFact(db: Database, acceptedId: string, rejectedIds: string[]): Promise<{ personId: string }> {
+  const ids = [acceptedId, ...rejectedIds];
+  const rows = await db.select({ id: researchFacts.id, personId: researchFacts.personId, factType: researchFacts.factType })
+    .from(researchFacts).where(inArray(researchFacts.id, ids)).all();
+  const [first] = rows;
+  if (rows.length !== new Set(ids).size || !first?.personId || rejectedIds.length === 0
+    || rows.some((r) => r.personId !== first.personId || r.factType !== first.factType)) {
+    throw new FactsDoNotMatchError();
+  }
+  await resolveFactsheetConflict(db, acceptedId, rejectedIds);
+  return { personId: first.personId };
+}
 
-  await db.update(researchFacts)
-    .set({ confidence: 'low', contested: true, updatedAt: new Date().toISOString() })
-    .where(eq(researchFacts.id, loserFactId))
-    .run();
+export class FactsDoNotMatchError extends Error {
+  constructor() {
+    super('The facts must exist and be of one kind about one person');
+    this.name = 'FactsDoNotMatchError';
+  }
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { treeChanged } from '@/lib/live/changed';
 import {
   unmergeFactsheet,
@@ -33,10 +34,7 @@ export async function POST(
 
     treeChanged(ctx.familyId, request);
     revalidateTag('dashboard-stats', 'max');
-    revalidateTag('factsheets-list', 'max');
-    revalidateTag(`factsheet-${factsheetId}`, 'max');
-    revalidateTag('factsheet-count', 'max');
-    revalidateTag('inbox-count', 'max');
+    researchChanged({ factsheets: [factsheetId] });
 
     return NextResponse.json({ success: true, ...result });
   } catch (err) {

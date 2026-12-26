@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { createFactsheet, listFactsheets, listFactsheetsWithCounts } from '@ancstra/research';
 
 export async function GET(request: Request) {
@@ -43,8 +43,7 @@ export async function POST(request: Request) {
       createdBy: ctx.userId,
     });
 
-    revalidateTag('factsheets-list', 'max');
-    revalidateTag('factsheet-count', 'max');
+    researchChanged();
 
     return NextResponse.json(result, { status: 201 });
   } catch (err) {

@@ -27,14 +27,14 @@ export { WikiTreeProvider } from './providers/wikitree/provider';
 export type { WikiTreePerson, WikiTreeSearchResponse } from './providers/wikitree/types';
 
 export { WebSearchProvider, createWebSearchProvider, createWebSearchAdapter } from './providers/web-search/provider';
-export { DomainSearchProvider, DEFAULT_DOMAIN_SEARCH_DOMAINS, hostMatches } from './providers/web-search/domain-search';
+export { DomainSearchProvider, DEFAULT_DOMAIN_SEARCH_DOMAINS, hostMatches, searchWeb } from './providers/web-search/domain-search';
 export { ProviderUnavailableError, RESEARCH_USER_AGENT } from './providers/errors';
 export { searchArchives, ARCHIVE_ACCESS, PROVIDER_ACCESS_NOTES } from './archive-search';
 export type { ArchiveSearchInput, ArchiveSearchResponse, ArchiveSourceStatus, SourceStatus } from './archive-search';
 export { SearXNGAdapter } from './providers/web-search/searxng';
 export { BraveSearchAdapter } from './providers/web-search/brave';
 export { FallbackSearchAdapter } from './providers/web-search/fallback';
-export type { WebSearchAdapter, WebSearchResult } from './providers/web-search/types';
+export type { WebSearchAdapter, WebSearchOptions, WebSearchResult } from './providers/web-search/types';
 
 // Research Items CRUD
 export {
@@ -84,7 +84,8 @@ export type {
 export {
   detectConflicts,
   analyzePersonFacts,
-  resolveConflict,
+  acceptPersonFact,
+  FactsDoNotMatchError,
   MULTI_VALUED_TYPES,
 } from './facts/conflicts';
 export type { ConflictPair } from './facts/conflicts';
@@ -125,11 +126,23 @@ export {
   STRONG_DUPLICATE_SCORE,
   promoteSingleFactsheet,
   promoteFactsheetCluster,
+  withRelativesInTree,
   clusterFamilyBlockers,
   ClusterFamilyError,
+  FactsheetNotPromotableError,
+  listRelationshipProposals,
+  countRelationshipProposals,
+  getRelationshipProposal,
+  isRelationshipProposal,
+  getFactsheetView,
+  listFactsheetEntries,
+  listSpareFacts,
+  markProposalAccepted,
+  declineRelationshipProposal,
+  reopenRelationshipProposal,
+  ProposalClosedError,
   _promoteSingleFactsheetInTransaction,
   batchDismissFactsheets,
-  batchLinkFactsheets,
   unmergeFactsheet,
   _unmergeFactsheetInTransaction,
   isPersonDirtySincePromote,
@@ -170,6 +183,19 @@ export type {
   PromoteSingleInput,
   PromoteSingleResult,
   PromoteClusterResult,
+  LinkProblem,
+  RelationshipProposal,
+  FactsheetView,
+  FactView,
+  FactsheetLinkView,
+  LinkedAs,
+  ClusterMemberView,
+  FactsheetEntry,
+  LinkSuggestionView,
+  SpareFact,
+  TreeCluster,
+  ProposedRelation,
+  ProposalPerson,
   UnmergeFactsheetInput,
   UnmergeFactsheetResult,
   SoftDetachInput,
@@ -216,6 +242,12 @@ export {
   getThread,
   getPersonsTouchedByThread,
   getThreadsForPerson,
+  listThreadsWithCounts,
+  getThreadOverview,
+  getThreadFeed,
+  describeEvents,
+  namePersons,
+  THREAD_EVENT_KINDS,
   listCandidates,
   planCandidateChanges,
   applyCandidateChanges,
@@ -243,6 +275,14 @@ export type {
   ThreadTimelineCursor,
   ThreadTimelinePage,
   ThreadTouchSummary,
+  NamedPerson,
+  ThreadListEntry,
+  ThreadOverview,
+  ThreadFactsheet,
+  ThreadCandidate,
+  ThreadSearch,
+  ThreadFeedEvent,
+  ThreadEventKind,
   CandidateItem,
   CandidateRow,
   PlannedCandidateChange,

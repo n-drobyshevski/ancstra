@@ -47,11 +47,7 @@ export interface AddEventInput {
 export interface ListThreadsFilters {
   status?: ThreadStatus;
   createdBy?: string;
-  /**
-   * Case-insensitive substring match against thread title.
-   * Matched server-side with LOWER(title) LIKE %q% to keep the list
-   * page from doing an O(n) JS scan on every keystroke.
-   */
+  /** Substring of the title, ignoring letter case in any alphabet. */
   q?: string;
 }
 

@@ -168,7 +168,7 @@ export function registerTreeEditTools(server: McpServer) {
     {
       title: 'Undo a change batch',
       description:
-        'Take back one batch of changes the connector made (an import_gedcom commit, a promotion, an update_person edit, a merge_people merge or an add_photo photo), by its batchId. People and families an import or promotion created are removed from the tree (soft delete: the earlier state of every removed row is kept in an undo batch). An update_person edit gets its old values back and a merge is reversed row by row (the merged person returns, every moved row points at it again, removed duplicates are re-inserted), each only while nothing changed since. A photo from add_photo is deleted, unless someone edited it since. Refused, with the reasons and nothing changed, when anything the batch created was edited since or when something outside the batch now refers to it (for example a person added as a child of an imported person). A batch can be undone once. Needs a token with the tree:edit scope and an owner or admin role.',
+        'Take back one batch the connector made, by its batchId: an import, a promotion, an update_person edit, a merge or a photo. Added people and families leave the tree (soft delete) and relatives get their earlier families back; an edit gets its old values back; a merged person returns; a photo is deleted. Refused with the reasons, and nothing changed, when something in the batch was edited since or something outside it now depends on it. A batch can be undone once. Needs the tree:edit scope and an owner or admin role.',
       inputSchema: z.object({
         family: familyArg,
         batch_id: z.string().min(1),

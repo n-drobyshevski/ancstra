@@ -1,16 +1,231 @@
 {
+  "title": "Factsheets",
+  "intro": "A factsheet collects facts about one person until you are sure enough to add them to the tree.",
+  "new": "New factsheet",
+  "create": {
+    "title": "New factsheet",
+    "name": "Who is it about?",
+    "placeholder": "Anna Petrova, born about 1850",
+    "submit": "Create factsheet",
+    "creating": "Creating…"
+  },
+  "list": {
+    "label": "Factsheets",
+    "search": "Search by title",
+    "filterLabel": "Show",
+    "open": "Open",
+    "inTree": "In the tree",
+    "dismissed": "Dismissed",
+    "all": "All",
+    "facts": "{count, plural, =0 {No facts} one {# fact} other {# facts}}",
+    "conflicts": "{count, plural, one {# conflict} other {# conflicts}}",
+    "none": "No factsheets here.",
+    "noMatch": "No title contains “{query}”.",
+    "pick": "Choose a factsheet from the list.",
+    "select": "Select",
+    "selectOne": "Select {title}",
+    "dismissMany": "Dismiss {count}",
+    "dismissedMany": "{count, plural, one {# factsheet dismissed} other {# factsheets dismissed}}",
+    "graph": "See how they are linked",
+    "proposals": "{count, plural, one {# proposed relationship is} other {# proposed relationships are}} in the inbox"
+  },
+  "notFound": {
+    "title": "Factsheet not found",
+    "body": "It may belong to another family tree."
+  },
+  "actionsLabel": "Factsheet actions",
+  "titleLabel": "Factsheet title",
+  "rename": "Rename",
+  "markReady": "Mark as ready",
+  "backToDraft": "Back to draft",
+  "dismiss": "Dismiss",
+  "dismissed": "Factsheet dismissed",
+  "restore": "Restore",
+  "restored": "Factsheet restored",
+  "notReady": "It needs at least one fact and no unsettled conflicts to be ready.",
+  "asPerson": "In the tree as <person></person>",
+  "fromThread": "From <thread></thread>",
+  "updated": "Changed {date}",
+  "add": {
+    "button": "Add to tree",
+    "noFacts": "Add a fact before adding this person to the tree.",
+    "conflicts": "Settle the conflicts before adding this person to the tree.",
+    "title": "Add to tree",
+    "who": "Who is this in the tree?",
+    "newPerson": "A new person",
+    "checking": "Looking for the same person in the tree…",
+    "match": "{percent}% match",
+    "agrees": "same {fields}",
+    "differs": "different {fields}",
+    "someone": "Someone else in the tree",
+    "mergeNote": "The facts are added to that person.",
+    "linked": "{count, plural, one {Also add the linked factsheet, with its relationship} other {Also add the # linked factsheets, with their relationships}}",
+    "blockedNoFacts": "no facts",
+    "blockedConflicts": "unsettled conflicts",
+    "linkedBlocked": "Linked factsheets can be added once each has facts and no conflicts.",
+    "submit": "Add to tree",
+    "adding": "Adding…",
+    "done": "Added to the tree",
+    "blocked": "This factsheet can’t be added yet. Check its facts and links.",
+    "relatives": "{count, plural, one {The new person is linked to {names}, who is already in the tree.} other {The new person is linked to {names}, who are already in the tree.}}",
+    "tooManyParents": "{inTree, plural, =0 {{child} is linked to too many parents: {parents}. Two at most can stay.} one {{child} has one parent in the tree, and the links add {parents}. Remove a wrong link.} other {{child} has two parents in the tree already, and the links add {parents}. Remove the wrong link.}}",
+    "circle": "The parent links between {people} go in a circle: someone would be their own ancestor. Remove the wrong link.",
+    "quoted": "“{title}”"
+  },
+  "field": {
+    "name": "name",
+    "birth_date": "birth date",
+    "death_date": "death date",
+    "birth_place": "birthplace",
+    "relatives": "relatives",
+    "patronymic": "patronymic",
+    "sex": "sex"
+  },
+  "update": {
+    "button": "Update the person from these facts",
+    "done": "Person updated",
+    "legacy": "This person was added before updates were supported. Change them on their page."
+  },
+  "takeOut": {
+    "button": "Take out of the tree",
+    "title": "Take this person out of the tree",
+    "body": "The person this factsheet created is removed. The factsheet and its facts stay.",
+    "done": "Taken out of the tree",
+    "dirty": "The person has been edited since. Undo those edits or remove the person on their page.",
+    "legacy": "This group was added before it could be taken out together. Remove the people on their pages."
+  },
+  "checks": {
+    "title": "To check",
+    "date_died_after_birth": "The death date is before the birth date.",
+    "date_age_at_death": "{severity, select, blocking {The age at death is impossible.} other {The age at death is unusually high.}}",
+    "link_parent_age_at_birth": "{severity, select, blocking {The parent’s age at the birth is impossible.} other {The parent’s age at the birth is unusual.}}",
+    "link_parent_alive_at_birth": "{severity, select, blocking {The parent died before the child was born.} other {The parent may have died before the child was born.}}",
+    "link_parent_born_before_child": "The parent was born after the child.",
+    "linked_to_living_person": "This is tied to someone who may be living.",
+    "likely_duplicate": "Looks like someone already in the tree:",
+    "fact_without_source": "No saved source",
+    "quote_not_in_source": "The quote is not in the saved text of the source",
+    "fact_no_quote": "No quote",
+    "confidence_above_sources": "Confidence is higher than its sources support",
+    "patronymic_only_parent": "Taken only from the patronymic, which doesn’t show who the father was",
+    "patronymic_maybe_parent": "May be taken only from the patronymic",
+    "link_unsupported": "No fact supports this link",
+    "patronymic_only_link": "Rests only on the patronymic",
+    "patronymic_maybe_link": "May rest only on the patronymic"
+  },
+  "facts": {
+    "title": "Facts",
+    "none": "No facts yet.",
+    "add": "Add facts",
+    "setAside": "set aside",
+    "disputed": "disputed",
+    "actions": "Actions for “{value}”",
+    "disagree": "These facts disagree. Which is right?",
+    "remove": "Remove from factsheet",
+    "removed": "Fact removed from the factsheet",
+    "dispute": "Dispute",
+    "disputeTitle": "Dispute this fact",
+    "disputeBody": "The fact stays and is marked as disputed.",
+    "disputeReason": "What is wrong with it?",
+    "reopen": "Reopen the choice",
+    "reopened": "Choice reopened",
+    "relative": "New factsheet for {name}"
+  },
+  "addFacts": {
+    "title": "Add facts",
+    "body": "Saved facts that are not on any factsheet.",
+    "search": "Search facts",
+    "none": "There are no unassigned facts. Facts are recorded from saved sources, on a person’s research page or by the assistant.",
+    "noMatch": "Nothing found.",
+    "submit": "{count, plural, =0 {Add} other {Add #}}",
+    "about": "about {name}"
+  },
+  "links": {
+    "title": "Linked factsheets",
+    "none": "No links yet.",
+    "add": "Link a factsheet",
+    "remove": "Remove link to {title}",
+    "removed": "Link removed",
+    "suggested": "Possible links",
+    "suggestion": "{role}: <sheet></sheet>, named here as “{value}”",
+    "accept": "Link",
+    "linked": "Linked"
+  },
+  "linkDialog": {
+    "title": "Link a factsheet",
+    "titleBetween": "Link these factsheets",
+    "relation": "The other person is this person’s",
+    "sheet": "Factsheet",
+    "search": "Search by title",
+    "none": "Nothing found.",
+    "submit": "Link",
+    "duplicate": "These factsheets are already linked.",
+    "isOf": "What is “{other}” to “{title}”?"
+  },
+  "notes": {
+    "title": "Notes",
+    "none": "No notes.",
+    "add": "Write a note",
+    "edit": "Edit",
+    "label": "Notes"
+  },
+  "graph": {
+    "title": "How factsheets are linked",
+    "hint": "Select a factsheet to open it.",
+    "none": "There are no open factsheets to draw.",
+    "hintLink": "Drag from the edge of one to another to link them."
+  },
   "actions": {
-    "unmergeCluster": "Unmerge cluster"
+    "unmergeCluster": "Take the whole group out"
   },
   "unmergeCluster": {
-    "title": "Unmerge cluster",
-    "description": "This reverses the promotion of {count} factsheets and removes their cluster relationships.",
-    "action": "Unmerge cluster",
-    "summary": "{families} families and {children} children rows will be removed."
+    "title": "{count, plural, =1 {Take this person out of the tree} other {Take these people out of the tree}}",
+    "description": "{count, plural, =1 {This person was added with links to their relatives. The links go with them, and so do any changes made since. The factsheet stays.} other {These # people were added together and are taken out together, with any changes made to them since. The factsheets stay.}}",
+    "action": "Take out of the tree",
+    "summary": "{families, plural, one {# family} other {# families}} and {children, plural, one {# parent–child link} other {# parent–child links}} are removed with them."
+  },
+  "dirty": {
+    "title": "This person was edited after they were added",
+    "body": "The factsheet would change:",
+    "stale": "The person was edited again just now. The list below is up to date.",
+    "reason": "Reason",
+    "keep": "Keep my edits and detach",
+    "replace": "Replace with the factsheet",
+    "failed": "That didn’t work. Try again."
   },
   "errors": {
-    "clusterDetachNotSupported": "Cannot detach a cluster member. Use Unmerge cluster instead.",
-    "clusterMemberUseClusterUnmerge": "This factsheet was promoted as part of a cluster. Use Unmerge cluster.",
-    "legacyClusterNotSupported": "Legacy cluster (pre-Bundle-D) — cluster operations not yet supported."
+    "clusterDetachNotSupported": "This person was added as part of a group and can’t be detached alone."
+  },
+  "quote": {
+    "label": "Quote from the source",
+    "more": "Show full quote",
+    "less": "Show less"
+  },
+  "tab": {
+    "none": "No factsheets hold facts about this person."
+  },
+  "diff": {
+    "newEvents": "New events",
+    "changedEvents": "Changed events",
+    "newCitations": "New sources",
+    "unchanged": "{count, plural, one {# item stays} other {# items stay}} the same.",
+    "nothing": "Nothing would change.",
+    "empty": "nothing",
+    "was": "was",
+    "becomes": "becomes",
+    "date": "date",
+    "place": "place",
+    "event": {
+      "birth": "Birth",
+      "death": "Death",
+      "marriage": "Marriage",
+      "residence": "Residence",
+      "occupation": "Occupation",
+      "immigration": "Immigration",
+      "military_service": "Military service",
+      "religion": "Religion",
+      "ethnicity": "Ethnicity",
+      "other": "Other"
+    }
   }
 }

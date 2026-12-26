@@ -55,6 +55,8 @@ const DDL = `
   -- the counts uniformly. The new NOT EXISTS guard on the source DELETE is what
   -- prevents orphan-cascade data-loss in prod — the fixture only validates the
   -- count-and-ordering logic.
+  CREATE TABLE relationship_justifications (id TEXT PRIMARY KEY, source_citation_id TEXT);
+  CREATE TABLE research_items (id TEXT PRIMARY KEY, promoted_source_id TEXT);
   CREATE TABLE source_citations (
     id TEXT PRIMARY KEY,
     source_id TEXT NOT NULL REFERENCES sources(id),

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { refreshSummary } from '@ancstra/db';
 import type { Database } from '@ancstra/db';
+import { releasePerson } from './unmerge';
 import { _createPersonFromFactsheet, _writeFactsheetEvidence } from './promote-helpers';
 
 /**
@@ -130,6 +131,7 @@ export async function _forceRepromoteClusterMemberInTransaction(
   // ON DELETE CASCADE on `events.person_id` and `source_citations.person_id`
   // would handle them otherwise — but explicit is safer if FK enforcement
   // is ever paused in a test fixture.
+  await releasePerson(db, personIdOld, now);
   await db.run(sql`DELETE FROM events WHERE person_id = ${personIdOld}`);
   await db.run(sql`DELETE FROM source_citations WHERE person_id = ${personIdOld}`);
   await db.run(sql`DELETE FROM persons WHERE id = ${personIdOld}`);

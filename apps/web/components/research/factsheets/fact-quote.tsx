@@ -1,41 +1,28 @@
 'use client';
 
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
+import { textLink } from '@/components/research/shared/person-link';
 import { cn } from '@/lib/utils';
 
-/** Quotes longer than this get a toggle; shorter ones fit the two clamped lines. */
-const LONG_QUOTE = 140;
+/** Quotes longer than this get a toggle; shorter ones fit the three clamped lines. */
+const LONG_QUOTE = 200;
 
-/**
- * The words of the source that state a fact, as a blockquote line under the
- * fact. Clamped to two lines; the full text is in the title and behind a
- * toggle for long quotes.
- */
+/** The words of the source that state a fact. Long quotes are cut to three lines until opened. */
 export function FactQuote({ quote, className }: { quote: string | null | undefined; className?: string }) {
+  const t = useTranslations('factsheet.quote');
   const [expanded, setExpanded] = useState(false);
   const text = quote?.trim();
   if (!text) return null;
   const long = text.length > LONG_QUOTE;
   return (
-    <div className={cn('mt-1', className)}>
-      <blockquote
-        aria-label="Quote from the source"
-        title={text}
-        className={cn(
-          'border-l-2 border-border pl-2 text-[11px] italic leading-snug text-muted-foreground',
-          long && !expanded && 'line-clamp-2',
-        )}
-      >
-        “{text}”
+    <div className={cn('max-w-prose text-sm', className)}>
+      <blockquote aria-label={t('label')} className={cn('wrap-break-word text-foreground/80', long && !expanded && 'line-clamp-3')}>
+        <q>{text}</q>
       </blockquote>
       {long && (
-        <button
-          type="button"
-          aria-expanded={expanded}
-          onClick={() => setExpanded((v) => !v)}
-          className="mt-0.5 text-[10px] text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-        >
-          {expanded ? 'Show less' : 'Show full quote'}
+        <button type="button" aria-expanded={expanded} onClick={() => setExpanded((v) => !v)} className={cn(textLink, 'min-h-6 text-xs text-foreground/70')}>
+          {t(expanded ? 'less' : 'more')}
         </button>
       )}
     </div>

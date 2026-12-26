@@ -1,6 +1,7 @@
 import { and, asc, inArray, sql } from 'drizzle-orm';
 import { factsheetLinks, factsheets } from '@ancstra/db';
 import type { Database } from '@ancstra/db';
+import { PROPOSAL_FACTSHEET_IDS } from './relationship-proposals';
 
 /**
  * A link between two people. People already in the tree go by their person id,
@@ -29,7 +30,8 @@ export interface PlannedChild {
 export interface PlannedFamily {
   /** The family in the tree to use; null to create one. */
   id: string | null;
-  partner1: string;
+  /** Null when only the children are known: siblings whose parents nobody has found. */
+  partner1: string | null;
   partner2: string | null;
   /** Set when the family in the tree has one parent and this person joins as the other. */
   joins: string | null;
@@ -64,6 +66,17 @@ function parentsInTree(tree: readonly TreeFamily[]): Map<string, Map<string, str
   return parents;
 }
 
+/** Everyone connected through sibling links, one list per group. */
+function siblingGroups(links: readonly FamilyLink[]): string[][] {
+  const groups = new Map<string, Set<string>>();
+  for (const { from, to, relationshipType } of links) {
+    if (relationshipType !== 'sibling' || from === to) continue;
+    const joined = new Set([from, to, ...(groups.get(from) ?? []), ...(groups.get(to) ?? [])]);
+    for (const id of joined) groups.set(id, joined);
+  }
+  return [...new Set(groups.values())].map((g) => [...g]);
+}
+
 /**
  * The families a group of linked people stands for, and what is missing from
  * the tree for that. All links are read before any family is decided, so the
@@ -75,14 +88,16 @@ function parentsInTree(tree: readonly TreeFamily[]): Map<string, Map<string, str
  *  - a child linked to one parent goes into the family of that parent and
  *    their spouse if there is exactly one possible other parent. With several,
  *    picking one would be a guess, so the child is linked to the known parent
- *    only.
+ *    only;
+ *  - siblings share one family: that of the only parents known among them, or
+ *    one without parents. Someone whose own parents are known stays there.
  *
  * `tree` holds the families of those already in the tree. They are used where
  * they fit; a child in it who gains a second parent moves from the one-parent
  * family to the couple's, and siblings who are not linked stay as they are.
  *
- * Expects links without `groupBlockers`. `partner` and `sibling` links create
- * no rows.
+ * A `partner` link counts as a couple, like `spouse`. Expects links without
+ * `groupBlockers`.
  */
 export function planClusterFamilies(links: readonly FamilyLink[], tree: readonly TreeFamily[] = []): PlannedFamily[] {
   interface Draft extends PlannedFamily { spouses: boolean }
@@ -113,7 +128,7 @@ export function planClusterFamilies(links: readonly FamilyLink[], tree: readonly
     known.id ??= family.id;
   }
   for (const { from, to, relationshipType } of links) {
-    if (relationshipType === 'spouse' && from !== to) couple(from, to, true);
+    if ((relationshipType === 'spouse' || relationshipType === 'partner') && from !== to) couple(from, to, true);
   }
 
   const inTree = parentsInTree(tree);
@@ -133,6 +148,33 @@ export function planClusterFamilies(links: readonly FamilyLink[], tree: readonly
     family.children.push({ person: child, from: null });
   }
 
+  const familyOf = new Map<string, Draft>();
+  const place = (child: string, family: Draft) => { if (!familyOf.has(child)) familyOf.set(child, family); };
+  for (const family of [...couples.values(), ...alone.values()]) for (const c of family.children) place(c.person, family);
+  for (const both of [true, false]) {
+    for (const family of tree) {
+      const [a, b] = partnersOf(family);
+      if (a && Boolean(b) === both) for (const child of family.children) place(child, b ? couple(a, b, true) : single(a));
+    }
+  }
+  const parentless: Draft[] = [];
+  for (const group of siblingGroups(links)) {
+    const rest = group.filter((id) => !familyOf.has(id));
+    const families = new Set(group.flatMap((id) => familyOf.get(id) ?? []));
+    if (families.size === 1) {
+      for (const person of rest) [...families][0].children.push({ person, from: null });
+      continue;
+    }
+    const known = tree.find((t) => partnersOf(t).length === 0 && t.children.some((c) => rest.includes(c)));
+    const added = rest.filter((id) => !known?.children.includes(id));
+    if (added.length > (known ? 0 : 1)) {
+      parentless.push({
+        id: known?.id ?? null, partner1: null, partner2: null, joins: null, spouses: false,
+        children: added.map((person) => ({ person, from: null })),
+      });
+    }
+  }
+
   // A one-parent family whose children all gain the same second parent becomes
   // the couple's family, with everything recorded about it.
   const taken = new Set<string>();
@@ -147,7 +189,7 @@ export function planClusterFamilies(links: readonly FamilyLink[], tree: readonly
     family.joins = partnersOf(whole)[0] === family.partner1 ? family.partner2 : family.partner1;
   }
 
-  return [...couples.values(), ...alone.values()]
+  return [...couples.values(), ...alone.values(), ...parentless]
     .filter((f) => !f.id || f.children.length > 0)
     .map(({ id, partner1, partner2, joins, children }) => ({ id, partner1, partner2, joins, children }));
 }
@@ -169,15 +211,15 @@ const idList = (ids: readonly string[]) => sql`(SELECT value FROM json_each(${JS
 
 /**
  * Reads a group before it is promoted. A factsheet that already has a person
- * stands for that person. Dismissed factsheets are left out, and so are those
- * whose person was deleted from the tree.
+ * stands for that person. Dismissed factsheets and relationship proposals are
+ * left out, and so are those whose person was deleted from the tree.
  */
 export async function loadPromotionGroup(db: Database, factsheetIds: readonly string[]): Promise<PromotionGroup> {
   const sheets = await db.all<{ id: string; title: string; status: string; person: string | null }>(sql`
     SELECT f.id, f.title, f.status, p.id AS person
     FROM factsheets f
     LEFT JOIN persons p ON p.id = f.promoted_person_id AND p.deleted_at IS NULL
-    WHERE f.id IN ${idList(factsheetIds)}`);
+    WHERE f.id IN ${idList(factsheetIds)} AND f.id NOT IN (${PROPOSAL_FACTSHEET_IDS})`);
 
   const toCreate: string[] = [];
   const nodes = new Map<string, string>();
@@ -244,11 +286,16 @@ function inCircle(edges: Array<[string, string]>): Set<string> {
   }
 }
 
+/** Why links cannot become a family. People go by the title of their factsheet. */
+export type LinkProblem =
+  /** `parents` are the linked parents who are too many next to the `inTree` ones. */
+  | { kind: 'parents'; child: string; parents: string[]; inTree: number }
+  | { kind: 'circle'; people: string[] };
+
 /** Why the group cannot become a family as it is linked now; empty when it can. */
-export function groupBlockers({ links, tree, descent, titles }: PromotionGroup): string[] {
-  const name = (id: string) => `"${titles.get(id)}"`;
-  const names = (ids: Iterable<string>) => [...ids].map(name).join(', ');
-  const blockers: string[] = [];
+export function linkProblems({ links, tree, descent, titles }: PromotionGroup): LinkProblem[] {
+  const names = (ids: Iterable<string>) => [...ids].map((id) => titles.get(id) ?? id);
+  const problems: LinkProblem[] = [];
 
   const inTree = parentsInTree(tree);
   const edges = [...descent];
@@ -257,16 +304,29 @@ export function groupBlockers({ links, tree, descent, titles }: PromotionGroup):
     const known = inTree.get(child)?.size ?? 0;
     const added = linked.filter((p) => !inTree.get(child)?.has(p));
     if (added.length === 0 || known + added.length <= 2) continue;
-    blockers.push(known === 0
-      ? `${name(child)} is linked to ${linked.length} parents (${names(linked)}). Remove the wrong links so that at most two remain.`
-      : `${name(child)} already has ${known === 1 ? 'one parent' : 'two parents'} in the tree, and the links add ${names(added)}. Remove the wrong links, or correct the parents in the tree first.`);
+    problems.push({ kind: 'parents', child: names([child])[0], parents: names(known === 0 ? linked : added), inTree: known });
+  }
+  // A sibling link or a parent's spouse gives a child parents that no link names.
+  for (const { partner1, partner2, children } of planClusterFamilies(links, tree)) {
+    for (const { person } of children) for (const p of [partner1, partner2]) if (p) edges.push([p, person]);
   }
 
   const circle = inCircle(edges);
-  if (circle.size > 0) {
-    blockers.push(`The parent links between ${names(circle)} form a circle, so someone would be their own ancestor. Remove the wrong link.`);
-  }
-  return blockers;
+  if (circle.size > 0) problems.push({ kind: 'circle', people: names(circle) });
+  return problems;
+}
+
+/** `linkProblems` in words, for the connector and the log. */
+export function groupBlockers(group: PromotionGroup): string[] {
+  const list = (names: string[]) => names.map((n) => `"${n}"`).join(', ');
+  return linkProblems(group).map((p) => {
+    if (p.kind === 'circle') {
+      return `The parent links between ${list(p.people)} form a circle, so someone would be their own ancestor. Remove the wrong link.`;
+    }
+    return p.inTree === 0
+      ? `"${p.child}" is linked to ${p.parents.length} parents (${list(p.parents)}). Remove the wrong links so that at most two remain.`
+      : `"${p.child}" already has ${p.inTree === 1 ? 'one parent' : 'two parents'} in the tree, and the links add ${list(p.parents)}. Remove the wrong links, or correct the parents in the tree first.`;
+  });
 }
 
 /** `groupBlockers` for the given factsheets. */

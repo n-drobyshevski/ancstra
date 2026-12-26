@@ -12,7 +12,7 @@ import { isFactsheetPromotable } from './validation';
 import { getFactsheetCluster } from './links';
 import { ClusterFamilyError, groupBlockers, loadPromotionGroup, planClusterFamilies } from './cluster-families';
 import { _createPersonFromFactsheet, _writeFactsheetEvidence } from './promote-helpers';
-import { addEvent } from '../threads/events';
+import { addEvent, recordEvent } from '../threads/events';
 
 export interface PromoteSingleInput {
   factsheetId: string;
@@ -134,7 +134,10 @@ export async function promoteSingleFactsheet(
   if (!input.skipValidation) {
     const check = await isFactsheetPromotable(db, input.factsheetId);
     if (!check.promotable) {
-      throw new Error(`Factsheet not promotable: ${check.blockers.join(', ')}`);
+      const [sheet] = await db.select({ title: factsheets.title }).from(factsheets).where(eq(factsheets.id, input.factsheetId)).all();
+      throw new FactsheetNotPromotableError(
+        check.blockers.map((reason) => ({ factsheetId: input.factsheetId, title: sheet?.title ?? input.factsheetId, reason })),
+      );
     }
   }
 
@@ -181,13 +184,37 @@ export async function promoteSingleFactsheet(
   return result;
 }
 
+/** One or more factsheets cannot be promoted as they are. */
+export class FactsheetNotPromotableError extends Error {
+  constructor(public blockers: Array<{ factsheetId: string; title: string; reason: string }>) {
+    super(`Factsheet not promotable: ${blockers.map((b) => `"${b.title}": ${b.reason}`).join('; ')}`);
+    this.name = 'FactsheetNotPromotableError';
+  }
+}
+
+/** This factsheet and the ones linked to it whose people are in the tree. */
+export async function withRelativesInTree(db: Database, factsheetId: string): Promise<string[]> {
+  const rows = await db.all<{ id: string }>(sql`
+    SELECT f.id FROM factsheets f
+    JOIN persons p ON p.id = f.promoted_person_id AND p.deleted_at IS NULL
+    WHERE f.id <> ${factsheetId} AND f.status IN ('promoted', 'merged') AND f.id IN (
+      SELECT to_factsheet_id FROM factsheet_links WHERE from_factsheet_id = ${factsheetId}
+      UNION SELECT from_factsheet_id FROM factsheet_links WHERE to_factsheet_id = ${factsheetId}
+    )`);
+  return [factsheetId, ...rows.map((r) => r.id)];
+}
+
 /**
  * Promote a cluster of linked factsheets as a family unit.
  * Creates persons for each factsheet, then the families and child links that
  * factsheet_links stand for (see `planClusterFamilies`). Members who are in
  * the tree already are not created again: the new people are linked to them.
+ * With `onlyThis`, one person is created and linked to the relatives who are
+ * in the tree; the other linked factsheets wait.
+ *
  * Throws `ClusterFamilyError` when the links cannot be a family, such as a
- * child with more than two parents.
+ * child with more than two parents, and `FactsheetNotPromotableError` when a
+ * factsheet has no facts or an open conflict. Nothing is written then.
  *
  * Bundle D 2026-05-25 changes:
  *   - Generates a shared `clusterPromotionId` UUID and stamps it on every
@@ -204,11 +231,11 @@ export async function promoteFactsheetCluster(
   rootFactsheetId: string,
   userId: string,
   threadId?: string | null,
+  { onlyThis = false }: { onlyThis?: boolean } = {},
 ): Promise<PromoteClusterResult> {
-  const clusterIds = await getFactsheetCluster(db, rootFactsheetId);
-  if (clusterIds.length === 0) {
-    throw new Error(`No cluster found for factsheet ${rootFactsheetId}`);
-  }
+  const clusterIds = onlyThis
+    ? await withRelativesInTree(db, rootFactsheetId)
+    : await getFactsheetCluster(db, rootFactsheetId);
 
   // Bundle D 2026-05-25: one UUID per cluster, stamped on every member
   // factsheet so getClusterMembership can resolve membership precisely
@@ -230,6 +257,15 @@ export async function promoteFactsheetCluster(
   await withFamilyTransaction(db as unknown as FamilyDatabase, async (txDb) => {
     const tx = txDb as unknown as Database;
     const group = await loadPromotionGroup(tx, clusterIds);
+    const notReady: FactsheetNotPromotableError['blockers'] = [];
+    // Someone in the tree is not added again, but may still bring in their relatives.
+    const [root] = await tx.all<{ status: string }>(sql`SELECT status FROM factsheets WHERE id = ${rootFactsheetId}`);
+    const rootInTree = root?.status === 'promoted' || root?.status === 'merged';
+    for (const id of new Set([...(rootInTree ? [] : [rootFactsheetId]), ...group.toCreate])) {
+      const check = await isFactsheetPromotable(tx, id);
+      for (const reason of check.blockers) notReady.push({ factsheetId: id, title: group.titles.get(id) ?? id, reason });
+    }
+    if (notReady.length > 0) throw new FactsheetNotPromotableError(notReady);
     const blockers = groupBlockers(group);
     if (blockers.length > 0) throw new ClusterFamilyError(blockers);
 
@@ -255,7 +291,7 @@ export async function promoteFactsheetCluster(
     const personOf = (id: string) => factsheetToPersonId.get(id) ?? id;
     const touched = new Set(results.map((r) => r.personId));
     for (const planned of planClusterFamilies(group.links, group.tree)) {
-      const partner1Id = personOf(planned.partner1);
+      const partner1Id = planned.partner1 && personOf(planned.partner1);
       const partner2Id = planned.partner2 && personOf(planned.partner2);
       for (const id of [partner1Id, partner2Id]) if (id) touched.add(id);
 
@@ -307,6 +343,12 @@ export async function promoteFactsheetCluster(
     // Phase 3: lists, search filters and the duplicate check read people from
     // person_summary. Its counts of relatives need the families above.
     for (const personId of touched) await refreshSummary(txDb, personId);
+
+    if (threadId) {
+      for (const [factsheetId, personId] of factsheetToPersonId) {
+        await recordEvent(tx, { threadId, eventType: 'factsheet_promoted', actorId: userId, factsheetId, personId });
+      }
+    }
   });
 
   return {
