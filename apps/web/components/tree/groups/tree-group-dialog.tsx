@@ -122,7 +122,8 @@ function DialogBody({ onOpenChange, api, persons, editing, initialPersonIds }: P
           kind,
           ...(kind === 'place' ? { placeQuery: placeQuery.trim() } : { personIds: picked }),
         });
-        toast.success(tg('toasts.created', { name: g.name }));
+        // Marking people has its own message, with Undo; a second one would cover it.
+        if (g.marked.length === 0) toast.success(tg('toasts.created', { name: g.name }));
       }
       onOpenChange(false);
     } catch {

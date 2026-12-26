@@ -778,7 +778,7 @@
     "seeOnTree": "See on tree",
     "openPage": "Open page",
     "emptyTitle": "Everyone is confirmed",
-    "emptyHint": "Not sure someone belongs to the family? Right-click their card on the tree, or hold it on a phone, and choose “Mark as unconfirmed”. They then appear here.",
+    "emptyHint": "Not sure someone belongs to the family? Open them, choose “Edit” and turn on “Unconfirmed”, or right-click their card (hold it on a phone). They then appear here.",
     "emptyHintViewer": "People who may not belong to the family appear here.",
     "toasts": {
       "confirmed": "{count, plural, one {# person confirmed} other {# people confirmed}}",
@@ -786,6 +786,10 @@
       "removed": "{count, plural, one {# person removed} other {# people removed}}",
       "undo": "Undo",
       "failed": "That didn't work. Try again."
+    },
+    "switch": {
+      "label": "Unconfirmed",
+      "hint": "Nobody has shown yet that they belong to this family. The tree shows them only once they are linked to it."
     },
     "menu": {
       "confirm": "{count, plural, one {Confirm person} other {Confirm # people}}",

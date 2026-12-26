@@ -21,7 +21,7 @@
  * and does not log: those belong after the transaction.
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { events, personNames, persons, type FamilyDatabase } from '@ancstra/db';
+import { events, personNames, persons, syncUnconfirmedGroups, type FamilyDatabase } from '@ancstra/db';
 import { dateFieldsFromText, livingColumns, statedLiving, type LivingSource } from '@ancstra/shared';
 
 export interface PersonUpdateFields {
@@ -168,6 +168,7 @@ export async function applyPersonUpdate(
   // better-sqlite3 reports `changes`, libsql `rowsAffected`.
   const rowsChanged = (lock as unknown as Record<string, number>).changes ?? lock.rowsAffected ?? 0;
   if (rowsChanged === 0) return { status: 'conflict', fields: [] };
+  if (changed.includes('unconfirmed')) await syncUnconfirmedGroups(tx, [id], data.unconfirmed!);
 
   // 2. Primary name.
   if (name && (data.givenName !== undefined || data.surname !== undefined)) {

@@ -23,6 +23,7 @@ import {
   recordItems,
   refreshSummary,
   startBatch,
+  syncUnconfirmedGroups,
   withFamilyTransaction,
   type BatchItem,
   type FamilyDatabase,
@@ -118,7 +119,9 @@ export async function undoPersonUpdate(db: FamilyDatabase, batchId: string, acto
       const before = parseBefore(item.beforeJson);
       if (item.tableName === 'persons') {
         personId = item.rowId;
+        const mark = (await current(tx, 'persons', item.rowId))?.unconfirmed;
         await updateFromBefore(tx, 'persons', before, sql`id = ${item.rowId}`, spec.exclude, { version: sql`version + 1`, updated_at: sql`${now}` });
+        if ('unconfirmed' in before && Boolean(mark) !== Boolean(before.unconfirmed)) await syncUnconfirmedGroups(tx, [item.rowId], Boolean(before.unconfirmed));
       } else {
         await updateFromBefore(tx, item.tableName, before, sql`id = ${item.rowId}`, spec.exclude);
       }

@@ -14,7 +14,17 @@ import {
   updateGroup,
   updateGroupPatchSchema,
 } from '@/lib/tree-groups/service';
-import { groupsChanged } from '@/lib/live/changed';
+import { groupsChanged, treeChanged } from '@/lib/live/changed';
+import { invalidateTags } from '../cache';
+import { PERSON_MUTATION_TAGS } from './person/_shared';
+
+/** A group called "Unconfirmed" marks who joins it, and the mark changes the tree. */
+function changed(familyId: string, marked: readonly string[]): void {
+  groupsChanged(familyId);
+  if (marked.length === 0) return;
+  invalidateTags([...PERSON_MUTATION_TAGS, 'quality']);
+  treeChanged(familyId);
+}
 
 /** Expected failures become BAD_REQUEST / NOT_FOUND; anything else is a real error. */
 async function mapErrors<T>(run: () => Promise<T>): Promise<T> {
@@ -33,10 +43,10 @@ const membersInput = z.object({ groupId, personIds: z.array(z.string().min(1)).m
 
 /**
  * Tree groups: tinted frames behind people on the canvas. Viewers read
- * (`tree:view`); editors and up write (`person:edit`). Groups never change
- * the tree itself, so there is no tree cache to invalidate: the canvas
- * refetches `list` (react-query) after each mutation, and `groupsChanged` tells
- * the family's other open canvases to do the same.
+ * (`tree:view`); editors and up write (`person:edit`). The canvas refetches
+ * `list` (react-query) after each mutation, and `groupsChanged` tells the
+ * family's other open canvases to do the same. `marked` says who got the
+ * unconfirmed mark by joining, so the canvas can say so and offer to undo it.
  */
 export const treeGroupsRouter = createTRPCRouter({
   list: protectedProcedure
@@ -61,7 +71,7 @@ export const treeGroupsRouter = createTRPCRouter({
     .mutation(({ ctx, input }) =>
       mapErrors(async () => {
         const group = await createGroup(ctx.familyDb, input, ctx.userId!);
-        groupsChanged(ctx.familyId);
+        changed(ctx.familyId, group.marked);
         await logActivity(ctx.centralDb, {
           familyId: ctx.familyId,
           userId: ctx.userId!,
@@ -81,7 +91,7 @@ export const treeGroupsRouter = createTRPCRouter({
     .mutation(({ ctx, input }) =>
       mapErrors(async () => {
         const group = await updateGroup(ctx.familyDb, input.id, input.patch);
-        groupsChanged(ctx.familyId);
+        changed(ctx.familyId, group.marked);
         // Toggling the eye is a per-click preference-like change; do not flood the feed with it.
         const keys = Object.keys(input.patch);
         if (!(keys.length === 1 && keys[0] === 'visible') && !(keys.length === 1 && keys[0] === 'sortOrder')) {
@@ -124,9 +134,9 @@ export const treeGroupsRouter = createTRPCRouter({
     .input(membersInput)
     .mutation(({ ctx, input }) =>
       mapErrors(async () => {
-        const group = await setMembers(ctx.familyDb, input.groupId, { add: input.personIds });
-        groupsChanged(ctx.familyId);
-        return group;
+        const saved = await setMembers(ctx.familyDb, input.groupId, { add: input.personIds });
+        changed(ctx.familyId, saved.marked);
+        return saved;
       }),
     ),
 

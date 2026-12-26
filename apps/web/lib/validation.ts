@@ -33,6 +33,7 @@ export const updatePersonSchema = z.object({
   deathPlace: z.string().optional(),
   /** null: work it out from the dates again. */
   isLiving: z.boolean().nullable().optional(),
+  unconfirmed: z.boolean().optional(),
   notes: z.string().optional(),
   version: z.number().int().optional(),
   /** What the edited fields held when the editor opened them. A field changed since is a conflict (409). */
@@ -45,6 +46,7 @@ export const updatePersonSchema = z.object({
     deathDate: z.string().nullable(),
     deathPlace: z.string().nullable(),
     isLiving: z.boolean().nullable(),
+    unconfirmed: z.boolean(),
     notes: z.string().nullable(),
   }).partial().optional(),
 }).refine(

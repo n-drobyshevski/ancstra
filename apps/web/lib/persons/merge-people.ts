@@ -37,6 +37,8 @@
  *  historical_context.person_id          repoint; dedupe on UNIQUE (person): keep's survives.
  *  research_item_persons.person_id       repoint; dedupe on the primary key (item, person).
  *  tree_group_members.person_id          repoint; dedupe on the primary key (group, person): keep's row wins.
+ *                                        When the result is confirmed, neither row in a group called
+ *                                        "Unconfirmed" stays: such a group follows the mark.
  *  media_persons.person_id               repoint; dedupe on the primary key (photo, person): keep's row wins.
  *                                        When keep has photos, the merged person's portrait becomes
  *                                        an ordinary photo, so keep's picture does not change.
@@ -59,7 +61,7 @@
  */
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import type { FamilyDatabase } from '@ancstra/db';
+import { unconfirmedGroupIds, type FamilyDatabase } from '@ancstra/db';
 import { livingColumns, parseDateToSort, statedLiving, type LivingSource } from '@ancstra/shared';
 import { canonicalJson } from '@/lib/mcp/idempotency';
 import { readRowsJson } from '@/lib/changes/restore-rows';
@@ -341,11 +343,11 @@ export async function planMerge(tx: FamilyDatabase, keepId: string, mergeId: str
     for (const r of rows) plan.set(table, r.id, { [col]: keepId });
     if (rows.length) plan.count(`${table}.${col}`, 'repointed', rows.length);
   };
-  const deduped = async (table: string, col: string, keyOf: (r: Row) => string, whenKeepHasRows: Record<string, Cell> = {}) => {
+  const deduped = async (table: string, col: string, keyOf: (r: Row) => string, whenKeepHasRows: Record<string, Cell> = {}, never: readonly string[] = []) => {
     const mine = new Set((await readRowsJson(tx, table, sql`${sql.raw(col)} = ${keepId}`)).map(keyOf));
     for (const r of await readRowsJson(tx, table, sql`${sql.raw(col)} = ${mergeId}`)) {
       const key = String(r[keyCol(table)]);
-      if (mine.has(keyOf(r))) { plan.drop(table, key); plan.count(`${table}.${col}`, 'deduped'); }
+      if (mine.has(keyOf(r)) || never.includes(key)) { plan.drop(table, key); plan.count(`${table}.${col}`, 'deduped'); }
       else { plan.set(table, key, { [col]: keepId, ...(mine.size > 0 ? whenKeepHasRows : {}) }); plan.count(`${table}.${col}`, 'repointed'); }
     }
   };
@@ -353,7 +355,9 @@ export async function planMerge(tx: FamilyDatabase, keepId: string, mergeId: str
   await deduped('biographies', 'person_id', (r) => [r.tone, r.length, r.focus].join('|'));
   await deduped('historical_context', 'person_id', () => 'one');
   await deduped('research_item_persons', 'person_id', (r) => String(r.research_item_id));
-  await deduped('tree_group_members', 'person_id', (r) => String(r.group_id));
+  // Found to be the same person as someone confirmed, they are confirmed too.
+  const unconfirmed = Boolean(keep.person.unconfirmed) && Boolean(merge.person.unconfirmed);
+  await deduped('tree_group_members', 'person_id', (r) => String(r.group_id), {}, unconfirmed ? [] : await unconfirmedGroupIds(tx));
   await deduped('media_persons', 'person_id', (r) => String(r.media_id), { is_portrait: 0 });
   await simple('research_facts', 'person_id');
   await deduped('research_canvas_positions', 'person_id', (r) => [r.node_type, r.node_id].join('|'));
@@ -363,6 +367,10 @@ export async function planMerge(tx: FamilyDatabase, keepId: string, mergeId: str
   await simple('research_thread_events', 'person_id');
   await simple('search_attempts', 'person_id');
   await simple('pending_contributions', 'entity_id', sql`AND entity_type = 'person'`);
+
+  if (Boolean(keep.person.unconfirmed) !== Boolean(merge.person.unconfirmed)) {
+    warnings.push(`${keep.person.unconfirmed ? keepId : mergeId} is unconfirmed and the other is not: the merged person will be confirmed. If nobody has shown yet that they belong to this family, set unconfirmed: true on both with update_person first.`);
+  }
 
   const preview: MergePreview = {
     keepId, mergeId,
@@ -476,6 +484,9 @@ export async function applyMerge(
       items.push({ tableName: table, rowId, action: isDrop ? 'deleted' : 'updated', beforeJson: JSON.stringify(r) });
     }
   }
+  const unconfirmed = Boolean(keep.person.unconfirmed) && Boolean(merge.person.unconfirmed);
+  const leaves = unconfirmed ? [] : await readRowsJson(tx, 'tree_group_members', sql`person_id = ${keepId} AND group_id IN ${inJson(await unconfirmedGroupIds(tx))}`);
+  for (const r of leaves) items.push({ tableName: 'tree_group_members', rowId: `${String(r.group_id)}|${keepId}`, action: 'deleted', beforeJson: JSON.stringify(r) });
   items.push({ tableName: 'persons', rowId: keepId, action: 'updated', beforeJson: JSON.stringify(keep.person) });
   items.push({ tableName: 'persons', rowId: mergeId, action: 'deleted', beforeJson: JSON.stringify(merge.person) });
 
@@ -504,10 +515,11 @@ export async function applyMerge(
       await tx.run(sql`DELETE FROM ${sql.raw(table)} WHERE id IN ${inJson([...keys])}`);
     }
   }
-  // Found to be the same person as someone confirmed, they are confirmed too.
-  const unconfirmed = Number(Boolean(keep.person.unconfirmed) && Boolean(merge.person.unconfirmed));
+  if (leaves.length > 0) {
+    await tx.run(sql`DELETE FROM tree_group_members WHERE person_id = ${keepId} AND group_id IN ${inJson(leaves.map((r) => String(r.group_id)))}`);
+  }
   await tx.run(sql`
-    UPDATE persons SET sex = ${sexOut}, is_living = ${Number(living.isLiving)}, living_source = ${living.livingSource}, notes = ${final.notes}, unconfirmed = ${unconfirmed}, version = version + 1, updated_at = ${now}
+    UPDATE persons SET sex = ${sexOut}, is_living = ${Number(living.isLiving)}, living_source = ${living.livingSource}, notes = ${final.notes}, unconfirmed = ${Number(unconfirmed)}, version = version + 1, updated_at = ${now}
     WHERE id = ${keepId}`);
   await tx.run(sql`UPDATE persons SET deleted_at = ${now}, updated_at = ${now}, version = version + 1 WHERE id = ${mergeId}`);
 

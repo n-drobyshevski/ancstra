@@ -41,6 +41,8 @@ import { ResearchLinksPanel } from '../research-links-panel';
 import { personLinkContext } from '@/lib/research/link-context';
 import { LivingControl } from '@/components/persons/living-control';
 import { SexControl } from '@/components/persons/sex-control';
+import { UnconfirmedSwitch } from '@/components/tree/unconfirmed-switch';
+import { UnconfirmedBadge } from '@/components/tree/unconfirmed-badge';
 import { PersonPhotosCard } from '@/components/photos/person-photos';
 
 interface RecordTabProps {
@@ -263,7 +265,7 @@ function VitalsView({ person }: { person: PersonDetail }) {
   const hasDeath = person.deathDate || person.deathPlace;
   // A death on record or a birth date below speaks for itself.
   const basis = person.livingSource === 'relatives' || person.livingSource === 'stated' ? person.livingSource : null;
-  const isEmpty = !hasBirth && !hasDeath && !person.notes && !basis;
+  const isEmpty = !hasBirth && !hasDeath && !person.notes && !basis && !person.unconfirmed;
   const sex = person.sex;
 
   if (isEmpty) {
@@ -295,6 +297,7 @@ function VitalsView({ person }: { person: PersonDetail }) {
       <VitalRow label={t('status')}>
         <span>{t(livingStatus(person), { sex })}</span>
         {basis && <span className="text-xs text-muted-foreground">{t(`statusBasis.${basis}`)}</span>}
+        {person.unconfirmed && <UnconfirmedBadge className="mt-1 self-start" />}
       </VitalRow>
       {person.notes && (
         <div className="py-2.5">
@@ -445,6 +448,7 @@ function VitalsForm({ person, onClose }: { person: PersonDetail; onClose: () => 
           />
           {conflictNote('isLiving')}
         </div>
+        <UnconfirmedSwitch checked={values.unconfirmed} onCheckedChange={(v) => set('unconfirmed', v)} />
         <div className="space-y-1.5">
           <Label htmlFor="notes" className="text-xs">{t('notes')}</Label>
           <Textarea id="notes" value={values.notes} onChange={(e) => set('notes', e.target.value)} rows={3} placeholder={t('notesPlaceholder')} {...conflictProps('notes')} />

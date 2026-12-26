@@ -14,10 +14,16 @@ export function isUnconfirmedGroupName(name: string): boolean {
   return /^(не ?подтвержден[а-я]*|un ?confirmed|not confirmed)( (люди|persons|people))?$/u.test(plain);
 }
 
+/** Hand-picked groups with such a name, in the order the app lists them. */
+export async function unconfirmedGroupIds(db: FamilyDatabase): Promise<string[]> {
+  const groups = await db.all<{ id: string; name: string }>(
+    sql`SELECT id, name FROM tree_groups WHERE kind = 'manual' ORDER BY sort_order, created_at, id`);
+  return groups.filter((g) => isUnconfirmedGroupName(g.name)).map((g) => g.id);
+}
+
 /** Marks the members of such groups. Returns how many people got the mark. */
 export async function markUnconfirmedFromGroups(db: FamilyDatabase): Promise<number> {
-  const groups = await db.all<{ id: string; name: string }>(sql`SELECT id, name FROM tree_groups WHERE kind = 'manual'`);
-  const ids = groups.filter((g) => isUnconfirmedGroupName(g.name)).map((g) => g.id);
+  const ids = await unconfirmedGroupIds(db);
   if (ids.length === 0) return 0;
   const people = sql`
     unconfirmed = 0 AND deleted_at IS NULL
@@ -28,8 +34,30 @@ export async function markUnconfirmedFromGroups(db: FamilyDatabase): Promise<num
 }
 
 /**
+ * Such a group says the same as the mark, so it follows the mark: marked
+ * people join it and confirmed people leave it. (The other way round, joining
+ * it marks someone; see the app's lib/tree-groups/service.ts.) Does nothing in
+ * a tree without one.
+ */
+export async function syncUnconfirmedGroups(db: FamilyDatabase, personIds: readonly string[], unconfirmed: boolean): Promise<void> {
+  if (personIds.length === 0) return;
+  const groups = await unconfirmedGroupIds(db);
+  if (groups.length === 0) return;
+  if (!unconfirmed) {
+    await db.run(sql`DELETE FROM tree_group_members WHERE group_id IN ${inJson(groups)} AND person_id IN ${inJson(personIds)}`);
+    return;
+  }
+  await db.run(sql`
+    INSERT OR REPLACE INTO tree_group_members (group_id, person_id, mode)
+    SELECT ${groups[0]!}, id, 'include' FROM persons
+    WHERE id IN ${inJson(personIds)}
+      AND id NOT IN (SELECT person_id FROM tree_group_members WHERE mode = 'include' AND group_id IN ${inJson(groups)})`);
+}
+
+/**
  * Sets or clears the mark. Returns the ids that really changed; people who
- * are deleted, unknown or already as asked are left alone.
+ * are deleted, unknown or already as asked are left alone. Several writes: run
+ * it in a transaction.
  */
 export async function setUnconfirmed(
   db: FamilyDatabase,
@@ -45,6 +73,7 @@ export async function setUnconfirmed(
   await db.run(sql`
     UPDATE persons SET unconfirmed = ${value}, version = version + 1, updated_at = ${now} WHERE id IN ${inJson(changed)}`);
   await db.run(sql`UPDATE person_summary SET updated_at_sort = ${now} WHERE person_id IN ${inJson(changed)}`);
+  await syncUnconfirmedGroups(db, changed, unconfirmed);
   return changed;
 }
 

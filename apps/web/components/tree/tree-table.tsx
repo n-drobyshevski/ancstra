@@ -45,7 +45,9 @@ import {
 import { useTranslations } from 'next-intl';
 import { sexTokens, getInitials } from './detail-sections';
 import { UnconfirmedBadge } from './unconfirmed-badge';
-import { Network, ShieldAlert, ShieldCheck, Sprout } from 'lucide-react';
+import { useUnconfirmedActions } from './use-unconfirmed-actions';
+import { RoleGate } from '@/components/auth/role-gate';
+import { Check, CircleDashed, Network, ShieldAlert, ShieldCheck, Sprout } from 'lucide-react';
 import type {
   TreeDensity,
   TreeSortKey,
@@ -124,6 +126,8 @@ export function TreeTable({
   const treeTableColumns = useTreeTableColumns();
   const tTable = useTranslations('tree.table');
   const tCtx = useTranslations('tree.table.rowContextMenu');
+  const tMark = useTranslations('tree.unconfirmed.menu');
+  const { mark } = useUnconfirmedActions();
   const tMobile = useTranslations('tree.table.mobile');
 
   const table = useReactTable({
@@ -379,6 +383,12 @@ export function TreeTable({
                             >
                               {tCtx('copyName')}
                             </ContextMenuItem>
+                            <RoleGate permission="person:edit">
+                              <ContextMenuItem onSelect={() => void mark([p.id], !p.unconfirmed)}>
+                                {p.unconfirmed ? <Check className="mr-2 size-4" /> : <CircleDashed className="mr-2 size-4" />}
+                                {tMark(p.unconfirmed ? 'confirm' : 'mark', { count: 1 })}
+                              </ContextMenuItem>
+                            </RoleGate>
                           </ContextMenuContent>
                         </ContextMenu>
                       );

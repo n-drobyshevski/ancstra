@@ -12,6 +12,12 @@ const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
 const toastError = vi.fn();
 vi.mock('sonner', () => ({ toast: { error: (...a: unknown[]) => toastError(...a), success: vi.fn() } }));
+vi.mock('@/lib/trpc/client', () => ({
+  trpc: {
+    useUtils: () => ({ treeGroups: { list: { invalidate: vi.fn() } } }),
+    person: { setUnconfirmed: { useMutation: () => ({ mutateAsync: vi.fn() }) } },
+  },
+}));
 vi.mock('@/components/photos/person-photos', () => ({ PersonPhotosCard: () => null }));
 
 const { useInlineEdit, DetailVitalInfo, DetailNotes } = await import('@/components/tree/detail-edit');
@@ -154,6 +160,14 @@ describe('record form', () => {
     save();
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(sent).toEqual([{ notes: '', birthPlace: 'Oldtown', base: { notes: 'old note', birthPlace: '' } }]);
+  });
+
+  it('marks someone as unconfirmed with the rest of the form', async () => {
+    open();
+    fireEvent.click(screen.getByRole('switch', { name: /Unconfirmed/ }));
+    save();
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(sent).toEqual([{ unconfirmed: true, base: { unconfirmed: false } }]);
   });
 
   it('marks a field someone else changed; saving again keeps this user’s value', async () => {

@@ -224,4 +224,16 @@ describe('update_person', () => {
     expect((await callTool(await editToken(), 'undo_batch', { family: 'f1', batch_id: res.data.batchId })).isError).toBe(false);
     expect(await person()).not.toHaveProperty('unconfirmed');
   });
+
+  it('keeps the group for unconfirmed people in step, on undo as well', async () => {
+    await mcp.familyDb.run(sql`
+      INSERT INTO tree_groups (id, name, color, kind, visible, sort_order, created_by, created_at, updated_at)
+      VALUES ('tg-u', 'Unconfirmed', 'amber', 'manual', 1, 0, 'u-alice', '2026-01-01', '2026-01-01')`);
+    const members = async () => (await mcp.familyDb.all<{ id: string }>(sql`SELECT person_id AS id FROM tree_group_members WHERE group_id = 'tg-u'`)).map((r) => r.id);
+    const res = await call({ unconfirmed: true, reason: 'No record ties her to this family.' });
+    expect(res.isError, res.text).toBe(false);
+    expect(await members()).toEqual(['p-anna']);
+    expect((await callTool(await editToken(), 'undo_batch', { family: 'f1', batch_id: res.data.batchId })).isError).toBe(false);
+    expect(await members()).toEqual([]);
+  });
 });

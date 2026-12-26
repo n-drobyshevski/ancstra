@@ -5,6 +5,7 @@ import {
   createdItems,
   events,
   families,
+  markNewWithoutConfirmedLink,
   personNames,
   persons,
   rebuildAllSummaries,
@@ -25,6 +26,8 @@ export interface GedcomImportCounts {
   persons: number;
   families: number;
   events: number;
+  /** How many of the people were marked as unconfirmed (see `markUnlinked`). */
+  unconfirmed: number;
 }
 
 export interface WriteGedcomOptions {
@@ -33,6 +36,12 @@ export interface WriteGedcomOptions {
   privacyLevel: PrivacyLevel;
   /** MCP token that made the import; null for the UI. */
   tokenId?: string | null;
+  /**
+   * Mark the imported people as unconfirmed when the tree already has others:
+   * a file brings no link to them. For the connector; in the app a person is
+   * looking at what they add.
+   */
+  markUnlinked?: boolean;
 }
 
 /**
@@ -156,9 +165,13 @@ export async function writeGedcomImport(
     ...createdItems('events', eventRows.map((r) => r.id)),
   ]);
 
+  const unconfirmed = opts.markUnlinked ? await markNewWithoutConfirmedLink(tx, personRows.map((r) => r.id)) : [];
+
   return {
     batchId: batch.id,
-    counts: { persons: personRows.length, families: familyRows.length, events: eventRows.length },
+    counts: {
+      persons: personRows.length, families: familyRows.length, events: eventRows.length, unconfirmed: unconfirmed.length,
+    },
   };
 }
 

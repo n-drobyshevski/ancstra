@@ -26,6 +26,7 @@ vi.mock('@ancstra/db', async (importOriginal) => {
     createFamilyDb: vi.fn(() => ({} as never)),
     ensureFamilySchema: vi.fn(async () => undefined),
     setUnconfirmed,
+    withFamilyTransaction: (db: unknown, fn: (tx: unknown) => unknown) => fn(db),
   };
 });
 

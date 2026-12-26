@@ -12,6 +12,7 @@ export interface PersonFieldValues {
   deathPlace: string;
   /** What somebody said; null while it is worked out from the dates. */
   isLiving: boolean | null;
+  unconfirmed: boolean;
   notes: string;
 }
 export type PersonField = keyof PersonFieldValues;
@@ -26,6 +27,7 @@ export function personFieldValues(person: Person): PersonFieldValues {
     deathDate: person.deathDate ?? '',
     deathPlace: person.deathPlace ?? '',
     isLiving: statedLiving(person),
+    unconfirmed: Boolean(person.unconfirmed),
     notes: person.notes ?? '',
   };
 }

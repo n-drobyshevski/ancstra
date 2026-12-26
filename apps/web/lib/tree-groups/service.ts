@@ -3,13 +3,19 @@
  * both the tRPC router (UI) and the MCP tools. Callers check permissions and
  * write the activity log; this module only reads and writes the family DB.
  *
- * Groups are a display layer: nothing here touches persons, families or events.
+ * Groups are a display layer: nothing here touches families or events, and one
+ * thing touches persons. A hand-picked group called "Unconfirmed" or "Не
+ * подтверждено" says the same as the mark on a person, so whoever joins it
+ * gets the mark. Taking someone out of it doesn't confirm them. Callers must
+ * announce a tree change when `marked` isn't empty.
  */
 import { z } from 'zod';
 import { sql } from 'drizzle-orm';
 import {
   TREE_GROUP_COLORS,
   TREE_GROUP_KINDS,
+  isUnconfirmedGroupName,
+  setUnconfirmed,
   withFamilyTransaction,
   type FamilyDatabase,
   type TreeGroupColor,
@@ -72,6 +78,11 @@ export interface TreeGroupRecord {
   /** Resolved members (live people only), sorted. */
   memberIds: string[];
 }
+
+/** A group after a write, and who got the unconfirmed mark by being in it. */
+export type SavedTreeGroup = TreeGroupRecord & { marked: string[] };
+
+const marksMembers = (g: Pick<TreeGroupRecord, 'kind' | 'name'>) => g.kind === 'manual' && isUnconfirmedGroupName(g.name);
 
 /** Expected failure with one or more user-facing messages. */
 export class TreeGroupError extends Error {
@@ -221,11 +232,11 @@ async function assertPeopleExist(db: FamilyDatabase, ids: readonly string[]): Pr
   }
 }
 
-export async function createGroup(db: FamilyDatabase, input: CreateGroupInput, userId: string): Promise<TreeGroupRecord> {
+export async function createGroup(db: FamilyDatabase, input: CreateGroupInput, userId: string): Promise<SavedTreeGroup> {
   if (input.personIds?.length) await assertPeopleExist(db, input.personIds);
   const id = crypto.randomUUID();
   const now = new Date().toISOString();
-  await withFamilyTransaction(db, async (tx) => {
+  const marked = await withFamilyTransaction(db, async (tx) => {
     const [{ next }] = await tx.all<{ next: number }>(sql`SELECT COALESCE(MAX(sort_order), -1) + 1 AS next FROM tree_groups`);
     await tx.run(sql`
       INSERT INTO tree_groups (id, name, color, kind, place_query, visible, sort_order, created_by, created_at, updated_at)
@@ -233,11 +244,12 @@ export async function createGroup(db: FamilyDatabase, input: CreateGroupInput, u
     for (const personId of new Set(input.personIds ?? [])) {
       await tx.run(sql`INSERT INTO tree_group_members (group_id, person_id, mode) VALUES (${id}, ${personId}, 'include')`);
     }
+    return marksMembers(input) ? setUnconfirmed(tx, input.personIds ?? [], true, now) : [];
   });
-  return getGroup(db, id);
+  return { ...(await getGroup(db, id)), marked };
 }
 
-export async function updateGroup(db: FamilyDatabase, id: string, patch: UpdateGroupPatch): Promise<TreeGroupRecord> {
+export async function updateGroup(db: FamilyDatabase, id: string, patch: UpdateGroupPatch): Promise<SavedTreeGroup> {
   const current = await getGroup(db, id);
   const kind = patch.kind ?? current.kind;
   const query = patch.placeQuery !== undefined ? patch.placeQuery : current.placeQuery;
@@ -245,17 +257,22 @@ export async function updateGroup(db: FamilyDatabase, id: string, patch: UpdateG
   if (kind === 'place' && !query) problems.push('A place group needs a place text');
   if (problems.length > 0) throw new TreeGroupError('invalid', problems);
   const now = new Date().toISOString();
-  await db.run(sql`
-    UPDATE tree_groups SET
-      name = ${patch.name ?? current.name},
-      color = ${patch.color ?? current.color},
-      kind = ${kind},
-      place_query = ${kind === 'place' ? query : null},
-      visible = ${(patch.visible ?? current.visible) ? 1 : 0},
-      sort_order = ${patch.sortOrder ?? current.sortOrder},
-      updated_at = ${now}
-    WHERE id = ${id}`);
-  return getGroup(db, id);
+  return withFamilyTransaction(db, async (tx) => {
+    await tx.run(sql`
+      UPDATE tree_groups SET
+        name = ${patch.name ?? current.name},
+        color = ${patch.color ?? current.color},
+        kind = ${kind},
+        place_query = ${kind === 'place' ? query : null},
+        visible = ${(patch.visible ?? current.visible) ? 1 : 0},
+        sort_order = ${patch.sortOrder ?? current.sortOrder},
+        updated_at = ${now}
+      WHERE id = ${id}`);
+    const group = await getGroup(tx, id);
+    // Only when it starts to be such a group: hiding its frame marks nobody.
+    const marked = marksMembers(group) && !marksMembers(current) ? await setUnconfirmed(tx, group.memberIds, true, now) : [];
+    return { ...group, marked };
+  });
 }
 
 export async function deleteGroup(db: FamilyDatabase, id: string): Promise<TreeGroupRecord> {
@@ -279,7 +296,7 @@ export async function setMembers(
   db: FamilyDatabase,
   id: string,
   input: SetMembersInput,
-): Promise<{ group: TreeGroupRecord; added: number; removed: number }> {
+): Promise<{ group: TreeGroupRecord; added: number; removed: number; marked: string[] }> {
   const current = await getGroup(db, id);
   const add = [...new Set(input.add ?? [])];
   const remove = [...new Set(input.remove ?? [])];
@@ -293,7 +310,7 @@ export async function setMembers(
   let added = 0;
   let removed = 0;
   const before = new Set(current.memberIds);
-  await withFamilyTransaction(db, async (tx) => {
+  const marked = await withFamilyTransaction(db, async (tx) => {
     for (const pid of add) {
       await tx.run(sql`
         INSERT INTO tree_group_members (group_id, person_id, mode) VALUES (${id}, ${pid}, 'include')
@@ -310,6 +327,7 @@ export async function setMembers(
       }
       if (before.has(pid)) removed++;
     }
+    return marksMembers(current) ? setUnconfirmed(tx, add, true) : [];
   });
-  return { group: await getGroup(db, id), added, removed };
+  return { group: await getGroup(db, id), added, removed, marked };
 }

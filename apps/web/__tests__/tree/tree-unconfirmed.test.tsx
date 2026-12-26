@@ -12,7 +12,12 @@ const { mutateAsync, refresh, permissions } = vi.hoisted(() => ({
   permissions: { value: true },
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
-vi.mock('@/lib/trpc/client', () => ({ trpc: { person: { setUnconfirmed: { useMutation: () => ({ mutateAsync }) } } } }));
+vi.mock('@/lib/trpc/client', () => ({
+  trpc: {
+    useUtils: () => ({ treeGroups: { list: { invalidate: vi.fn() } } }),
+    person: { setUnconfirmed: { useMutation: () => ({ mutateAsync }) } },
+  },
+}));
 vi.mock('@/components/person-link-dialog', () => ({ PersonLinkDialog: () => null }));
 vi.mock('@/lib/auth/use-has-permission', () => ({ useHasPermission: () => permissions.value }));
 

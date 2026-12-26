@@ -86,6 +86,19 @@ describe('filling the mark from tree groups', () => {
     await ensureFamilySchema(db);
     expect(await marked(db)).toEqual(['b']);
   });
+
+  it('marks once more those who joined the group before joining it marked anyone', async () => {
+    const { db } = await freshDb();
+    await ensureFamilySchema(db);
+    await addPeople(db, ['known', 'early', 'imported']);
+    await addGroup(db, 'g1', 'Не подтверждено', { early: 'include', imported: 'include' });
+    await db.run(sql`UPDATE persons SET unconfirmed = 1 WHERE id = 'early'`);
+    await db.run(sql`UPDATE _ancstra_meta SET value = '1' WHERE key = 'unconfirmed_from_groups_version'`);
+
+    await ensureFamilySchema(db);
+    expect(await marked(db)).toEqual(['early', 'imported']);
+    expect(await db.all(sql`SELECT value FROM _ancstra_meta WHERE key = 'unconfirmed_from_groups_version'`)).toEqual([{ value: '2' }]);
+  });
 });
 
 describe('setUnconfirmed', () => {
@@ -102,6 +115,39 @@ describe('setUnconfirmed', () => {
       { id: 'a', unconfirmed: 1, version: 2, updated_at: '2026-02-02T00:00:00.000Z' },
       { id: 'b', unconfirmed: 0, version: 1, updated_at: NOW },
     ]);
+  });
+});
+
+describe('a group called "Unconfirmed" follows the mark', () => {
+  const inGroup = async (db: Db, id: string) =>
+    (await db.all<{ id: string }>(sql`SELECT person_id AS id FROM tree_group_members WHERE group_id = ${id} AND mode = 'include' ORDER BY person_id`)).map((r) => r.id);
+
+  it('loses who is confirmed, and gets who is marked', async () => {
+    const { db } = await freshDb();
+    await ensureFamilySchema(db);
+    await addPeople(db, ['a', 'b', 'c']);
+    await addGroup(db, 'other', 'Northvale', { a: 'include' });
+    await addGroup(db, 'g1', 'Unconfirmed', { a: 'include', b: 'include' });
+    await db.run(sql`UPDATE persons SET unconfirmed = 1 WHERE id IN ('a', 'b')`);
+
+    await setUnconfirmed(db, ['a'], false);
+    expect(await inGroup(db, 'g1')).toEqual(['b']);
+    await setUnconfirmed(db, ['a', 'c'], true);
+    expect(await inGroup(db, 'g1')).toEqual(['a', 'b', 'c']);
+    expect(await inGroup(db, 'other')).toEqual(['a']);
+  });
+
+  it('puts someone in one such group only, and makes none', async () => {
+    const { db } = await freshDb();
+    await ensureFamilySchema(db);
+    await addPeople(db, ['a', 'b']);
+    await setUnconfirmed(db, ['a'], true);
+    expect(await db.all(sql`SELECT * FROM tree_groups`)).toEqual([]);
+
+    await addGroup(db, 'g1', 'Unconfirmed', {});
+    await addGroup(db, 'g2', 'Не подтверждено', { b: 'include' });
+    await setUnconfirmed(db, ['b'], true);
+    expect([await inGroup(db, 'g1'), await inGroup(db, 'g2')]).toEqual([[], ['b']]);
   });
 });
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
-import { centralSchema, setUnconfirmed } from '@ancstra/db';
+import { centralSchema, setUnconfirmed, withFamilyTransaction } from '@ancstra/db';
 import { logActivity } from '@ancstra/auth';
 import { createTRPCRouter, protectedProcedure } from '../trpc';
 import { invalidateTags } from '../cache';
@@ -53,7 +53,7 @@ export const personRouter = createTRPCRouter({
     .meta({ permission: 'person:edit' })
     .input(z.object({ personIds: z.array(z.string().min(1)).min(1).max(5000), unconfirmed: z.boolean() }))
     .mutation(async ({ ctx, input }) => {
-      const changed = await setUnconfirmed(ctx.familyDb!, input.personIds, input.unconfirmed);
+      const changed = await withFamilyTransaction(ctx.familyDb!, (tx) => setUnconfirmed(tx, input.personIds, input.unconfirmed));
       if (changed.length === 0) return { changed };
       // The quality score only counts confirmed people.
       invalidateTags([...PERSON_MUTATION_TAGS, 'quality']);

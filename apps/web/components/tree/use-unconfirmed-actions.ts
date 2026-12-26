@@ -14,37 +14,48 @@ const NOBODY: ReadonlySet<string> = new Set();
 export function useUnconfirmedActions() {
   const t = useTranslations('tree.unconfirmed');
   const router = useRouter();
+  const utils = trpc.useUtils();
   const { mutateAsync } = trpc.person.setUnconfirmed.useMutation();
   // People an action is running for, so their buttons can wait.
   const [busy, setBusy] = useState(NOBODY);
 
   const reload = useCallback(() => {
     personDetailCache.invalidateAll();
+    // A group called "Unconfirmed" follows the mark.
+    void utils.treeGroups.list.invalidate();
     router.refresh();
-  }, [router]);
+  }, [router, utils]);
+
+  /** Shows a change of the mark that is already stored, and offers to undo it. */
+  const tell = useCallback(
+    (changed: readonly string[], unconfirmed: boolean) => {
+      reload();
+      if (changed.length === 0) return;
+      toast.success(t(unconfirmed ? 'toasts.marked' : 'toasts.confirmed', { count: changed.length }), {
+        action: {
+          label: t('toasts.undo'),
+          onClick: () => {
+            mutateAsync({ personIds: [...changed], unconfirmed: !unconfirmed }).then(reload, () => toast.error(t('toasts.failed')));
+          },
+        },
+      });
+    },
+    [mutateAsync, reload, t],
+  );
 
   const mark = useCallback(
     async (personIds: readonly string[], unconfirmed: boolean) => {
       setBusy(new Set(personIds));
       try {
         const { changed } = await mutateAsync({ personIds: [...personIds], unconfirmed });
-        reload();
-        if (changed.length === 0) return;
-        toast.success(t(unconfirmed ? 'toasts.marked' : 'toasts.confirmed', { count: changed.length }), {
-          action: {
-            label: t('toasts.undo'),
-            onClick: () => {
-              mutateAsync({ personIds: changed, unconfirmed: !unconfirmed }).then(reload, () => toast.error(t('toasts.failed')));
-            },
-          },
-        });
+        tell(changed, unconfirmed);
       } catch {
         toast.error(t('toasts.failed'));
       } finally {
         setBusy(NOBODY);
       }
     },
-    [mutateAsync, reload, t],
+    [mutateAsync, tell, t],
   );
 
   const remove = useCallback(
@@ -69,5 +80,5 @@ export function useUnconfirmedActions() {
     [reload, t],
   );
 
-  return { busy, mark, remove, reload };
+  return { busy, mark, tell, remove, reload };
 }

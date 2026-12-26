@@ -28,7 +28,7 @@ Research tools write only to the research layer. These tools change the tree its
 - `update_person` with `unconfirmed`: `true` when nobody has shown yet that the person belongs to this family, `false` once a source or the user confirms it. See Unconfirmed people below.
 - `add_photo`: attach a photo by its direct image link; only one whose page identifies this very person by dates, place or relatives, never a namesake. Send a `reason`, a `caption` that says where it comes from, and a `source_id` or `user_supplied: true`. `get_person` says how many photos someone has.
 - `merge_people`: merge a duplicate; `mode: "preview"` first, then `commit` with the hash and a decision for every differing field.
-- `import_gedcom`: `mode: "preview"` first, then `commit` with its hash.
+- `import_gedcom`: `mode: "preview"` first, then `commit` with its hash. In a tree that already has people, everyone imported is marked unconfirmed; `unconfirmed` in the answer says how many.
 - `create_family`: a new empty tree.
 - `undo_batch`: take back a batch by `batch_id` (from an import, promotion, edit, merge, photo or layout change).
 
@@ -41,11 +41,12 @@ People can be in the tree before anyone has shown that they belong to the family
 - The tree hides them until a family link leads to someone confirmed; the app lists them under Unconfirmed. Research gaps and totals leave them out; `find_research_gaps` with their `person_id` still answers.
 - `promote_factsheet` marks new people without a link to anyone confirmed and lists them in `unconfirmedPersonIds`. Tell the user, and say which link is missing.
 - When research shows the link, use `propose_relationship`. Clear the mark only when the user asked for it.
-- Use the mark, not a tree group, for people who may not belong.
+- A manual group called “Unconfirmed” or “Не подтверждено” says the same as the mark: joining it marks people (`markedUnconfirmed` lists them), and confirming someone takes them out. Taking them out of the group confirms nobody. Prefer the mark to a new group.
+- `merge_people` confirms the merged person when either of the two was confirmed; the preview warns about it. Tell the user.
 
 ## Tree groups (frames on the canvas)
 
-Groups are tinted frames behind people on the tree, for example the branch that lived in one town. They never move or change anyone. Tools: `list_tree_groups`, `preview_place_group`, `create_tree_group`, `update_tree_group`, `set_tree_group_members`, `delete_tree_group`. Writes need the `tree:edit` scope and an editor role.
+Groups are tinted frames behind people on the tree, for example the branch that lived in one town. They never move anyone, and only a group called “Unconfirmed” changes people (see above). Tools: `list_tree_groups`, `preview_place_group`, `create_tree_group`, `update_tree_group`, `set_tree_group_members`, `delete_tree_group`. Writes need the `tree:edit` scope and an editor role.
 
 - Suggest a place group when a branch is tied to a village, town or uyezd. Do not create, change or delete a group unless the user asked.
 - A place group holds everyone whose birth place or any event place (residence, death, marriage, census) contains the text. Always run `preview_place_group` first: look at the count and at the matching place strings.
