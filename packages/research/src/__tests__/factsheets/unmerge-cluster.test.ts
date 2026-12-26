@@ -414,9 +414,9 @@ describe('unmergeFactsheetCluster (Bundle D)', () => {
       expect(ev.thread_id).toBe('thread-1');
       expect(ev.reason).toBe('rebuild cluster from scratch');
       expect(ev.factsheet_id).not.toBeNull();
-      expect(ev.person_id).not.toBeNull();
+      // The person is deleted: a reference to them would break the foreign key.
+      expect(ev.person_id).toBeNull();
       seenFactsheetIds.add(ev.factsheet_id);
-      seenPersonIds.add(ev.person_id!);
 
       // Payload shape — every event shares clusterUnmergeId + clusterPromotionId
       // + clusterSize = 3.
@@ -424,7 +424,9 @@ describe('unmergeFactsheetCluster (Bundle D)', () => {
         clusterUnmergeId: string;
         clusterPromotionId: string;
         clusterSize: number;
+        previousPersonId: string;
       };
+      seenPersonIds.add(payload.previousPersonId);
       expect(payload.clusterUnmergeId).toBe(result.clusterUnmergeId);
       expect(payload.clusterPromotionId).toBe(CLUSTER_ID);
       expect(payload.clusterSize).toBe(3);

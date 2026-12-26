@@ -105,7 +105,7 @@ export function EvidenceView({
     if (!detail) return;
     setIsPromoting(true);
     try {
-      await promoteFactsheet(detail.id, 'create');
+      await promoteFactsheet(detail.id, { mode: 'create', reason: 'Promoted from the evidence view' });
       toast.success('Factsheet promoted to tree');
       onRefresh();
       onBack();

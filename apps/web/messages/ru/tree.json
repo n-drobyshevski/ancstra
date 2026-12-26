@@ -490,6 +490,7 @@
     "cancelAriaLabel": "Отмена",
     "familyPromoted": "Семейная единица продвинута",
     "personCreated": "Человек создан",
+    "personMerged": "Карточка объединена с человеком",
     "promotionFailed": "Продвижение не удалось"
   },
   "node": {

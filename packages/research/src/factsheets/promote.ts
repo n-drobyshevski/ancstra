@@ -1,15 +1,16 @@
 import { eq, sql } from 'drizzle-orm';
 import {
   factsheets,
-  factsheetLinks,
   families,
   children,
+  addChildToFamily,
   refreshSummary,
   withFamilyTransaction,
 } from '@ancstra/db';
 import type { Database, FamilyDatabase } from '@ancstra/db';
 import { isFactsheetPromotable } from './validation';
 import { getFactsheetCluster } from './links';
+import { ClusterFamilyError, groupBlockers, loadPromotionGroup, planClusterFamilies } from './cluster-families';
 import { _createPersonFromFactsheet, _writeFactsheetEvidence } from './promote-helpers';
 import { addEvent } from '../threads/events';
 
@@ -182,8 +183,11 @@ export async function promoteSingleFactsheet(
 
 /**
  * Promote a cluster of linked factsheets as a family unit.
- * Creates persons for each factsheet, then wires relationships
- * based on factsheet_links.
+ * Creates persons for each factsheet, then the families and child links that
+ * factsheet_links stand for (see `planClusterFamilies`). Members who are in
+ * the tree already are not created again: the new people are linked to them.
+ * Throws `ClusterFamilyError` when the links cannot be a family, such as a
+ * child with more than two parents.
  *
  * Bundle D 2026-05-25 changes:
  *   - Generates a shared `clusterPromotionId` UUID and stamps it on every
@@ -225,8 +229,12 @@ export async function promoteFactsheetCluster(
   // the helper issues a plain BEGIN, which behaves the same on one connection.
   await withFamilyTransaction(db as unknown as FamilyDatabase, async (txDb) => {
     const tx = txDb as unknown as Database;
+    const group = await loadPromotionGroup(tx, clusterIds);
+    const blockers = groupBlockers(group);
+    if (blockers.length > 0) throw new ClusterFamilyError(blockers);
+
     // Phase 1: promote each factsheet, stamping cluster_promotion_id.
-    for (const fsId of clusterIds) {
+    for (const fsId of group.toCreate) {
       const result = await _promoteSingleFactsheetInTransaction(
         tx,
         {
@@ -243,71 +251,62 @@ export async function promoteFactsheetCluster(
       results.push(result);
     }
 
-    // Phase 2: wire relationships from links.
-    for (const fsId of clusterIds) {
-      const links = await tx.select()
-        .from(factsheetLinks)
-        .where(eq(factsheetLinks.fromFactsheetId, fsId))
-        .all();
+    // Phase 2: write the families the links stand for.
+    const personOf = (id: string) => factsheetToPersonId.get(id) ?? id;
+    const touched = new Set(results.map((r) => r.personId));
+    for (const planned of planClusterFamilies(group.links, group.tree)) {
+      const partner1Id = personOf(planned.partner1);
+      const partner2Id = planned.partner2 && personOf(planned.partner2);
+      for (const id of [partner1Id, partner2Id]) if (id) touched.add(id);
 
-      for (const link of links) {
-        const fromPersonId = factsheetToPersonId.get(link.fromFactsheetId);
-        const toPersonId = factsheetToPersonId.get(link.toFactsheetId);
-        if (!fromPersonId || !toPersonId) continue;
+      const familyId = planned.id ?? crypto.randomUUID();
+      if (!planned.id) {
+        await tx.insert(families)
+          .values({
+            id: familyId,
+            partner1Id,
+            partner2Id,
+            relationshipType: 'unknown',
+            validationStatus: 'confirmed',
+            createdAt: now,
+            updatedAt: now,
+          })
+          .run();
+        familiesCreated++;
+      } else if (planned.joins) {
+        const joins = personOf(planned.joins);
+        await tx.run(sql`
+          UPDATE families
+          SET partner1_id = COALESCE(partner1_id, ${joins}), partner2_id = COALESCE(partner2_id, ${joins}), updated_at = ${now}
+          WHERE id = ${familyId}`);
+      }
 
-        if (link.relationshipType === 'spouse') {
-          const familyId = crypto.randomUUID();
-          await tx.insert(families)
-            .values({
-              id: familyId,
-              partner1Id: fromPersonId,
-              partner2Id: toPersonId,
-              relationshipType: 'unknown',
-              validationStatus: 'confirmed',
-              createdAt: now,
-              updatedAt: now,
-            })
-            .run();
-          familiesCreated++;
-        } else if (link.relationshipType === 'parent_child') {
-          // from=parent, to=child — find or create family for parent.
-          const existingFamilies = await tx.all<{ id: string }>(sql`
-            SELECT id FROM families
-            WHERE partner1_id = ${fromPersonId} OR partner2_id = ${fromPersonId}
-            LIMIT 1
-          `);
-
-          let familyId: string;
-          if (existingFamilies.length > 0) {
-            familyId = existingFamilies[0].id;
-          } else {
-            familyId = crypto.randomUUID();
-            await tx.insert(families)
-              .values({
-                id: familyId,
-                partner1Id: fromPersonId,
-                partner2Id: null,
-                relationshipType: 'unknown',
-                validationStatus: 'confirmed',
-                createdAt: now,
-                updatedAt: now,
-              })
-              .run();
-            familiesCreated++;
-          }
-
+      for (const { person, from } of planned.children) {
+        const childPersonId = personOf(person);
+        touched.add(childPersonId);
+        if (!from) {
           await tx.insert(children)
             .values({
               id: crypto.randomUUID(),
               familyId,
-              personId: toPersonId,
+              personId: childPersonId,
               createdAt: now,
             })
             .run();
           childLinksCreated++;
+        } else if (from !== familyId) {
+          await tx.run(sql`UPDATE children SET family_id = ${familyId} WHERE family_id = ${from} AND person_id = ${childPersonId}`);
+          await tx.run(sql`
+            UPDATE families SET deleted_at = ${now}, updated_at = ${now}
+            WHERE id = ${from} AND NOT EXISTS (SELECT 1 FROM children WHERE family_id = ${from})`);
         }
+        await addChildToFamily(txDb, familyId, childPersonId);
       }
     }
+
+    // Phase 3: lists, search filters and the duplicate check read people from
+    // person_summary. Its counts of relatives need the families above.
+    for (const personId of touched) await refreshSummary(txDb, personId);
   });
 
   return {

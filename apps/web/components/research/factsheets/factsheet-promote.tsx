@@ -61,7 +61,7 @@ export function FactsheetPromote({
         body: JSON.stringify({
           mode,
           mergeTargetPersonId: mode === 'merge' ? selectedMatch?.personId : undefined,
-          cluster: hasLinks,
+          cluster: hasLinks && mode === 'create',
           reason: reason.trim() || 'Promoted from factsheet workspace',
         }),
       });
@@ -88,7 +88,7 @@ export function FactsheetPromote({
 
       const body = await res.json() as { mode: 'first' | 'patched'; personId?: string };
       if (body.mode === 'first') {
-        toast.success('Person created');
+        toast.success(mode === 'merge' ? 'Merged into the person' : 'Person created');
       } else if (body.mode === 'patched') {
         toast.success('Person updated');
       } else {
@@ -213,7 +213,7 @@ export function FactsheetPromote({
                   {mode === 'create'
                     ? 'Will create a new person from this factsheet.'
                     : `Will merge facts into ${selectedMatch?.givenName} ${selectedMatch?.surname}.`}
-                  {hasLinks && ' Connected factsheets will be promoted as a family unit.'}
+                  {hasLinks && mode === 'create' && ' Connected factsheets will be promoted as a family unit.'}
                 </p>
                 <div className="mb-3">
                   <label className="block text-[10px] font-medium text-muted-foreground uppercase tracking-wide mb-1">

@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import type { Database } from '@ancstra/db';
+import { withFamilyTransaction } from '@ancstra/db';
+import type { Database, FamilyDatabase } from '@ancstra/db';
 import { logReverseEvent } from '../audit/log-reverse-event';
 import { ReasonRequiredError } from '../audit/reason';
 import {
@@ -161,19 +162,37 @@ export async function _unmergeFactsheetInTransaction(
     WHERE person_id = ${personId} AND created_at >= ${promotedAt}
   `);
 
-  // 2. Delete citations first (FK dependency: citations → sources).
+  // 2. Let go of the citations and the person: the facts and the factsheet
+  //    reference them, and the database refuses to delete a row in use. The
+  //    facts become unsourced, the factsheet can be promoted again.
+  await db.run(sql`
+    UPDATE research_facts
+    SET source_citation_id = NULL, updated_at = ${now}
+    WHERE factsheet_id = ${input.factsheetId}
+      AND source_citation_id IS NOT NULL
+  `);
+  await db.run(sql`
+    UPDATE factsheets
+    SET status = 'ready',
+        promoted_person_id = NULL,
+        promoted_at = NULL,
+        updated_at = ${now}
+    WHERE id = ${input.factsheetId}
+  `);
+
+  // 3. Delete citations (FK dependency: citations → sources).
   const citDel = await db.run(sql`
     DELETE FROM source_citations
     WHERE person_id = ${personId} AND created_at >= ${promotedAt}
   `);
   deleted.citations = readChanges(citDel);
 
-  // 3. Delete the sources that backed those citations — but ONLY if no other
+  // 4. Delete the sources that backed those citations — but ONLY if no other
   //    citation still references them. Production schema has ON DELETE CASCADE
   //    from source_citations to sources, so an unguarded DELETE would cascade
   //    and destroy citations belonging to other persons (e.g. a shared census
   //    record cited on two different promoted factsheets). The NOT EXISTS
-  //    check is sufficient because step 2 already removed THIS person's
+  //    check is sufficient because step 3 already removed THIS person's
   //    citations — any remaining citations belong to other persons (or
   //    no person at all, person_id IS NULL).
   for (const { source_id } of citationSourceIds) {
@@ -188,38 +207,19 @@ export async function _unmergeFactsheetInTransaction(
     deleted.sources += readChanges(srcDel);
   }
 
-  // 4. Delete events (depends on persons via person_id, but no FK in our
+  // 5. Delete events (depends on persons via person_id, but no FK in our
   //    schema; safe to delete before persons).
   const evDel = await db.run(sql`DELETE FROM events WHERE person_id = ${personId}`);
   deleted.events = readChanges(evDel);
 
-  // 5. Delete person_names. CASCADE on persons would also handle this but we
+  // 6. Delete person_names. CASCADE on persons would also handle this but we
   //    do it explicitly for accurate `deleted.names` count.
   const nameDel = await db.run(sql`DELETE FROM person_names WHERE person_id = ${personId}`);
   deleted.names = readChanges(nameDel);
 
-  // 6. Delete the person row itself.
+  // 7. Delete the person row itself.
   const personDel = await db.run(sql`DELETE FROM persons WHERE id = ${personId}`);
   deleted.persons = readChanges(personDel);
-
-  // 7. Unlink research_facts from the now-deleted citations so they revert
-  //    to "unsourced" state inside the factsheet.
-  await db.run(sql`
-    UPDATE research_facts
-    SET source_citation_id = NULL, updated_at = ${now}
-    WHERE factsheet_id = ${input.factsheetId}
-      AND source_citation_id IS NOT NULL
-  `);
-
-  // 8. Revert factsheet status back to 'ready' for re-promotion.
-  await db.run(sql`
-    UPDATE factsheets
-    SET status = 'ready',
-        promoted_person_id = NULL,
-        promoted_at = NULL,
-        updated_at = ${now}
-    WHERE id = ${input.factsheetId}
-  `);
 
   return { deleted, personId, promotedAt };
 }
@@ -241,29 +241,24 @@ export async function unmergeFactsheet(
     throw new ReasonRequiredError('unmergeFactsheet', 'reason is required');
   }
 
-  // Explicit BEGIN/COMMIT/ROLLBACK — Drizzle's db.transaction(async tx) breaks
-  // on better-sqlite3 (see project memory feedback_drizzle_transactions.md).
-  await db.run(sql`BEGIN IMMEDIATE`);
-  try {
-    const result = await _unmergeFactsheetInTransaction(db, {
+  return withFamilyTransaction(db as unknown as FamilyDatabase, async (txDb) => {
+    const tx = txDb as unknown as Database;
+    const result = await _unmergeFactsheetInTransaction(tx, {
       factsheetId: input.factsheetId,
     });
 
     // Audit log — inside the transaction so row mutations + audit are atomic.
+    // The person is gone, so their id goes into the payload.
     await logReverseEvent({
-      db,
+      db: tx,
       eventType: 'factsheet_unmerged',
       reason: trimmed,
       actorId: input.actorId,
       threadId: input.threadId ?? null,
       factsheetId: input.factsheetId,
-      personId: result.personId,
+      payload: { previousPersonId: result.personId },
     });
 
-    await db.run(sql`COMMIT`);
     return { deleted: result.deleted };
-  } catch (err) {
-    await db.run(sql`ROLLBACK`);
-    throw err;
-  }
+  });
 }

@@ -125,6 +125,8 @@ export {
   STRONG_DUPLICATE_SCORE,
   promoteSingleFactsheet,
   promoteFactsheetCluster,
+  clusterFamilyBlockers,
+  ClusterFamilyError,
   _promoteSingleFactsheetInTransaction,
   batchDismissFactsheets,
   batchLinkFactsheets,

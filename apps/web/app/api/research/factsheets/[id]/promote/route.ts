@@ -6,6 +6,7 @@ import { treeChanged } from '@/lib/live/changed';
 import {
   promoteSingleFactsheet,
   promoteFactsheetCluster,
+  ClusterFamilyError,
   getClusterMembership,
   isPersonDirtySincePromote,
   computePatchDiff,
@@ -38,12 +39,20 @@ export async function POST(
     const threadId = await getActiveThreadIdFromCookies(ctx.familyId);
 
     // -----------------------------------------------------------------------
-    // Cluster-promotion branch (existing Bundle A behavior preserved)
+    // Cluster-promotion branch. A merge concerns one person: promoting the
+    // group instead would create that person a second time.
     // -----------------------------------------------------------------------
-    if (body.cluster === true) {
-      const result = await promoteFactsheetCluster(familyDb, factsheetId, ctx.userId, threadId);
-      revalidateAll(factsheetId, ctx.familyId, request);
-      return NextResponse.json(result);
+    if (body.cluster === true && body.mode !== 'merge') {
+      try {
+        const result = await promoteFactsheetCluster(familyDb, factsheetId, ctx.userId, threadId);
+        revalidateAll(factsheetId, ctx.familyId, request);
+        return NextResponse.json(result);
+      } catch (err) {
+        if (err instanceof ClusterFamilyError) {
+          return NextResponse.json({ error: 'ClusterFamilyInvalid', message: err.message }, { status: 422 });
+        }
+        throw err;
+      }
     }
 
     // -----------------------------------------------------------------------

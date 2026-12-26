@@ -29,10 +29,11 @@ export function FamilyPromoteModal({ open, onClose, factsheets, onPromoted }: Fa
   const handlePromote = useCallback(async () => {
     setIsPromoting(true);
     try {
-      for (const fs of nonDismissed) {
-        await promoteFactsheet(fs.id, 'create', undefined, true);
-      }
-      toast.success(`Promoted ${nonDismissed.length} factsheets as family unit`);
+      // One call adds the whole group.
+      const { personsCreated } = await promoteFactsheet(nonDismissed[0].id, {
+        mode: 'create', cluster: true, reason: 'Promoted as a family unit',
+      }) as { personsCreated: number };
+      toast.success(`Promoted ${personsCreated} factsheets as family unit`);
       onPromoted();
       onClose();
     } catch (err) {
