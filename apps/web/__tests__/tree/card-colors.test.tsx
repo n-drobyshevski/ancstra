@@ -26,7 +26,7 @@ function open(colors: CardColors | null, selectionIds = ['a']) {
         colorMenu={colors ? { colors, onSet } : undefined}
         onClose={onClose} onAddRelation={noop} onDeleteRelationship={noop} onRequestDeletePerson={noop} onRequestBulkDelete={noop}
         onFocusOnPerson={noop} onSetTopologyAnchor={noop} onFitView={noop} onResetZoom={noop} onToggleMinimap={noop} onAddPerson={noop}
-        onExportSelection={noop}
+        onExportSelection={noop} onSetUnconfirmed={noop}
       />
     </NextIntlClientProvider>,
   );

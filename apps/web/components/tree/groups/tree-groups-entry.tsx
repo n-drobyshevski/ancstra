@@ -39,7 +39,7 @@ export function TreeGroupsEntry(props: TreeGroupsEntryProps) {
           aria-label={t('triggerLabel')}
         >
           <Layers className="size-3.5" aria-hidden />
-          <span>{t('trigger')}</span>
+          <span className="@max-5xl/toolbar:hidden">{t('trigger')}</span>
           {api.groups.length > 0 && <span className="tabular-nums opacity-80">{api.groups.length}</span>}
         </Button>
       </PopoverTrigger>

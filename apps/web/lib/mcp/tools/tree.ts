@@ -45,14 +45,16 @@ export function personForClaude(p: PersonDetail) {
     children: p.children.map(relative),
     siblings: p.siblings.map(relative),
   };
+  const mark = p.unconfirmed ? { unconfirmed: true } : {};
   if (p.isLiving) {
-    return { ...maskPerson(p), version: p.version, ...relatives };
+    return { ...maskPerson(p), version: p.version, ...mark, ...relatives };
   }
   return {
     id: p.id,
     version: p.version,
     name: [p.prefix, p.givenName, p.surname, p.suffix].filter(Boolean).join(' '),
     sex: p.sex,
+    ...mark,
     notes: p.notes,
     events: p.events.map((e) => ({
       type: e.eventType,
@@ -133,7 +135,7 @@ export function registerTreeTools(server: McpServer) {
     {
       title: 'Get a person',
       description:
-        'One person from the tree: names, events with original date text and places, parents, spouses, children, siblings, how many photos they have, and research threads that touched them.',
+        'One person from the tree: names, events with original date text and places, parents, spouses, children, siblings, how many photos they have, and research threads that touched them. unconfirmed: not yet shown to belong to the family.',
       inputSchema: z.object({ family: familyArg, person_id: z.string().min(1) }),
       annotations: READ_ONLY,
     },
@@ -156,7 +158,7 @@ export function registerTreeTools(server: McpServer) {
     {
       title: 'Find research gaps',
       description:
-        'People missing a birth date, death date, parents or any source. With person_id, walks that person\'s ancestors; without it, scans up to 200 people. Living people are left out.',
+        'People missing a birth date, death date, parents or any source. With person_id, walks that person\'s ancestors; without it, scans up to 200 people. Living people are left out, and without person_id unconfirmed ones too.',
       inputSchema: z.object({
         family: familyArg,
         person_id: z.string().optional(),

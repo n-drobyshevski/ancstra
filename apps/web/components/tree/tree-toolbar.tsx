@@ -16,6 +16,8 @@ import { TreeSurnameHighlightPopover } from './tree-surname-highlight-popover';
 import { TreeFiltersTrigger } from './tree-filters-trigger';
 import { TreeJumpSearch } from './tree-jump-search';
 import { PeopleOnline } from './people-online';
+import { UnconfirmedToggle, type UnconfirmedToggleProps } from './unconfirmed-toggle';
+import type { TreeChart } from './tree-view-switch';
 import type { SurnameHighlightStyle } from '@/lib/tree/view-prefs-storage';
 import type { TreeExportApi } from '@/lib/tree/use-tree-export';
 
@@ -27,8 +29,8 @@ interface TreeToolbarProps extends TreeViewMenuProps {
   // View toggle
   view: 'canvas' | 'table';
   onSetView: (v: 'canvas' | 'table') => void;
-  /** Offer Tree / Fan / List instead of Canvas / Table. */
-  onSetChart?: (c: 'tree' | 'fan') => void;
+  /** Offer every view instead of Canvas / Table. */
+  onSetChart?: (c: TreeChart) => void;
 
   // Jump-to-person
   persons: readonly PersonListItem[];
@@ -52,6 +54,9 @@ interface TreeToolbarProps extends TreeViewMenuProps {
 
   /** Tree-groups button, placed next to the surname highlight. */
   groupsEntry?: ReactNode;
+
+  /** Shows or hides unconfirmed people without a link to the family. */
+  unconfirmed?: UnconfirmedToggleProps;
 
   /** The canvas's export: it owns the state, because it must render every card. */
   treeExport: TreeExportApi;
@@ -89,6 +94,7 @@ export function TreeToolbar(props: TreeToolbarProps) {
     surnameHighlightStyle,
     onSurnameHighlightStyleChange,
     groupsEntry,
+    unconfirmed,
     treeExport,
     threadScrubberVisible,
     threadScrubberValue,
@@ -98,7 +104,9 @@ export function TreeToolbar(props: TreeToolbarProps) {
   const t = useTranslations('tree.toolbar');
 
   return (
-    <div className="flex items-center justify-between border-b border-border bg-background px-4 py-2">
+    // With the details panel open there may be no room for every label: buttons
+    // shorten to icons first, and only then does the row break in two.
+    <div className="@container/toolbar flex flex-wrap items-center justify-between gap-y-1.5 border-b border-border bg-background px-4 py-2">
       <div className="flex items-center gap-1.5">
         <TreeViewToggle view={view} onSetView={onSetView} onSetChart={onSetChart} />
 
@@ -159,6 +167,7 @@ export function TreeToolbar(props: TreeToolbarProps) {
         />
 
         {groupsEntry}
+        {unconfirmed && <UnconfirmedToggle {...unconfirmed} />}
 
         {/* Sex and living filters live in the filters panel (with chips for
             active ones), so the toolbar keeps one entry point. */}

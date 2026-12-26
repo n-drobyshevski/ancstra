@@ -606,7 +606,8 @@
     "label": "View",
     "tree": "Tree",
     "fan": "Fan",
-    "list": "List"
+    "list": "List",
+    "unconfirmed": "Unconfirmed"
   },
   "live": {
     "personGone": "{name} is no longer in the tree.",
@@ -722,5 +723,62 @@
     "label": "Parents unknown",
     "siblings": "Siblings",
     "addFor": "{label}: {names}. Add a parent"
+  },
+  "unconfirmed": {
+    "badge": "Unconfirmed",
+    "count": "{count} unconfirmed",
+    "show": "Show {count, plural, one {# unconfirmed person} other {# unconfirmed people}} without a link to the family",
+    "hide": "Hide {count, plural, one {# unconfirmed person} other {# unconfirmed people}} without a link to the family",
+    "menuShow": "Show unconfirmed ({count})",
+    "summary": "{total, plural, one {# person isn't confirmed} other {# people aren't confirmed}} yet. {hidden, plural, =0 {All of them are linked to the family.} one {# has no link to the family and stays off the tree.} other {# have no link to the family and stay off the tree.}}",
+    "searchPlaceholder": "Search by name",
+    "noMatches": "Nobody unconfirmed matches “{query}”.",
+    "linkedTitle": "Already on the tree",
+    "linkedHint": "Linked to the family, so the tree shows them with a dashed outline.",
+    "familiesTitle": "Separate families",
+    "familiesHint": "Link any one of them to the family, and all of them join the tree.",
+    "singlesTitle": "Without relatives",
+    "singlesHint": "Nobody they are related to is recorded.",
+    "people": "{count, plural, one {# person} other {# people}}",
+    "noSurname": "No surname",
+    "born": "b. {year}",
+    "died": "d. {year}",
+    "relatives": {
+      "parents": "{count, plural, one {Parent} other {Parents}}",
+      "partners": "{count, plural, one {Spouse} other {Spouses}}",
+      "siblings": "{count, plural, one {Sibling} other {Siblings}}",
+      "children": "{count, plural, one {Child} other {Children}}"
+    },
+    "link": "Link",
+    "linkAria": "Link {name} to someone in the tree",
+    "linkQuestion": "Who is in the tree?",
+    "confirm": "Confirm",
+    "confirmAria": "Confirm {name}",
+    "confirmAll": "Confirm all",
+    "confirmFamilyAria": "Confirm all of {name}, {count, plural, one {# person} other {# people}}",
+    "remove": "Remove",
+    "removeAll": "Remove all",
+    "removeFamilyAria": "Remove all of {name}, {count, plural, one {# person} other {# people}}",
+    "removeOneTitle": "Remove {name}?",
+    "removeTitle": "Remove {count, plural, one {# person} other {# people}}?",
+    "removeDescription": "{count, plural, one {The person} other {The people}} and their family links will be deleted. This can't be undone.",
+    "cancel": "Cancel",
+    "moreAria": "More actions for {name}",
+    "seeOnTree": "See on tree",
+    "openPage": "Open page",
+    "emptyTitle": "Everyone is confirmed",
+    "emptyHint": "Not sure someone belongs to the family? Right-click their card on the tree, or hold it on a phone, and choose “Mark as unconfirmed”. They then appear here.",
+    "emptyHintViewer": "People who may not belong to the family appear here.",
+    "toasts": {
+      "confirmed": "{count, plural, one {# person confirmed} other {# people confirmed}}",
+      "marked": "{count, plural, one {# person marked as unconfirmed} other {# people marked as unconfirmed}}",
+      "removed": "{count, plural, one {# person removed} other {# people removed}}",
+      "undo": "Undo",
+      "failed": "That didn't work. Try again."
+    },
+    "menu": {
+      "confirm": "{count, plural, one {Confirm person} other {Confirm # people}}",
+      "mark": "{count, plural, one {Mark as unconfirmed} other {Mark # people as unconfirmed}}"
+    }
   }
 }

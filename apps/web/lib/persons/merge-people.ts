@@ -502,8 +502,10 @@ export async function applyMerge(
       await tx.run(sql`DELETE FROM ${sql.raw(table)} WHERE id IN ${inJson([...keys])}`);
     }
   }
+  // Found to be the same person as someone confirmed, they are confirmed too.
+  const unconfirmed = Number(Boolean(keep.person.unconfirmed) && Boolean(merge.person.unconfirmed));
   await tx.run(sql`
-    UPDATE persons SET sex = ${sexOut}, is_living = ${personCols.is_living}, notes = ${personCols.notes}, version = version + 1, updated_at = ${now}
+    UPDATE persons SET sex = ${sexOut}, is_living = ${personCols.is_living}, notes = ${personCols.notes}, unconfirmed = ${unconfirmed}, version = version + 1, updated_at = ${now}
     WHERE id = ${keepId}`);
   await tx.run(sql`UPDATE persons SET deleted_at = ${now}, updated_at = ${now}, version = version + 1 WHERE id = ${mergeId}`);
 

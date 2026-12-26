@@ -29,6 +29,8 @@ export interface PersonUpdateFields {
   surname?: string;
   sex?: 'M' | 'F' | 'U';
   isLiving?: boolean;
+  /** Not yet shown to belong to this family. */
+  unconfirmed?: boolean;
   notes?: string | null;
   birthDate?: string;
   birthPlace?: string;
@@ -119,6 +121,7 @@ export async function applyPersonUpdate(
       surname: name?.surname,
       sex: person.sex,
       isLiving: Boolean(person.is_living),
+      unconfirmed: Boolean(person.unconfirmed),
       birthDate: birth?.date_original,
       birthPlace: birth?.place_text,
       deathDate: death?.date_original,
@@ -134,6 +137,7 @@ export async function applyPersonUpdate(
   if (data.surname !== undefined && name && data.surname !== name.surname) changed.push('surname');
   if (data.sex !== undefined && data.sex !== person.sex) changed.push('sex');
   if (data.isLiving !== undefined && Number(data.isLiving) !== Number(person.is_living)) changed.push('is_living');
+  if (data.unconfirmed !== undefined && Number(data.unconfirmed) !== Number(person.unconfirmed)) changed.push('unconfirmed');
   if (data.notes !== undefined && !same(data.notes, person.notes as string | null)) changed.push('notes');
   const eventFields = (type: 'birth' | 'death', row: PersonRow | undefined, date?: string, place?: string) => {
     if (date !== undefined && !same(nextText(date, null), (row?.date_original as string | null) ?? null)) changed.push(`${type}_date`);
@@ -147,6 +151,7 @@ export async function applyPersonUpdate(
   const personUpdates: Record<string, unknown> = { updatedAt: now, version: sql`${persons.version} + 1` };
   if (data.sex !== undefined) personUpdates.sex = data.sex;
   if (data.isLiving !== undefined) personUpdates.isLiving = data.isLiving;
+  if (data.unconfirmed !== undefined) personUpdates.unconfirmed = data.unconfirmed;
   if (data.notes !== undefined) personUpdates.notes = data.notes;
   const lock = await tx
     .update(persons)

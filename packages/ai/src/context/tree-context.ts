@@ -37,11 +37,12 @@ interface RawPersonRow {
 }
 
 /**
- * Get basic stats about the tree: person count, generation count, earliest ancestor.
+ * Get basic stats about the tree: person count, generation count, earliest
+ * ancestor. People marked unconfirmed may not belong to the family and are left out.
  */
 async function getTreeStats(db: Database): Promise<TreeStats> {
   const countRows = await db.all<{ cnt: number }>(
-    sql`SELECT COUNT(*) as cnt FROM persons WHERE deleted_at IS NULL`
+    sql`SELECT COUNT(*) as cnt FROM persons WHERE deleted_at IS NULL AND unconfirmed = 0`
   );
   const personCount = countRows[0]?.cnt ?? 0;
 
@@ -51,7 +52,7 @@ async function getTreeStats(db: Database): Promise<TreeStats> {
     FROM persons p
     JOIN person_names pn ON pn.person_id = p.id AND pn.is_primary = 1
     LEFT JOIN events e ON e.person_id = p.id AND e.event_type = 'birth'
-    WHERE p.deleted_at IS NULL AND e.date_sort IS NOT NULL
+    WHERE p.deleted_at IS NULL AND p.unconfirmed = 0 AND e.date_sort IS NOT NULL
     ORDER BY e.date_sort ASC
     LIMIT 1
   `);
@@ -68,7 +69,7 @@ async function getTreeStats(db: Database): Promise<TreeStats> {
   const sourcedRows = await db.all<{ cnt: number }>(sql`
     SELECT COUNT(DISTINCT sc.person_id) as cnt
     FROM source_citations sc
-    WHERE sc.person_id IS NOT NULL
+    JOIN persons p ON p.id = sc.person_id AND p.deleted_at IS NULL AND p.unconfirmed = 0
   `);
   const sourcedCount = sourcedRows[0]?.cnt ?? 0;
   const sourcedPercentage = personCount > 0 ? Math.round((sourcedCount / personCount) * 100) : 0;
@@ -78,7 +79,7 @@ async function getTreeStats(db: Database): Promise<TreeStats> {
     WITH RECURSIVE ancestor_tree AS (
       SELECT p.id, 0 as gen
       FROM persons p
-      WHERE p.deleted_at IS NULL
+      WHERE p.deleted_at IS NULL AND p.unconfirmed = 0
         AND NOT EXISTS (
           SELECT 1 FROM children c
           JOIN families f ON f.id = c.family_id
@@ -105,7 +106,7 @@ async function findRootPerson(db: Database): Promise<string | null> {
   const rows = await db.all<{ id: string }>(sql`
     SELECT p.id
     FROM persons p
-    WHERE p.deleted_at IS NULL
+    WHERE p.deleted_at IS NULL AND p.unconfirmed = 0
       AND NOT EXISTS (
         SELECT 1 FROM children c WHERE c.person_id = p.id
       )
@@ -159,7 +160,7 @@ async function identifyResearchGaps(db: Database): Promise<string[]> {
     SELECT pn.given_name, pn.surname
     FROM persons p
     JOIN person_names pn ON pn.person_id = p.id AND pn.is_primary = 1
-    WHERE p.deleted_at IS NULL
+    WHERE p.deleted_at IS NULL AND p.unconfirmed = 0
       AND NOT EXISTS (
         SELECT 1 FROM events e WHERE e.person_id = p.id AND e.event_type = 'birth' AND e.date_sort IS NOT NULL
       )
@@ -174,7 +175,7 @@ async function identifyResearchGaps(db: Database): Promise<string[]> {
     SELECT pn.given_name, pn.surname
     FROM persons p
     JOIN person_names pn ON pn.person_id = p.id AND pn.is_primary = 1
-    WHERE p.deleted_at IS NULL
+    WHERE p.deleted_at IS NULL AND p.unconfirmed = 0
       AND NOT EXISTS (
         SELECT 1 FROM children c WHERE c.person_id = p.id
       )

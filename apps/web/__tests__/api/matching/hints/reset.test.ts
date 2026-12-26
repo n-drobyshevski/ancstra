@@ -36,6 +36,7 @@ import { expectedRevalidateProfile } from '../../../helpers/revalidate-profile';
 const BOOTSTRAP_DDL = `
   CREATE TABLE persons (
     id TEXT PRIMARY KEY,
+    unconfirmed INTEGER NOT NULL DEFAULT 0,
     sex TEXT NOT NULL DEFAULT 'U',
     is_living INTEGER NOT NULL DEFAULT 1,
     created_by TEXT,

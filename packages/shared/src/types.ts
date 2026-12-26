@@ -9,6 +9,8 @@ export interface Person {
   updatedAt: string;
   /** Optimistic-lock counter of the persons row; bumped on every edit. */
   version?: number;
+  /** Not proven to belong to this family yet. */
+  unconfirmed?: boolean;
   // Assembled from person_names (primary name)
   givenName: string;
   surname: string;
@@ -46,6 +48,8 @@ export interface PersonListItem {
   sourcesCount?: number;
   completeness?: number;
   validation?: 'confirmed' | 'proposed';
+  /** Not proven to belong to this family yet (the person, not a relationship). */
+  unconfirmed?: boolean;
   birthPlace?: string | null;
   updatedAt?: string;
   // Flags backing the per-row completeness score (each contributes a fixed

@@ -34,7 +34,7 @@ export function registerPersonEditTools(server: McpServer) {
     {
       title: 'Update a person in the tree',
       description:
-        'Edit one person in the tree: given name (with the patronymic), surname, sex, birth and death date and place, notes, living flag. A field you leave out is unchanged; an empty string clears it. Send the version from get_person; a stale one is refused and the current values come back. Needs a reason and either source_id or user_supplied: true. A living person only when the user named them (user_named_person: true); the answer is then an id only. Returns a batchId for undo_batch. Needs the tree:edit scope and an editor, admin or owner role.',
+        'Edit one person in the tree: given name (with the patronymic), surname, sex, birth and death date and place, notes, living flag, unconfirmed mark. A field you leave out is unchanged; an empty string clears it. Send the version from get_person; a stale one is refused and the current values come back. Needs a reason and either source_id or user_supplied: true. A living person only when the user named them (user_named_person: true); the answer is then an id only. Returns a batchId for undo_batch. Needs the tree:edit scope and an editor role.',
       inputSchema: z.object({
         family: familyArg,
         person_id: z.string().min(1),
@@ -48,6 +48,7 @@ export function registerPersonEditTools(server: McpServer) {
         death_place: z.string().max(300).optional(),
         notes: z.string().max(10000).optional(),
         is_living: z.boolean().optional(),
+        unconfirmed: z.boolean().optional().describe('true: not yet shown to belong to the family. false: confirmed.'),
         reason: z.string().trim().min(3).max(500).describe('Why this change, in a sentence. Stored with the change.'),
         source_id: z.string().optional().describe('An existing research item id (from save_source) that supports the change.'),
         user_supplied: z.boolean().optional().describe('True when the user gave you this information (no source).'),
@@ -67,6 +68,7 @@ export function registerPersonEditTools(server: McpServer) {
         surname: input.surname?.trim(),
         sex: input.sex,
         isLiving: input.is_living,
+        unconfirmed: input.unconfirmed,
         notes: input.notes === undefined ? undefined : input.notes.trim() === '' ? null : input.notes.trim(),
         birthDate: input.birth_date,
         birthPlace: input.birth_place,
@@ -93,7 +95,7 @@ export function registerPersonEditTools(server: McpServer) {
         const current = !cur ? {} : living
           ? { version: cur.version }
           : {
-              version: cur.version, givenName: cur.givenName, surname: cur.surname, sex: cur.sex, isLiving: cur.isLiving, notes: cur.notes,
+              version: cur.version, givenName: cur.givenName, surname: cur.surname, sex: cur.sex, isLiving: cur.isLiving, unconfirmed: cur.unconfirmed, notes: cur.notes,
               birthDate: cur.birthDate, birthPlace: cur.birthPlace, deathDate: cur.deathDate, deathPlace: cur.deathPlace,
             };
         return new McpToolError(`Version ${input.version} is stale: the person was changed since you read it. Current: ${JSON.stringify(current)}. Read get_person again and resend with the current version.`);

@@ -40,7 +40,7 @@ export function registerPhotoTools(server: McpServer) {
     {
       title: 'Add a photo to a person',
       description:
-        'Attach one photo to a person in the tree. Ancstra keeps its own copy, so image_url must be the address of the picture itself (JPEG, PNG, WebP or TIFF), not of the page it is on. Only a photo of this very person: its page must identify them by more than the name (dates, place, relatives). Never a namesake, a generated picture or a stand-in. The first photo becomes the main one; the same picture is not added twice. A living person only when the user named them (user_named_person: true). Returns a batchId for undo_batch. Needs the tree:edit scope and an editor, admin or owner role.',
+        'Attach one photo to a person in the tree. Ancstra keeps its own copy, so image_url must be the address of the picture itself (JPEG, PNG, WebP or TIFF), not of the page it is on. Only a photo of this very person: its page must identify them by more than the name (dates, place, relatives). Never a namesake, a generated picture or a stand-in. The first photo becomes the main one; the same picture is not added twice. A living person only when the user named them (user_named_person: true). Returns a batchId for undo_batch. Needs the tree:edit scope and an editor role.',
       inputSchema: z.object({
         family: familyArg,
         person_id: z.string().min(1),

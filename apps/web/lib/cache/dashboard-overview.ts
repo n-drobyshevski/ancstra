@@ -15,7 +15,7 @@ import {
  * Data for the dashboard's tree overview, read from person_summary (one
  * indexed table kept current by refreshSummary on every mutation) instead of
  * re-deriving from events/names. Soft-deleted people are excluded by joining
- * persons.
+ * persons, and so are unconfirmed ones: the overview is about the family itself.
  */
 
 export interface TreeOverview {
@@ -54,7 +54,7 @@ export async function getCachedTreeOverview(dbFilename: string): Promise<TreeOve
   cacheTag('dashboard-overview', 'persons', 'tree-data');
 
   const db = await getFamilyDb(dbFilename);
-  const live = sql`person_summary ps JOIN persons p ON p.id = ps.person_id AND p.deleted_at IS NULL`;
+  const live = sql`person_summary ps JOIN persons p ON p.id = ps.person_id AND p.deleted_at IS NULL AND p.unconfirmed = 0`;
 
   const [totals, surnames, surnameCount, places, placeCount, depth] = await Promise.all([
     db.all<{
@@ -94,7 +94,11 @@ export async function getCachedTreeOverview(dbFilename: string): Promise<TreeOve
       SELECT COUNT(DISTINCT ps.birth_place) AS n FROM ${live}
       WHERE ps.birth_place IS NOT NULL AND ps.birth_place != ''
     `),
-    db.all<{ d: number | null }>(sql`SELECT MAX(depth) AS d FROM ancestor_paths`),
+    db.all<{ d: number | null }>(sql`
+      SELECT MAX(a.depth) AS d FROM ancestor_paths a
+      JOIN persons p1 ON p1.id = a.ancestor_id AND p1.unconfirmed = 0
+      JOIN persons p2 ON p2.id = a.descendant_id AND p2.unconfirmed = 0
+    `),
   ]);
 
   const t = totals[0];
@@ -140,14 +144,14 @@ export async function getCachedFrontier(
       SELECT ps.person_id AS id, ps.given_name, ps.surname, ps.sex, ps.is_living,
              ps.birth_date, ps.death_date, ps.parent_count
       FROM person_summary ps
-      JOIN persons p ON p.id = ps.person_id AND p.deleted_at IS NULL
+      JOIN persons p ON p.id = ps.person_id AND p.deleted_at IS NULL AND p.unconfirmed = 0
       WHERE ps.parent_count < 2
       ORDER BY (ps.birth_date_sort IS NULL), ps.birth_date_sort ASC, ps.surname, ps.given_name
       LIMIT ${limit}
     `),
     db.all<{ n: number }>(sql`
       SELECT COUNT(*) AS n FROM person_summary ps
-      JOIN persons p ON p.id = ps.person_id AND p.deleted_at IS NULL
+      JOIN persons p ON p.id = ps.person_id AND p.deleted_at IS NULL AND p.unconfirmed = 0
       WHERE ps.parent_count < 2
     `),
   ]);
@@ -194,7 +198,7 @@ export async function getCachedUpcomingAnniversaries(
            e.event_type, e.date_original, e.date_sort
     FROM events e
     JOIN person_summary ps ON ps.person_id = e.person_id
-    JOIN persons p ON p.id = e.person_id AND p.deleted_at IS NULL
+    JOIN persons p ON p.id = e.person_id AND p.deleted_at IS NULL AND p.unconfirmed = 0
     WHERE e.event_type IN ('birth', 'death')
       AND e.date_sort IS NOT NULL
       AND COALESCE(e.date_modifier, 'exact') = 'exact'
@@ -227,7 +231,8 @@ export async function getCachedLifeChart(
   cacheLife('dashboard');
   cacheTag('dashboard-overview', 'persons', 'tree-data');
 
-  const data = await getCachedTreeData(dbFilename);
+  const all = await getCachedTreeData(dbFilename);
+  const data = { ...all, persons: all.persons.filter((p) => !p.unconfirmed) };
   let from = Infinity;
   let to = -Infinity;
   for (const p of data.persons) {
@@ -256,7 +261,7 @@ export async function getCachedBirthDatePrecision(
   const db = await getFamilyDb(dbFilename);
   const rows = await db.all<{ birth_date: string }>(sql`
     SELECT ps.birth_date FROM person_summary ps
-    JOIN persons p ON p.id = ps.person_id AND p.deleted_at IS NULL
+    JOIN persons p ON p.id = ps.person_id AND p.deleted_at IS NULL AND p.unconfirmed = 0
     WHERE ps.birth_date IS NOT NULL AND ps.birth_date != ''
   `);
   let totalBirths = 0;

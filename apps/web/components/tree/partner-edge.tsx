@@ -9,6 +9,8 @@ type PartnerEdgeType = Edge<{
   relationshipType?: RelationshipType;
   validationStatus?: 'confirmed' | 'proposed' | 'disputed';
   pending?: boolean;
+  /** See `useFanHub`. */
+  flat?: boolean;
 }, 'partner'>;
 
 const STROKE = 'var(--tree-edge, var(--color-muted-foreground))';
@@ -46,7 +48,7 @@ function PartnerEdgeComponent({
   let { sourceX, sourceY, targetX, targetY } = props;
   // In the fan, partners side by side on a ring are not level, so the line
   // joins the two cards' centres; the cards cover all but the gap.
-  const fan = useFanHub();
+  const fan = useFanHub(data?.flat);
   const a = centre(useInternalNode(source));
   const b = centre(useInternalNode(target));
   if (fan && a && b) {

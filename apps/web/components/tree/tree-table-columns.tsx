@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/tooltip';
 import { yearLabel } from '@/lib/tree/lifespan';
 import { sexTokens, getInitials } from './detail-sections';
+import { UnconfirmedBadge } from './unconfirmed-badge';
 
 /** Row shape passed to TanStack — PersonListItem + precomputed childCount. */
 export interface TreePersonRow extends PersonListItem {
@@ -144,6 +145,7 @@ export function useTreeTableColumns(): ColumnDef<TreePersonRow>[] {
               <span className="font-medium truncate">
                 {p.givenName} {p.surname}
               </span>
+              {p.unconfirmed && <UnconfirmedBadge />}
             </div>
           );
         },
