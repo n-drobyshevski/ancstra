@@ -29,6 +29,7 @@ Only connector tools that call `openFamily(..., 'tree:edit')` can use it:
 - edit a person (`update_person`);
 - merge two people (`merge_people`);
 - add a photo to a person from an image link (`add_photo`);
+- arrange, reorder, move and colour the cards on the canvas (`update_tree_layout`);
 - undo a change batch made by the same connector (`undo_batch`).
 
 Registering these tools is done in later changes; this ADR only introduces the
@@ -164,6 +165,21 @@ One `photo_add` batch records the photo. `undo_batch` (also needs
 `media:delete`) deletes it, and refuses when it was captioned, chosen as the
 main photo or moved to another person since. The undo batch keeps the `media`
 row but not the image; the link is in the summary of the undone batch.
+
+### Arranging and colouring the tree
+
+`update_tree_layout` changes the layout the whole family sees. It names people,
+not pixels, where it can: auto layout in rows or as a fan, a left-to-right
+order (with whole branches if wanted), a move to a place or by a distance, and
+a colour from the palette of the tree groups. `get_tree_layout` reads the same
+places the canvas shows, including people the layout does not know yet.
+
+There is no preview: people and relationships stay as they are, and one
+`layout` batch per call takes everything back. The batch keeps the old and new
+value of each card it changed. `undo_batch` restores the cards that still have
+the new value and leaves those someone moved or recoloured since, so it never
+refuses because people kept working. It asks for `person:edit`, as moving cards
+in the app does; every other kind of batch still needs an owner or admin.
 
 ### Import limits
 

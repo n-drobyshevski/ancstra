@@ -557,7 +557,9 @@
       "copyFailed": "Could not copy to clipboard"
     },
     "setHomePerson": "Set as home person",
-    "clearHomePerson": "Clear home person"
+    "clearHomePerson": "Clear home person",
+    "cardColor": "Card color",
+    "noCardColor": "No color"
   },
   "generations": {
     "parents": "Parents",
@@ -624,6 +626,7 @@
     "followEnded": "{name} left this view."
   },
   "layout": {
+    "colorFailed": "Could not save the card color",
     "movesFailed": "Couldn’t save the moved cards. Move a card to try again.",
     "deletedElsewhere": "Someone deleted this layout. New moves are no longer saved."
   },

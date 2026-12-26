@@ -116,23 +116,28 @@ describe('layoutUpdate', () => {
       .toMatchObject({ fan, nodeStyle: 'compact' });
     expect(layoutUpdate({ nodes: [], before: { ...before, fan }, now, saves: false, unsaved: none }).fan).toBeNull();
   });
+
+  it('always says which cards have a colour, so one that was taken off goes too', () => {
+    expect(layoutUpdate({ nodes: [], before, now: { ...now, colors: { a: 'moss' } }, saves: false, unsaved: none }).colors).toEqual({ a: 'moss' });
+    expect(layoutUpdate({ nodes: [], before: { ...before, colors: { a: 'moss' } }, now, saves: true, unsaved: none }).colors).toEqual({});
+  });
 });
 
 describe('useLiveLayout', () => {
   const stored = (positions: object) => new Response(JSON.stringify({ layoutData: JSON.stringify({ positions }) }));
-  function setup({ fetch, version = () => 0, settled = () => Promise.resolve() }: {
-    fetch: () => Promise<Response>; version?: () => number; settled?: () => Promise<void>;
+  function setup({ fetch, version = () => 0, settled = () => Promise.resolve(), enabled: arranges = true }: {
+    fetch: () => Promise<Response>; version?: () => number; settled?: () => Promise<void>; enabled?: boolean;
   }) {
     const fetchMock = vi.fn(fetch);
     vi.stubGlobal('fetch', fetchMock);
     const onUpdate = vi.fn();
     const onDeleted = vi.fn();
-    const saver = { version, settled, unsaved: () => new Set<string>(), move: vi.fn(), fill: vi.fn(), save: vi.fn(), flush: vi.fn() };
+    const saver = { version, settled, unsaved: () => new Set<string>(), move: vi.fn(), fill: vi.fn(), save: vi.fn(), saveColors: vi.fn(), flush: vi.fn() };
     const held = new HeldCards();
     const nodes = [person('a', 0)];
     const getNodes = () => nodes;
     const hook = renderHook(() => useLiveLayout({
-      layoutId: 'l1', initial: JSON.stringify({ positions: { a: { x: 0, y: 0 } } }), enabled: true, saves: true, saver, held, getNodes, onUpdate, onDeleted,
+      layoutId: 'l1', initial: JSON.stringify({ positions: { a: { x: 0, y: 0 } } }), enabled: arranges, saves: arranges, saver, held, getNodes, onUpdate, onDeleted,
     }), { wrapper });
     return { ...hook, fetchMock, onUpdate, onDeleted, nodes, held };
   }
@@ -147,6 +152,15 @@ describe('useLiveLayout', () => {
     live().say({ kind: 'layout', id: 'l1' });
     await settle();
     expect(Object.fromEntries(t.onUpdate.mock.calls[0][0].positions)).toEqual({ a: { x: 9, y: 0 } });
+  });
+
+  it('gives a phone the colours only', async () => {
+    const layoutData = JSON.stringify({ positions: { a: { x: 9, y: 0 } }, fan: { cx: 1, cy: 1 }, nodeStyle: 'wide', colors: { a: 'rose' } });
+    const t = setup({ enabled: false, fetch: async () => new Response(JSON.stringify({ layoutData })) });
+    live().say({ kind: 'layout', id: 'l1' });
+    await settle();
+    expect(t.onUpdate.mock.calls).toEqual([[{ positions: new Map(), colors: { a: 'rose' } }]]);
+    expect(t.result.current.settledPositions([]).size).toBe(0);
   });
 
   it('a new card gets its saved place even when that arrives before the card is on the canvas', async () => {

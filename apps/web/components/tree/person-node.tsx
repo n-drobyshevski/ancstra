@@ -66,6 +66,9 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
       ? { borderColor: data.coloringTone.border }
       : { backgroundColor: data.coloringTone.bg }
     : undefined;
+  // Muted text, and the green of "living", are too faint on a filled card.
+  const filled = !!data.coloringTone && data.coloringStyle !== 'border';
+  const quiet = filled ? 'text-foreground/80' : 'text-muted-foreground';
   // Surname-match accent ring, stacked into box-shadow so it composes with
   // both the border tone and the selection ring.
   const tonedCardStyle: CSSProperties | undefined =
@@ -126,7 +129,7 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
   const longName = fullName.length > (hasPhoto ? 18 : 24);
 
   const livingMark = showLivingIndicator && isLiving ? (
-    <span className="ml-1 text-completion-high">{tNode('livingShort')}</span>
+    <span className={cn('ml-1', !filled && 'text-completion-high')}>{tNode('livingShort')}</span>
   ) : null;
 
   const lifespan = (() => {
@@ -209,7 +212,8 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
         <span
           aria-label={sourcesLabel}
           className={cn(
-            'absolute top-1.5 inline-flex items-center gap-0.5 text-muted-foreground',
+            'absolute top-1.5 inline-flex items-center gap-0.5',
+            quiet,
             hasPhoto ? 'right-[62px]' : 'right-1.5',
           )}
         >
@@ -270,7 +274,7 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
             </div>
             <div className="w-full truncate text-[11px] leading-tight text-foreground/80">{surnameEl}</div>
             {showDates && (
-              <div className="mt-0.5 text-[10px] tabular-nums leading-tight text-muted-foreground" title={datesTitle}>
+              <div className={cn('mt-0.5 text-[10px] tabular-nums leading-tight', quiet)} title={datesTitle}>
                 {/* An open range already says "living"; the word doesn't fit. */}
                 {life.kind === 'living' ? <>{life.birth}{' –'}</> : lifespan}
               </div>
@@ -309,12 +313,12 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
               {surnameEl}
             </div>
             {showDates && (
-              <div className="text-[11px] tabular-nums leading-tight text-muted-foreground" title={datesTitle}>
+              <div className={cn('text-[11px] tabular-nums leading-tight', quiet)} title={datesTitle}>
                 {lifespan}
               </div>
             )}
             {!longName && data.birthPlace && (
-              <div className="truncate text-[11px] leading-tight text-muted-foreground/80" title={data.birthPlace}>
+              <div className={cn('truncate text-[11px] leading-tight', filled ? quiet : 'text-muted-foreground/80')} title={data.birthPlace}>
                 {data.birthPlace}
               </div>
             )}

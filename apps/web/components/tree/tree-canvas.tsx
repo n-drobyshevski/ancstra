@@ -76,6 +76,7 @@ import {
   validateConnection,
   parseLayoutData,
   serializeLayoutData,
+  type CardColors,
   type NodeStyle,
   applyFilters,
   applyEdgeFilters,
@@ -119,6 +120,8 @@ import type { ProposedRelationshipForCanvas } from '@/lib/queries';
 import { useTreeViewPrefs } from '@/lib/tree/use-tree-view-prefs';
 import { useTreeExport } from '@/lib/tree/use-tree-export';
 import { computeColoringMap, SURNAME_TONE } from '@/lib/tree/coloring';
+import type { TreeGroupColor } from '@ancstra/db/vocab';
+import { cardTone } from './groups/group-colors';
 import { computeSurnameHighlightSet } from '@/lib/tree/surname-highlight';
 import type { SurnameHighlightStyle } from '@/lib/tree/view-prefs-storage';
 import { useTreeNavigation } from '@/lib/tree/use-tree-navigation';
@@ -306,6 +309,10 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     !isMobile && defaultLayout ? (parseLayoutData(defaultLayout.layoutData).fan ?? null) : null,
   );
   const getFanHub = useLatest(fanHub);
+  // Colours people gave to cards. Part of the layout, so everyone sees them, also on phones.
+  const [cardColors, setCardColors] = useState<CardColors>(() =>
+    (defaultLayout && parseLayoutData(defaultLayout.layoutData).colors) || {},
+  );
 
   // Active research thread overlay: when a thread is set, persons it has
   // touched get a `threadOverlay: 'highlighted'`, others get `'dimmed'`.
@@ -376,7 +383,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   // Until the session has loaded the role is unknown: try, so an early drag
   // isn't lost. The server decides either way.
   const role = useEffectiveRole();
-  const canSaveLayout = !isMobile && (role === null || hasPermission(role, 'person:edit'));
+  const canEditTree = role === null || hasPermission(role, 'person:edit');
+  const canSaveLayout = !isMobile && canEditTree;
   const tLayout = useTranslations('tree.layout');
   const layoutSaver = useLayoutSaver({
     layoutId: activeLayoutId,
@@ -420,6 +428,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       setNodeStyle(style);
       setNodes((nds) => nds.map((n) => (n.type === 'person' ? { ...n, data: { ...n.data, nodeStyle: style } } : n)));
     }
+    if (update.colors) setCardColors(update.colors);
     if (update.positions.size > 0) moveNodesTo(update.positions, () => {});
   }, [getFanHub, nodeStyle, setNodes, moveNodesTo]);
   const liveLayout = useLiveLayout({
@@ -713,7 +722,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         const res = await fetch('/api/layouts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
-          body: JSON.stringify({ name: 'Default', layoutData: serializeLayoutData(positions, fan, style), isDefault: true }),
+          body: JSON.stringify({ name: 'Default', layoutData: serializeLayoutData(positions, fan, style, cardColors), isDefault: true }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const layout = (await res.json()) as { id: string };
@@ -724,7 +733,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         toast.error(tAutoLayout('saveFailed'));
       }
     },
-    [canSaveLayout, getActiveLayoutId, layoutSaver, refreshLayouts, tAutoLayout],
+    [canSaveLayout, getActiveLayoutId, layoutSaver, refreshLayouts, tAutoLayout, cardColors],
   );
 
   // Rows (the family layout) or the same rows bent into a fan. Both glide
@@ -827,8 +836,9 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         .then((r) => r.json())
         .then((layout) => {
           const saved = parseLayoutData(layout.layoutData);
-          const { positions, fan, nodeStyle: savedStyle } = saved;
+          const { positions, fan, nodeStyle: savedStyle, colors } = saved;
           liveLayout.opened(saved);
+          setCardColors(colors ?? {});
           // Loading a saved layout moves the cards and sets their size, which
           // the positions are spaced for. Filters and drafts stay as they
           // are. People the layout doesn't know go beside their relatives by
@@ -911,7 +921,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     fetch('/api/layouts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
-      body: JSON.stringify({ name, layoutData: serializeLayoutData(extractPositions(people), getFanHub(), nodeStyle) }),
+      body: JSON.stringify({ name, layoutData: serializeLayoutData(extractPositions(people), getFanHub(), nodeStyle, cardColors) }),
     })
       .then((r) => r.json())
       .then((layout) => {
@@ -920,7 +930,31 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         refreshLayouts();
         toast.success(`Layout "${name}" saved`);
       });
-  }, [getNodes, refreshLayouts, getFanHub, nodeStyle]);
+  }, [getNodes, refreshLayouts, getFanHub, nodeStyle, cardColors]);
+
+  // Gives cards a colour, or takes it off, for everyone on this layout.
+  const handleSetCardColor = useCallback((personIds: string[], color: TreeGroupColor | null) => {
+    const layoutId = getActiveLayoutId();
+    if (!layoutId) return;
+    const paint = (colors: CardColors, ids: string[], as: (id: string) => TreeGroupColor | null | undefined) => {
+      const next = { ...colors };
+      for (const id of ids) {
+        const c = as(id);
+        if (c) next[id] = c;
+        else delete next[id];
+      }
+      return next;
+    };
+    setCardColors((colors) => paint(colors, personIds, () => color));
+    void layoutSaver.saveColors(layoutId, Object.fromEntries(personIds.map((id) => [id, color]))).then((ok) => {
+      if (ok) return;
+      toast.error(tLayout('colorFailed'), { id: 'tree-card-color' });
+      // Show what is saved again, except where something newer has come in.
+      if (getActiveLayoutId() === layoutId) {
+        setCardColors((colors) => paint(colors, personIds.filter((id) => (colors[id] ?? null) === color), (id) => cardColors[id]));
+      }
+    });
+  }, [cardColors, getActiveLayoutId, layoutSaver, tLayout]);
 
   const handleUpdateLayout = useCallback(() => {
     if (!activeLayoutId) {
@@ -1440,7 +1474,9 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       // When the feature is off, surnameHighlight stays undefined and the
       // node renders normally.
       let surnameHighlight: 'match' | 'nonmatch' | 'fadeNonmatch' | undefined;
-      let coloringTone = coloringMap.get(n.id);
+      // A colour someone gave this card beats the automatic colouring.
+      const cardColor = cardColors[n.id];
+      let coloringTone = cardColor ? cardTone(cardColor) : coloringMap.get(n.id);
       if (isSurnameHighlightActive) {
         const isMatch = surnameHighlightSet.has(n.id);
         if (highlightStyle === 'fadeOut') {
@@ -1503,6 +1539,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       nodes,
       personGeometry,
       coloringMap,
+      cardColors,
       prefs.coloringStyle,
       topologyVisibleIds,
       surnameHighlightSet,
@@ -2288,6 +2325,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
             },
             onNew: (personIds) => groupsUi.openNew(personIds),
           } : undefined}
+          colorMenu={canEditTree && activeLayoutId ? { colors: cardColors, onSet: handleSetCardColor } : undefined}
           persons={treeData.persons}
           onClose={() => setContextMenu(null)}
           onAddRelation={(kind, relation, target, familyId) => {

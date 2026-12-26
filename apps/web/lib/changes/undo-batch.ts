@@ -120,6 +120,8 @@ export interface UndoSuccess {
   undoBatchId: string;
   removed: { persons: number; families: number; childLinks: number };
   restored: number;
+  /** Set when the batch changed a layout. Cards someone changed since were left alone. */
+  layout?: { id: string; name: string; keptAsChangedSince: number };
 }
 export interface UndoBlocked {
   undone: false;
@@ -249,6 +251,7 @@ export async function undoBatch(db: FamilyDatabase, batchId: string, actor: Undo
   if (kind === 'person_update') return (await import('./undo-person-update')).undoPersonUpdate(db, batchId, actor);
   if (kind === 'photo_add') return (await import('./undo-photo-add')).undoPhotoAdd(db, batchId, actor);
   if (kind === 'merge') return (await import('./undo-merge')).undoMerge(db, batchId, actor);
+  if (kind === 'layout') return (await import('./undo-layout')).undoLayout(db, batchId, actor);
   let unlinked: UnlinkedRelatives | null = null;
   let removedPersonIds: string[] = [];
   let relinked: Pick<UnlinkedRelatives, 'childIds' | 'personIds'> = { childIds: [], personIds: [] };

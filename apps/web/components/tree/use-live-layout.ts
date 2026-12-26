@@ -8,7 +8,7 @@ import { wasCreatedHere } from '@/lib/live/tab';
 import { useLiveChanges, useLiveEnabled } from './live-updates';
 import { useLatest } from './use-node-tween';
 import type { LayoutSaver } from './use-layout-saver';
-import { parseLayoutData, type LayoutDataV2 } from './tree-utils';
+import { parseLayoutData, type CardColors, type LayoutDataV2 } from './tree-utils';
 
 const same = (a: Point | undefined, b: Point | undefined) => a?.x === b?.x && a?.y === b?.y;
 
@@ -19,6 +19,8 @@ export interface LayoutUpdate {
   /** Present when the fan changed; null when the layout is rows again. */
   fan?: LayoutDataV2['fan'] | null;
   nodeStyle?: LayoutDataV2['nodeStyle'];
+  /** All card colours. Nobody has colours of their own, so these replace what is shown. */
+  colors?: CardColors;
 }
 
 /**
@@ -47,6 +49,7 @@ export function layoutUpdate({ nodes, before, now, saves, unsaved }: {
     positions,
     ...(saves || fanChanged ? { fan: now.fan ?? null } : {}),
     ...(now.nodeStyle && (saves || now.nodeStyle !== before.nodeStyle) ? { nodeStyle: now.nodeStyle } : {}),
+    colors: now.colors ?? {},
   };
 }
 
@@ -58,7 +61,7 @@ export function useLiveLayout({ layoutId, initial, enabled, saves, saver, held, 
   layoutId: string | null;
   /** The layout as the page loaded it, as stored. */
   initial: string | null;
-  /** False on phones, which lay the tree out themselves. */
+  /** False on phones, which lay the tree out themselves and take only the colours. */
   enabled: boolean;
   /** Whether this user's moves are saved. */
   saves: boolean;
@@ -94,8 +97,8 @@ export function useLiveLayout({ layoutId, initial, enabled, saves, saver, held, 
         again.current = false;
         // Own moves go first; what comes back then includes them.
         await saver.settled();
-        const { layoutId: id, enabled: on } = getOptions();
-        if (!id || !on) continue;
+        const { layoutId: id } = getOptions();
+        if (!id) continue;
         const version = saver.version();
         const res = await fetch(`/api/layouts/${id}`, { cache: 'no-store' });
         const row = res.ok ? ((await res.json()) as { layoutData: string }) : null;
@@ -107,6 +110,10 @@ export function useLiveLayout({ layoutId, initial, enabled, saves, saver, held, 
         if (res.status === 404) options.onDeleted();
         if (!row) continue;
         const now = parseLayoutData(row.layoutData);
+        if (!options.enabled) {
+          options.onUpdate({ positions: new Map(), colors: now.colors ?? {} });
+          continue;
+        }
         const before = known.current ?? now;
         known.current = now;
         held.saved(before.positions, now.positions);
