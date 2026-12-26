@@ -490,6 +490,7 @@
     "cancelAriaLabel": "Cancel",
     "familyPromoted": "Family unit promoted",
     "personCreated": "Person created",
+    "personMerged": "Merged into the person",
     "promotionFailed": "Promotion failed"
   },
   "node": {

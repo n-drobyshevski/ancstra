@@ -35,7 +35,6 @@ export function DraftFactsheetNode({ data }: { data: DraftFactsheetNodeData }) {
   const { detail, isLoading } = useFactsheetDetail(factsheetId);
   const { matches, isLoading: dupsLoading } = useFactsheetDuplicates(factsheetId, true);
   const [promoting, setPromoting] = useState(false);
-  const [selectedMatch, setSelectedMatch] = useState<DuplicateMatch | null>(null);
 
   // Escape key cancels
   useEffect(() => {
@@ -46,24 +45,22 @@ export function DraftFactsheetNode({ data }: { data: DraftFactsheetNodeData }) {
     return () => document.removeEventListener('keydown', handler);
   }, [onCancel]);
 
-  const handlePromote = useCallback(async (mode: 'create' | 'merge') => {
+  const handlePromote = useCallback(async (mergeInto?: DuplicateMatch) => {
     setPromoting(true);
     try {
-      const hasLinks = (detail?.links.length ?? 0) > 0;
-      await promoteFactsheet(
-        factsheetId,
-        mode,
-        mode === 'merge' ? selectedMatch?.personId : undefined,
-        hasLinks,
-      );
-      toast.success(hasLinks ? t('familyPromoted') : t('personCreated'));
+      const reason = 'Promoted from the tree';
+      const withFamily = !mergeInto && (detail?.links.length ?? 0) > 0;
+      await promoteFactsheet(factsheetId, mergeInto
+        ? { mode: 'merge', mergeTargetPersonId: mergeInto.personId, reason }
+        : { mode: 'create', cluster: withFamily, reason });
+      toast.success(mergeInto ? t('personMerged') : withFamily ? t('familyPromoted') : t('personCreated'));
       onPromoted();
     } catch (err: unknown) {
       toast.error(err instanceof Error ? err.message : t('promotionFailed'));
     } finally {
       setPromoting(false);
     }
-  }, [factsheetId, detail, selectedMatch, onPromoted, t]);
+  }, [factsheetId, detail, onPromoted, t]);
 
   if (isLoading || !detail) {
     return (
@@ -151,7 +148,7 @@ export function DraftFactsheetNode({ data }: { data: DraftFactsheetNodeData }) {
               size="sm"
               className="h-6 text-[10px] w-full"
               disabled={promoting}
-              onClick={() => { setSelectedMatch(topMatch); handlePromote('merge'); }}
+              onClick={() => handlePromote(topMatch)}
             >
               {t('mergeIntoThis')}
             </Button>
@@ -164,7 +161,7 @@ export function DraftFactsheetNode({ data }: { data: DraftFactsheetNodeData }) {
             size="sm"
             className="flex-1 h-8 text-xs bg-green-600 hover:bg-green-700 text-white"
             disabled={promoting}
-            onClick={() => handlePromote('create')}
+            onClick={() => handlePromote()}
           >
             {promoting ? (
               <><Loader2 className="mr-1 size-3 animate-spin" />{t('promoting')}</>

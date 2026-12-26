@@ -1,8 +1,10 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { createTestCentralDb, type TestCentralDb } from '@ancstra/db/test-fixtures';
-import { promoteFactsheetCluster } from '../../factsheets/promote';
+import { rebuildAllSummaries, rebuildClosureTable } from '@ancstra/db';
+import { promoteFactsheetCluster, promoteSingleFactsheet } from '../../factsheets/promote';
 import { ClusterFamilyError } from '../../factsheets/cluster-families';
 import { getClusterMembership } from '../../factsheets/cluster';
+import { unmergeFactsheetCluster } from '../../factsheets/unmerge-cluster';
 import { DERIVED_TABLES_DDL } from './derived-tables';
 
 /**
@@ -570,6 +572,127 @@ describe('promoteFactsheetCluster families', () => {
     const c = rawClient(db);
     expect((c.prepare('SELECT COUNT(*) AS n FROM persons').get() as { n: number }).n).toBe(0);
     expect((c.prepare(`SELECT COUNT(*) AS n FROM factsheets WHERE status = 'ready'`).get() as { n: number }).n).toBe(4);
+  });
+
+  /** Counts and paths must match what a full rebuild would give. */
+  async function expectDerivedTablesRight() {
+    const c = rawClient(db);
+    const read = () => ({
+      summary: c.prepare('SELECT person_id, spouse_count, child_count, parent_count FROM person_summary ORDER BY person_id').all(),
+      paths: c.prepare('SELECT ancestor_id, descendant_id, depth FROM ancestor_paths WHERE depth > 0 ORDER BY 1, 2').all(),
+    });
+    const found = read();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await rebuildClosureTable(db as any);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await rebuildAllSummaries(db as any);
+    expect(found).toEqual(read());
+  }
+  const people = () => (rawClient(db).prepare('SELECT COUNT(*) AS n FROM persons').get() as { n: number }).n;
+  const link = (id: string, from: string, type: string, to: string) => rawClient(db)
+    .prepare(`INSERT INTO factsheet_links (id, from_factsheet_id, to_factsheet_id, relationship_type, created_at) VALUES (?, ?, ?, ?, '2026-05-26T09:00:00.000Z')`)
+    .run(id, from, to, type);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const solo = (id: string) => promoteSingleFactsheet(db as any, { factsheetId: id, mode: 'create', userId: 'user-1', skipValidation: true });
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const unmerge = (id: string) => unmergeFactsheetCluster(db as any, { factsheetId: id, reason: 'wrong', actorId: 'user-1' });
+
+  it('does not add anyone twice when the group is promoted again', async () => {
+    seed(['dad', 'mum', 'kid'], [['dad', 'spouse', 'mum'], ['dad', 'parent_child', 'kid'], ['mum', 'parent_child', 'kid']]);
+    await promote('dad');
+    expect(await promote('kid')).toMatchObject({ personsCreated: 0, familiesCreated: 0, childLinksCreated: 0 });
+    expect(people()).toBe(3);
+    expect(tree()).toEqual(['dad+mum: kid']);
+  });
+
+  it('links new relatives to someone already in the tree, and undoing them leaves that person', async () => {
+    seed(['kid', 'dad', 'mum', 'wife', 'baby'], []);
+    await solo('kid');
+    link('n1', 'dad', 'parent_child', 'kid');
+    link('n2', 'mum', 'parent_child', 'kid');
+    link('n3', 'kid', 'spouse', 'wife');
+    link('n4', 'kid', 'parent_child', 'baby');
+    expect(await promote('mum')).toMatchObject({ personsCreated: 4, familiesCreated: 2, childLinksCreated: 2 });
+    expect(people()).toBe(5);
+    expect(tree()).toEqual(['dad+mum: kid', 'kid+wife: baby']);
+    await expectDerivedTablesRight();
+
+    await unmerge('mum');
+    expect(people()).toBe(1);
+    expect(rawClient(db).prepare('SELECT COUNT(*) AS n FROM families').get()).toEqual({ n: 0 });
+    await expectDerivedTablesRight();
+  });
+
+  it('adds a second parent found later, and undoing that keeps the first one', async () => {
+    seed(['dad', 'kid', 'mum', 'gran'], [['dad', 'parent_child', 'kid']]);
+    await promote('dad');
+    const family = rawClient(db).prepare('SELECT id FROM families').get();
+    link('n1', 'mum', 'parent_child', 'kid');
+    link('n2', 'gran', 'parent_child', 'mum');
+    expect(await promote('mum')).toMatchObject({ personsCreated: 2, familiesCreated: 1 });
+    expect(tree()).toEqual(['-+gran: mum', 'dad+mum: kid']);
+    // The family that was there is completed, not replaced.
+    expect(rawClient(db).prepare('SELECT id FROM families WHERE partner2_id IS NOT NULL').get()).toEqual(family);
+    await expectDerivedTablesRight();
+
+    await unmerge('mum');
+    expect(rawClient(db).prepare(`SELECT id FROM families`).all()).toEqual([family]);
+    expect(tree()).toEqual(['-+dad: kid']);
+    await expectDerivedTablesRight();
+  });
+
+  it('gives the new parent only to the child linked to them', async () => {
+    seed(['dad', 'a', 'b', 'mum'], [['dad', 'parent_child', 'a'], ['dad', 'parent_child', 'b']]);
+    await promote('dad');
+    link('n1', 'mum', 'parent_child', 'a');
+    await promote('mum');
+    expect(tree()).toEqual(['-+dad: b', 'dad+mum: a']);
+    await expectDerivedTablesRight();
+  });
+
+  it('closes a one-parent family when its only child moves to the couple', async () => {
+    seed(['dad', 'mum', 'a', 'b', 'c'], [['dad', 'spouse', 'mum'], ['dad', 'parent_child', 'a'], ['mum', 'parent_child', 'a']]);
+    await promote('dad');
+    const c = rawClient(db);
+    await solo('b');
+    const id = (sheet: string) => (c.prepare('SELECT promoted_person_id AS p FROM factsheets WHERE id = ?').get(sheet) as { p: string }).p;
+    c.prepare(`INSERT INTO families (id, partner1_id, created_at, updated_at) VALUES ('alone', ?, 'x', 'x')`).run(id('dad'));
+    c.prepare(`INSERT INTO children (id, family_id, person_id, validation_status, created_at) VALUES ('k', 'alone', ?, 'proposed', 'x')`).run(id('b'));
+    link('n1', 'mum', 'parent_child', 'b');
+    link('n2', 'b', 'parent_child', 'c');
+    await promote('c');
+    expect(c.prepare(`SELECT deleted_at IS NOT NULL AS gone FROM families WHERE id = 'alone'`).get()).toEqual({ gone: 1 });
+    // The child link moved with its review status.
+    expect(c.prepare(`SELECT validation_status AS v, family_id = 'alone' AS stayed FROM children WHERE id = 'k'`).get()).toEqual({ v: 'proposed', stayed: 0 });
+    expect(tree()).toEqual(['-+b: c', '-+dad: ', 'dad+mum: a, b']);
+  });
+
+  it('refuses a third parent for someone in the tree and writes nothing', async () => {
+    seed(['dad', 'anna', 'kid', 'berta'], [['dad', 'parent_child', 'kid'], ['anna', 'parent_child', 'kid']]);
+    await promote('dad');
+    link('n1', 'berta', 'parent_child', 'kid');
+    await expect(promote('berta')).rejects.toThrow('"kid" already has two parents in the tree, and the links add "berta".');
+    expect(people()).toBe(3);
+  });
+
+  it('refuses a parent who is a descendant in the tree', async () => {
+    seed(['gran', 'mum', 'kid', 'new'], [['gran', 'parent_child', 'mum'], ['mum', 'parent_child', 'kid']]);
+    await promote('gran');
+    link('n1', 'kid', 'parent_child', 'new');
+    link('n2', 'new', 'parent_child', 'gran');
+    await expect(promote('new')).rejects.toThrow('form a circle');
+    expect(people()).toBe(3);
+  });
+
+  it('leaves out dismissed factsheets and people deleted from the tree', async () => {
+    seed(['dad', 'mum', 'kid', 'gone'], [['dad', 'parent_child', 'kid'], ['mum', 'parent_child', 'kid'], ['kid', 'spouse', 'gone']]);
+    const c = rawClient(db);
+    c.prepare(`UPDATE factsheets SET status = 'dismissed' WHERE id = 'mum'`).run();
+    await solo('gone');
+    c.prepare(`UPDATE persons SET deleted_at = 'x'`).run();
+    expect(await promote('kid')).toMatchObject({ personsCreated: 2, familiesCreated: 1 });
+    expect(tree()).toEqual(['-+dad: kid']);
+    expect(c.prepare(`SELECT status FROM factsheets WHERE id = 'mum'`).get()).toEqual({ status: 'dismissed' });
   });
 
   it('fills the summaries and ancestor paths of everyone it adds', async () => {

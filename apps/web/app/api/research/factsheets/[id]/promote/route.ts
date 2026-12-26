@@ -39,9 +39,10 @@ export async function POST(
     const threadId = await getActiveThreadIdFromCookies(ctx.familyId);
 
     // -----------------------------------------------------------------------
-    // Cluster-promotion branch (existing Bundle A behavior preserved)
+    // Cluster-promotion branch. A merge concerns one person: promoting the
+    // group instead would create that person a second time.
     // -----------------------------------------------------------------------
-    if (body.cluster === true) {
+    if (body.cluster === true && body.mode !== 'merge') {
       try {
         const result = await promoteFactsheetCluster(familyDb, factsheetId, ctx.userId, threadId);
         revalidateAll(factsheetId, ctx.familyId, request);

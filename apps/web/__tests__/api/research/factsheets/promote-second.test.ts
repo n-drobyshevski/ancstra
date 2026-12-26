@@ -346,6 +346,20 @@ describe('POST /api/research/factsheets/:id/promote (auto-detect)', () => {
     );
   });
 
+  it('merges one factsheet even when the request asks for the group', async () => {
+    authSuccess(makeFamilyDb([[{ status: 'ready', promoted_person_id: null }]]));
+    vi.mocked(promoteSingleFactsheet).mockResolvedValue({ personId: PERSON_ID, eventsCreated: 0, sourcesCreated: 0, mode: 'merged' });
+    const res = await POST(
+      makeRequest({ reason: 'same person', cluster: true, mode: 'merge', mergeTargetPersonId: PERSON_ID }),
+      { params: PARAMS },
+    );
+    expect(res.status).toBe(200);
+    expect(vi.mocked(promoteFactsheetCluster)).not.toHaveBeenCalled();
+    expect(vi.mocked(promoteSingleFactsheet)).toHaveBeenCalledWith(
+      expect.anything(), expect.objectContaining({ mode: 'merge', mergeTargetPersonId: PERSON_ID }),
+    );
+  });
+
   it('cluster mode answers 422 with the reason when the links do not make a family', async () => {
     authSuccess(makeFamilyDb([]));
     vi.mocked(promoteFactsheetCluster).mockRejectedValue(new ClusterFamilyError(['"Kid" is linked to 3 parents.']));

@@ -384,21 +384,26 @@ export async function resolveFactsheetConflict(
   return res.json();
 }
 
-export async function promoteFactsheet(
-  factsheetId: string,
-  mode: 'create' | 'merge',
-  mergeTargetPersonId?: string,
-  cluster?: boolean
-) {
+export interface PromoteFactsheetInput {
+  mode: 'create' | 'merge';
+  mergeTargetPersonId?: string;
+  /** Also add the factsheets linked to this one, with their relationships.
+   *  Only for mode 'create': a merge concerns one person. */
+  cluster?: boolean;
+  /** The server refuses a promotion without one. */
+  reason: string;
+}
+
+export async function promoteFactsheet(factsheetId: string, input: PromoteFactsheetInput) {
   const res = await fetch(`/api/research/factsheets/${factsheetId}/promote`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode, mergeTargetPersonId, cluster }),
+    body: JSON.stringify(input),
   });
 
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Promotion failed' }));
-    throw new Error(err.error ?? 'Promotion failed');
+    const err = await res.json().catch(() => ({})) as { error?: string; message?: string };
+    throw new Error(err.message ?? err.error ?? 'Promotion failed');
   }
 
   return res.json();
