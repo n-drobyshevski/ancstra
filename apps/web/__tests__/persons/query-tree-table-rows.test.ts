@@ -12,7 +12,7 @@ const NOW = '2026-04-25T10:00:00.000Z';
 function createTestDb(): any {
   const sqlite = new Database(':memory:');
   sqlite.exec(`
-    CREATE TABLE persons (id TEXT PRIMARY KEY, sex TEXT NOT NULL DEFAULT 'U', is_living INTEGER NOT NULL DEFAULT 1, privacy_level TEXT NOT NULL DEFAULT 'private', notes TEXT, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, version INTEGER NOT NULL DEFAULT 1);
+    CREATE TABLE persons (id TEXT PRIMARY KEY, unconfirmed INTEGER NOT NULL DEFAULT 0, sex TEXT NOT NULL DEFAULT 'U', is_living INTEGER NOT NULL DEFAULT 1, privacy_level TEXT NOT NULL DEFAULT 'private', notes TEXT, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, version INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE person_names (id TEXT PRIMARY KEY, person_id TEXT NOT NULL, name_type TEXT NOT NULL DEFAULT 'birth', prefix TEXT, given_name TEXT NOT NULL, surname TEXT NOT NULL, suffix TEXT, nickname TEXT, is_primary INTEGER NOT NULL DEFAULT 0, sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE families (id TEXT PRIMARY KEY, partner1_id TEXT, partner2_id TEXT, relationship_type TEXT NOT NULL DEFAULT 'unknown', validation_status TEXT NOT NULL DEFAULT 'confirmed', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, version INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE children (id TEXT PRIMARY KEY, family_id TEXT NOT NULL, person_id TEXT NOT NULL, child_order INTEGER, relationship_to_parent1 TEXT NOT NULL DEFAULT 'biological', relationship_to_parent2 TEXT NOT NULL DEFAULT 'biological', validation_status TEXT NOT NULL DEFAULT 'confirmed', created_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1);
@@ -78,6 +78,7 @@ const baseFilters: TreeTableFilters = {
   citations: 'any',
   hasProposals: false,
   complGte: null,
+  unconfirmed: false,
   highlightSurname: '',
 };
 
@@ -134,6 +135,34 @@ describe('queryTreeTableRows', () => {
     const r = await list(baseFilters);
     expect(r.total).toBe(3);
     expect(r.items.map((it) => it.id)).toEqual(['p2', 'p3', 'p1']);
+  });
+
+  describe('unconfirmed people', () => {
+    beforeEach(() => {
+      p('known'); n('known', 'Anna', 'Adler');
+      p('brother'); n('brother', 'Boris', 'Adler');
+      p('x'); n('x', 'Xenia', 'Zorn');
+      p('y'); n('y', 'Yan', 'Zorn');
+      fam('siblings', null, null); child('c1', 'siblings', 'known'); child('c2', 'siblings', 'brother');
+      fam('zorn', 'x', null); child('c3', 'zorn', 'y');
+      db.run(sql`UPDATE persons SET unconfirmed = 1 WHERE id IN ('brother', 'x', 'y')`);
+    });
+    const ids = async (f: Partial<TreeTableFilters>) => (await list({ ...baseFilters, ...f })).items.map((r) => r.id);
+
+    it('leaves out those without a link to the family, and counts them', async () => {
+      const r = await list(baseFilters);
+      expect(r.items.map((i) => i.id).sort()).toEqual(['brother', 'known']);
+      expect(r.items.filter((i) => i.unconfirmed).map((i) => i.id)).toEqual(['brother']);
+      expect(r.total).toBe(2);
+      expect(r.unlinkedCount).toBe(2);
+    });
+
+    it('shows them when asked, when searched for and in their own line', async () => {
+      expect((await ids({ unconfirmed: true })).sort()).toEqual(['brother', 'known', 'x', 'y']);
+      expect(await ids({ q: 'Xenia' })).toEqual(['x']);
+      expect((await ids({ topologyAnchor: 'x', topologyMode: 'descendants' })).sort()).toEqual(['x', 'y']);
+      expect((await list({ ...baseFilters, unconfirmed: true })).unlinkedCount).toBe(2);
+    });
   });
 
   it('filters by sex', async () => {

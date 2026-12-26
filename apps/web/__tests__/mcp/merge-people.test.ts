@@ -205,6 +205,22 @@ describe('merge_people commit checks', () => {
   });
 });
 
+describe('merging someone unconfirmed', () => {
+  const kept = async () => (await mcp.familyDb.all<{ unconfirmed: number }>(sql`SELECT unconfirmed FROM persons WHERE id = 'p-keep'`))[0].unconfirmed;
+
+  it('confirms them when they turn out to be someone confirmed', async () => {
+    await mcp.familyDb.run(sql`UPDATE persons SET unconfirmed = 1 WHERE id = 'p-keep'`);
+    expect((await commit()).isError).toBe(false);
+    expect(await kept()).toBe(0);
+  });
+
+  it('keeps the mark when neither was confirmed', async () => {
+    await mcp.familyDb.run(sql`UPDATE persons SET unconfirmed = 1 WHERE id IN ('p-keep', 'p-dup')`);
+    expect((await commit()).isError).toBe(false);
+    expect(await kept()).toBe(1);
+  });
+});
+
 describe('merge_people commit and undo_batch', () => {
   it('moves every reference to the kept person, soft-deletes the other, and undo restores the exact rows', async () => {
     const before = await dump(mcp.familyDb);

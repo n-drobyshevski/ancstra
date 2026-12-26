@@ -53,13 +53,16 @@ export async function getCachedFeaturedAncestor(
 
   const db = await getFamilyDb(dbFilename);
 
+  // An unconfirmed person may be nobody's ancestor here.
+  const inFamily = and(isNull(persons.deletedAt), eq(persons.unconfirmed, false));
+
   // Count eligible (deceased) first — small tree fallback to "any person"
   // is cheaper than a complex "deceased OR fallback" query.
   const deceasedCount = (
     await db
       .select({ count: sql<number>`count(*)` })
       .from(persons)
-      .where(and(isNull(persons.deletedAt), eq(persons.isLiving, false)))
+      .where(and(inFamily, eq(persons.isLiving, false)))
       .all()
   )[0]?.count ?? 0;
 
@@ -71,7 +74,7 @@ export async function getCachedFeaturedAncestor(
       await db
         .select({ count: sql<number>`count(*)` })
         .from(persons)
-        .where(isNull(persons.deletedAt))
+        .where(inFamily)
         .all()
     )[0]?.count ?? 0;
     total = allCount;
@@ -83,8 +86,8 @@ export async function getCachedFeaturedAncestor(
   const offset = djb2(`${familyId}|${dateSeed}`) % total;
 
   const where = restrictToDeceased
-    ? and(isNull(persons.deletedAt), eq(persons.isLiving, false), eq(personNames.isPrimary, true))
-    : and(isNull(persons.deletedAt), eq(personNames.isPrimary, true));
+    ? and(inFamily, eq(persons.isLiving, false), eq(personNames.isPrimary, true))
+    : and(inFamily, eq(personNames.isPrimary, true));
 
   const row = await db
     .select({

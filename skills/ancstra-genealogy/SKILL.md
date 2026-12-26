@@ -25,6 +25,7 @@ Never call `promote_factsheet` unless the user asked, in this conversation, to a
 
 Research tools write only to the research layer. These tools change the tree itself, and only when the user asked for that change in this conversation:
 - `update_person`: edit one person; send the `version` from `get_person`, a `reason`, and a `source_id` or `user_supplied: true`.
+- `update_person` with `unconfirmed`: `true` when nobody has shown yet that the person belongs to this family, `false` once a source or the user confirms it. See Unconfirmed people below.
 - `add_photo`: attach a photo by its direct image link; only one whose page identifies this very person by dates, place or relatives, never a namesake. Send a `reason`, a `caption` that says where it comes from, and a `source_id` or `user_supplied: true`. `get_person` says how many photos someone has.
 - `merge_people`: merge a duplicate; `mode: "preview"` first, then `commit` with the hash and a decision for every differing field.
 - `import_gedcom`: `mode: "preview"` first, then `commit` with its hash.
@@ -32,6 +33,15 @@ Research tools write only to the research layer. These tools change the tree its
 - `undo_batch`: take back a batch by `batch_id` (from an import, promotion, edit, merge, photo or layout change).
 
 Always preview, show the user what will change, and wait for their go-ahead before the commit. Report the `batchId` so the change can be undone. Living people are edited only when the user named them.
+
+## Unconfirmed people
+
+People can be in the tree before anyone has shown that they belong to the family. They carry the mark `unconfirmed` (`get_person` shows it).
+
+- The tree hides them until a family link leads to someone confirmed; the app lists them under Unconfirmed. Research gaps and totals leave them out; `find_research_gaps` with their `person_id` still answers.
+- `promote_factsheet` marks new people without a link to anyone confirmed and lists them in `unconfirmedPersonIds`. Tell the user, and say which link is missing.
+- When research shows the link, use `propose_relationship`. Clear the mark only when the user asked for it.
+- Use the mark, not a tree group, for people who may not belong.
 
 ## Tree groups (frames on the canvas)
 

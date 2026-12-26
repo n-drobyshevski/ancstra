@@ -13,6 +13,9 @@ interface GapEntry {
 
 /**
  * Execute the tree gaps analysis.
+ *
+ * Unconfirmed people are left out: finding their records does not fill a gap
+ * in this family. A person asked for by id is always analyzed.
  */
 export async function executeAnalyzeTreeGaps(
   db: Database,
@@ -36,12 +39,13 @@ export async function executeAnalyzeTreeGaps(
           AND parent.id != anc.id
         WHERE parent.deleted_at IS NULL AND anc.gen < ${maxGenerations}
       )
-      SELECT id FROM anc
+      SELECT anc.id FROM anc JOIN persons p ON p.id = anc.id
+      WHERE p.unconfirmed = 0 OR p.id = ${personId}
     `);
     personIds = ancestorRows.map(r => r.id);
   } else {
     const allRows = await db.all<{ id: string }>(sql`
-      SELECT id FROM persons WHERE deleted_at IS NULL LIMIT 200
+      SELECT id FROM persons WHERE deleted_at IS NULL AND unconfirmed = 0 LIMIT 200
     `);
     personIds = allRows.map(r => r.id);
   }
@@ -136,7 +140,7 @@ export async function executeAnalyzeTreeGaps(
  */
 export function createAnalyzeTreeGapsTool(db: Database) {
   return tool({
-    description: 'Analyze the family tree for research gaps and suggest priorities',
+    description: 'Analyze the family tree for research gaps and suggest priorities. People marked unconfirmed are left out unless asked for by id.',
     inputSchema: z.object({
       personId: z.string().optional().describe('Focus on a specific person\'s line'),
       maxGenerations: z.number().default(5).describe('How many generations to analyze'),

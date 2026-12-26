@@ -14,17 +14,17 @@ import {
   DropdownMenuLabel,
 } from '@/components/ui/dropdown-menu';
 import type { TopologyMode } from './topology-toggle';
-import { EllipsisVertical, BarChart3, ChevronDown, List, Network, Rainbow } from 'lucide-react';
+import { EllipsisVertical, BarChart3, ChevronDown, CircleDashed, List, Network, Rainbow } from 'lucide-react';
 import { TreeViewToggle } from './tree-view-toggle';
-import { TreePendingTabContext } from './tree-view-switch';
+import { TreePendingTabContext, type TreeChart, type TreeTab } from './tree-view-switch';
+import type { UnconfirmedToggleProps } from './unconfirmed-toggle';
 import { TreeMobileFiltersDrawer } from './tree-mobile-filters-drawer';
 import type { FilterState } from './tree-utils';
 import type { TreeDensity } from '@/lib/tree/search-params';
 import type { TreeYearBounds } from '@/lib/persons/year-bounds';
 
-const VIEW_KEYS = ['tree', 'fan', 'list'] as const;
-type ViewKey = (typeof VIEW_KEYS)[number];
-const VIEW_ICONS: Record<ViewKey, typeof List> = { tree: Network, fan: Rainbow, list: List };
+const VIEW_KEYS: readonly TreeTab[] = ['tree', 'fan', 'list', 'unconfirmed'];
+const VIEW_ICONS: Record<TreeTab, typeof List> = { tree: Network, fan: Rainbow, list: List, unconfirmed: CircleDashed };
 
 interface MobileViewBarProps {
   view: 'canvas' | 'table';
@@ -49,9 +49,11 @@ interface MobileViewBarProps {
   /** Who else has the tree open. */
   people?: ReactNode;
   /** Phones: which chart the canvas view shows. When given, the bar offers
-   *  Tree / Fan / List from one current-view menu instead of Canvas / Table. */
-  chart?: 'tree' | 'fan';
-  onSetChart?: (chart: 'tree' | 'fan') => void;
+   *  every view from one current-view menu instead of Canvas / Table. */
+  chart?: TreeChart;
+  onSetChart?: (chart: TreeChart) => void;
+  /** Shows or hides unconfirmed people without a link to the family. */
+  unconfirmed?: UnconfirmedToggleProps;
 }
 
 export function MobileViewBar({
@@ -72,10 +74,12 @@ export function MobileViewBar({
   people,
   chart,
   onSetChart,
+  unconfirmed,
 }: MobileViewBarProps) {
   const tViews = useTranslations('tree.mobileViews');
   const tMobile = useTranslations('tree.mobile');
   const tMenu = useTranslations('tree.mobile.viewBarMenu');
+  const tUnconfirmed = useTranslations('tree.unconfirmed');
   const tToolbarMenu = useTranslations('tree.mobile.toolbarMenu');
   const tSex = useTranslations('tree.toolbar.sex');
   const tLiving = useTranslations('tree.toolbar.living');
@@ -92,7 +96,7 @@ export function MobileViewBar({
   const pendingTab = useContext(TreePendingTabContext);
   // Phones show the current view in one button and the others in its menu,
   // which leaves the search field room for long labels ("Древо", "Список").
-  const currentView: ViewKey = pendingTab ?? (view === 'table' ? 'list' : (chart ?? 'tree'));
+  const currentView: TreeTab = pendingTab ?? (view === 'table' ? 'list' : (chart ?? 'tree'));
   const CurrentIcon = VIEW_ICONS[currentView];
 
   return (
@@ -114,13 +118,13 @@ export function MobileViewBar({
               <ChevronDown className="size-3.5 text-muted-foreground" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
+          <DropdownMenuContent align="end" className="min-w-40">
             <DropdownMenuRadioGroup
               value={currentView}
               onValueChange={(v) => {
                 if (v === currentView) return;
                 if (v === 'list') onSetView('table');
-                else onSetChart(v as 'tree' | 'fan');
+                else onSetChart(v as TreeChart);
               }}
             >
               {VIEW_KEYS.map((k) => {
@@ -158,7 +162,15 @@ export function MobileViewBar({
           </Button>
         </DropdownMenuTrigger>
 
-        <DropdownMenuContent align="end" className="w-48">
+        <DropdownMenuContent align="end" className="min-w-48">
+          {unconfirmed && unconfirmed.count > 0 && (
+            <>
+              <DropdownMenuCheckboxItem checked={unconfirmed.shown} onCheckedChange={unconfirmed.onChange}>
+                {tUnconfirmed('menuShow', { count: unconfirmed.count })}
+              </DropdownMenuCheckboxItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           {/* Sex filters */}
           <DropdownMenuCheckboxItem
             checked={filterState.sex.M}

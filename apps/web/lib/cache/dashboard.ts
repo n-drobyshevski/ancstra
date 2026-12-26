@@ -4,6 +4,13 @@ import { persons, personNames, events, families, getQualitySummary } from '@ancs
 import { eq, and, isNull, sql } from 'drizzle-orm';
 import type { PersonListItem } from '@ancstra/shared';
 
+/** Partners and children of the `families` row at hand, with or without the unconfirmed mark. */
+const familyPeople = (unconfirmed: 0 | 1) => sql`
+  SELECT 1 FROM persons fp
+  WHERE fp.deleted_at IS NULL AND fp.unconfirmed = ${unconfirmed} AND (
+    fp.id IN (families.partner1_id, families.partner2_id)
+    OR fp.id IN (SELECT person_id FROM children WHERE family_id = families.id))`;
+
 // ---------------------------------------------------------------------------
 // Cached: stat cards (dashboard profile — 5min revalidate)
 // ---------------------------------------------------------------------------
@@ -17,7 +24,8 @@ export async function getCachedStatCards(dbFilename: string) {
   const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
 
   // Two parallel queries: one merged persons aggregation (total + 30d recent),
-  // and one families count. Replaces three sequential round-trips.
+  // and one families count. Replaces three sequential round-trips. Neither
+  // counts unconfirmed people.
   const [personsRows, familiesRows] = await Promise.all([
     db
       .select({
@@ -25,12 +33,19 @@ export async function getCachedStatCards(dbFilename: string) {
         recent: sql<number>`sum(case when ${persons.createdAt} >= ${thirtyDaysAgo} then 1 else 0 end)`,
       })
       .from(persons)
-      .where(isNull(persons.deletedAt))
+      .where(and(isNull(persons.deletedAt), eq(persons.unconfirmed, false)))
       .all(),
     db
       .select({ count: sql<number>`count(*)` })
       .from(families)
-      .where(isNull(families.deletedAt))
+      .where(and(
+        isNull(families.deletedAt),
+        // A family of unconfirmed people only: its known partners and children
+        // are all unconfirmed, and there is at least one.
+        sql`NOT (
+          EXISTS (${familyPeople(1)}) AND NOT EXISTS (${familyPeople(0)})
+        )`,
+      ))
       .all(),
   ]);
 

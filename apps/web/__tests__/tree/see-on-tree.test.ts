@@ -99,4 +99,10 @@ describe('buildSeeOnTreeSearch', () => {
     expect(start.get('view')).toBe('table');
     expect(start.get('topologyAnchor')).toBe('X');
   });
+
+  it('leaves the fan and the unconfirmed list for the tree', () => {
+    for (const chart of ['fan', 'unconfirmed']) {
+      expect(parse(buildSeeOnTreeSearch(new URLSearchParams({ chart }), PERSON_ID)).has('chart')).toBe(false);
+    }
+  });
 });

@@ -21,7 +21,7 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const limit = Math.min(parseInt(searchParams.get('limit') ?? '5', 10), 20);
 
-    // Find non-living persons sorted by fewest linked research items.
+    // Find non-living, confirmed persons sorted by fewest linked research items.
     // Join person_names to get the primary name, and aggregate birth/death
     // event data in a single query to avoid N+1.
     const rows = await familyDb.all<PersonRow>(sql`
@@ -43,6 +43,7 @@ export async function GET(request: Request) {
         ON rip.person_id = p.id
       WHERE p.is_living = 0
         AND p.deleted_at IS NULL
+        AND p.unconfirmed = 0
       GROUP BY p.id
       ORDER BY itemCount ASC, p.created_at DESC
       LIMIT ${limit}

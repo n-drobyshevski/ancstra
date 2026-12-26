@@ -77,6 +77,7 @@
 - [ADR-021: `tree:edit` scope for the Claude connector](architecture/decisions/021-mcp-tree-edit-scope.md)
 - [ADR-022: Live editing over server-sent events](architecture/decisions/022-live-editing.md)
 - [ADR-023: Skills served by the connector, and web search through it](architecture/decisions/023-skills-served-by-the-connector.md)
+- [ADR-024: Unconfirmed people](architecture/decisions/024-unconfirmed-people.md)
 
 ## Reference
 

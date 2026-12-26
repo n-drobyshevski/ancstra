@@ -12,6 +12,10 @@ export const persons = sqliteTable('persons', {
   updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
   deletedAt: text('deleted_at'),
   version: integer('version').notNull().default(1),
+  // Not proven to belong to this family yet. The tree hides these people
+  // while nothing links them to a confirmed one, and gaps and totals skip
+  // them (see unconfirmed.ts).
+  unconfirmed: integer('unconfirmed', { mode: 'boolean' }).notNull().default(false),
 }, (table) => [
   index('idx_persons_sex').on(table.sex),
   index('idx_persons_updated_at').on(table.updatedAt),

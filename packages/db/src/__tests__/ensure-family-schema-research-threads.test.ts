@@ -11,7 +11,7 @@ import { ensureFamilySchema } from '../index';
 function createMinimalFamilyFixture() {
   const sqlite = new Database(':memory:');
   // ensureFamilySchema's CREATE INDEX / FTS-trigger statements reference these tables.
-  sqlite.prepare(`CREATE TABLE persons (id TEXT PRIMARY KEY, deleted_at TEXT, created_at TEXT, sex TEXT, is_living INTEGER)`).run();
+  sqlite.prepare(`CREATE TABLE persons (id TEXT PRIMARY KEY, unconfirmed INTEGER NOT NULL DEFAULT 0, deleted_at TEXT, created_at TEXT, sex TEXT, is_living INTEGER)`).run();
   sqlite.prepare(`CREATE TABLE families (id TEXT PRIMARY KEY, deleted_at TEXT)`).run();
   sqlite.prepare(`CREATE TABLE events (id TEXT PRIMARY KEY, person_id TEXT, event_type TEXT)`).run();
   sqlite.prepare(`CREATE TABLE person_names (id TEXT PRIMARY KEY, given_name TEXT, surname TEXT)`).run();

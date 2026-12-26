@@ -1,3 +1,4 @@
+import { eq } from 'drizzle-orm';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as schema from '@ancstra/db/schema';
 import { createTestCentralDb, type TestCentralDb } from '@ancstra/db/test-fixtures';
@@ -10,7 +11,8 @@ beforeEach(() => {
 
   (db.$client as unknown as { ['exec']: (s: string) => void })['exec'](`
     CREATE TABLE persons (
-      id TEXT PRIMARY KEY, sex TEXT NOT NULL DEFAULT 'U',
+      id TEXT PRIMARY KEY,
+      unconfirmed INTEGER NOT NULL DEFAULT 0, sex TEXT NOT NULL DEFAULT 'U',
       is_living INTEGER NOT NULL DEFAULT 1,
       privacy_level TEXT NOT NULL DEFAULT 'private', notes TEXT,
       created_by TEXT, created_at TEXT NOT NULL,
@@ -134,5 +136,18 @@ describe('analyzeTreeGaps', () => {
   it('works with specific person focus', async () => {
     const gaps = await executeAnalyzeTreeGaps(db as any, 'complete', 5);
     expect(gaps).toBeInstanceOf(Array);
+  });
+
+  it('leaves unconfirmed people out, unless asked for one of them', async () => {
+    const now = new Date().toISOString();
+    db.insert(schema.persons).values({ id: 'maybe', sex: 'M', isLiving: false, unconfirmed: true, createdAt: now, updatedAt: now }).run();
+    db.insert(schema.personNames).values({ id: 'n-maybe', personId: 'maybe', givenName: 'Perhaps', surname: 'Person', isPrimary: true, createdAt: now }).run();
+    db.update(schema.persons).set({ unconfirmed: true }).where(eq(schema.persons.id, 'parent')).run();
+
+    const whole = await executeAnalyzeTreeGaps(db as any);
+    expect(new Set(whole.map((g) => g.personId))).toEqual(new Set(['gaps']));
+    // An unconfirmed father is skipped in his child's line too.
+    expect((await executeAnalyzeTreeGaps(db as any, 'complete')).filter((g) => g.personId === 'parent')).toEqual([]);
+    expect((await executeAnalyzeTreeGaps(db as any, 'maybe')).map((g) => g.gapType)).toContain('missing_parents');
   });
 });

@@ -18,7 +18,8 @@ export async function familyBrief(db: FamilyDatabase, familyName: string) {
     listThreadsWithCounts(db),
     gapsForClaude(db, undefined, 1),
     listSearchAttempts(db, { limit: CAP.searches * 3 }),
-    db.select({ n: sql<number>`COUNT(*)` }).from(persons).where(isNull(persons.deletedAt)).get(),
+    db.select({ n: sql<number>`COUNT(*)`, unconfirmed: sql<number>`SUM(${persons.unconfirmed})` })
+      .from(persons).where(isNull(persons.deletedAt)).get(),
   ]);
   const of = <T extends (typeof inbox.items)[number]['type']>(type: T) =>
     inbox.items.filter((i): i is Extract<(typeof inbox.items)[number], { type: T }> => i.type === type);
@@ -49,8 +50,13 @@ export async function familyBrief(db: FamilyDatabase, familyName: string) {
     ...searches.flatMap((a) => (a.personId ? [a.personId] : [])),
   ])).map((p) => [p.id, p]));
 
+  const unconfirmed = Number(people?.unconfirmed ?? 0);
   return {
-    subject: { kind: 'family' as const, name: familyName, people: Number(people?.n ?? 0) },
+    subject: {
+      kind: 'family' as const, name: familyName, people: Number(people?.n ?? 0),
+      // Marked as not yet shown to belong to the family; `gaps` leaves them out.
+      ...(unconfirmed > 0 ? { unconfirmed } : {}),
+    },
     open_work: {
       threads: threads.slice(0, CAP.threads).map((t) => ({
         id: t.id, title: clip(t.title, 120), status: t.status, updated: t.updatedAt,

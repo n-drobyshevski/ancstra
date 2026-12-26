@@ -3,6 +3,11 @@ import { appRouter } from '@/server/api/routers/_app';
 import { createCallerFactory } from '@/server/api/trpc';
 import type { BaseContext } from '@/server/api/init';
 
+const { setUnconfirmed } = vi.hoisted(() => ({ setUnconfirmed: vi.fn(async (_db: unknown, ids: string[]) => ids) }));
+vi.mock('@ancstra/auth', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@ancstra/auth')>()),
+  logActivity: vi.fn(async () => undefined),
+}));
 vi.mock('@/server/api/routers/person/_logic', () => ({
   insertRelatedPerson: vi.fn(async () => 'new-person-id'),
 }));
@@ -20,6 +25,7 @@ vi.mock('@ancstra/db', async (importOriginal) => {
     createCentralDb: vi.fn(() => ({} as never)),
     createFamilyDb: vi.fn(() => ({} as never)),
     ensureFamilySchema: vi.fn(async () => undefined),
+    setUnconfirmed,
   };
 });
 
@@ -186,5 +192,28 @@ describe('person.createRelated', () => {
     );
     const result = await caller.person.createRelated(minimalPersonInput);
     expect(result).toEqual({ personId: 'new-person-id' });
+  });
+});
+
+describe('person.setUnconfirmed', () => {
+  beforeEach(() => vi.clearAllMocks());
+  const as = (role: 'viewer' | 'editor') =>
+    createCaller(makeCtx({
+      session: { user: { id: 'u1' } } as never, userId: 'u1', familyId: 'f1', role, dbFilename: 'fake.db', familyDb: {} as never,
+    }));
+
+  it('is for people who may edit', async () => {
+    await expect(as('viewer').person.setUnconfirmed({ personIds: ['p1'], unconfirmed: true })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(setUnconfirmed).not.toHaveBeenCalled();
+  });
+
+  it('expires the tree and the quality score, but not when nothing changed', async () => {
+    const { revalidateTag } = await import('next/cache');
+    const expired = () => vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag);
+    setUnconfirmed.mockResolvedValueOnce([]);
+    await as('editor').person.setUnconfirmed({ personIds: ['p1'], unconfirmed: true });
+    expect(expired()).toEqual([]);
+    expect(await as('editor').person.setUnconfirmed({ personIds: ['p1', 'p2'], unconfirmed: false })).toEqual({ changed: ['p1', 'p2'] });
+    expect(expired()).toEqual(expect.arrayContaining(['tree-data', 'persons', 'quality']));
   });
 });

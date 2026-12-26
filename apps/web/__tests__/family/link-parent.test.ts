@@ -164,3 +164,17 @@ describe('a new father from the form', () => {
     expect(createRelatedPersonSchema.parse(posted).siblingIds).toBeUndefined();
   });
 });
+
+describe('a new relative of someone unconfirmed', () => {
+  it('is unconfirmed too; of someone confirmed, not', async () => {
+    await db.update(persons).set({ unconfirmed: true }).where(eq(persons.id, 'A')).run();
+    const add = async (relation: 'father' | null, ofPersonId: string | null) => {
+      const input = createRelatedPersonSchema.parse({ givenName: 'New', surname: 'X', sex: 'M', isLiving: false });
+      const id = await insertRelatedPerson(db, input, { relation, ofPersonId, siblingIds: undefined }, null, 'private');
+      return (await db.select({ unconfirmed: persons.unconfirmed }).from(persons).where(eq(persons.id, id)).get())!.unconfirmed;
+    };
+    expect(await add('father', 'A')).toBe(true);
+    expect(await add('father', 'B')).toBe(false);
+    expect(await add(null, null)).toBe(false);
+  });
+});

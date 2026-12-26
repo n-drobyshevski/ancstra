@@ -635,6 +635,11 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
   `);
   await db.run(sql`CREATE INDEX IF NOT EXISTS idx_change_items_row ON change_batch_items(table_name, row_id)`);
 
+  // Added 2026-12; SQLite throws when the column already exists.
+  try {
+    await db.run(sql`ALTER TABLE persons ADD COLUMN unconfirmed INTEGER NOT NULL DEFAULT 0`);
+  } catch { /* column already exists */ }
+
   await db.run(sql`
     CREATE TABLE IF NOT EXISTS person_summary (
       person_id TEXT PRIMARY KEY REFERENCES persons(id) ON DELETE CASCADE,
@@ -754,6 +759,25 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
       log.info({ children: joined.childIds.length }, 'children with split parent families joined');
     } catch (err) {
       log.warn({ err }, 'could not join split parent families — will retry');
+    }
+  }
+
+  // One-time fill (2026-12): people kept in a tree group called "not
+  // confirmed" get the mark that replaced such groups. The group stays.
+  const [unconfirmedRow] = await db.all<{ value: string }>(
+    sql`SELECT value FROM _ancstra_meta WHERE key = 'unconfirmed_from_groups_version'`,
+  );
+  if ((unconfirmedRow?.value ?? '0') < '1') {
+    try {
+      const { markUnconfirmedFromGroups } = await import('./unconfirmed');
+      const marked = await markUnconfirmedFromGroups(db);
+      await db.run(sql`
+        INSERT OR REPLACE INTO _ancstra_meta(key, value)
+        VALUES ('unconfirmed_from_groups_version', '1')
+      `);
+      log.info({ marked }, 'people marked as unconfirmed from their tree group');
+    } catch (err) {
+      log.warn({ err }, 'could not mark unconfirmed people from tree groups — will retry');
     }
   }
 
@@ -996,6 +1020,7 @@ export type Database = ReturnType<typeof createDb>;
 export * from './family-schema';
 export * as centralSchema from './central-schema';
 export * from './quality-queries';
+export * from './unconfirmed';
 export { rebuildClosureTable, addChildToFamily, removeChildFromFamily } from './closure-table';
 export { rebuildAllSummaries, refreshSummary, refreshRelatedSummaries } from './person-summary';
 export { unlinkDeletedPersons, repairAfterUnlink, type UnlinkedRelatives } from './deleted-persons';

@@ -26,6 +26,7 @@
 - MCP OAuth (ADR-020): the Claude app connects via `/oauth/authorize` + `/api/oauth/*`; grants are `mcp_tokens` rows with 1h access tokens and rotating refresh tokens
 - MCP tree edits (ADR-021): tools that change the tree itself (create trees, import GEDCOM, edit/merge people, add photos, arrange and color the canvas, undo) need a token with the `tree:edit` scope, off by default and never added to old tokens or on refresh; the family role still applies; revoke the token or the connector in Settings → Labs
 - MCP skills (ADR-023): the connector serves `/skills` itself, bundled at build time; when a tool's name, arguments or behaviour changes, update the skills that mention it in the same change
+- Unconfirmed people (ADR-024): `persons.unconfirmed` marks people not yet shown to belong to the family; the tree hides those without a link to someone confirmed, and research gaps and totals must filter `unconfirmed = 0`
 - Live editing (ADR-022): every write to people, their photos, relationships, groups or layouts announces itself through `apps/web/lib/live/changed.ts`, never `revalidateTag` directly; the bus is in memory, so `ancstra-web` must stay at one replica
 
 ## Branch & Release Workflow

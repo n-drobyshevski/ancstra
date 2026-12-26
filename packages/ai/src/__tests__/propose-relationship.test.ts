@@ -15,7 +15,8 @@ import { executeProposeRelationship } from '../tools/propose-relationship';
 
 const BOOTSTRAP_SQL = `
   CREATE TABLE persons (
-    id TEXT PRIMARY KEY, sex TEXT NOT NULL DEFAULT 'U',
+    id TEXT PRIMARY KEY,
+    unconfirmed INTEGER NOT NULL DEFAULT 0, sex TEXT NOT NULL DEFAULT 'U',
     is_living INTEGER NOT NULL DEFAULT 1,
     privacy_level TEXT NOT NULL DEFAULT 'private', notes TEXT,
     created_by TEXT, created_at TEXT NOT NULL,

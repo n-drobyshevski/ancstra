@@ -32,6 +32,8 @@ import { personDetailCache, type PersonDetailEntry } from '@/lib/tree/person-det
 import type { RelationType } from '@/components/person-link-dialog';
 import { RoleGate } from '@/components/auth/role-gate';
 import { PersonPortrait } from '@/components/photos/person-portrait';
+import { UnconfirmedBadge } from './unconfirmed-badge';
+import { useUnconfirmedActions } from './use-unconfirmed-actions';
 
 /* -------------------------------------------------------------------------- */
 /*  usePersonDetail                                                            */
@@ -251,6 +253,28 @@ export function SectionHeading({ children, action }: { children: ReactNode; acti
   );
 }
 
+/** Says that someone is unconfirmed, and confirms them. */
+function UnconfirmedNotice({ personId }: { personId: string }) {
+  const t = useTranslations('tree.unconfirmed');
+  const { mark, busy } = useUnconfirmedActions();
+  return (
+    <div className="mt-1.5 flex items-center gap-2">
+      <UnconfirmedBadge />
+      <RoleGate permission="person:edit">
+        <button
+          type="button"
+          disabled={busy.has(personId)}
+          onClick={() => void mark([personId], false)}
+          // The tap area reaches past the text to 44px on phones.
+          className="relative rounded-sm text-[13px] font-medium text-primary underline-offset-2 outline-none after:absolute after:-inset-x-3 after:-inset-y-3 hover:underline focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 md:after:hidden"
+        >
+          {t('confirm')}
+        </button>
+      </RoleGate>
+    </div>
+  );
+}
+
 /**
  * Header shared by the desktop panel and the mobile sheet: sex stripe, name,
  * one lifespan line (years + age) and one meta line. Full dates and places
@@ -316,6 +340,7 @@ export function PersonHeader({
             <span className="text-muted-foreground/70">{' \u00b7 '}{meta}</span>
           </p>
         )}
+        {(fullPerson?.unconfirmed ?? person.unconfirmed) && <UnconfirmedNotice personId={person.id} />}
       </div>
       {/* On the right, so the name doesn't jump when the picture arrives. */}
       <PersonPortrait personId={person.id} className={compact ? 'size-10' : 'size-12'} />

@@ -43,6 +43,7 @@ import {
 } from './tree-table-columns';
 import { useTranslations } from 'next-intl';
 import { sexTokens, getInitials } from './detail-sections';
+import { UnconfirmedBadge } from './unconfirmed-badge';
 import { Network, ShieldAlert, ShieldCheck, Sprout } from 'lucide-react';
 import type {
   TreeDensity,
@@ -571,6 +572,7 @@ function MobileTreeRow({
           {person.validation !== 'proposed' && (
             <ShieldCheck className="size-3 opacity-60" style={{ color: 'var(--status-confirmed)' }} aria-hidden />
           )}
+          {person.unconfirmed && <UnconfirmedBadge className="ml-0.5" />}
         </div>
       </div>
       <button

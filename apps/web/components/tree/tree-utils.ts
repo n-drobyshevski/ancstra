@@ -4,6 +4,7 @@ import type {
   PersonListItem,
   TreeData,
 } from '@ancstra/shared';
+import { unlinkedUnconfirmed } from '@ancstra/shared/unconfirmed';
 import {
   validateNoSelfRef,
   validateNoDuplicate,
@@ -47,6 +48,9 @@ const DEFAULT_LAYOUT_OPTS: Required<LayoutOpts> = {
 
 export interface PersonNodeData extends PersonListItem {
   label: string;
+  /** Unconfirmed, and no family link leads to anyone confirmed. Hidden unless
+   *  asked for, and laid out in a block of their own below the tree. */
+  unlinked?: boolean;
   qualityScore?: number;
   missingFields?: string[];
   showGaps?: boolean;
@@ -134,6 +138,10 @@ export function treeDataToFlow(
   const { persons, families, childLinks } = data;
   const { genealogicalOrdering } = { ...DEFAULT_LAYOUT_OPTS, ...opts };
   const personMap = new Map(persons.map((p) => [p.id, p]));
+  const unlinked = unlinkedUnconfirmed(data);
+  // The fan bends the lines of the tree around its hub. People below it are in
+  // rows, so their lines stay as they are.
+  const flat = (id: string) => (unlinked.has(id) ? { flat: true } : {});
 
   const nodes: Node[] = persons.map((p) => ({
     id: p.id,
@@ -142,6 +150,7 @@ export function treeDataToFlow(
     data: {
       ...p,
       label: `${p.givenName} ${p.surname}`,
+      ...(unlinked.has(p.id) ? { unlinked: true } : {}),
     } satisfies PersonNodeData,
   }));
 
@@ -171,6 +180,7 @@ export function treeDataToFlow(
           familyId: fam.id,
           relationshipType: fam.relationshipType,
           validationStatus: fam.validationStatus,
+          ...flat(source),
         },
       });
     }
@@ -231,7 +241,7 @@ export function treeDataToFlow(
           type: 'sibling',
           source: unknownParentsId(cl.familyId),
           target: cl.personId,
-          data: { validationStatus: cl.validationStatus, familyId: cl.familyId },
+          data: { validationStatus: cl.validationStatus, familyId: cl.familyId, ...flat(cl.personId) },
         });
       }
       continue;
@@ -253,6 +263,7 @@ export function treeDataToFlow(
         validationStatus: cl.validationStatus,
         familyId: cl.familyId,
         ...(coParentId ? { coParentId } : {}),
+        ...flat(cl.personId),
       },
     });
   }
@@ -347,6 +358,21 @@ export function applyDagreLayout(
 ): Node[] {
   if (nodes.length === 0) return nodes;
 
+  // People not known to belong to the family go below everyone else, whether
+  // or not they are shown: the tree then has no holes while they are hidden,
+  // and doesn't move when they come back.
+  const isAside = (n: Node) => (n.data as Partial<PersonNodeData>).unlinked === true;
+  const aside = nodes.filter(isAside);
+  if (aside.length > 0 && aside.length < nodes.length) {
+    const lay = (part: Node[]) => {
+      const ids = new Set(part.map((n) => n.id));
+      return applyDagreLayout(part, edges.filter((e) => ids.has(e.target)), nodeHeight, nodeStyle, opts);
+    };
+    const main = lay(nodes.filter((n) => !isAside(n)));
+    const laid = new Map([...main, ...placeBelow(main, lay(aside), nodeStyle)].map((n) => [n.id, n]));
+    return nodes.map((n) => laid.get(n.id)!);
+  }
+
   // Siblings without known parents are laid out as if they had one, so they
   // stay together on one row with room above for their marker.
   const siblingEdges = edges.filter((e) => e.type === 'sibling');
@@ -423,6 +449,26 @@ export function applyDagreLayout(
   }
 
   return positioned;
+}
+
+/** Moves the cards of `part` under those of `above`, centred, with a clear gap. */
+export function placeBelow(above: Node[], part: Node[], nodeStyle: NodeStyle): Node[] {
+  if (above.length === 0 || part.length === 0) return part;
+  const { width, height } = cardSpacing(nodeStyle);
+  const box = (ns: Node[]) => ns.reduce(
+    (b, n) => ({
+      left: Math.min(b.left, n.position.x),
+      right: Math.max(b.right, n.position.x + width),
+      top: Math.min(b.top, n.position.y),
+      bottom: Math.max(b.bottom, n.position.y + height),
+    }),
+    { left: Infinity, right: -Infinity, top: Infinity, bottom: -Infinity },
+  );
+  const a = box(above);
+  const p = box(part);
+  const dx = Math.round((a.left + a.right - p.left - p.right) / 2);
+  const dy = a.bottom + height * 3 - p.top;
+  return part.map((n) => ({ ...n, position: { x: n.position.x + dx, y: n.position.y + dy } }));
 }
 
 /**
@@ -817,7 +863,7 @@ export function unknownParentsNodes(nodes: Node[], edges: Edge[], hub?: FanHub |
       x: centerX - size.width / 2,
       y: Math.min(...siblings.map((n) => n.position.y)) - UNKNOWN_PARENTS_GAP - size.height,
     };
-    if (hub) {
+    if (hub && !siblings.every((n) => (n.data as PersonNodeData).unlinked)) {
       // The bar is an arc here and the marker sits on it, so both must stay
       // clear of the cards, which reach further inward at the fan's sides.
       const polar = siblings.map((n) => {

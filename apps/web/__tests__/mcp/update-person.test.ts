@@ -202,4 +202,15 @@ describe('update_person', () => {
     expect((await callTool(await editToken(), 'undo_batch', { family: 'f1', batch_id: later.data.batchId })).isError).toBe(false);
     expect((await anna()).person.notes).toBeNull();
   });
+
+  it('sets and clears the unconfirmed mark, which get_person shows, and undo puts it back', async () => {
+    const person = async () => (await callTool(await editToken(), 'get_person', { person_id: 'p-anna' })).data;
+    expect(await person()).not.toHaveProperty('unconfirmed');
+    const res = await call({ unconfirmed: true, reason: 'No record ties her to this family.' });
+    expect(res.data.changed).toEqual(['unconfirmed']);
+    expect(await person()).toMatchObject({ unconfirmed: true, version: 2 });
+
+    expect((await callTool(await editToken(), 'undo_batch', { family: 'f1', batch_id: res.data.batchId })).isError).toBe(false);
+    expect(await person()).not.toHaveProperty('unconfirmed');
+  });
 });

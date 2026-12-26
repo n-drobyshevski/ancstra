@@ -5,7 +5,9 @@ import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { Separator } from '@/components/ui/separator';
 import { BarChart3, Rows2, Rows3, Rows4 } from 'lucide-react';
-import { TreeViewToggle, type TreeChart } from './tree-view-toggle';
+import { TreeViewToggle } from './tree-view-toggle';
+import type { TreeChart } from './tree-view-switch';
+import { UnconfirmedToggle, type UnconfirmedToggleProps } from './unconfirmed-toggle';
 import { TopologyToggle, type TopologyMode } from './topology-toggle';
 import { TreeColumnsDropdown } from './tree-columns-dropdown';
 import type { TreeDensity, TreeHidableColumn } from '@/lib/tree/search-params';
@@ -13,7 +15,7 @@ import type { TreeDensity, TreeHidableColumn } from '@/lib/tree/search-params';
 interface TreeTableToolbarProps {
   view: 'canvas' | 'table';
   onSetView: (v: 'canvas' | 'table') => void;
-  /** Desktop: offer Tree / Fan / List instead of Canvas / Table. */
+  /** Desktop: offer every view instead of Canvas / Table. */
   onSetChart?: (c: TreeChart) => void;
   showGaps: boolean;
   onToggleGaps: () => void;
@@ -28,6 +30,7 @@ interface TreeTableToolbarProps {
   onHiddenColumnsChange?: (next: TreeHidableColumn[]) => void;
   /** Who else has the tree open. */
   people?: ReactNode;
+  unconfirmed: UnconfirmedToggleProps;
 }
 
 const DENSITY_OPTIONS: { value: TreeDensity; icon: typeof Rows2 }[] = [
@@ -50,6 +53,7 @@ export function TreeTableToolbar({
   hiddenColumns,
   onHiddenColumnsChange,
   people,
+  unconfirmed,
 }: TreeTableToolbarProps) {
   const t = useTranslations('tree.tableToolbar');
   const tDensity = useTranslations('tree.tableToolbar.density');
@@ -79,6 +83,7 @@ export function TreeTableToolbar({
 
           <Separator orientation="vertical" className="h-5 mx-0.5" />
 
+          <UnconfirmedToggle {...unconfirmed} />
           <Button
             variant={showGaps ? 'default' : 'secondary'}
             size="sm"
