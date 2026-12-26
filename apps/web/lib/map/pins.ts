@@ -1,5 +1,5 @@
 /** Turns the map's events into what is drawn: pins, and one person's path. */
-import { distanceKm } from './geo';
+import { distanceKm, type Position } from './geo';
 import type { MapData, MapEvent, MapPlace } from './map-data';
 
 export const EVENT_GROUPS = ['birth', 'marriage', 'death', 'residence', 'other'] as const;
@@ -92,6 +92,31 @@ export function buildPins(places: readonly MapPlace[], events: readonly MapEvent
     pin.label = String(pin.events.length);
   }
   return out.sort((a, b) => b.events.length - a.events.length || a.title.localeCompare(b.title));
+}
+
+/** Two pins this close can be one place that was put on the map twice. */
+const NEAR_KM = 1;
+
+export interface NearbySpot {
+  place: MapPlace;
+  metres: number;
+}
+
+/**
+ * Pins beside this position that aren't drawn as one with it, the nearest
+ * first. `own`: the places that are here. A place in the middle of an area has
+ * no pin, so it doesn't count.
+ */
+export function nearbySpots(places: readonly MapPlace[], at: Position, own: readonly string[]): NearbySpot[] {
+  const spots = new Map<string, NearbySpot>();
+  for (const place of places) {
+    const { location } = place;
+    if (!location || location.source === 'area' || own.includes(place.key)) continue;
+    const id = spotId(location);
+    const km = distanceKm(at, location);
+    if (id !== spotId(at) && km <= NEAR_KM && !spots.has(id)) spots.set(id, { place, metres: Math.max(10, Math.round(km * 100) * 10) });
+  }
+  return [...spots.values()].sort((a, b) => a.metres - b.metres);
 }
 
 /** A person's events in the order they were lived. Undated ones: birth first, death last, the rest left out of the path. */

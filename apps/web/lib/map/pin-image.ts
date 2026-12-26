@@ -1,7 +1,7 @@
 /**
  * Pins are pictures drawn on demand. MapLibre asks for an image by its id, and
  * the id says all there is to know, so a cluster can ask for one it adds up
- * itself: `pin|kind|state|label|#rrggbb:3;#rrggbb:1`.
+ * itself: `pin|kind|state|label|#rrggbb:3;~#rrggbb:1`. A `~` makes it pale.
  */
 
 /** One color: a filled disc. Several meanings: a ring with a share for each. */
@@ -14,6 +14,9 @@ export const pinImageId = (kind: PinKind, state: PinState, label: string, segmen
 
 const DOT = 7;
 const RING = 4.5;
+/** A pale part keeps an edge in its full color, or it would be lost on the land. */
+const PALE_EDGE = 1.5;
+export const PALE = 0.28;
 
 /** By the number of events, so that the area grows with it, and wide enough for the text. */
 export function pinRadius(kind: PinKind, label: string, count: number): number {
@@ -35,12 +38,12 @@ export function drawPin(id: string, { surface, ink, font }: PinInk, ratio: numbe
   const [, kind, state, label, list] = id.split('|') as [string, PinKind, PinState, string, string];
   const segments = list.split(';').flatMap((part) => {
     const [color, share] = part.split(':');
-    return Number(share) > 0 ? [{ color: color!, share: Number(share) }] : [];
+    return Number(share) > 0 ? [{ color: color!.replace('~', ''), pale: color!.startsWith('~'), share: Number(share) }] : [];
   });
   const cluster = kind.endsWith('cluster');
   const ring = kind.startsWith('ring');
   const r = pinRadius(kind, label, Number(label) || 1);
-  /** Room for the white edge, and for what goes around it. */
+  /** Room for the edge, and for what goes around it. */
   const edge = cluster || state ? 6 : 2;
   const size = 2 * (r + edge);
   const canvas = document.createElement('canvas');
@@ -60,18 +63,27 @@ export function drawPin(id: string, { surface, ink, font }: PinInk, ratio: numbe
 
   // A cluster opens up into several pins; a marked pin has a firm outline.
   if (state) disc(r + 5, ink);
-  else if (cluster) disc(r + 5, segments.length === 1 ? segments[0]!.color : ink, 0.22);
+  else if (cluster) disc(r + 5, segments.every((s) => s.color === segments[0]!.color) ? segments[0]!.color : ink, 0.22);
   disc(r + 2, surface);
 
   const total = segments.reduce((sum, s) => sum + s.share, 0);
   let angle = -Math.PI / 2;
-  for (const { color, share } of segments) {
+  for (const { color, pale, share } of segments) {
     const next = angle + (share / total) * 2 * Math.PI;
     ctx.fillStyle = color;
+    ctx.globalAlpha = pale ? PALE : 1;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.arc(0, 0, r, angle, next);
     ctx.fill();
+    ctx.globalAlpha = 1;
+    if (pale) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = PALE_EDGE;
+      ctx.beginPath();
+      ctx.arc(0, 0, r - PALE_EDGE / 2, angle, next);
+      ctx.stroke();
+    }
     angle = next;
   }
   if (segments.length > 1) {

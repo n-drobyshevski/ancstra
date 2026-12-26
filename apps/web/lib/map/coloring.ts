@@ -2,6 +2,7 @@
 import type { TreeGroupColor } from '@ancstra/db/vocab';
 import type { MapData, MapEvent } from './map-data';
 import { EVENT_GROUPS, eventGroup } from './pins';
+import { mainForm, surnameId } from './surnames';
 
 export const COLOR_MODES = ['events', 'branch', 'group', 'surname'] as const;
 export type ColorMode = (typeof COLOR_MODES)[number];
@@ -41,22 +42,6 @@ export interface ColorGroup {
   name: string;
   color: TreeGroupColor;
   memberIds: string[];
-}
-
-/**
- * One key for a man's and a woman's form of a surname: Ковалёв and Ковалёва,
- * Дробинский and Дробинская, Kowalski and Kowalska.
- */
-export function surnameKey(surname: string): string {
-  return surname
-    .trim()
-    .toLocaleLowerCase()
-    .replaceAll('ё', 'е')
-    .replace(/(ск|цк|зк)ая$/u, '$1ий')
-    .replace(/(ов|ев|ин|ын)а$/u, '$1')
-    .replace(/(sk|ck|dzk)a$/u, '$1i')
-    .replace(/(sk|tsk)(aya|aia)$/u, '$1y')
-    .replace(/(ov|ev|yov)a$/u, '$1');
 }
 
 /**
@@ -113,7 +98,7 @@ export function branchLines(parents: MapData['parents'], rootId: string): { of: 
   return { of, heads };
 }
 
-type Source = Pick<MapData, 'events' | 'people' | 'parents'>;
+type Source = Pick<MapData, 'events' | 'people' | 'parents' | 'surnameSets'>;
 
 /** Null while a branch has nobody to be seen from. */
 export function buildColoring(
@@ -158,24 +143,23 @@ export function buildColoring(
       for (const id of e.personIds) {
         const surname = data.people[id]?.surname;
         if (!surname) continue;
-        const key = surnameKey(surname);
-        const counts = spellings.get(key) ?? new Map<string, number>();
+        const one = surnameId(surname, data.surnameSets);
+        const counts = spellings.get(one) ?? new Map<string, number>();
         counts.set(surname, (counts.get(surname) ?? 0) + 1);
-        spellings.set(key, counts);
+        spellings.set(one, counts);
       }
     }
     const total = (counts: Map<string, number>) => [...counts.values()].reduce((a, b) => a + b, 0);
     const top = [...spellings].sort((a, b) => total(b[1]) - total(a[1]) || a[0].localeCompare(b[0])).slice(0, HUES.length);
-    const shown = new Set(top.map(([key]) => key));
+    const shown = new Set(top.map(([one]) => one));
     ofPerson = (id) => {
-      const key = surnameKey(data.people[id]?.surname ?? '');
-      return shown.has(key) ? key : REST_ID;
+      const one = surnameId(data.people[id]?.surname ?? '', data.surnameSets);
+      return shown.has(one) ? one : REST_ID;
     };
     categories = [
       ...top.map(([id, counts], i) => {
         const forms = [...counts].sort((a, b) => b[1] - a[1]).map(([form]) => form);
-        // The man's form when somebody has it, since the woman's is made from it.
-        return { id, token: HUES[i]!, name: forms.find((f) => f.toLocaleLowerCase().replaceAll('ё', 'е') === id) ?? forms[0]! };
+        return { id, token: HUES[i]!, name: mainForm(forms) };
       }),
       { id: REST_ID, token: REST, name: null },
     ];
@@ -202,15 +186,29 @@ export function shares(events: readonly MapEvent[], coloring: Coloring, only: re
   return out;
 }
 
-/** The colors in use, each once: two groups can share one. */
-export const paletteOf = (coloring: Coloring): string[] => [...new Set(coloring.categories.map((c) => c.token))];
+/** What pins and bars are made of: a color, solid or pale. Pale is for people not yet shown to belong to the family. */
+export interface Part {
+  token: string;
+  pale: boolean;
+}
 
-/** `shares`, added up by color. */
-export function colorShares(events: readonly MapEvent[], coloring: Coloring, only: readonly string[]): number[] {
+const PLAIN = ['--primary'];
+/** The colors in use, each once: two groups can share one. */
+const paletteOf = (coloring: Coloring | null): string[] => (coloring ? [...new Set(coloring.categories.map((c) => c.token))] : PLAIN);
+
+export const partsOf = (coloring: Coloring | null): Part[] =>
+  paletteOf(coloring).flatMap((token) => [{ token, pale: false }, { token, pale: true }]);
+
+/** How many events each of `partsOf` stands for. */
+export function partShares(events: readonly MapEvent[], coloring: Coloring | null, only: readonly string[] = []): number[] {
   const palette = paletteOf(coloring);
-  const out = palette.map(() => 0);
-  shares(events, coloring, only).forEach((n, i) => {
-    out[palette.indexOf(coloring.categories[i]!.token)]! += n;
-  });
+  const out = palette.flatMap(() => [0, 0]);
+  for (const pale of [false, true]) {
+    const some = events.filter((e) => e.unconfirmed === pale);
+    const counts = coloring ? shares(some, coloring, only) : [some.length];
+    counts.forEach((n, i) => {
+      out[2 * (coloring ? palette.indexOf(coloring.categories[i]!.token) : 0) + Number(pale)]! += n;
+    });
+  }
   return out;
 }

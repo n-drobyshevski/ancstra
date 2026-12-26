@@ -6,7 +6,7 @@ import { sql } from 'drizzle-orm';
 import { createFamilyDb, ensureFamilySchema } from '../index';
 import { runFamilySchemaDDL } from '../turso';
 
-/** place_locations and map_areas: new DBs get them from FAMILY_SCHEMA_DDL, older ones from ensureFamilySchema. */
+/** place_locations, map_areas and surname_spellings: new DBs get them from FAMILY_SCHEMA_DDL, older ones from ensureFamilySchema. */
 vi.setConfig({ testTimeout: 30_000 });
 
 let tmpDir: string | null = null;
@@ -70,5 +70,20 @@ describe('map_areas', () => {
     await add('b', null);
     await add('c', null);
     await expect(add('d', 'northvale district')).rejects.toThrow();
+  });
+});
+
+describe('surname_spellings', () => {
+  it('exists in new databases and is added to older ones, with one set for each spelling', async () => {
+    const { db, url } = await freshDb();
+    const add = (key: string, set: string) =>
+      db.run(sql`INSERT INTO surname_spellings (surname_key, set_id, created_by, updated_at) VALUES (${key}, ${set}, 'u1', '2026-01-01')`);
+    await add('northman', 's1');
+    await db.run(sql`DROP TABLE surname_spellings`);
+    await ensureFamilySchema(db, url);
+    await ensureFamilySchema(db);
+    await add('northman', 's1');
+    await add('nordman', 's1');
+    await expect(add('nordman', 's2')).rejects.toThrow();
   });
 });

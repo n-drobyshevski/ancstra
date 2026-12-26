@@ -20,7 +20,9 @@ removing a pin never changes an event, so it isn't a tree edit: it doesn't go
 through `lib/live/changed.ts` and expires no caches.
 
 Two spellings of one town are two rows. Pins within about 100 m of each other
-are drawn as one.
+are drawn as one. When another pin is within a kilometre, the panel of a pin asks
+whether it is the same place and can move this pin there. It only asks: two
+churches of one town are that close too.
 
 Rejected: coordinates on `events`. The same village would be placed again for
 every event, and a GEDCOM import would add more to place.
@@ -52,6 +54,12 @@ ring with a share for each. The legend also filters.
   remembers another choice, and the person the branches are seen from; a link
   that names colors wins (`apps/web/lib/map/color-choice.ts`).
 - A color belongs to a category, so a filter never repaints what stays.
+- Events of unconfirmed people (ADR-024) are pale with an edge in the full color,
+  in pins and in the bars. An event counts as confirmed as soon as one of its
+  people is. A switch leaves only the unconfirmed ones.
+- Editors can join spellings of one surname (`surname_spellings`), which then
+  share a color. The app puts similar ones first but joins nothing by itself:
+  similar surnames are often different families. Names in the tree don't change.
 
 ### Years as bars
 
@@ -66,10 +74,19 @@ allowed, no uptime promise. `NEXT_PUBLIC_MAP_STYLE` switches to another provider
 or a self-hosted copy. If the background or WebGL 2 is missing, the list beside
 the map still works.
 
-The map is light in the dark theme too. Its container has the class
-`always-light`, which gives everything inside it the light tokens. (Plain `light`
-is taken: React Flow puts it on the tree canvas.) The background is toned down
-and shows roads only from zoom 12: today's motorways say nothing about 1890.
+The map follows the theme of the app. It was light in both at first, and a
+bright panel in a dark page was tiring. `lib/map/basemap.ts` has the background's
+colors for each theme and puts them into the style before it is drawn. When the
+theme changes, the same map is repainted, so the view and the tiles stay. The
+dark land is a step lighter than the page and its names stop short of white.
+Pins have their own values in the dark theme (`--map-1` to `--map-4` in
+`globals.css`), checked against the dark land.
+
+Another provider's style isn't recolored, so it must be light. The map and the
+strip under it then keep the class `always-light`, which gives them the light
+tokens. It isn't called `light` because React Flow puts that class on every canvas.
+
+Roads show only from zoom 12: today's motorways say nothing about 1890.
 
 Names on the background map and the labels of its buttons follow the interface
 language. OpenStreetMap has no Russian name for many small places; those keep
@@ -113,6 +130,10 @@ Claude can read the map (`get_map`), look places up (`look_up_places`), place
 pins (`set_map_pins`) and outline areas (`save_map_area`, `delete_map_area`).
 The tools that write need the `tree:edit` scope (ADR-021) and the family role.
 A pin isn't a tree edit, but everyone in the family sees it.
+
+`set_map_pins` doesn't move a pin that exists unless it gets `move_existing`.
+`get_map` leaves out places known only from people who may be living, so Claude
+can't see every pin, and once overwrote two of them.
 
 ## Consequences
 

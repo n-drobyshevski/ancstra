@@ -7,7 +7,8 @@ import { isLookupConfigured, lookUpPlace, PlaceLookupError, type PlaceCandidate 
 import { areaSchema } from '@/lib/map/areas';
 import { loadMapData } from '@/lib/map/map-data';
 import { MAX_PLACE_TEXT, placeKey } from '@/lib/map/place-key';
-import { removeArea, removePin, saveArea, savePin } from '@/lib/map/service';
+import { removeArea, removePin, saveArea, savePin, setSurnameSpellings } from '@/lib/map/service';
+import { surnameKey } from '@/lib/map/surnames';
 
 const placeText = z
   .string()
@@ -15,10 +16,13 @@ const placeText = z
   .max(MAX_PLACE_TEXT)
   .refine((text) => placeKey(text) !== '', 'Place text is required');
 
+const surname = z.string().trim().max(120).refine((s) => surnameKey(s) !== '', 'Surname is required');
+
 /**
  * The map: events by place, and where each place is. Everyone who sees the tree
- * sees the map; editors and up place pins and outline areas. Both are a layer of
- * their own and never change an event, so there is no tree cache to invalidate.
+ * sees the map; editors and up place pins, outline areas and join spellings of a
+ * surname. All of it is a layer of its own that never changes the tree, so there
+ * is no tree cache to invalidate.
  */
 export const mapRouter = createTRPCRouter({
   data: protectedProcedure
@@ -96,6 +100,14 @@ export const mapRouter = createTRPCRouter({
         });
       }
       return { id: input.id };
+    }),
+
+  /** `others` become the only spellings that count as one with `surname`. */
+  setSpellings: protectedProcedure
+    .meta({ permission: 'event:edit' })
+    .input(z.object({ surname, others: z.array(surname).max(50) }))
+    .mutation(async ({ ctx, input }) => {
+      await setSurnameSpellings(ctx.familyDb, input.surname, input.others, ctx.userId!);
     }),
 
   /**
