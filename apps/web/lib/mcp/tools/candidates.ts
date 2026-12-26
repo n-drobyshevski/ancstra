@@ -59,7 +59,7 @@ export function registerCandidateTools(server: McpServer) {
     {
       title: 'Set the candidates of a research thread',
       description:
-        `Record who might fill a role for the thread's target: factsheets that may be the parent, spouse, child or sibling, or the same person (role: ${ROLE_HELP}). Each candidate is open, likely or rejected. Up to ${MAX_CANDIDATES} per call; a candidate you do not mention is left as it is. A rejected candidate needs a reason and is kept for good: it is never deleted, and bringing it back (open or likely) needs a new reason. All entries are checked first (problems are listed as candidates[i]) and written together, with one thread event per change. Candidates are factsheets, never tree people. Use compare_candidates to see how they differ.`,
+        `Record who might fill a role for the thread's target: factsheets that may be the parent, spouse, child or sibling, or the same person. Each candidate is open, likely or rejected. Up to ${MAX_CANDIDATES} per call; a candidate you do not mention is left as it is. A rejected candidate needs a reason and is kept for good: it is never deleted, and bringing it back (open or likely) needs a new reason. All entries are checked first (problems are listed as candidates[i]) and written together, with one thread event per change. Candidates are factsheets, never tree people. Use compare_candidates to see how they differ.`,
       inputSchema: z.object({
         family: familyArg,
         thread_id: z.string().min(1),

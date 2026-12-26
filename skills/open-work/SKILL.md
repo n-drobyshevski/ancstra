@@ -23,7 +23,7 @@ Tell the user in a few lines what is open and what you would do first. If they o
 - No source behind it: say so and leave it as a draft.
 - A relative is in the tree already: `link_factsheets` to that person's factsheet, so that promotion connects them.
 
-**Relationship proposals.** Reread the evidence and recommend yes or no in one sentence. Accepting is the user's decision, in the Ancstra inbox or, for someone unconfirmed, at the top of the Unconfirmed tab of the tree.
+**Relationship proposals.** Reread the evidence and recommend yes or no in one sentence. Accepting is the user's decision, in the Ancstra inbox or, for someone unconfirmed, at the top of the Unconfirmed tab of the tree. When they tell you which ones to add, use `accept_relationship` for exactly those.
 
 **Record hints.** Open the link and compare dates, place and relatives. If it is the same person and adds something, `save_source` and `add_facts` with `person_id`. The user accepts or rejects the hint itself in the inbox.
 

@@ -679,7 +679,7 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Propose a relationship between tree people',
       description:
-        'Suggest a relationship between two people who are both already in the tree. It is saved as a draft factsheet carrying the relationship; the user reviews it and decides whether to apply it.',
+        'Suggest a relationship between two people who are both already in the tree. It is saved as a draft factsheet carrying the relationship; the user reviews it and decides whether to apply it, in the app or by asking you (accept_relationship).',
       inputSchema: z.object({
         family: familyArg,
         person1_id: z.string().min(1).describe('For parent_child: the parent.'),

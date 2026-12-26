@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { revalidateTag } from 'next/cache';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { layoutChanged, treeChanged } from '@/lib/live/changed';
 import { z } from 'zod';
 import { createFamily, logActivity, requirePermission } from '@ancstra/auth';
@@ -171,7 +172,7 @@ export function registerTreeEditTools(server: McpServer) {
     {
       title: 'Undo a change batch',
       description:
-        'Take back one batch the connector made, by its batchId: an import, a promotion, an update_person edit, a merge, a photo or a layout change. Added people and families leave the tree (soft delete) and relatives get their earlier families back; an edit gets its old values back; a merged person returns; a photo is deleted; cards go back, except those someone changed since. Refused with the reasons, and nothing changed, when something in the batch was edited since or something outside it now depends on it. A batch can be undone once. Needs the tree:edit scope and an owner or admin role; for a layout, an editor role.',
+        'Take back one batch the connector made, by its batchId: an import, a promotion, an update_person edit, an accepted relationship, a merge, a photo or a layout change. Added people and families leave the tree (soft delete) and relatives get their earlier families back; an edit gets its old values back; an accepted relationship leaves the tree and its proposal is open again; a merged person returns; a photo is deleted; cards go back, except those someone changed since. Refused with the reasons, and nothing changed, when something in the batch was edited since or something outside it now depends on it. A batch can be undone once. Needs the tree:edit scope and an owner or admin role; for a layout, an editor role.',
       inputSchema: z.object({
         family: familyArg,
         batch_id: z.string().min(1),
@@ -214,6 +215,8 @@ export function registerTreeEditTools(server: McpServer) {
       }
 
       treeChanged(fam.familyId);
+      // The factsheet of a promotion or an accepted relationship is open again.
+      researchChanged();
       revalidateTag('persons-list', 'max');
       revalidateTag('dashboard-stats', 'max');
       await logActivity(centralDb, {

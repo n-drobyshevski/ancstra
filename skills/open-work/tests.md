@@ -14,5 +14,8 @@ All names are invented.
 4. **Two draft factsheets called "Ivan Testov" in different villages.**
    Expected: they are not merged on the name; the report says what would decide it.
 
-5. **"Continue the research" with one paused thread that waits for an archive.**
+5. **"Add the first two proposals, leave the third."**
+   Expected: `accept_relationship` for those two and no other, then a report with both batch ids and anybody else who got a parent.
+
+6. **"Continue the research" with one paused thread that waits for an archive.**
    Expected: the thread stays paused; the skill says what it waits for and offers the next open item.

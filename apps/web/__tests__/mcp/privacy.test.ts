@@ -363,6 +363,16 @@ const SCENARIOS: Record<string, Scenario> = {
     return [];
   },
 
+  accept_relationship: async (call) => {
+    const proposal = await call('propose_relationship', {
+      person1_id: SPOUSE, person2_id: LIVING_TWIN, relationship: 'partner', evidence: 'Named together in one register entry.', confidence: 0.6,
+    });
+    const res = await call('accept_relationship', { factsheet_id: proposal.data.factsheetId, reason: 'The user asked for it.' });
+    expect(res.isError).toBe(true);
+    expect(res.text).toContain('may be living');
+    return [];
+  },
+
   list_research: async (call) => {
     const { sourceId } = await baseline(call);
     await lookAlikeFactsheet(call, sourceId);
