@@ -21,6 +21,7 @@ type ActionKey =
   | 'importGedcom'
   | 'exportGedcom'
   | 'goToTree'
+  | 'goToMap'
   | 'goToPeople'
   | 'goToDashboard';
 
@@ -35,6 +36,7 @@ const actions: ActionDef[] = [
   { key: 'importGedcom', href: '/data', keywords: ['import', 'gedcom', 'upload'] },
   { key: 'exportGedcom', href: '/data?tab=export', keywords: ['export', 'gedcom', 'download'] },
   { key: 'goToTree', href: '/tree', keywords: ['tree', 'canvas', 'visualization'] },
+  { key: 'goToMap', href: '/map', keywords: ['map', 'places', 'geography', 'migration'] },
   { key: 'goToPeople', href: '/persons', keywords: ['people', 'persons', 'list'] },
   { key: 'goToDashboard', href: '/dashboard', keywords: ['dashboard', 'home'] },
 ];

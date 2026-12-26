@@ -177,3 +177,7 @@ export type TreeGroupMemberMode = (typeof TREE_GROUP_MEMBER_MODES)[number];
 /** Palette keys; the colours themselves are CSS variables (--group-<key>). */
 export const TREE_GROUP_COLORS = ['sky', 'moss', 'amber', 'rose', 'slate', 'teal', 'plum', 'sand'] as const;
 export type TreeGroupColor = (typeof TREE_GROUP_COLORS)[number];
+
+// Where a pin on the map came from: set by a person, or looked up in GeoNames.
+export const PLACE_LOCATION_SOURCES = ['manual', 'geonames'] as const;
+export type PlaceLocationSource = (typeof PLACE_LOCATION_SOURCES)[number];

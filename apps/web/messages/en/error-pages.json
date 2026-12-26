@@ -64,6 +64,9 @@
     "dashboard": {
       "genericDescription": "Something went wrong loading your dashboard. Try again to reload it."
     },
+    "map": {
+      "genericDescription": "We couldn't load the map. Try again or head back to the dashboard."
+    },
     "tree": {
       "genericDescription": "We couldn't load the family tree visualization. Try again — heavy trees occasionally hit a hiccup."
     },

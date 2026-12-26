@@ -5,8 +5,10 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Indigo Heritage palette — Ancstra design system */
-:root {
+/* Indigo Heritage palette — Ancstra design system.
+   `.light` keeps one part of the page light in the dark theme (the map). */
+:root,
+.light {
   --background: oklch(0.98 0.005 250);
   --foreground: oklch(0.15 0.01 250);
   --card: oklch(1.0 0 0);

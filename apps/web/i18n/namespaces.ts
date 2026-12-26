@@ -12,6 +12,7 @@ export const NAMESPACES = [
   'analytics',
   'persons',
   'tree',
+  'map',
   'settings',
   'admin',
   'rubric',

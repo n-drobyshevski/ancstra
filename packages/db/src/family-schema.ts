@@ -291,3 +291,4 @@ export * from './matching-schema';
 export * from './change-batches-schema';
 export * from './tree-groups-schema';
 export * from './media-schema';
+export * from './place-locations-schema';
