@@ -374,7 +374,7 @@ export function ProofTab({ personId, personName = 'Unknown' }: ProofTabProps) {
                       {fi > 0 && (
                         <span className="text-muted-foreground"> vs. </span>
                       )}
-                      <span className="font-medium">{f.factValue}</span>
+                      <span className="font-medium">{f.value}</span>
                       <span className="text-muted-foreground text-xs ml-1">
                         ({f.confidence})
                       </span>

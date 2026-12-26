@@ -394,10 +394,10 @@ describe('POST /api/research/factsheets/:id/repromote-force', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 8. revalidateTag includes inbox-count with 'max' (solo path)
+  // 8. the inbox count is refreshed (solo path)
   // -------------------------------------------------------------------------
 
-  it('calls revalidateTag inbox-count with "max" on success', async () => {
+  it('refreshes the inbox count on success', async () => {
     authSuccess();
 
     vi.mocked(getClusterMembership).mockResolvedValue({ kind: 'no' });
@@ -424,7 +424,6 @@ describe('POST /api/research/factsheets/:id/repromote-force', () => {
     const calls = vi.mocked(revalidateTag).mock.calls;
     const tags = calls.map(([tag]) => tag);
     expect(tags).toContain('inbox-count');
-    // 'max' everywhere except the tree's tags, which expire immediately
     for (const [tag, second] of calls) {
       expect(second).toEqual(expectedRevalidateProfile(tag));
     }

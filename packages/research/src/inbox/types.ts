@@ -1,73 +1,76 @@
-/**
- * Bundle B 2026-05-24 — Inbox aggregation types.
- * See: docs/superpowers/specs/2026-05-24-research-flow-unification-bundle-b-design.md §2.2
- */
-
 import type { Confidence } from '@ancstra/db';
+import type { RelationshipProposal } from '../factsheets/relationship-proposals';
 
-export type InboxItemType =
-  | 'factsheet_draft'
-  | 'ai_proposal'
-  | 'conflict'
-  | 'hint';
+/**
+ * Everything in the inbox is one decision for the user to make. Items carry
+ * data, not sentences: the page writes the text in the reader's language.
+ */
+export type InboxItemType = 'ai_proposal' | 'conflict' | 'hint' | 'factsheet_draft';
 
 export interface InboxItemBase {
-  id: string;                       // synthetic: `${type}:${entityId}`
+  /** `${type}:${entityId}` */
+  id: string;
   type: InboxItemType;
   entityId: string;
-  title: string;
-  subtitle: string;
   threadId: string | null;
   threadTitle: string | null;
-  personId: string | null;
-  personName: string | null;
   createdAt: string;
   updatedAt: string;
 }
 
-export interface FactsheetDraftItem extends InboxItemBase {
-  type: 'factsheet_draft';
-  factsheetStatus: 'draft' | 'ready';
-  factCount: number;
-  entityType: 'person' | 'couple';
-  /**
-   * Bundle D 2026-05-25: set when the factsheet was recently returned to
-   * ready/draft status via a cluster unmerge. Value is the clusterUnmergeId
-   * from the most recent `factsheet_unmerged` audit event with that field in
-   * its payload. Used by the inbox row to render a "Cluster member" badge.
-   * NULL for solo unmerged or non-unmerged factsheets.
-   */
-  clusterUnmergeId: string | null;
-}
-
+/** "Is A a parent of B?" Accepting adds the relationship to the tree. */
 export interface AIProposalItem extends InboxItemBase {
   type: 'ai_proposal';
-  relationshipType: 'parent_child' | 'spouse' | 'partner' | 'sibling';
-  confidence: Confidence;
-  otherPersonId: string;
-  otherPersonName: string | null;
+  proposal: RelationshipProposal;
 }
 
+export interface ConflictFact {
+  id: string;
+  value: string;
+  confidence: Confidence;
+  /** The value that was accepted earlier, if any. */
+  accepted: boolean;
+  quote: string | null;
+  sourceTitle: string | null;
+  sourceUrl: string | null;
+}
+
+/** Saved facts about one person of the tree disagree on one point. */
 export interface ConflictItem extends InboxItemBase {
   type: 'conflict';
+  personId: string;
+  personName: string | null;
   factType: string;
-  competingFactCount: number;
-  acceptedValue: string | null;
-  unresolvedValues: string[];
+  facts: ConflictFact[];
 }
 
+/** An outside record that may be about a person of the tree. */
 export interface HintItem extends InboxItemBase {
   type: 'hint';
+  personId: string;
+  personName: string | null;
   sourceSystem: string;
+  /** 0 to 1. */
   matchScore: number;
-  externalLabel: string;
+  recordTitle: string;
+  recordUrl: string | null;
+  birthDate: string | null;
+  deathDate: string | null;
+  place: string | null;
 }
 
-export type InboxItem =
-  | FactsheetDraftItem
-  | AIProposalItem
-  | ConflictItem
-  | HintItem;
+/** A factsheet that is not in the tree yet. */
+export interface FactsheetDraftItem extends InboxItemBase {
+  type: 'factsheet_draft';
+  title: string;
+  factsheetStatus: 'draft' | 'ready';
+  entityType: 'person' | 'couple' | 'family_unit';
+  factCount: number;
+  /** Conflicts inside the factsheet that still need a decision. */
+  conflictCount: number;
+}
+
+export type InboxItem = AIProposalItem | ConflictItem | HintItem | FactsheetDraftItem;
 
 export interface InboxFilters {
   type?: InboxItemType | InboxItemType[];

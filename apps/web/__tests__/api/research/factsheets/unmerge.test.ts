@@ -166,7 +166,6 @@ describe('POST /api/research/factsheets/:id/unmerge', () => {
     expect(tags).toContain('dashboard-stats');
     expect(tags).toContain('factsheet-count');
     expect(tags).toContain('factsheet-fs-1');
-    // 'max' everywhere except the tree's tags, which expire immediately
     for (const [tag, second] of vi.mocked(revalidateTag).mock.calls) {
       expect(second).toEqual(expectedRevalidateProfile(tag));
     }

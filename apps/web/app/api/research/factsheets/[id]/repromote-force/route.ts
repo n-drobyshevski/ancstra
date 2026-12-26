@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { sql } from 'drizzle-orm';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { treeChanged } from '@/lib/live/changed';
 import {
   _unmergeFactsheetInTransaction,
@@ -133,12 +133,7 @@ export async function POST(
       }
 
       treeChanged(ctx.familyId, request);
-      revalidateTag('dashboard-stats', 'max');
-      revalidateTag('factsheets', 'max');
-      revalidateTag('factsheets-list', 'max');
-      revalidateTag(`factsheet-${factsheetId}`, 'max');
-      revalidateTag('factsheet-count', 'max');
-      revalidateTag('inbox-count', 'max');
+      researchChanged({ factsheets: [factsheetId], thread: threadId });
 
       return NextResponse.json({
         factsheetId: swapResult.factsheetId,
@@ -214,12 +209,7 @@ export async function POST(
     }
 
     treeChanged(ctx.familyId, request);
-    revalidateTag('dashboard-stats', 'max');
-    revalidateTag('factsheets', 'max');
-    revalidateTag('factsheets-list', 'max');
-    revalidateTag(`factsheet-${factsheetId}`, 'max');
-    revalidateTag('factsheet-count', 'max');
-    revalidateTag('inbox-count', 'max');
+    researchChanged({ factsheets: [factsheetId], thread: threadId });
 
     return NextResponse.json({
       mode: 'force-repromoted',

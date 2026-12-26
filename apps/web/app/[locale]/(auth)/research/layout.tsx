@@ -1,34 +1,24 @@
-import { isResearchPreviewOn } from '@/lib/research/preview';
-import { ResearchPreviewNotice } from '@/components/research/research-preview-notice';
+import { Suspense, type ReactNode } from 'react';
 import { PagePadding } from '@/components/page-padding';
-import type { ReactNode } from 'react';
-import { requireAuthContext } from '@/lib/auth/context';
-import { hasPermission } from '@ancstra/auth';
-import { getCachedActiveThreads } from '@/lib/research/thread-loaders';
-import { ActiveThreadsClientProvider } from '@/components/research/threads/active-threads-context';
+import { ResearchPreviewNotice } from '@/components/research/research-preview-notice';
 import { ThreadHeaderBar } from '@/components/research/threads/thread-header-bar';
-import type { ThreadListItem } from '@/lib/research/use-thread-list';
+import { requireAuthContext } from '@/lib/auth/context';
+import { isResearchPreviewOn } from '@/lib/research/preview';
 
-/**
- * Resolves the active-threads promise once per request and threads it
- * down to the quick-switcher + any other research consumers via React
- * context. The promise itself isn't awaited here — consumers do
- * `use(promise)` inside their own Suspense boundaries, so the layout
- * doesn't block on cache lookups.
- */
-export default async function ResearchLayout({ children }: { children: ReactNode }) {
+/** The signed-in user is only known per request, so everything here waits in Suspense. */
+export default function ResearchLayout({ children }: { children: ReactNode }) {
+  return <Suspense fallback={null}><ResearchShell>{children}</ResearchShell></Suspense>;
+}
+
+async function ResearchShell({ children }: { children: ReactNode }) {
   const ctx = await requireAuthContext();
   if (!(await isResearchPreviewOn(ctx.userId))) {
     return <PagePadding><ResearchPreviewNotice /></PagePadding>;
   }
-  const promise: Promise<ThreadListItem[]> = hasPermission(ctx.role, 'ai:research')
-    ? getCachedActiveThreads(ctx.dbFilename)
-    : Promise.resolve([] as ThreadListItem[]);
-
   return (
-    <ActiveThreadsClientProvider promise={promise}>
+    <>
       <ThreadHeaderBar />
       {children}
-    </ActiveThreadsClientProvider>
+    </>
   );
 }

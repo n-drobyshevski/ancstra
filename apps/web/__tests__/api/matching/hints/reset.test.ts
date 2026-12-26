@@ -26,6 +26,7 @@ vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
 import { POST } from '@/app/api/matching/hints/[id]/reset/route';
 import { withAuth } from '@/lib/auth/api-guard';
 import { revalidateTag } from 'next/cache';
+import { expectedRevalidateProfile } from '../../../helpers/revalidate-profile';
 
 // ---------------------------------------------------------------------------
 // Minimal DDL — persons + match_candidates + research_thread_events.
@@ -285,9 +286,8 @@ describe('POST /api/matching/hints/:id/reset', () => {
     expect(tags).toContain(`hints-person-${P1}`);
     expect(tags).toContain('inbox-count');
 
-    // All calls must use 'max' as second argument
-    for (const [, second] of calls) {
-      expect(second).toBe('max');
+    for (const [tag, second] of calls) {
+      expect(second).toEqual(expectedRevalidateProfile(tag));
     }
   });
 });

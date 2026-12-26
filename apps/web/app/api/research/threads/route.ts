@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { createThread } from '@ancstra/research';
 import type { ThreadStatus } from '@ancstra/research';
 import { getCachedThreadList } from '@/lib/research/thread-loaders';
@@ -33,18 +34,18 @@ export async function POST(request: Request) {
   try {
     const { familyDb, ctx } = await withAuth('ai:research', request);
     const body = await request.json();
-    if (!body.title || typeof body.title !== 'string') {
+    if (typeof body.title !== 'string' || !body.title.trim()) {
       return NextResponse.json({ error: 'title is required' }, { status: 400 });
     }
     const thread = await createThread(familyDb, {
-      title: body.title,
+      title: body.title.trim(),
       seedPersonId: body.seedPersonId,
       seedFactsheetId: body.seedFactsheetId,
       seedResearchItemId: body.seedResearchItemId,
       summary: body.summary,
       createdBy: ctx.userId,
     });
-    revalidateTag('threads-list', 'max');
+    researchChanged();
     return NextResponse.json(thread, { status: 201 });
   } catch (err) {
     try { return handleAuthError(err); } catch { /* not auth */ }

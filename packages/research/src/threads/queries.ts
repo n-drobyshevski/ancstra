@@ -1,4 +1,4 @@
-import { eq, and, desc, sql, like } from 'drizzle-orm';
+import { eq, and, desc, sql } from 'drizzle-orm';
 import { researchThreads } from '@ancstra/db';
 import type { Database } from '@ancstra/db';
 import type { ListThreadsFilters, ListPersonsTouchedOptions } from './types';
@@ -7,13 +7,9 @@ export async function listThreads(db: Database, filters: ListThreadsFilters = {}
   const conds = [];
   if (filters.status) conds.push(eq(researchThreads.status, filters.status));
   if (filters.createdBy) conds.push(eq(researchThreads.createdBy, filters.createdBy));
-  if (filters.q && filters.q.trim().length > 0) {
-    const needle = `%${filters.q.trim().toLowerCase()}%`;
-    conds.push(like(sql`LOWER(${researchThreads.title})`, needle));
-  }
 
   const where = conds.length ? and(...conds) : undefined;
-  return db.select({
+  const rows = await db.select({
     id: researchThreads.id,
     title: researchThreads.title,
     status: researchThreads.status,
@@ -30,6 +26,10 @@ export async function listThreads(db: Database, filters: ListThreadsFilters = {}
     .where(where as any)
     .orderBy(desc(researchThreads.updatedAt))
     .all();
+  // Matched here, not in SQL: SQLite's LOWER and LIKE only fold ASCII letters,
+  // so "ковалевский" would not find "Ковалевский".
+  const needle = filters.q?.trim().toLocaleLowerCase();
+  return needle ? rows.filter((r) => r.title.toLocaleLowerCase().includes(needle)) : rows;
 }
 
 /**

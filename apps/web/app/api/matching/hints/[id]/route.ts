@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { matchCandidates } from '@ancstra/db';
 import { eq } from 'drizzle-orm';
 
@@ -50,7 +51,7 @@ export async function PATCH(
       .get();
 
     revalidateTag(`hints-person-${existing.personId}`, 'max');
-    revalidateTag('inbox-count', 'max');
+    researchChanged();
     return NextResponse.json(updated);
   } catch (err) {
     try { return handleAuthError(err); } catch { /* not an auth error */ }

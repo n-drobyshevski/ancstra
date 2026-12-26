@@ -1,0 +1,256 @@
+{
+  "factType": {
+    "name": "Full name",
+    "given_name": "Given name",
+    "surname": "Surname",
+    "sex": "Sex",
+    "birth_date": "Birth date",
+    "birth_place": "Birthplace",
+    "death_date": "Death date",
+    "death_place": "Place of death",
+    "marriage_date": "Marriage date",
+    "marriage_place": "Place of marriage",
+    "residence": "Residence",
+    "occupation": "Occupation",
+    "immigration": "Immigration",
+    "military_service": "Military service",
+    "religion": "Religion",
+    "ethnicity": "Ethnicity",
+    "parent_name": "Parent",
+    "spouse_name": "Spouse",
+    "sibling_name": "Sibling",
+    "child_name": "Child",
+    "other": "Other"
+  },
+  "sexValue": {
+    "M": "Male",
+    "F": "Female",
+    "U": "Unknown"
+  },
+  "confidence": {
+    "high": "High confidence",
+    "medium": "Medium confidence",
+    "low": "Low confidence",
+    "unknown": "Confidence not set"
+  },
+  "factsheetStatus": {
+    "draft": "Draft",
+    "ready": "Ready",
+    "promoted": "In the tree",
+    "merged": "In the tree",
+    "dismissed": "Dismissed"
+  },
+  "threadStatus": {
+    "active": "Open",
+    "paused": "Paused",
+    "resolved": "Resolved",
+    "abandoned": "Abandoned"
+  },
+  "linkedAs": {
+    "parent": "Parent",
+    "child": "Child",
+    "spouse": "Spouse",
+    "partner": "Partner",
+    "sibling": "Sibling"
+  },
+  "candidateRole": {
+    "parent": "Parent",
+    "spouse": "Spouse",
+    "child": "Child",
+    "sibling": "Sibling",
+    "same_person": "Same person"
+  },
+  "candidateStatus": {
+    "open": "Undecided",
+    "likely": "Likely",
+    "rejected": "Ruled out"
+  },
+  "searchOutcome": {
+    "found": "Found",
+    "negative": "Nothing found",
+    "inconclusive": "Unclear"
+  },
+  "person": {
+    "unnamed": "Unnamed person",
+    "born": "b. {year}",
+    "died": "d. {year}",
+    "removed": "no longer in the tree"
+  },
+  "conflict": {
+    "keep": "Keep this value",
+    "keeping": "Saving…",
+    "choose": "Choose the right value",
+    "kept": "Saved",
+    "stale": "These facts have changed. Reload the page.",
+    "noSource": "No source",
+    "none": "No conflicts. The saved facts about this person agree."
+  },
+  "failed": "That didn’t work. Try again.",
+  "forbidden": "Your role in this family doesn’t allow that.",
+  "undo": "Undo",
+  "cancel": "Cancel",
+  "save": "Save",
+  "saving": "Saving…",
+  "relation": {
+    "parent_child": "<one></one> as a parent of <two></two>",
+    "partner": "<one></one> and <two></two> as a couple",
+    "sibling": "<one></one> and <two></two> as siblings"
+  },
+  "threads": {
+    "title": "Threads",
+    "intro": "A thread keeps one question, the searches made for it and what they turned up.",
+    "new": "New thread",
+    "search": "Search by title",
+    "about": "About {name}",
+    "counts": {
+      "sources": "{count, plural, one {# source} other {# sources}}",
+      "searches": "{count, plural, one {# search} other {# searches}}",
+      "factsheets": "{count, plural, one {# factsheet} other {# factsheets}}",
+      "toDecide": "{count} to decide"
+    },
+    "lastActivity": "Last activity {date}",
+    "emptyTitle": "No threads yet",
+    "emptyBody": "Start one with a question you want to answer, such as “Who were Anna’s parents?”",
+    "noneInStatus": "No threads here.",
+    "noMatch": "No thread title contains “{query}”.",
+    "showAll": "Show all threads",
+    "create": {
+      "title": "New thread",
+      "question": "Question",
+      "questionPlaceholder": "Who were Anna’s parents?",
+      "person": "Person it is about (optional)",
+      "personPlaceholder": "Search the tree",
+      "personNone": "Nobody found",
+      "personClear": "Remove {name}",
+      "summary": "What is known so far (optional)",
+      "submit": "Create thread",
+      "creating": "Creating…"
+    },
+    "notFoundTitle": "Thread not found",
+    "notFoundBody": "It may belong to another family tree.",
+    "back": "Threads",
+    "rename": "Rename thread",
+    "titleLabel": "Thread title",
+    "actions": "Thread actions",
+    "pause": "Pause",
+    "resolve": "Resolve",
+    "abandon": "Abandon",
+    "reopen": "Reopen",
+    "started": "Started {date}",
+    "current": {
+      "start": "Work on this",
+      "stop": "Stop working on this",
+      "bar": "Working on",
+      "switch": "Switch thread",
+      "all": "All threads",
+      "none": "No open threads."
+    },
+    "status": {
+      "pauseTitle": "Pause this thread",
+      "pauseBody": "It stays in the list under Paused.",
+      "pauseReason": "What are you waiting for? (optional)",
+      "resolveTitle": "Resolve this thread",
+      "resolveBody": "The question is answered.",
+      "resolveReason": "What is the answer? (optional)",
+      "abandonTitle": "Abandon this thread",
+      "abandonBody": "The question can’t be answered or no longer matters. Nothing is deleted.",
+      "abandonReason": "Why? (optional)",
+      "reopenTitle": "Reopen this thread",
+      "reopenBody": "It goes back to Open.",
+      "reopenReason": "What changed? (optional)"
+    },
+    "summary": {
+      "title": "Findings",
+      "empty": "Nothing written yet.",
+      "add": "Write findings",
+      "edit": "Edit",
+      "label": "Findings so far"
+    },
+    "decide": {
+      "title": "To decide",
+      "link": "{count, plural, one {# decision} other {# decisions}} in the inbox",
+      "none": "Nothing is waiting."
+    },
+    "factsheets": {
+      "title": "Factsheets",
+      "none": "No factsheets came out of this thread yet."
+    },
+    "candidates": {
+      "title": "Candidates"
+    },
+    "people": {
+      "title": "People",
+      "none": "No people from the tree yet."
+    },
+    "searches": {
+      "title": "Searches",
+      "none": "No searches logged yet."
+    },
+    "timeline": {
+      "title": "Timeline",
+      "none": "Nothing has happened yet.",
+      "older": "Show older",
+      "loading": "Loading…",
+      "retry": "Try again",
+      "notePlaceholder": "What did you find or decide?",
+      "noteLabel": "New note",
+      "addNote": "Add note",
+      "byAssistant": "by the assistant",
+      "more": "{count} more"
+    },
+    "event": {
+      "thread_started": "Thread started",
+      "item_attached": "Source saved",
+      "fact_extracted": "Fact recorded",
+      "factsheet_created": "Factsheet created",
+      "factsheet_linked": "Factsheets linked",
+      "mention_followed": "Followed a mentioned name",
+      "conflict_resolved": "Conflict settled",
+      "duplicate_resolved": "Duplicate settled",
+      "factsheet_promoted": "Added to the tree",
+      "note_added": "Note",
+      "thread_paused": "Paused",
+      "thread_resolved": "Resolved",
+      "thread_abandoned": "Abandoned",
+      "search_logged": "Search",
+      "fact_corrected": "Fact corrected",
+      "fact_updated": "Fact updated",
+      "factsheet_unlinked": "Factsheets unlinked",
+      "factsheet_dismissed": "Factsheet dismissed",
+      "source_updated": "Source updated",
+      "relationship_accepted": "Relationship added to the tree",
+      "relationship_declined": "Relationship declined",
+      "relationship_reopened": "Relationship reopened",
+      "thread_resumed": "Reopened",
+      "mention_extracted": "Name found in a source",
+      "relationship_proposed": "Relationship proposed",
+      "factsheet_unmerged": "Taken out of the tree",
+      "factsheet_restored": "Factsheet restored",
+      "hint_reset": "Record match reopened",
+      "factsheet_detached": "Factsheet detached from the person",
+      "factsheet_force_repromoted": "Person updated from the factsheet",
+      "fact_unaccepted": "Fact no longer accepted",
+      "fact_unrejected": "Rejected fact brought back",
+      "gedcom_disputed": "Imported value disputed",
+      "factsheet_patched": "Factsheet changed after it was added to the tree",
+      "unknown": "Change"
+    },
+    "aboutPerson": "About <person></person>",
+    "filterLabel": "Show",
+    "loadFailed": "Couldn’t load the threads.",
+    "sidebarEmpty": "No open threads. Right-click a person on the tree to start one.",
+    "showOnTree": "Show on tree",
+    "hideOnTree": "Shown on tree",
+    "ofPerson": {
+      "title": "Threads about this person",
+      "none": "This person hasn’t come up in any thread."
+    },
+    "filter": {
+      "all": "All",
+      "active": "Open",
+      "paused": "Paused",
+      "resolved": "Resolved",
+      "abandoned": "Abandoned"
+    }
+  }
+}

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
 import { matchCandidates, searchAttempts } from '@ancstra/db';
 import { eq, and, sql } from 'drizzle-orm';
-import { detectConflicts } from '@ancstra/research';
+import { listPersonConflicts } from '@ancstra/research';
 
 export async function GET(request: Request) {
   try {
@@ -20,7 +20,7 @@ export async function GET(request: Request) {
 
     // Run all four counts in parallel
     const [conflicts, hintRows, factsheetCountRows, searchAttemptCountRows] = await Promise.all([
-      detectConflicts(familyDb, personId),
+      listPersonConflicts(familyDb, personId),
       familyDb
         .select({ count: sql<number>`count(*)` })
         .from(matchCandidates)

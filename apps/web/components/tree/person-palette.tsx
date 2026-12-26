@@ -3,9 +3,8 @@
 import { Button } from '@/components/ui/button';
 import { Users, X, Layers } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { cn } from '@/lib/utils';
+import { FactsheetStatusLabel } from '@/components/research/shared/status-label';
 import { useFactsheets } from '@/lib/research/factsheet-client';
-import { FACTSHEET_STATUS_CONFIG } from '@/lib/research/constants';
 
 interface PersonPaletteProps {
   onClose: () => void;
@@ -15,9 +14,9 @@ export function PersonPalette({ onClose }: PersonPaletteProps) {
   const t = useTranslations('tree.palette');
   const { factsheets } = useFactsheets(''); // empty personId gets all factsheets
 
-  // Only show factsheets that can be promoted
+  // Open factsheets about one person. A `family_unit` asks about two people already on the tree.
   const draggableSheets = factsheets.filter(
-    (fs) => fs.status === 'draft' || fs.status === 'ready',
+    (fs) => fs.entityType === 'person' && (fs.status === 'draft' || fs.status === 'ready'),
   );
 
   function onDragStartPerson(event: React.DragEvent) {
@@ -64,13 +63,12 @@ export function PersonPalette({ onClose }: PersonPaletteProps) {
           </div>
 
           {draggableSheets.length === 0 ? (
-            <p className="text-[10px] text-muted-foreground py-2">
+            <p className="py-2 text-xs text-muted-foreground">
               {t('noFactsheets')}
             </p>
           ) : (
             <div className="space-y-1.5">
               {draggableSheets.map((fs) => {
-                const statusCfg = FACTSHEET_STATUS_CONFIG[fs.status] ?? FACTSHEET_STATUS_CONFIG.draft;
                 return (
                   <div
                     key={fs.id}
@@ -81,9 +79,7 @@ export function PersonPalette({ onClose }: PersonPaletteProps) {
                     <div className="min-w-0 flex-1">
                       <p className="text-xs font-medium truncate">{fs.title}</p>
                     </div>
-                    <span className={cn('shrink-0 rounded px-1 py-0.5 text-[9px] font-medium', statusCfg.className)}>
-                      {statusCfg.label}
-                    </span>
+                    {fs.status === 'ready' && <FactsheetStatusLabel status="ready" />}
                   </div>
                 );
               })}

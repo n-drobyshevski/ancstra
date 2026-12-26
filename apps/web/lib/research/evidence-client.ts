@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
+import type { ConflictItem } from '@ancstra/research';
 
 // ---------------------------------------------------------------------------
 // Generic fetch hook helper
@@ -61,18 +62,10 @@ export function usePersonFacts(personId: string) {
 // ---------------------------------------------------------------------------
 export function usePersonConflicts(personId: string) {
   const { data, isLoading, error, refetch } = useFetchData<{
-    conflicts: Array<{
-      factType: string;
-      facts: Array<{
-        id: string;
-        factValue: string;
-        confidence: string;
-        researchItemId: string | null;
-      }>;
-    }>;
+    conflicts: Array<Pick<ConflictItem, 'factType' | 'facts'>>;
   }>(personId ? `/api/research/conflicts?personId=${encodeURIComponent(personId)}` : null);
 
-  return { conflicts: data?.conflicts ?? [], isLoading, error, refetch };
+  return { conflicts: data?.conflicts ?? [], loaded: data !== null, isLoading, error, refetch };
 }
 
 // ---------------------------------------------------------------------------

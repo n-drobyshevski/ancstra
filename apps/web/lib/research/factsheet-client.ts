@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { FactsheetStatus, RelationshipType } from '@ancstra/db';
+import { send } from '@/components/research/shared/use-action';
 
 // ---------------------------------------------------------------------------
 // Generic fetch hook helper.
@@ -118,16 +119,6 @@ export interface FactsheetConflict {
   }>;
 }
 
-export interface InboxItem {
-  id: string;
-  title: string;
-  url: string | null;
-  snippet: string | null;
-  status: string;
-  discoveryMethod: string;
-  createdAt: string;
-}
-
 // ---------------------------------------------------------------------------
 // useFactsheets — fetch /api/research/factsheets?personId=...
 // ---------------------------------------------------------------------------
@@ -136,7 +127,7 @@ export function useFactsheets(personId: string) {
     factsheets: Factsheet[];
   }>(`/api/research/factsheets?personId=${personId}`);
 
-  return { factsheets: data?.factsheets ?? [], isLoading, error, refetch };
+  return { factsheets: data?.factsheets ?? [], loaded: data !== null, isLoading, error, refetch };
 }
 
 // ---------------------------------------------------------------------------
@@ -169,54 +160,6 @@ export function useFactsheetConflicts(factsheetId: string | null) {
 }
 
 // ---------------------------------------------------------------------------
-// Cluster membership types — mirrored from @ancstra/research ClusterMembership
-// and ClusterMember for client-safe consumption.
-// ---------------------------------------------------------------------------
-
-export type ClusterMembership =
-  | { kind: 'no' }
-  | { kind: 'precise'; clusterPromotionId: string }
-  | { kind: 'legacy' };
-
-export interface ClusterMemberRow {
-  factsheetId: string;
-  factsheetTitle: string;
-  personId: string;
-  personGivenName: string | null;
-  personSurname: string | null;
-}
-
-export interface ClusterEdgeCount {
-  families: number;
-  children: number;
-}
-
-// ---------------------------------------------------------------------------
-// useFactsheetCluster — fetch /api/research/factsheets/:id/cluster
-// Only fires for 'promoted' factsheets to avoid unnecessary requests.
-// ---------------------------------------------------------------------------
-export function useFactsheetCluster(
-  factsheetId: string | null,
-  status: string | null,
-) {
-  const enabled = !!factsheetId && status === 'promoted';
-  const { data, isLoading, error, refetch } = useFetchData<{
-    membership: ClusterMembership;
-    members: ClusterMemberRow[];
-    edgeCount: ClusterEdgeCount;
-  }>(enabled ? `/api/research/factsheets/${factsheetId}/cluster` : null);
-
-  return {
-    membership: data?.membership ?? { kind: 'no' as const },
-    clusterMembers: data?.members ?? [],
-    clusterEdgeCount: data?.edgeCount ?? { families: 0, children: 0 },
-    isLoading,
-    error,
-    refetch,
-  };
-}
-
-// ---------------------------------------------------------------------------
 // useFactsheetDuplicates — fetch /api/research/factsheets/:id/duplicates
 // ---------------------------------------------------------------------------
 export function useFactsheetDuplicates(factsheetId: string | null, enabled: boolean) {
@@ -232,130 +175,8 @@ export function useFactsheetDuplicates(factsheetId: string | null, enabled: bool
 }
 
 // ---------------------------------------------------------------------------
-// useAllFactsheets — fetch /api/research/factsheets?include=counts (all persons)
-// ---------------------------------------------------------------------------
-
-export interface FactsheetWithCounts extends Factsheet {
-  factCount: number;
-  linkCount: number;
-  conflictCount: number;
-  isUnanchored: boolean;
-}
-
-export function useAllFactsheets(initialFactsheets?: FactsheetWithCounts[] | null) {
-  const seed = initialFactsheets ? { factsheets: initialFactsheets } : null;
-  const { data, isLoading, error, refetch } = useFetchData<{
-    factsheets: FactsheetWithCounts[];
-  }>('/api/research/factsheets?include=counts', seed);
-  return { factsheets: data?.factsheets ?? [], isLoading, error, refetch };
-}
-
-export function useFactsheetCount() {
-  const { factsheets } = useAllFactsheets();
-  const count = factsheets.filter(
-    (fs) => fs.status === 'draft' || fs.status === 'ready'
-  ).length;
-  return { count };
-}
-
-// ---------------------------------------------------------------------------
-// useAllFactsheetLinks — fetch all links for graph view
-// ---------------------------------------------------------------------------
-export function useAllFactsheetLinks(initialLinks?: FactsheetLink[] | null) {
-  const seed = initialLinks ? { links: initialLinks } : null;
-  const { data, isLoading, error, refetch } = useFetchData<{
-    links: FactsheetLink[];
-  }>('/api/research/factsheets/links', seed);
-
-  return { links: data?.links ?? [], isLoading, error, refetch };
-}
-
-// ---------------------------------------------------------------------------
-// useInbox — fetch /api/research/inbox
-// ---------------------------------------------------------------------------
-export function useInbox() {
-  const { data, isLoading, error, refetch } = useFetchData<{
-    items: InboxItem[];
-    total: number;
-  }>('/api/research/inbox');
-
-  return { items: data?.items ?? [], total: data?.total ?? 0, isLoading, error, refetch };
-}
-
-// ---------------------------------------------------------------------------
-// useInboxCount — fetch /api/research/inbox?count=true
-// ---------------------------------------------------------------------------
-export function useInboxCount() {
-  const { data, isLoading, refetch } = useFetchData<{
-    count: number;
-  }>('/api/research/inbox?count=true');
-
-  return { count: data?.count ?? 0, isLoading, refetch };
-}
-
-// ---------------------------------------------------------------------------
 // Mutations
 // ---------------------------------------------------------------------------
-
-export async function createFactsheet(
-  input:
-    | string
-    | {
-        title: string;
-        entityType?: 'person' | 'couple' | 'family_unit';
-        notes?: string;
-      },
-  entityType: 'person' | 'couple' | 'family_unit' = 'person'
-): Promise<Factsheet> {
-  const body =
-    typeof input === 'string'
-      ? { title: input, entityType }
-      : {
-          title: input.title,
-          entityType: input.entityType ?? 'person',
-          notes: input.notes,
-        };
-  const res = await fetch('/api/research/factsheets', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-  if (!res.ok) throw new Error(`Failed to create factsheet: ${res.status}`);
-  return res.json();
-}
-
-export async function updateFactsheet(
-  id: string,
-  data: { title?: string; notes?: string; status?: string }
-) {
-  const res = await fetch(`/api/research/factsheets/${id}`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
-  });
-  return res.json();
-}
-
-export async function deleteFactsheet(id: string) {
-  await fetch(`/api/research/factsheets/${id}`, { method: 'DELETE' });
-}
-
-export async function assignFactToFactsheet(factsheetId: string, factId: string) {
-  const res = await fetch(`/api/research/factsheets/${factsheetId}/facts`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ factId }),
-  });
-  return res.json();
-}
-
-export async function removeFactFromFactsheet(factsheetId: string, factId: string) {
-  await fetch(`/api/research/factsheets/${factsheetId}/facts`, {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ factId }),
-  });
-}
 
 export async function createFactsheetLink(
   fromId: string,
@@ -371,73 +192,16 @@ export async function createFactsheetLink(
   return res.json();
 }
 
-export async function resolveFactsheetConflict(
+/** Add a factsheet to the tree as a new person, or its facts to an existing one. Throws `ActionError`. */
+export function promoteFactsheet(
   factsheetId: string,
-  acceptedFactId: string,
-  rejectedFactIds: string[]
+  input: { mergeInto: string } | { withLinked: boolean },
+  reason: string,
 ) {
-  const res = await fetch(`/api/research/factsheets/${factsheetId}/conflicts`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ acceptedFactId, rejectedFactIds }),
+  return send(`/api/research/factsheets/${factsheetId}/promote`, {
+    ...('mergeInto' in input
+      ? { mode: 'merge', mergeTargetPersonId: input.mergeInto }
+      : { mode: 'create', cluster: input.withLinked }),
+    reason,
   });
-  return res.json();
-}
-
-export async function promoteFactsheet(
-  factsheetId: string,
-  mode: 'create' | 'merge',
-  mergeTargetPersonId?: string,
-  cluster?: boolean
-) {
-  const res = await fetch(`/api/research/factsheets/${factsheetId}/promote`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ mode, mergeTargetPersonId, cluster }),
-  });
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Promotion failed' }));
-    throw new Error(err.error ?? 'Promotion failed');
-  }
-
-  return res.json();
-}
-
-export interface FactsheetLinkSuggestion {
-  factId: string;
-  factType: string;
-  factValue: string;
-  suggestedFactsheetId: string;
-  suggestedFactsheetTitle: string;
-  relationshipType: RelationshipType;
-}
-
-export async function fetchLinkSuggestions(
-  factsheetId: string,
-): Promise<{ suggestions: FactsheetLinkSuggestion[] }> {
-  const res = await fetch(
-    `/api/research/factsheets/${factsheetId}/links?suggest=true`
-  );
-  return res.json();
-}
-
-export async function batchDismiss(factsheetIds: string[]) {
-  const res = await fetch('/api/research/factsheets/batch', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'dismiss', factsheetIds }),
-  });
-  if (!res.ok) throw new Error('Batch dismiss failed');
-  return res.json();
-}
-
-export async function batchLink(factsheetIds: string[], relationshipType: string) {
-  const res = await fetch('/api/research/factsheets/batch', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'link', factsheetIds, relationshipType }),
-  });
-  if (!res.ok) throw new Error('Batch link failed');
-  return res.json();
 }

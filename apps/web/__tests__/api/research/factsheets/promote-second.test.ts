@@ -298,7 +298,7 @@ describe('POST /api/research/factsheets/:id/promote (auto-detect)', () => {
   // 8. calls revalidateTag inbox-count on success
   // -------------------------------------------------------------------------
 
-  it('calls revalidateTag inbox-count with "max" on success', async () => {
+  it('refreshes the inbox count on success', async () => {
     const db = makeFamilyDb([
       [{ status: 'ready', promoted_person_id: null }],
     ]);
@@ -316,7 +316,6 @@ describe('POST /api/research/factsheets/:id/promote (auto-detect)', () => {
     const calls = vi.mocked(revalidateTag).mock.calls;
     const tags = calls.map(([tag]) => tag);
     expect(tags).toContain('inbox-count');
-    // 'max' everywhere except the tree's tags, which expire immediately
     for (const [tag, second] of calls) {
       expect(second).toEqual(expectedRevalidateProfile(tag));
     }

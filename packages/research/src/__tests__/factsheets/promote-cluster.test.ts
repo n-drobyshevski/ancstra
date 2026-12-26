@@ -172,6 +172,21 @@ const NORMAL_DDL = `
     payload_json TEXT,
     occurred_at TEXT NOT NULL
   );
+  CREATE TABLE ancestor_paths (
+    ancestor_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+    descendant_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+    depth INTEGER NOT NULL,
+    PRIMARY KEY (ancestor_id, descendant_id)
+  );
+  CREATE TABLE person_summary (
+    person_id TEXT PRIMARY KEY REFERENCES persons(id) ON DELETE CASCADE,
+    given_name TEXT, surname TEXT, sex TEXT, is_living INTEGER,
+    birth_date TEXT, death_date TEXT, birth_date_sort INTEGER, death_date_sort INTEGER,
+    birth_place TEXT, death_place TEXT, spouse_count INTEGER, child_count INTEGER, parent_count INTEGER,
+    has_name INTEGER, has_birth_event INTEGER, has_birth_place INTEGER, has_death_event INTEGER,
+    has_source INTEGER, sources_count INTEGER, completeness INTEGER, validation TEXT,
+    updated_at_sort TEXT, updated_at TEXT
+  );
 `;
 
 // ---------------------------------------------------------------------------

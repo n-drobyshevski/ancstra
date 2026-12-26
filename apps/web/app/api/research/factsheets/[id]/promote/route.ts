@@ -2,10 +2,12 @@ import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
 import { sql } from 'drizzle-orm';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { treeChanged } from '@/lib/live/changed';
 import {
   promoteSingleFactsheet,
   promoteFactsheetCluster,
+  FactsheetNotPromotableError,
   getClusterMembership,
   isPersonDirtySincePromote,
   computePatchDiff,
@@ -40,7 +42,8 @@ export async function POST(
     // -----------------------------------------------------------------------
     // Cluster-promotion branch (existing Bundle A behavior preserved)
     // -----------------------------------------------------------------------
-    if (body.cluster === true) {
+    // Merging adds facts to one person, so it never takes linked factsheets along.
+    if (body.cluster === true && body.mode !== 'merge') {
       const result = await promoteFactsheetCluster(familyDb, factsheetId, ctx.userId, threadId);
       revalidateAll(factsheetId, ctx.familyId, request);
       return NextResponse.json(result);
@@ -217,6 +220,12 @@ export async function POST(
         { status: 400 },
       );
     }
+    if (err instanceof FactsheetNotPromotableError) {
+      return NextResponse.json(
+        { error: 'FactsheetNotPromotable', message: err.message, blockers: err.blockers },
+        { status: 422 },
+      );
+    }
     try { return handleAuthError(err); } catch { /* not auth */ }
     console.error('[factsheets/[id]/promote POST]', err);
     return NextResponse.json({ error: String(err) }, { status: 500 });
@@ -226,9 +235,5 @@ export async function POST(
 function revalidateAll(factsheetId: string, familyId: string, request: Request) {
   treeChanged(familyId, request);
   revalidateTag('dashboard-stats', 'max');
-  revalidateTag('factsheets', 'max');
-  revalidateTag('factsheets-list', 'max');
-  revalidateTag(`factsheet-${factsheetId}`, 'max');
-  revalidateTag('factsheet-count', 'max');
-  revalidateTag('inbox-count', 'max');
+  researchChanged({ factsheets: [factsheetId] });
 }

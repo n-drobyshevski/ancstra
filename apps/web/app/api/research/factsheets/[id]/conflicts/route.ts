@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { revalidateTag } from 'next/cache';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { detectFactsheetConflicts, resolveFactsheetConflict } from '@ancstra/research';
 
 export async function GET(
@@ -38,9 +38,7 @@ export async function POST(
 
     await resolveFactsheetConflict(familyDb, body.acceptedFactId, body.rejectedFactIds);
 
-    revalidateTag(`factsheet-${factsheetId}`, 'max');
-    revalidateTag('factsheets-list', 'max');
-    revalidateTag('inbox-count', 'max');
+    researchChanged({ factsheets: [factsheetId] });
 
     return NextResponse.json({ success: true });
   } catch (err) {

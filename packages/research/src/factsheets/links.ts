@@ -1,6 +1,7 @@
 import { eq, sql } from 'drizzle-orm';
 import { resolveName } from '../facts/name-from-facts';
 import { nameWords, relativeNameScore } from './duplicate-check';
+import { PROPOSAL_FACTSHEET_IDS } from './relationship-proposals';
 import { factsheetLinks, factsheets, researchFacts } from '@ancstra/db';
 import type { Database, RelationshipType } from '@ancstra/db';
 
@@ -144,8 +145,9 @@ export async function suggestFactsheetLinks(db: Database, factsheetId: string): 
   }
   const mine = byFactsheet.get(factsheetId) ?? [];
 
+  // A relationship proposal holds two people of the tree; it is nobody's relative.
   const sheets = await db.select().from(factsheets)
-    .where(sql`${factsheets.id} != ${factsheetId} AND ${factsheets.status} != 'dismissed'`)
+    .where(sql`${factsheets.id} != ${factsheetId} AND ${factsheets.status} != 'dismissed' AND ${factsheets.id} NOT IN (${PROPOSAL_FACTSHEET_IDS})`)
     .all();
   const linked = new Set((await getFactsheetLinks(db, factsheetId)).flatMap((l) => [l.fromFactsheetId, l.toFactsheetId]));
   const nameOf = (facts: typeof rows) => resolveName(facts);

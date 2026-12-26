@@ -1,278 +1,183 @@
-import { describe, it, expect, beforeEach } from 'vitest';
-import { createTestCentralDb, type TestCentralDb } from '@ancstra/db/test-fixtures';
-import { listInboxItems, countInboxItems } from '../../inbox/queries';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { acceptPersonFact } from '../../facts/conflicts';
+import { countInboxItems, getInbox, listInboxItems, listPersonConflicts } from '../../inbox/queries';
+import type { AIProposalItem, ConflictItem, FactsheetDraftItem, HintItem } from '../../inbox/types';
+import { openTestFamilyDb, type TestFamilyDb } from '../helpers/family-db';
 
-/**
- * Bundle B 2026-05-24 — Inbox aggregation tests.
- * See: docs/superpowers/specs/2026-05-24-research-flow-unification-bundle-b-design.md §2
- *
- * Fixture is minimal: only the columns the inbox SQL touches plus their FKs.
- * The full family-schema is in packages/db/src/family-schema.ts.
- */
-const DDL = `
-  CREATE TABLE persons (
-    id TEXT PRIMARY KEY,
-    sex TEXT NOT NULL DEFAULT 'U',
-    is_living INTEGER NOT NULL DEFAULT 1,
-    created_by TEXT,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-  CREATE TABLE person_names (
-    id TEXT PRIMARY KEY,
-    person_id TEXT NOT NULL,
-    name_type TEXT NOT NULL DEFAULT 'birth',
-    given_name TEXT NOT NULL,
-    surname TEXT NOT NULL,
-    is_primary INTEGER NOT NULL DEFAULT 0,
-    sort_order INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL
-  );
-  CREATE TABLE factsheets (
-    id TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    entity_type TEXT NOT NULL DEFAULT 'person',
-    status TEXT NOT NULL DEFAULT 'draft',
-    notes TEXT,
-    promoted_person_id TEXT,
-    promoted_at TEXT,
-    cluster_promotion_id TEXT,
-    created_thread_id TEXT,
-    created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-  CREATE TABLE research_facts (
-    id TEXT PRIMARY KEY,
-    person_id TEXT,
-    fact_type TEXT NOT NULL,
-    fact_value TEXT NOT NULL,
-    factsheet_id TEXT,
-    source_citation_id TEXT,
-    research_item_id TEXT,
-    accepted INTEGER,
-    confidence TEXT NOT NULL DEFAULT 'medium',
-    contested INTEGER NOT NULL DEFAULT 0,
-    provenance TEXT NOT NULL DEFAULT 'derived',
-    extraction_method TEXT NOT NULL DEFAULT 'manual',
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-  CREATE TABLE research_threads (
-    id TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    status TEXT NOT NULL DEFAULT 'active',
-    created_by TEXT NOT NULL,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-  CREATE TABLE match_candidates (
-    id TEXT PRIMARY KEY,
-    person_id TEXT NOT NULL,
-    source_system TEXT NOT NULL,
-    external_id TEXT NOT NULL,
-    external_data TEXT NOT NULL,
-    match_score REAL NOT NULL,
-    match_status TEXT NOT NULL DEFAULT 'pending',
-    reviewed_at TEXT,
-    created_at TEXT NOT NULL
-  );
-  CREATE TABLE research_thread_events (
-    id TEXT PRIMARY KEY,
-    thread_id TEXT,
-    event_type TEXT NOT NULL,
-    actor_id TEXT NOT NULL,
-    factsheet_id TEXT,
-    person_id TEXT,
-    research_item_id TEXT,
-    research_fact_id TEXT,
-    source_id TEXT,
-    link_id TEXT,
-    reason TEXT,
-    payload_json TEXT,
-    occurred_at TEXT NOT NULL
-  );
-`;
+let t: TestFamilyDb;
 
-let db: TestCentralDb;
+beforeEach(async () => {
+  t = await openTestFamilyDb();
+  await t.person('ivan', 'Иван');
+  await t.person('pyotr', 'Пётр');
+  await t.thread('t1', 'Who was Pyotr’s father?');
+});
+afterEach(() => t.close());
 
-interface ClientForQuery {
-  prepare: (sql: string) => {
-    get: (...args: unknown[]) => unknown;
-    all: (...args: unknown[]) => unknown[];
-    run: (...args: unknown[]) => unknown;
-  };
-}
+const ids = (items: Array<{ id: string }>) => items.map((i) => i.id);
 
-function client(): ClientForQuery {
-  return db.$client as unknown as ClientForQuery;
-}
+describe('relationship proposals', () => {
+  it('is one item with both names, the evidence and the source', async () => {
+    await t.item('i1', 'Birth register', 'https://example.org/1');
+    await t.proposal('p1', 'ivan', 'pyotr', 'parent_name', { thread: 't1', item: 'i1', notes: 'Named as the father (source: i1)' });
+    const [item] = (await listInboxItems(t.db)) as AIProposalItem[];
+    expect(item).toMatchObject({
+      id: 'ai_proposal:p1', type: 'ai_proposal', threadTitle: 'Who was Pyotr’s father?',
+      proposal: {
+        relation: 'parent_child', evidence: 'Named as the father',
+        person1: { id: 'ivan', name: 'Иван Testov', inTree: true }, person2: { id: 'pyotr', name: 'Пётр Testov' },
+        sourceTitle: 'Birth register', sourceUrl: 'https://example.org/1',
+      },
+    });
+  });
 
-beforeEach(() => {
-  db = createTestCentralDb();
-  (db.$client as unknown as { ['exec']: (s: string) => void })['exec'](DDL);
-  seed();
+  it('stays one item when the factsheet has several facts, and is not a factsheet item too', async () => {
+    await t.proposal('p1', 'ivan', 'pyotr');
+    await t.fact('extra', 'other', 'a remark', { sheet: 'p1', person: 'ivan' });
+    expect(ids(await listInboxItems(t.db))).toEqual(['ai_proposal:p1']);
+  });
+
+  it('shows draft and ready ones, not decided ones', async () => {
+    await t.proposal('draft', 'ivan', 'pyotr');
+    await t.proposal('ready', 'ivan', 'pyotr', 'sibling_name', { status: 'ready' });
+    await t.proposal('declined', 'ivan', 'pyotr', 'parent_name', { status: 'dismissed' });
+    await t.proposal('accepted', 'ivan', 'pyotr', 'parent_name', { status: 'merged' });
+    expect(ids(await listInboxItems(t.db))).toEqual(['ai_proposal:ready', 'ai_proposal:draft']);
+  });
+
+  it('is found from either person', async () => {
+    await t.person('other');
+    await t.proposal('p1', 'ivan', 'pyotr');
+    for (const personId of ['ivan', 'pyotr']) expect(await listInboxItems(t.db, { personId })).toHaveLength(1);
+    expect(await listInboxItems(t.db, { personId: 'other' })).toEqual([]);
+  });
+
+  it('says when a person has left the tree', async () => {
+    await t.person('gone', 'Gone', 'Testov', { deleted: true });
+    await t.proposal('p1', 'ivan', 'gone');
+    const [item] = (await listInboxItems(t.db)) as AIProposalItem[];
+    expect(item!.proposal.person2.inTree).toBe(false);
+  });
 });
 
-/**
- * Seed timestamps are spread across 2026-05-24T10:00:00Z to T10:00:30Z
- * so the merged-by-updatedAt ordering is deterministic.
- */
-function seed() {
-  const c = client();
-
-  // ---- persons + names ----
-  c.prepare(
-    `INSERT INTO persons (id, created_by, created_at, updated_at)
-     VALUES ('p1', 'u1', '2026-05-24T10:00:00Z', '2026-05-24T10:00:00Z'),
-            ('p2', 'u1', '2026-05-24T10:00:00Z', '2026-05-24T10:00:00Z')`,
-  ).run();
-  c.prepare(
-    `INSERT INTO person_names (id, person_id, given_name, surname, is_primary, created_at)
-     VALUES ('pn1', 'p1', 'John', 'Doe', 1, '2026-05-24T10:00:00Z'),
-            ('pn2', 'p2', 'Jane', 'Smith', 1, '2026-05-24T10:00:00Z')`,
-  ).run();
-
-  // ---- thread t1 ----
-  c.prepare(
-    `INSERT INTO research_threads (id, title, created_by, created_at, updated_at)
-     VALUES ('t1', 'Find John', 'u1', '2026-05-24T10:00:00Z', '2026-05-24T10:00:00Z')`,
-  ).run();
-
-  // ---- factsheet drafts: fs-d1 (draft, person, thread=t1), fs-d2 (draft, person, no thread), fs-r1 (ready, person) ----
-  c.prepare(
-    `INSERT INTO factsheets (id, title, entity_type, status, created_thread_id, created_by, created_at, updated_at)
-     VALUES ('fs-d1', 'Draft 1', 'person', 'draft', 't1', 'u1', '2026-05-24T10:00:01Z', '2026-05-24T10:00:10Z'),
-            ('fs-d2', 'Draft 2', 'person', 'draft', NULL, 'u1', '2026-05-24T10:00:02Z', '2026-05-24T10:00:11Z'),
-            ('fs-r1', 'Ready 1', 'person', 'ready', NULL, 'u1', '2026-05-24T10:00:03Z', '2026-05-24T10:00:12Z')`,
-  ).run();
-
-  // ---- AI proposal: fs-ai1 (draft, family_unit) + a research_fact for p1 ----
-  c.prepare(
-    `INSERT INTO factsheets (id, title, entity_type, status, created_thread_id, created_by, created_at, updated_at)
-     VALUES ('fs-ai1', 'AI proposal: John + parent', 'family_unit', 'draft', 't1', 'u1', '2026-05-24T10:00:04Z', '2026-05-24T10:00:13Z')`,
-  ).run();
-  c.prepare(
-    `INSERT INTO research_facts (id, person_id, fact_type, fact_value, factsheet_id, accepted, confidence, created_at, updated_at)
-     VALUES ('rf-ai1', 'p1', 'parent_name', 'p2', 'fs-ai1', NULL, 'medium', '2026-05-24T10:00:05Z', '2026-05-24T10:00:14Z')`,
-  ).run();
-
-  // ---- Conflicts: p1 birth_date — one accepted (1820), two unresolved (1822 and 1819) ----
-  c.prepare(
-    `INSERT INTO research_facts (id, person_id, fact_type, fact_value, accepted, confidence, created_at, updated_at)
-     VALUES ('rf-bd-acc',  'p1', 'birth_date', '1820', 1,    'high',   '2026-05-24T10:00:06Z', '2026-05-24T10:00:15Z'),
-            ('rf-bd-u1',   'p1', 'birth_date', '1822', NULL, 'medium', '2026-05-24T10:00:07Z', '2026-05-24T10:00:16Z'),
-            ('rf-bd-u2',   'p1', 'birth_date', '1819', NULL, 'low',    '2026-05-24T10:00:08Z', '2026-05-24T10:00:17Z')`,
-  ).run();
-
-  // ---- match_candidates: 2 pending for p1, 1 accepted (filtered out) ----
-  c.prepare(
-    `INSERT INTO match_candidates (id, person_id, source_system, external_id, external_data, match_score, match_status, created_at)
-     VALUES ('mc1', 'p1', 'findmypast',     'fm-123', '{"name":"John Doe (1820–1890)"}',          0.92, 'pending',  '2026-05-24T10:00:20Z'),
-            ('mc2', 'p1', 'familysearch',   'fs-456', '{"label":"John Doe Sr."}',                  0.78, 'pending',  '2026-05-24T10:00:21Z'),
-            ('mc3', 'p1', 'ancestry',       'an-789', '{"name":"John Doe Jr."}',                   0.65, 'accepted', '2026-05-24T10:00:22Z')`,
-  ).run();
-}
-
-describe('inbox queries (Bundle B §2)', () => {
-  it('returns all four types when no filter is provided', async () => {
-    const items = await listInboxItems(db as never);
-    const types = new Set(items.map(i => i.type));
-    expect(types).toEqual(new Set(['factsheet_draft', 'ai_proposal', 'conflict', 'hint']));
+describe('conflicts', () => {
+  it('is one item per person and kind of fact, the accepted value first', async () => {
+    await t.item('i1', 'Census');
+    await t.fact('a', 'birth_date', '1822', { person: 'ivan', item: 'i1' });
+    await t.fact('b', 'birth_date', '1820', { person: 'ivan', accepted: 1 });
+    await t.fact('c', 'birth_date', '1835', { person: 'ivan' });
+    const items = (await listInboxItems(t.db)) as ConflictItem[];
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({ type: 'conflict', personId: 'ivan', personName: 'Иван Testov', factType: 'birth_date' });
+    expect(items[0]!.facts.map((f) => [f.value, f.accepted])).toEqual([['1820', true], ['1822', false], ['1835', false]]);
+    expect(items[0]!.facts[1]!.sourceTitle).toBe('Census');
   });
 
-  it('orders by updatedAt DESC', async () => {
-    const items = await listInboxItems(db as never);
-    for (let i = 1; i < items.length; i++) {
-      expect(items[i - 1].updatedAt >= items[i].updatedAt).toBe(true);
+  it('leaves out compatible values, settled conflicts and rejected values', async () => {
+    await t.fact('a', 'birth_date', '1903', { person: 'ivan' });
+    await t.fact('b', 'birth_date', 'abt 1903', { person: 'ivan' });
+    await t.fact('c', 'death_date', '1950', { person: 'pyotr', accepted: 1 });
+    await t.fact('d', 'death_date', '1960', { person: 'pyotr', accepted: 0 });
+    expect(await listInboxItems(t.db)).toEqual([]);
+  });
+
+  it('does not read three proposed children as three contradicting parents', async () => {
+    for (const child of ['k1', 'k2', 'k3']) {
+      await t.person(child);
+      await t.proposal(`p-${child}`, 'ivan', child);
     }
+    expect((await countInboxItems(t.db)).byType).toEqual({ ai_proposal: 3, conflict: 0, hint: 0, factsheet_draft: 0 });
   });
 
-  it('filters by type (single value)', async () => {
-    const items = await listInboxItems(db as never, { type: 'hint' });
-    expect(items.every(i => i.type === 'hint')).toBe(true);
-    expect(items.length).toBe(2);
+  it('ignores the facts of a dismissed factsheet', async () => {
+    await t.sheet('fs', { status: 'dismissed' });
+    await t.fact('a', 'birth_date', '1822', { person: 'ivan', sheet: 'fs' });
+    await t.fact('b', 'birth_date', '1850', { person: 'ivan' });
+    expect(await listInboxItems(t.db)).toEqual([]);
+  });
+});
+
+describe('hints', () => {
+  it('reads the record and drops an unsafe link', async () => {
+    await t.hint('h1', 'ivan', { title: 'Ivan Testov', url: 'https://example.org/r', birthDate: '1820', location: 'Minsk' });
+    await t.hint('h2', 'ivan', { name: 'Ivan T.', url: 'javascript:alert(1)' });
+    await t.hint('h3', 'ivan', 'not json');
+    await t.hint('h4', 'ivan', {}, { status: 'accepted' });
+    const items = (await listInboxItems(t.db)) as HintItem[];
+    expect(items.map((i) => [i.recordTitle, i.recordUrl])).toEqual([
+      ['ext-h3', null], ['Ivan T.', null], ['Ivan Testov', 'https://example.org/r'],
+    ]);
+    expect(items[2]).toMatchObject({ birthDate: '1820', place: 'Minsk', personName: 'Иван Testov' });
+  });
+});
+
+describe('factsheets', () => {
+  it('counts facts and open conflicts, and includes family factsheets that are not proposals', async () => {
+    await t.sheet('fs', { title: 'Анна', status: 'draft', thread: 't1' });
+    await t.fact('a', 'birth_date', '1822', { sheet: 'fs' });
+    await t.fact('b', 'birth_date', '1850', { sheet: 'fs' });
+    await t.sheet('household', { type: 'family_unit' });
+    await t.sheet('done', { status: 'promoted' });
+    const items = (await listInboxItems(t.db)) as FactsheetDraftItem[];
+    expect(items.map((i) => [i.entityId, i.factsheetStatus, i.factCount, i.conflictCount])).toEqual([
+      ['household', 'ready', 0, 0], ['fs', 'draft', 2, 1],
+    ]);
   });
 
-  it('filters by type (array)', async () => {
-    const items = await listInboxItems(db as never, { type: ['hint', 'conflict'] });
-    const types = new Set(items.map(i => i.type));
-    expect(types.size).toBeGreaterThan(0);
-    for (const t of types) expect(['hint', 'conflict']).toContain(t);
+  it('is found through a person its facts are about', async () => {
+    await t.sheet('fs');
+    await t.fact('a', 'birth_date', '1822', { sheet: 'fs', person: 'ivan' });
+    await t.sheet('unrelated');
+    expect(ids(await listInboxItems(t.db, { personId: 'ivan' }))).toEqual(['factsheet_draft:fs']);
+  });
+});
+
+describe('filters and pages', () => {
+  beforeEach(async () => {
+    await t.sheet('fs1', { thread: 't1' });
+    await t.sheet('fs2');
+    await t.proposal('p1', 'ivan', 'pyotr', 'parent_name', { thread: 't1' });
+    await t.hint('h1', 'ivan', { title: 'x' });
   });
 
-  it('filters by threadId', async () => {
-    const items = await listInboxItems(db as never, { threadId: 't1' });
-    expect(items.every(i => i.threadId === 't1')).toBe(true);
-    expect(items.length).toBeGreaterThan(0);
+  it('is newest first, and a page says whether more follows', async () => {
+    const first = await getInbox(t.db, { limit: 2 });
+    expect(ids(first.items)).toEqual(['hint:h1', 'ai_proposal:p1']);
+    expect(first.hasMore).toBe(true);
+    const second = await getInbox(t.db, { limit: 2, offset: 2 });
+    expect(ids(second.items)).toEqual(['factsheet_draft:fs2', 'factsheet_draft:fs1']);
+    expect(second.hasMore).toBe(false);
   });
 
-  it('filters by threadId="untriaged" (null)', async () => {
-    const items = await listInboxItems(db as never, { threadId: 'untriaged' });
-    expect(items.every(i => i.threadId === null)).toBe(true);
+  it('filters by kind but still counts every kind', async () => {
+    const r = await getInbox(t.db, { type: ['hint', 'ai_proposal'] });
+    expect(ids(r.items)).toEqual(['hint:h1', 'ai_proposal:p1']);
+    expect(r.counts).toEqual({ total: 4, byType: { ai_proposal: 1, conflict: 0, hint: 1, factsheet_draft: 2 } });
   });
 
-  it('filters by personId', async () => {
-    const items = await listInboxItems(db as never, { personId: 'p1' });
-    expect(items.every(i => i.personId === 'p1')).toBe(true);
+  it('filters by thread, or by having none', async () => {
+    expect(ids(await listInboxItems(t.db, { threadId: 't1' }))).toEqual(['ai_proposal:p1', 'factsheet_draft:fs1']);
+    expect(ids(await listInboxItems(t.db, { threadId: 'untriaged' }))).toEqual(['hint:h1', 'factsheet_draft:fs2']);
+    expect((await countInboxItems(t.db, { threadId: 't1' })).total).toBe(2);
+  });
+});
+
+describe('settling a conflict about a person', () => {
+  beforeEach(async () => {
+    await t.fact('a', 'birth_date', '1820', { person: 'ivan' });
+    await t.fact('b', 'birth_date', '1822', { person: 'ivan' });
+    await t.fact('home', 'residence', 'Minsk', { person: 'ivan' });
   });
 
-  it('respects limit + offset', async () => {
-    const page1 = await listInboxItems(db as never, { limit: 2, offset: 0 });
-    const page2 = await listInboxItems(db as never, { limit: 2, offset: 2 });
-    expect(page1).toHaveLength(2);
-    if (page1[0] && page2[0]) {
-      expect(page1[0].id).not.toBe(page2[0].id);
-    }
+  it('keeps one value and drops the item', async () => {
+    expect((await listPersonConflicts(t.db, 'ivan')).map((c) => c.facts.map((f) => f.id).sort())).toEqual([['a', 'b']]);
+    expect(await acceptPersonFact(t.db, 'b', ['a'])).toEqual({ personId: 'ivan' });
+    expect(await listPersonConflicts(t.db, 'ivan')).toEqual([]);
   });
 
-  it('countInboxItems returns total + byType', async () => {
-    const counts = await countInboxItems(db as never);
-    expect(counts.total).toBeGreaterThan(0);
-    expect(counts.byType.factsheet_draft).toBeGreaterThanOrEqual(2);
-    expect(counts.byType.ai_proposal).toBeGreaterThanOrEqual(1);
-    expect(counts.byType.conflict).toBeGreaterThanOrEqual(1);
-    expect(counts.byType.hint).toBeGreaterThanOrEqual(2);
-    const sum = Object.values(counts.byType).reduce((a, b) => a + b, 0);
-    expect(sum).toBe(counts.total);
-  });
-
-  it('countInboxItems always returns all four keys (even when zero)', async () => {
-    client().prepare(`UPDATE factsheets SET status = 'promoted' WHERE entity_type = 'person'`).run();
-    const counts = await countInboxItems(db as never);
-    expect(Object.keys(counts.byType).sort()).toEqual(['ai_proposal', 'conflict', 'factsheet_draft', 'hint']);
-    expect(counts.byType.factsheet_draft).toBe(0);
-  });
-
-  it('factsheet_draft items have clusterUnmergeId=null when no cluster-unmerge event', async () => {
-    const items = await listInboxItems(db as never, { type: 'factsheet_draft' });
-    for (const item of items) {
-      if (item.type === 'factsheet_draft') {
-        expect(item.clusterUnmergeId).toBeNull();
-      }
-    }
-  });
-
-  it('factsheet_draft item has clusterUnmergeId set when a factsheet_unmerged event with clusterUnmergeId exists', async () => {
-    const cuid = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
-    client().prepare(
-      `INSERT INTO research_thread_events (id, event_type, actor_id, factsheet_id, reason, payload_json, occurred_at)
-       VALUES ('rte-1', 'factsheet_unmerged', 'u1', 'fs-r1', 'unmerge test',
-               '${JSON.stringify({ clusterUnmergeId: cuid, clusterPromotionId: 'cp-1', clusterSize: 2 })}',
-               '2026-05-24T11:00:00Z')`,
-    ).run();
-
-    const items = await listInboxItems(db as never, { type: 'factsheet_draft' });
-    const r1 = items.find(i => i.entityId === 'fs-r1');
-    expect(r1?.type).toBe('factsheet_draft');
-    if (r1?.type === 'factsheet_draft') {
-      expect(r1.clusterUnmergeId).toBe(cuid);
-    }
-
-    // Other factsheets without the event should still have null
-    const d1 = items.find(i => i.entityId === 'fs-d1');
-    if (d1?.type === 'factsheet_draft') {
-      expect(d1.clusterUnmergeId).toBeNull();
+  it('refuses facts of another kind, unknown facts, and a choice with nothing to reject', async () => {
+    for (const rejected of [['home'], ['nope'], []]) {
+      await expect(acceptPersonFact(t.db, 'a', rejected)).rejects.toThrow('one kind about one person');
     }
   });
 });
