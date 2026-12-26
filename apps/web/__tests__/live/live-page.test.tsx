@@ -8,9 +8,6 @@ import type { LiveEvents } from '@/lib/live/connection';
 import { STILL, type OnlinePerson, type ReceivedChange } from '@/lib/live/protocol';
 
 let enabled = true;
-vi.mock('@/hooks/use-experimental-features', () => ({
-  useExperimentalFeatures: () => ({ isEnabled: (key: string) => key === 'liveEditing' && enabled }),
-}));
 const connections: { say: (...changes: ReceivedChange[]) => void; people: (list: OnlinePerson[]) => void; stopped: boolean; cursor: string }[] = [];
 vi.mock('@/lib/live/connection', () => ({
   LiveConnection: class {
@@ -33,7 +30,7 @@ const { layoutUpdate, useLiveLayout } = await import('@/components/tree/use-live
 const { useLiveTree } = await import('@/components/tree/use-live-tree');
 const { markCreatedHere } = await import('@/lib/live/tab');
 
-const wrapper = ({ children }: { children: ReactNode }) => <LiveUpdatesProvider cursor="run.1">{children}</LiveUpdatesProvider>;
+const wrapper = ({ children }: { children: ReactNode }) => <LiveUpdatesProvider enabled={enabled} cursor="run.1">{children}</LiveUpdatesProvider>;
 const live = () => connections.findLast((c) => !c.stopped)!;
 const setHidden = (hidden: boolean) => {
   Object.defineProperty(document, 'hidden', { configurable: true, value: hidden });
@@ -45,9 +42,8 @@ beforeEach(() => { enabled = true; connections.length = 0; refresh.mockClear(); 
 afterEach(() => { setHidden(false); vi.unstubAllGlobals(); });
 
 describe('LiveUpdatesProvider', () => {
-  it('connects only when the feature is on', () => {
-    enabled = false;
-    render(<LiveUpdatesProvider cursor="run.1">x</LiveUpdatesProvider>);
+  it('connects only when live editing is on for the family', () => {
+    render(<LiveUpdatesProvider enabled={false} cursor="run.1">x</LiveUpdatesProvider>);
     expect(connections).toEqual([]);
   });
 

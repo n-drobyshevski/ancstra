@@ -14,7 +14,9 @@ import { PHONE_LAYOUT_MIN_PERSONS, type PhoneTreeLayout } from '@/lib/tree/phone
 import { getCachedTreeTableRows } from '@/lib/cache/tree-table';
 import { getCachedTreeYearBounds } from '@/lib/cache/person';
 import { requirePagePermission } from '@/lib/auth/page-guard';
+import { getCentralDb } from '@/lib/db-singleton';
 import { currentCursor } from '@/lib/live/bus';
+import { isLiveEditingOn } from '@/lib/live/family-setting';
 import { treeTableCache } from '@/lib/tree/search-params';
 import { TreeCanvasSkeleton } from '@/components/skeletons/tree-canvas-skeleton';
 import { TreeTableSkeleton } from '@/components/skeletons/tree-table-skeleton';
@@ -66,13 +68,15 @@ async function TreePageContent({
   const authContext = await requirePagePermission('tree:view');
   // Before the data is read: a change in between then counts as missed, and the page loads it.
   const liveCursor = currentCursor(authContext.familyId);
+  const readLiveEditing = async () => isLiveEditingOn(await getCentralDb(), authContext.familyId);
 
   if (view === 'table') {
     const filters = await treeTableCache.parse(searchParams);
-    const [data, yearBounds] = await withSpan('page.tree.load', async () => {
+    const [data, yearBounds, liveEditing] = await withSpan('page.tree.load', async () => {
       return Promise.all([
         getCachedTreeTableRows(authContext.dbFilename, filters),
         getCachedTreeYearBounds(authContext.dbFilename),
+        readLiveEditing(),
       ]);
     }, { view: 'table' });
     const fetchedSoFar = (filters.page - 1) * filters.size + data.items.length;
@@ -108,17 +112,19 @@ async function TreePageContent({
           yearBounds,
           unlinkedCount: data.unlinkedCount,
         }}
+        liveEditing={liveEditing}
         liveCursor={liveCursor}
         focusPersonId={focus}
       />
     );
   }
 
-  const [treeData, defaultLayout, proposedRelationships] = await withSpan('page.tree.load', async () => {
+  const [treeData, defaultLayout, proposedRelationships, liveEditing] = await withSpan('page.tree.load', async () => {
     return Promise.all([
       getCachedTreeData(authContext.dbFilename),
       getCachedDefaultLayout(authContext.dbFilename),
       getCachedProposedRelationships(authContext.dbFilename),
+      readLiveEditing(),
     ]);
   }, { view: 'canvas' });
 
@@ -165,6 +171,7 @@ async function TreePageContent({
         proposedRelationships,
         phoneLayout,
       }}
+      liveEditing={liveEditing}
       liveCursor={liveCursor}
       focusPersonId={focus}
     />

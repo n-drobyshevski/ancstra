@@ -11,6 +11,7 @@ import type { Locale } from '@/i18n/routing';
 import { MemberList } from '@/components/members/member-list';
 import { InviteDialog } from '@/components/members/invite-dialog';
 import { PendingInvites } from '@/components/members/pending-invites';
+import { LiveEditingCard } from '@/components/members/live-editing-card';
 import { MembersListSkeleton } from '@/components/skeletons/members-list-skeleton';
 
 interface MembersPageProps {
@@ -30,7 +31,7 @@ async function MembersContent({ params }: MembersPageProps) {
   // One round of reads; the lists used to load after hydration.
   const [family, members, invitations] = await Promise.all([
     centralDb
-      .select({ name: centralSchema.familyRegistry.name })
+      .select({ name: centralSchema.familyRegistry.name, liveEditing: centralSchema.familyRegistry.liveEditing })
       .from(centralSchema.familyRegistry)
       .where(eq(centralSchema.familyRegistry.id, ctx.familyId))
       .get(),
@@ -58,6 +59,7 @@ async function MembersContent({ params }: MembersPageProps) {
         currentRole={ctx.role}
       />
       <PendingInvites familyId={ctx.familyId} initialInvitations={invitations} />
+      <LiveEditingCard initialOn={family?.liveEditing === 1} />
     </div>
   );
 }

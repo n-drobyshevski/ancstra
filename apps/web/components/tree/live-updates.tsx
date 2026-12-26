@@ -1,7 +1,6 @@
 'use client';
 
 import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { useExperimentalFeatures } from '@/hooks/use-experimental-features';
 import { LiveConnection } from '@/lib/live/connection';
 import { MotionClient, type Followed } from '@/lib/live/motion-client';
 import { PresenceClient, type Visitor } from '@/lib/live/presence-client';
@@ -19,15 +18,15 @@ const LiveContext = createContext<{
 /**
  * Hears about changes other people (or Claude) make to the family's tree
  * while the page is open, who else has it open, and what they are doing there.
- * Does nothing unless the user has turned on the `liveEditing` experimental
- * feature.
+ * Does nothing unless live editing is on for the family.
  */
-export function LiveUpdatesProvider({ cursor, children }: {
+export function LiveUpdatesProvider({ enabled, cursor, children }: {
+  /** Live editing is on for the family. */
+  enabled: boolean;
   /** `currentCursor` from just before the server read the page's data. */
   cursor: string;
   children: ReactNode;
 }) {
-  const enabled = useExperimentalFeatures().isEnabled('liveEditing');
   const [listeners] = useState(() => new Set<Listener>());
   const [presence] = useState(() => new PresenceClient());
   const [motion] = useState(() => new MotionClient());

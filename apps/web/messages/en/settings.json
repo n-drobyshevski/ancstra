@@ -75,7 +75,7 @@
     },
     "members": {
       "title": "Members",
-      "description": "Invite collaborators and manage roles."
+      "description": "Invite people, manage roles and live editing."
     },
     "dataStorage": {
       "title": "Data & Storage",
@@ -130,10 +130,6 @@
       "claudeConnector": {
         "title": "Claude connector (MCP)",
         "hint": "Lets Claude (the app or Claude Code) read your tree and save research."
-      },
-      "liveEditing": {
-        "title": "Live editing",
-        "hint": "Shows other people's changes to the tree as they make them, without a reload. Others who use this see that you're here, which person you have open, and your pointer and view on the tree."
       }
     },
     "saveFailed": "Failed to update experimental features.",
@@ -426,6 +422,13 @@
       "heading": "Family Members",
       "tagline": "Manage who has access to your family tree and their permissions.",
       "fallbackFamilyName": "this family"
+    },
+    "liveEditing": {
+      "title": "Live editing",
+      "hint": "Everyone in the family sees each other's changes to the tree right away. They also see who has the tree open, which person each of them has open and, on computers, their pointer. If the tree is already open, reload it after turning this on.",
+      "turnedOn": "Live editing is on for the whole family",
+      "turnedOff": "Live editing is off for the whole family",
+      "failed": "Couldn't change live editing. Try again."
     }
   },
   "sources": {

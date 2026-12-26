@@ -44,7 +44,7 @@ async function setUserPrefs(db: TestCentralDb, userId: string, prefs: {
 describe('EXPERIMENTAL_FEATURE_KEYS', () => {
   it('lists the known feature keys', () => {
     expect([...EXPERIMENTAL_FEATURE_KEYS].sort()).toEqual(
-      ['biography', 'claudeConnector', 'historicalContext', 'liveEditing', 'researchChat'],
+      ['biography', 'claudeConnector', 'historicalContext', 'researchChat'],
     );
   });
 });
@@ -67,7 +67,6 @@ describe('resolveExperimentalState', () => {
       researchChat: false,
       historicalContext: false,
       claudeConnector: false,
-      liveEditing: false,
     });
     expect(state.isEnabled('biography')).toBe(false);
   });
@@ -93,7 +92,6 @@ describe('resolveExperimentalState', () => {
       researchChat: true,
       historicalContext: true,
       claudeConnector: true,
-      liveEditing: true,
     });
     expect(state.isEnabled('biography')).toBe(true);
     expect(state.isEnabled('researchChat')).toBe(true);
@@ -112,7 +110,6 @@ describe('resolveExperimentalState', () => {
       researchChat: true,
       historicalContext: true,
       claudeConnector: true,
-      liveEditing: true,
     });
   });
 
@@ -128,7 +125,6 @@ describe('resolveExperimentalState', () => {
       researchChat: true,
       historicalContext: false,
       claudeConnector: true,
-      liveEditing: true,
     });
   });
 
@@ -183,7 +179,7 @@ describe('resolveExperimentalState', () => {
     expect(state.perFeature.researchChat).toBe(true);
     // No 'futureFeatureX' key on the resolved map
     expect(Object.keys(state.perFeature).sort()).toEqual(
-      ['biography', 'claudeConnector', 'historicalContext', 'liveEditing', 'researchChat'],
+      ['biography', 'claudeConnector', 'historicalContext', 'researchChat'],
     );
   });
 

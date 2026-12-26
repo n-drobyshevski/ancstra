@@ -945,6 +945,29 @@ export async function ensureCentralSchema(db: CentralDatabase, dbKey?: string): 
   // Seed the singleton row. INSERT OR IGNORE so it's safe on every cold start.
   await db.run(sql`INSERT OR IGNORE INTO platform_settings (id) VALUES ('global')`);
 
+  // Live editing became a family setting (2026-12-26). It was an experimental
+  // feature of each user, on unless switched off, so a family starts with what
+  // its owner had.
+  let addedLiveEditing = false;
+  try {
+    await db.run(sql`ALTER TABLE family_registry ADD COLUMN live_editing INTEGER NOT NULL DEFAULT 0`);
+    addedLiveEditing = true;
+  } catch { /* column already exists */ }
+  if (addedLiveEditing) {
+    await db.run(sql`
+      UPDATE family_registry SET live_editing = 1
+      WHERE (SELECT experimental_features_allow_users FROM platform_settings WHERE id = 'global') = 1
+        AND owner_id IN (
+          SELECT user_id FROM user_preferences
+          WHERE experimental_enabled = 1
+            AND coalesce(json_extract(
+              CASE WHEN json_valid(experimental_features) THEN experimental_features ELSE '{}' END,
+              '$.liveEditing'
+            ), 1) <> 0
+        )
+    `);
+  }
+
   // Soft-delete columns for platform-admin delete action (2026-05-10).
   // Read paths must filter `deleted_at IS NULL`. Idempotent ALTER —
   // throws "duplicate column" on re-run, which we swallow.

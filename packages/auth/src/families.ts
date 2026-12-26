@@ -250,6 +250,7 @@ export interface FamilySettingsPatch {
   monthlyAiBudgetUsd?: number;
   moderationEnabled?: boolean;
   livingThresholdYears?: number;
+  liveEditing?: boolean;
 }
 
 export interface FamilySettingsRow {
@@ -261,6 +262,7 @@ export interface FamilySettingsRow {
   maxMembers: number;
   monthlyAiBudgetUsd: number;
   livingThresholdYears: number;
+  liveEditing: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -316,6 +318,13 @@ export async function updateFamilySettings(
   ) {
     setClause.livingThresholdYears = patch.livingThresholdYears;
     changed.push('livingThresholdYears');
+  }
+  if (patch.liveEditing !== undefined) {
+    const desired = patch.liveEditing ? 1 : 0;
+    if (desired !== before.liveEditing) {
+      setClause.liveEditing = desired;
+      changed.push('liveEditing');
+    }
   }
 
   if (changed.length === 0) {
@@ -408,6 +417,7 @@ function rowToFamilySettings(row: typeof familyRegistry.$inferSelect): FamilySet
     maxMembers: row.maxMembers,
     monthlyAiBudgetUsd: row.monthlyAiBudgetUsd,
     livingThresholdYears: row.livingThresholdYears,
+    liveEditing: row.liveEditing === 1,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
