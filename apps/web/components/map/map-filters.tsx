@@ -1,13 +1,14 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef } from 'react';
 import { ArrowLeft, Pentagon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { PersonPicker } from '@/components/research/threads/person-picker';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { COLOR_MODES, type ColorMode, type Coloring } from '@/lib/map/coloring';
+import { COLOR_CHOICES, type ColorChoice } from '@/lib/map/color-choice';
+import type { ColorMode, Coloring } from '@/lib/map/coloring';
 import { EVENT_GROUPS, type EventGroup } from '@/lib/map/pins';
 import { cn } from '@/lib/utils';
 import { Swatch } from './swatch';
@@ -39,19 +40,23 @@ interface MapFiltersProps {
   counts: Record<EventGroup, number>;
   colorMode: ColorMode | null;
   coloring: Coloring | null;
+  /** Whether there is a person to see the branches from. */
+  hasRoot: boolean;
   active: boolean;
   undatedHidden: number;
   /** Null for readers who can't draw. */
   onDrawArea: (() => void) | null;
   onGroups: (groups: EventGroup[]) => void;
-  onColorMode: (mode: ColorMode | null) => void;
+  onColorMode: (choice: ColorChoice) => void;
   onReset: () => void;
 }
 
 export function MapFilters({
-  groups, counts, colorMode, coloring, active, undatedHidden, onDrawArea, onGroups, onColorMode, onReset,
+  groups, counts, colorMode, coloring, hasRoot, active, undatedHidden, onDrawArea, onGroups, onColorMode, onReset,
 }: MapFiltersProps) {
   const t = useTranslations('map');
+  /** The list of people opens next and has the focus, which would close it by leaving. */
+  const handsFocusOn = useRef(false);
   const tokens = new Map(coloring?.mode === 'events' ? coloring.categories.map((c) => [c.id, c.token]) : []);
   const present = EVENT_GROUPS.filter((g) => counts[g] > 0 || groups.includes(g));
   const toggle = (group: EventGroup) => {
@@ -73,13 +78,25 @@ export function MapFilters({
       )}
       {/* First on a phone, where the end of the row is out of sight. */}
       <div className="flex shrink-0 items-center gap-1.5 max-md:order-first md:ml-auto md:pl-3">
-        <Select value={colorMode ?? 'none'} onValueChange={(v) => onColorMode(v === 'none' ? null : (v as ColorMode))}>
+        <Select
+          value={colorMode ?? 'none'}
+          onValueChange={(v) => {
+            handsFocusOn.current = v === 'branch' && !hasRoot;
+            onColorMode(v as ColorChoice);
+          }}
+        >
           <SelectTrigger size="sm" aria-label={t('color.label')} className="max-md:h-9!">
             <span className="text-muted-foreground">{t('color.label')}</span>
             <SelectValue />
           </SelectTrigger>
-          <SelectContent align="end">
-            {(['none', ...COLOR_MODES] as const).map((mode) => (
+          <SelectContent
+            align="end"
+            onCloseAutoFocus={(e) => {
+              if (handsFocusOn.current) e.preventDefault();
+              handsFocusOn.current = false;
+            }}
+          >
+            {COLOR_CHOICES.map((mode) => (
               <SelectItem key={mode} value={mode}>{t(`color.modes.${mode}`)}</SelectItem>
             ))}
           </SelectContent>
@@ -99,15 +116,17 @@ interface MapLegendProps {
   coloring: Coloring | null;
   only: readonly string[];
   rootName: string | null;
+  /** The list of people to see the branches from is open. */
+  picking: boolean;
+  onPicking: (open: boolean) => void;
   onOnly: (ids: string[]) => void;
   onRoot: (personId: string) => void;
 }
 
 /** What each color stands for, and a filter by it. */
-export function MapLegend({ mode, coloring, only, rootName, onOnly, onRoot }: MapLegendProps) {
+export function MapLegend({ mode, coloring, only, rootName, picking, onPicking, onOnly, onRoot }: MapLegendProps) {
   const t = useTranslations('map.color');
   const nameOf = useCategoryName();
-  const [picking, setPicking] = useState(false);
   const categories = coloring?.categories ?? [];
   const toggle = (id: string) => {
     const next = only.includes(id) ? only.filter((x) => x !== id) : [...only, id];
@@ -116,7 +135,7 @@ export function MapLegend({ mode, coloring, only, rootName, onOnly, onRoot }: Ma
   return (
     <div role="group" aria-label={t('legend')} className={cn(BAR, 'max-md:h-12 md:min-h-[45px] md:flex-wrap md:py-1.5')}>
       {mode === 'branch' && (
-        <Popover open={picking} onOpenChange={setPicking}>
+        <Popover open={picking} onOpenChange={onPicking}>
           <PopoverTrigger asChild>
             <Button variant={rootName ? 'ghost' : 'default'} size="sm" className={cn('shrink-0 max-md:h-9', rootName && '-ml-2.5')}>
               {rootName ? t('rootOf', { name: rootName }) : t('chooseRoot')}
@@ -129,7 +148,7 @@ export function MapLegend({ mode, coloring, only, rootName, onOnly, onRoot }: Ma
               value={null}
               onChange={(p) => {
                 if (!p) return;
-                setPicking(false);
+                onPicking(false);
                 onRoot(p.id);
               }}
             />

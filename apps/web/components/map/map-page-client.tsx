@@ -12,7 +12,10 @@ import { useHasPermission } from '@/lib/auth/use-has-permission';
 import type { TreeGroupColor } from '@ancstra/db/vocab';
 import { useClientHydratedState } from '@/hooks/use-client-hydrated-state';
 import type { Corner, MapArea } from '@/lib/map/areas';
-import { buildColoring, COLOR_MODES, colorShares, paletteOf, type ColorMode } from '@/lib/map/coloring';
+import {
+  COLOR_CHOICES, colorModeOf, readRememberedColor, rememberColor, type ColorChoice, type RememberedColor,
+} from '@/lib/map/color-choice';
+import { buildColoring, colorShares, paletteOf } from '@/lib/map/coloring';
 import type { PlaceCandidate } from '@/lib/map/geonames';
 import { histogram } from '@/lib/map/histogram';
 import type { MapPlace } from '@/lib/map/map-data';
@@ -43,8 +46,9 @@ const parsers = {
   events: parseAsArrayOf(parseAsStringLiteral(EVENT_GROUPS)).withDefault([]),
   from: parseAsInteger,
   to: parseAsInteger,
-  color: parseAsStringLiteral(COLOR_MODES),
-  /** Whose four lines the branch colors are; the home person of the tree when empty. */
+  /** Empty: the last choice in this browser, or the default. */
+  color: parseAsStringLiteral(COLOR_CHOICES),
+  /** Whose four lines the branch colors are; when empty the last one chosen, or the home person of the tree. */
   root: parseAsString,
   /** Colors that stay, empty for all. */
   only: parseAsArrayOf(parseAsString).withDefault([]),
@@ -68,6 +72,7 @@ interface Draft {
 
 const NO_CANDIDATES: CandidatePin[] = [];
 const NO_GROUPS: never[] = [];
+const NOTHING_REMEMBERED: RememberedColor = { choice: null, root: null };
 const AREA_COLORS = ['moss', 'plum', 'sky', 'amber', 'teal', 'rose'] as const satisfies readonly TreeGroupColor[];
 
 export function MapPageClient() {
@@ -88,6 +93,8 @@ export function MapPageClient() {
   const [corner, setCorner] = useState<number | null>(null);
   const [choice, setChoice] = useState<OpenChoice | null>(null);
   const [homePerson] = useClientHydratedState<string | null>(null, readHomePerson);
+  const [remembered, setRemembered] = useClientHydratedState<RememberedColor>(NOTHING_REMEMBERED, readRememberedColor);
+  const [pickingRoot, setPickingRoot] = useState(false);
 
   const refresh = useCallback(() => utils.map.data.invalidate(), [utils]);
   const onError = () => toast.error(t('panel.saveFailed'));
@@ -96,9 +103,8 @@ export function MapPageClient() {
   const saveArea = trpc.map.saveArea.useMutation({ onSuccess: refresh, onError });
   const removeArea = trpc.map.removeArea.useMutation({ onSuccess: refresh, onError });
 
-  const { events: groups, person: personId, color: colorMode, root, only } = filters;
+  const { events: groups, person: personId, root, only } = filters;
   const { from, to } = dragged ?? filters;
-  const treeGroups = trpc.treeGroups.list.useQuery(undefined, { enabled: colorMode === 'group', staleTime: 60_000 }).data ?? NO_GROUPS;
 
   /** Events that can be drawn. */
   const placed = useMemo(() => {
@@ -107,7 +113,9 @@ export function MapPageClient() {
     return data.events.filter((e) => located.has(e.placeKey));
   }, [data]);
   const knows = (id: string | null) => id !== null && data !== undefined && (id in data.people || id in data.parents);
-  const rootId = knows(root) ? root : knows(homePerson) ? homePerson : null;
+  const rootId = [root, remembered.root, homePerson].find(knows) ?? null;
+  const colorMode = colorModeOf(filters.color, remembered.choice, rootId !== null);
+  const treeGroups = trpc.treeGroups.list.useQuery(undefined, { enabled: colorMode === 'group', staleTime: 60_000 }).data ?? NO_GROUPS;
   const coloring = useMemo(
     () => (data && colorMode ? buildColoring(colorMode, { ...data, events: placed }, { rootId, groups: treeGroups }) : null),
     [data, placed, colorMode, rootId, treeGroups],
@@ -238,6 +246,17 @@ export function MapPageClient() {
     void setFilters({ person: id });
   };
 
+  const remember = (part: Partial<RememberedColor>) => {
+    rememberColor(part);
+    setRemembered((r) => ({ ...r, ...part }));
+  };
+  const chooseColor = (color: ColorChoice) => {
+    remember({ choice: color });
+    void setFilters({ color, only: [] });
+    // Until there is someone to look from, every pin has the same color.
+    setPickingRoot(color === 'branch' && rootId === null);
+  };
+
   const endDraft = () => {
     setDraft(null);
     setCorner(null);
@@ -301,11 +320,12 @@ export function MapPageClient() {
             counts={counts}
             colorMode={colorMode}
             coloring={coloring}
+            hasRoot={rootId !== null}
             active={active}
             undatedHidden={undatedHidden}
             onDrawArea={canEdit && !draft ? () => drawArea(null) : null}
             onGroups={(events) => void setFilters({ events })}
-            onColorMode={(color: ColorMode | null) => void setFilters({ color, only: [] })}
+            onColorMode={chooseColor}
             onReset={() => void setFilters({ events: [], from: null, to: null, only: [] })}
           />
           {colorMode && colorMode !== 'events' && (
@@ -314,8 +334,14 @@ export function MapPageClient() {
               coloring={coloring}
               only={only}
               rootName={rootId && nameOf(rootId)}
-              onOnly={(ids) => void setFilters({ only: ids })}
-              onRoot={(id) => void setFilters({ root: id, only: [] })}
+              picking={pickingRoot}
+              onPicking={setPickingRoot}
+              // With the mode, so that the link means the same in another browser.
+              onOnly={(ids) => void setFilters({ only: ids, color: colorMode, root: colorMode === 'branch' ? rootId : root })}
+              onRoot={(id) => {
+                remember({ root: id });
+                void setFilters({ root: id, color: 'branch', only: [] });
+              }}
             />
           )}
         </>

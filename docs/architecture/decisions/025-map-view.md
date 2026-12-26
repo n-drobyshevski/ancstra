@@ -48,6 +48,9 @@ ring with a share for each. The legend also filters.
   rest. More hues can't be told apart on a map, where any two can be neighbors.
   The four pass the checks for color blindness and for contrast with the land
   for every pair. Tree groups keep the colors they have on the canvas.
+- The map opens colored by surname, which needs nothing set up. The browser
+  remembers another choice, and the person the branches are seen from; a link
+  that names colors wins (`apps/web/lib/map/color-choice.ts`).
 - A color belongs to a category, so a filter never repaints what stays.
 
 ### Years as bars
