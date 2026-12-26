@@ -31,6 +31,9 @@ interface TreeToolbarProps extends TreeViewMenuProps {
   onSetView: (v: 'canvas' | 'table') => void;
   /** Offer every view instead of Canvas / Table. */
   onSetChart?: (c: TreeChart) => void;
+  chart?: TreeChart;
+  /** How the current view is shown. Takes the place of "New person". */
+  modeSwitch?: ReactNode;
 
   // Jump-to-person
   persons: readonly PersonListItem[];
@@ -80,6 +83,8 @@ export function TreeToolbar(props: TreeToolbarProps) {
     view,
     onSetView,
     onSetChart,
+    chart,
+    modeSwitch,
     persons,
     jumpOpen,
     onJumpOpenChange,
@@ -108,19 +113,21 @@ export function TreeToolbar(props: TreeToolbarProps) {
     // shorten to icons first, and only then does the row break in two.
     <div className="@container/toolbar flex flex-wrap items-center justify-between gap-y-1.5 border-b border-border bg-background px-4 py-2">
       <div className="flex items-center gap-1.5">
-        <TreeViewToggle view={view} onSetView={onSetView} onSetChart={onSetChart} />
+        <TreeViewToggle view={view} onSetView={onSetView} chart={chart} onSetChart={onSetChart} />
 
         <Separator orientation="vertical" className="h-5 mx-0.5" />
 
-        <RoleGate permission="person:create">
-          <Button
-            size="sm"
-            variant={paletteOpen ? 'default' : 'secondary'}
-            onClick={onTogglePalette}
-          >
-            {t('newPerson')}
-          </Button>
-        </RoleGate>
+        {modeSwitch || (
+          <RoleGate permission="person:create">
+            <Button
+              size="sm"
+              variant={paletteOpen ? 'default' : 'secondary'}
+              onClick={onTogglePalette}
+            >
+              {t('newPerson')}
+            </Button>
+          </RoleGate>
+        )}
 
         <Separator orientation="vertical" className="h-5 mx-0.5" />
 
@@ -147,7 +154,7 @@ export function TreeToolbar(props: TreeToolbarProps) {
           </>
         )}
 
-        <PeopleOnline persons={persons} onJump={onJump} followOn={viewMenuProps.activeLayoutId} />
+        <PeopleOnline persons={treeData.persons} onJump={onJump} followOn={viewMenuProps.activeLayoutId} />
 
         <TreeJumpSearch
           persons={persons}

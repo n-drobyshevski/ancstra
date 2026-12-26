@@ -3,7 +3,7 @@
 import { useContext } from 'react';
 import { useTranslations } from 'next-intl';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { TreePendingTabContext, type TreeChart } from './tree-view-switch';
+import { TreePendingTabContext, isUnconfirmedChart, type TreeChart } from './tree-view-switch';
 
 interface TreeViewToggleProps {
   view: 'canvas' | 'table';
@@ -23,7 +23,8 @@ export function TreeViewToggle({ view, onSetView, chart = 'tree', onSetChart }: 
   const pendingTab = useContext(TreePendingTabContext);
 
   if (onSetChart) {
-    const value = pendingTab ?? (view === 'table' ? 'list' : chart);
+    const tab = pendingTab ?? (view === 'table' ? 'list' : chart);
+    const value = isUnconfirmedChart(tab) ? 'unconfirmed' : tab;
     return (
       <Tabs
         value={value}

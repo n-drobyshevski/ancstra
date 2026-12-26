@@ -16,15 +16,16 @@ import {
 import type { TopologyMode } from './topology-toggle';
 import { EllipsisVertical, BarChart3, ChevronDown, CircleDashed, List, Network, Rainbow } from 'lucide-react';
 import { TreeViewToggle } from './tree-view-toggle';
-import { TreePendingTabContext, type TreeChart, type TreeTab } from './tree-view-switch';
+import { TreePendingTabContext, isUnconfirmedChart, type TreeChart, type TreeTab } from './tree-view-switch';
 import type { UnconfirmedToggleProps } from './unconfirmed-toggle';
 import { TreeMobileFiltersDrawer } from './tree-mobile-filters-drawer';
 import type { FilterState } from './tree-utils';
 import type { TreeDensity } from '@/lib/tree/search-params';
 import type { TreeYearBounds } from '@/lib/persons/year-bounds';
 
-const VIEW_KEYS: readonly TreeTab[] = ['tree', 'fan', 'list', 'unconfirmed'];
-const VIEW_ICONS: Record<TreeTab, typeof List> = { tree: Network, fan: Rainbow, list: List, unconfirmed: CircleDashed };
+type ViewKey = Exclude<TreeTab, 'unconfirmed-graph'>;
+const VIEW_KEYS: readonly ViewKey[] = ['tree', 'fan', 'list', 'unconfirmed'];
+const VIEW_ICONS: Record<ViewKey, typeof List> = { tree: Network, fan: Rainbow, list: List, unconfirmed: CircleDashed };
 
 interface MobileViewBarProps {
   view: 'canvas' | 'table';
@@ -96,7 +97,8 @@ export function MobileViewBar({
   const pendingTab = useContext(TreePendingTabContext);
   // Phones show the current view in one button and the others in its menu,
   // which leaves the search field room for long labels ("Древо", "Список").
-  const currentView: TreeTab = pendingTab ?? (view === 'table' ? 'list' : (chart ?? 'tree'));
+  const currentTab: TreeTab = pendingTab ?? (view === 'table' ? 'list' : (chart ?? 'tree'));
+  const currentView = isUnconfirmedChart(currentTab) ? 'unconfirmed' : (currentTab as ViewKey);
   const CurrentIcon = VIEW_ICONS[currentView];
 
   return (

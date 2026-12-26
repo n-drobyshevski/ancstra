@@ -48,6 +48,26 @@ const ICON_ACTION = 'size-11 md:size-8';
 
 const nameOf = (p: PersonListItem) => `${p.givenName} ${p.surname}`.trim();
 
+function Empty({ title, hint }: { title: string; hint: string }) {
+  return (
+    <div className="flex flex-1 items-center justify-center p-6">
+      <div className="max-w-md space-y-2 text-center">
+        <h2 className="text-base font-semibold">{title}</h2>
+        <p className="text-sm text-muted-foreground">{hint}</p>
+      </div>
+    </div>
+  );
+}
+
+/** In place of the graph when everyone unconfirmed, if anyone, is on the tree already. */
+export function UnconfirmedGraphEmpty({ treeData }: { treeData: TreeData }) {
+  const t = useTranslations('tree.unconfirmed');
+  const canEdit = useHasPermission('person:edit');
+  return treeData.persons.some((p) => p.unconfirmed)
+    ? <Empty title={t('view.emptyTitle')} hint={t('view.emptyHint')} />
+    : <Empty title={t('emptyTitle')} hint={t(canEdit ? 'emptyHint' : 'emptyHintViewer')} />;
+}
+
 interface TreeUnconfirmedProps {
   treeData: TreeData;
   selectedId: string | null;
@@ -234,14 +254,7 @@ export function TreeUnconfirmed({ treeData, selectedId, onSelect, onSeeOnTree }:
   };
 
   if (all.total === 0) {
-    return (
-      <div className="flex flex-1 items-center justify-center p-6">
-        <div className="max-w-md space-y-2 text-center">
-          <h2 className="text-base font-semibold">{t('emptyTitle')}</h2>
-          <p className="text-sm text-muted-foreground">{t(canEdit ? 'emptyHint' : 'emptyHintViewer')}</p>
-        </div>
-      </div>
-    );
+    return <Empty title={t('emptyTitle')} hint={t(canEdit ? 'emptyHint' : 'emptyHintViewer')} />;
   }
 
   const section = (id: string, title: string, count: number, hint: string, children: React.ReactNode) => (

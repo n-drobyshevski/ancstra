@@ -471,6 +471,18 @@ export function placeBelow(above: Node[], part: Node[], nodeStyle: NodeStyle): N
   return part.map((n) => ({ ...n, position: { x: n.position.x + dx, y: n.position.y + dy } }));
 }
 
+/** An unconfirmed person without a link to the family. */
+export const isUnlinkedNode = (n: Node) => (n.data as Partial<PersonNodeData>).unlinked === true;
+
+/**
+ * Auto layout for the unlinked people only: their cards as `laid` has them,
+ * below the family as it stands now. The family's cards are not in the result.
+ */
+export function arrangeUnlinked(laid: Node[], shown: Node[], nodeStyle: NodeStyle): Node[] {
+  const family = shown.filter((n) => n.type === 'person' && !isUnlinkedNode(n));
+  return placeBelow(family, laid.filter(isUnlinkedNode), nodeStyle);
+}
+
 /**
  * Per-rank linear relaxation that nudges overlapping nodes apart on the X axis.
  *

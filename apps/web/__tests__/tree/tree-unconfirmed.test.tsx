@@ -16,7 +16,9 @@ vi.mock('@/lib/trpc/client', () => ({ trpc: { person: { setUnconfirmed: { useMut
 vi.mock('@/components/person-link-dialog', () => ({ PersonLinkDialog: () => null }));
 vi.mock('@/lib/auth/use-has-permission', () => ({ useHasPermission: () => permissions.value }));
 
-const { TreeUnconfirmed } = await import('@/components/tree/tree-unconfirmed');
+const { TreeUnconfirmed, UnconfirmedGraphEmpty } = await import('@/components/tree/tree-unconfirmed');
+const { UnconfirmedViewSwitch } = await import('@/components/tree/unconfirmed-view-switch');
+const { TreeViewToggle } = await import('@/components/tree/tree-view-toggle');
 const { UnconfirmedToggle } = await import('@/components/tree/unconfirmed-toggle');
 
 const person = (id: string, surname: string, unconfirmed: boolean) =>
@@ -101,5 +103,31 @@ describe('UnconfirmedToggle', () => {
   it('is absent when there is nobody to show', () => {
     toggle(0, false);
     expect(screen.queryByRole('button')).toBeNull();
+  });
+});
+
+describe('unconfirmed people as a graph', () => {
+  const wrap = (ui: React.ReactNode) =>
+    render(<NextIntlClientProvider locale="en" messages={{ tree: treeMessages }}>{ui}</NextIntlClientProvider>);
+
+  it('is one click away from the list, and back', () => {
+    const onSetChart = vi.fn();
+    wrap(<UnconfirmedViewSwitch chart="unconfirmed" onSetChart={onSetChart} />);
+    expect(screen.getByRole('tab', { name: 'As list' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.mouseDown(screen.getByRole('tab', { name: 'As graph' }));
+    expect(onSetChart).toHaveBeenCalledWith('unconfirmed-graph');
+  });
+
+  it('keeps the Unconfirmed tab selected', () => {
+    wrap(<TreeViewToggle view="canvas" onSetView={vi.fn()} chart="unconfirmed-graph" onSetChart={vi.fn()} />);
+    expect(screen.getByRole('tab', { selected: true }).textContent).toBe('Unconfirmed');
+  });
+
+  it('says why it is empty', () => {
+    const { unmount } = wrap(<UnconfirmedGraphEmpty treeData={data} />);
+    expect(screen.getByRole('heading', { name: 'Nobody to draw here' })).toBeTruthy();
+    unmount();
+    wrap(<UnconfirmedGraphEmpty treeData={{ ...data, persons: data.persons.slice(0, 1) }} />);
+    expect(screen.getByRole('heading', { name: 'Everyone is confirmed' })).toBeTruthy();
   });
 });
