@@ -16,7 +16,7 @@ import { routing } from '@/i18n/routing';
 import { cn } from '@/lib/utils';
 
 type SectionKey =
-  | 'dashboard' | 'people' | 'tree' | 'recordSearch' | 'inbox' | 'records' | 'factsheets' | 'threads'
+  | 'dashboard' | 'people' | 'tree' | 'map' | 'recordSearch' | 'inbox' | 'records' | 'factsheets' | 'threads'
   | 'importExport' | 'activity' | 'dataQuality' | 'settings';
 
 /** Longest prefix first, so /research/factsheets beats /research. */
@@ -29,6 +29,7 @@ const SECTIONS: [string, SectionKey][] = [
   ['/dashboard', 'dashboard'],
   ['/persons', 'people'],
   ['/tree', 'tree'],
+  ['/map', 'map'],
   ['/inbox', 'inbox'],
   ['/data', 'importExport'],
   ['/import', 'importExport'],

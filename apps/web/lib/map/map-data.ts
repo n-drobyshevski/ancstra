@@ -1,0 +1,125 @@
+/** What the map page shows, read from the family DB. */
+import { sql } from 'drizzle-orm';
+import { isPresumablyLiving } from '@ancstra/auth';
+import { unlinkedUnconfirmedIds, type FamilyDatabase, type PlaceLocationSource } from '@ancstra/db';
+import { placeKey } from './place-key';
+
+export interface MapEvent {
+  id: string;
+  type: string;
+  /** As written in the tree. */
+  date: string | null;
+  /** YYYYMMDD, with zeros for what isn't known. */
+  dateSort: number | null;
+  placeKey: string;
+  /** One person, or the couple for a marriage or divorce. */
+  personIds: string[];
+}
+
+export interface MapPlace {
+  key: string;
+  /** The commonest spelling. */
+  text: string;
+  events: number;
+  location: PlaceLocation | null;
+}
+
+export interface PlaceLocation {
+  lat: number;
+  lng: number;
+  source: PlaceLocationSource;
+  matchedName: string | null;
+  externalId: string | null;
+}
+
+export interface MapData {
+  events: MapEvent[];
+  /** Places on the map and places still without a pin, most events first. */
+  places: MapPlace[];
+  /** Name by person id, for everyone in `events`. */
+  people: Record<string, string>;
+}
+
+interface EventRow {
+  id: string;
+  type: string;
+  date: string | null;
+  dateSort: number | null;
+  place: string;
+  personId: string | null;
+  partner1: string | null;
+  partner2: string | null;
+}
+
+interface PersonRow {
+  id: string;
+  given: string | null;
+  surname: string | null;
+  isLiving: number;
+  birth: number | null;
+  death: number | null;
+}
+
+/**
+ * `hideLivingAfterYears`: leave out every event of someone who may be living,
+ * counting years since birth. Set for viewers, who don't get events of living
+ * people (ADR-009). A wedding with one living partner is left out as well.
+ *
+ * Unconfirmed people whom nothing links to the family are left out for
+ * everyone, as on the tree (ADR-024).
+ */
+export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfterYears: number | null }): Promise<MapData> {
+  const [events, persons, locations, unlinked] = await Promise.all([
+    db.all<EventRow>(sql`
+      SELECT e.id AS id, e.event_type AS type, e.date_original AS date, e.date_sort AS dateSort, e.place_text AS place,
+             e.person_id AS personId, f.partner1_id AS partner1, f.partner2_id AS partner2
+        FROM events e LEFT JOIN families f ON f.id = e.family_id AND f.deleted_at IS NULL
+       WHERE e.place_text IS NOT NULL AND TRIM(e.place_text) <> ''
+       ORDER BY e.date_sort, e.id`),
+    db.all<PersonRow>(sql`
+      SELECT p.id AS id, n.given_name AS given, n.surname AS surname, p.is_living AS isLiving,
+             (SELECT MAX(e.date_sort) FROM events e WHERE e.person_id = p.id AND e.event_type = 'birth') AS birth,
+             (SELECT MAX(e.date_sort) FROM events e WHERE e.person_id = p.id AND e.event_type = 'death') AS death
+        FROM persons p LEFT JOIN person_names n ON n.person_id = p.id AND n.is_primary = 1
+       WHERE p.deleted_at IS NULL`),
+    db.all<{ key: string } & PlaceLocation>(sql`
+      SELECT place_key AS key, latitude AS lat, longitude AS lng, source, matched_name AS matchedName, external_id AS externalId
+        FROM place_locations`),
+    unlinkedUnconfirmedIds(db),
+  ]);
+
+  const shown = new Map(persons.filter((p) => !unlinked.has(p.id)).map((p) => [p.id, p]));
+  const hidden = (p: PersonRow) =>
+    options.hideLivingAfterYears !== null &&
+    isPresumablyLiving(
+      { isLiving: Boolean(p.isLiving), birthDateSort: p.birth ?? undefined, deathDateSort: p.death ?? undefined },
+      options.hideLivingAfterYears,
+    );
+
+  const spellings = new Map<string, Map<string, number>>();
+  const people: Record<string, string> = {};
+  const out: MapEvent[] = [];
+  for (const e of events) {
+    const key = placeKey(e.place);
+    if (!key) continue;
+    const involved = [...new Set([e.personId, e.partner1, e.partner2])].flatMap((id) => {
+      const person = id ? shown.get(id) : undefined;
+      return person ? [person] : [];
+    });
+    if (involved.length === 0 || involved.some(hidden)) continue;
+    for (const p of involved) people[p.id] = [p.given, p.surname].filter(Boolean).join(' ');
+    const text = e.place.replace(/\s+/g, ' ').trim();
+    const counts = spellings.get(key) ?? new Map<string, number>();
+    counts.set(text, (counts.get(text) ?? 0) + 1);
+    spellings.set(key, counts);
+    out.push({ id: e.id, type: e.type, date: e.date, dateSort: e.dateSort, placeKey: key, personIds: involved.map((p) => p.id) });
+  }
+
+  const located = new Map(locations.map(({ key, ...location }) => [key, location]));
+  const places = [...spellings].map(([key, counts]): MapPlace => {
+    const byCount = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+    return { key, text: byCount[0]![0], events: byCount.reduce((n, [, c]) => n + c, 0), location: located.get(key) ?? null };
+  });
+  places.sort((a, b) => b.events - a.events || a.text.localeCompare(b.text));
+  return { events: out, places, people };
+}

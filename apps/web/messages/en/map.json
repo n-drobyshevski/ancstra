@@ -1,0 +1,92 @@
+{
+  "page": {
+    "title": "Map",
+    "description": "Where the family's events took place",
+    "loadFailed": "The map data didn't load.",
+    "retry": "Try again",
+    "emptyTitle": "No places in the tree yet",
+    "emptyText": "Add a place to a birth, a death or another event, and it shows up here.",
+    "emptyAction": "Open the people list"
+  },
+  "canvas": {
+    "title": "Map of family events",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "credits": "Show or hide map credits",
+    "noWebgl": "This browser can't draw the map: it needs WebGL 2. The list of places still works.",
+    "noBasemap": "The background map didn't load. Check the connection and reload the page. The list of places still works."
+  },
+  "filters": {
+    "label": "Filter events",
+    "groups": {
+      "birth": "Births",
+      "marriage": "Marriages",
+      "death": "Deaths",
+      "residence": "Residence and moves",
+      "other": "Other"
+    },
+    "years": "Years {from} to {to}",
+    "yearFrom": "First year",
+    "yearTo": "Last year",
+    "undatedHidden": "{count, plural, one {# event without a year is hidden} other {# events without a year are hidden}}",
+    "reset": "Reset"
+  },
+  "panel": {
+    "label": "Places",
+    "onMap": "On the map ({count})",
+    "notOnMap": "No pin ({count})",
+    "events": "{count, plural, one {# event} other {# events}}",
+    "nothingMatches": "No places on the map match the filters.",
+    "nothingPlaced": "No place has a pin yet. Open “No pin” to put the first one on the map.",
+    "nothingPlacedViewer": "No place has a pin yet. An editor of this tree can add them.",
+    "back": "All places",
+    "foundAs": "GeoNames: {name}",
+    "setByHand": "Set by hand",
+    "alsoWritten": "Also written as",
+    "movePin": "Move pin",
+    "removePin": "Remove pin",
+    "removed": "“{place}” is off the map",
+    "undo": "Undo",
+    "saveFailed": "The change wasn't saved. Try again.",
+    "showPath": "Show {name}'s path on the map",
+    "noDate": "no date",
+    "unnamed": "No name"
+  },
+  "path": {
+    "openPerson": "Open person",
+    "close": "Close path",
+    "stops": "{count, plural, one {# event with a place} other {# events with places}}",
+    "noPin": "no pin yet",
+    "undated": "Without a date",
+    "empty": "No event of this person has a place.",
+    "showAll": "Show all"
+  },
+  "unplaced": {
+    "allDone": "Every place in the tree has a pin.",
+    "findAll": "Find all",
+    "stop": "Stop",
+    "progress": "Looked up {done} of {total}",
+    "privacy": "Searching sends place names to GeoNames, without people or dates. A place gets a pin by itself only when a single match fits.",
+    "notConfigured": "Automatic search isn't set up on this server. You can still place each one by hand.",
+    "find": "Find",
+    "byHand": "By hand",
+    "finding": "Searching…",
+    "choose": "Several places fit. Which one is it?",
+    "none": "GeoNames doesn't know this name. Place it by hand.",
+    "result": "{placed, plural, one {# place found} other {# places found}}. {choose, plural, =0 {None left to choose} one {# needs your choice} other {# need your choice}}.",
+    "failed": {
+      "limit": "The GeoNames request limit is used up. Try again in an hour.",
+      "not_configured": "GeoNames refused the server's account. Ask whoever runs the server to check it.",
+      "unavailable": "GeoNames didn't answer. Try again later."
+    },
+    "pick": "Choose"
+  },
+  "placing": {
+    "prompt": "Click the map where “{place}” is",
+    "coordinates": "Or enter coordinates",
+    "placeholder": "53.9023, 27.5619",
+    "invalid": "Write latitude and longitude, for example 53.9023, 27.5619",
+    "save": "Set pin",
+    "cancel": "Cancel"
+  }
+}

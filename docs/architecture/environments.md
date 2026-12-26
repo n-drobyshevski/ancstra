@@ -77,6 +77,11 @@ Values listed differ between scopes. Anything not listed here is identical.
 
 Shared across both (Production has them; dev got copies of the same values via the env-bootstrap script): `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, `SENTRY_PROJECT`, `TURSO_ORG`, `TURSO_PLATFORM_TOKEN`, `HONO_WORKER_URL`, `GOTENBERG_URL`, `SEARXNG_URL`, `ENABLE_EXPERIMENTAL_COREPACK`, `AUTH_TRUST_HOST=true`. `SENTRY_AUTH_TOKEN` is intentionally empty in Production (source-map upload disabled).
 
+Optional, for the map page (ADR-025):
+
+- `GEONAMES_USERNAME` turns on the place lookup. It is the name of a free account from https://www.geonames.org/login, with web services enabled on its account page. Don't use GeoNames' shared `demo` account.
+- `NEXT_PUBLIC_MAP_STYLE` replaces the background map with another MapLibre style URL. It is read at build time.
+
 ## Turso provisioning (initial dev setup)
 
 Single org `n-drobyshevski`, AWS EU West 1.

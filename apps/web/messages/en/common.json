@@ -49,6 +49,7 @@
       "importGedcom": "Import GEDCOM",
       "exportGedcom": "Export GEDCOM",
       "goToTree": "Go to Tree",
+      "goToMap": "Go to Map",
       "goToPeople": "Go to People",
       "goToDashboard": "Go to Dashboard"
     }

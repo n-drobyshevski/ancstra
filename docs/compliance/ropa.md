@@ -34,6 +34,8 @@
 | NARA | Search queries | N/A (independent controller) | US | N/A |
 | Transkribus | Document images | Pending | EU | N/A (EU-based) |
 | Railway | Job payloads | Pending | Configurable | SCCs if US |
+| GeoNames | Settlement and country names from the tree, without people or dates; sent when an editor looks a place up | N/A (independent controller) | To check | N/A |
+| OpenFreeMap | IP address and the map area viewed, sent by the browser on the map page | N/A (independent controller) | To check | N/A |
 
 ## Notes
 

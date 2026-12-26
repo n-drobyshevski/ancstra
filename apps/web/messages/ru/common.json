@@ -49,6 +49,7 @@
       "importGedcom": "Импортировать GEDCOM",
       "exportGedcom": "Экспортировать GEDCOM",
       "goToTree": "Перейти к дереву",
+      "goToMap": "Перейти к карте",
       "goToPeople": "Перейти к людям",
       "goToDashboard": "Перейти к панели"
     }

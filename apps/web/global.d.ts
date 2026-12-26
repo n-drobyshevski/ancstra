@@ -12,6 +12,7 @@ type Messages = {
   analytics: typeof import('./messages/en/analytics.json');
   persons: typeof import('./messages/en/persons.json');
   tree: typeof import('./messages/en/tree.json');
+  map: typeof import('./messages/en/map.json');
   settings: typeof import('./messages/en/settings.json');
   admin: typeof import('./messages/en/admin.json');
   rubric: typeof import('./messages/en/rubric.json');

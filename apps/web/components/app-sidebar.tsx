@@ -10,6 +10,7 @@ import {
   Home,
   Users,
   GitBranch,
+  MapPinned,
   FileText,
   Search,
   ArrowLeftRight,
@@ -47,6 +48,7 @@ type NavItemKey =
   | 'dashboard'
   | 'people'
   | 'tree'
+  | 'map'
   | 'recordSearch'
   | 'inbox'
   | 'records'
@@ -77,7 +79,11 @@ const coreItems: NavItem[] = [
   { key: 'dashboard', href: '/dashboard', icon: Home },
   { key: 'people', href: '/persons', icon: Users },
   { key: 'tree', href: '/tree', icon: GitBranch, permission: 'tree:view' },
+  { key: 'map', href: '/map', icon: MapPinned, permission: 'tree:view' },
 ];
+
+/** Core pages the phones' bottom bar has no room for. */
+const moreItems = coreItems.filter((item) => item.key === 'map');
 
 const researchItems: NavItem[] = [
   { key: 'recordSearch', href: '/research', icon: Search, permission: 'ai:research' },
@@ -322,6 +328,7 @@ function MobileMoreSheet({
         <DrawerTitle className="sr-only">{tDock('more')}</DrawerTitle>
         <DrawerDescription className="sr-only">{tDock('moreDescription')}</DrawerDescription>
         <div className="overflow-y-auto overscroll-contain px-2 pb-3 pt-1 [&_[data-sidebar=menu-button]]:h-11 [&_[data-sidebar=menu-button]]:text-[15px]">
+          <NavGroup items={moreItems} pathname={pathname} onNavigate={close} />
           {research.length > 0 && (
             <NavGroup label={tGroups('research')} items={research} pathname={pathname} onNavigate={close} />
           )}

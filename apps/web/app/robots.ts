@@ -14,7 +14,7 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: '*',
       allow: '/',
-      disallow: ['/api/', '/dashboard', '/persons', '/tree', '/research', '/settings', '/activity'],
+      disallow: ['/api/', '/dashboard', '/persons', '/tree', '/map', '/research', '/settings', '/activity'],
     },
   };
 }
