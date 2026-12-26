@@ -3,6 +3,7 @@ import { revalidateTag } from 'next/cache';
 import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
 import { researchChanged } from '@/lib/cache/research-changed';
 import { treeChanged } from '@/lib/live/changed';
+import { refreshLiving } from '@ancstra/db';
 import {
   unmergeFactsheet,
   FactsheetNotPromotedError,
@@ -32,6 +33,8 @@ export async function POST(
       threadId,
     });
 
+    // The person's dates went with them, and may have been what relatives were judged by.
+    await refreshLiving(familyDb);
     treeChanged(ctx.familyId, request);
     revalidateTag('dashboard-stats', 'max');
     researchChanged({ factsheets: [factsheetId] });

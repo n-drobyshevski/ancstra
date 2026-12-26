@@ -1,9 +1,11 @@
 import { sqliteTable, text, integer, real, index, unique, primaryKey } from 'drizzle-orm/sqlite-core';
+import { LIVING_SOURCES } from '@ancstra/shared/living';
 
 // ==================== PERSONS ====================
 export const persons = sqliteTable('persons', {
   id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
   sex: text('sex', { enum: ['M', 'F', 'U'] }).notNull().default('U'),
+  // 0: deceased. 1: living, or unknown (see livingSource).
   isLiving: integer('is_living', { mode: 'boolean' }).notNull().default(true),
   privacyLevel: text('privacy_level', { enum: ['public', 'private', 'restricted'] }).notNull().default('private'),
   notes: text('notes'),
@@ -16,6 +18,10 @@ export const persons = sqliteTable('persons', {
   // while nothing links them to a confirmed one, and gaps and totals skip
   // them (see unconfirmed.ts).
   unconfirmed: integer('unconfirmed', { mode: 'boolean' }).notNull().default(false),
+  // Why isLiving is what it is. refreshLiving() keeps both up to date (see
+  // living-status.ts); write 'stated' when a person said so, and leave it
+  // NULL or 'none' otherwise.
+  livingSource: text('living_source', { enum: LIVING_SOURCES }),
 }, (table) => [
   index('idx_persons_sex').on(table.sex),
   index('idx_persons_updated_at').on(table.updatedAt),

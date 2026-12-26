@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { FamilyDatabase } from './index';
 import { removeChildFromFamily } from './closure-table';
-import { refreshSummary } from './person-summary';
+import { refreshSummaries } from './person-summary';
 
 // Deleting a person only stamps persons.deleted_at, so ON DELETE rules never
 // fire. Without the two steps below the person stays behind as a ghost: a
@@ -123,7 +123,5 @@ export async function repairAfterUnlink(
   for (const childId of childIds) {
     await removeChildFromFamily(db, '', childId);
   }
-  for (const personId of personIds) {
-    await refreshSummary(db, personId);
-  }
+  await refreshSummaries(db, personIds);
 }

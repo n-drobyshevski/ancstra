@@ -229,7 +229,7 @@ Confirmation requires `relationship:validate` — held by `editor`, `admin`, `ow
 
 ### Living-person filter
 
-`isPresumablyLiving()` runs on all read paths. An entity is "presumed living" if `is_living=false` is not explicitly set, no death date exists, and the birth date is within the last 100 years. The filter then redacts based on context — and **role is part of that context**:
+`isPresumablyLiving()` runs on all read paths. `persons.is_living` is 0 for the deceased and 1 for people who are living or whose status is unknown; it is worked out from the dates of the whole tree unless somebody stated it ([ADR-026](decisions/026-living-status.md)). The filter then redacts based on context — and **role is part of that context**:
 
 | Context              | Person          | Events                | Media     | Relationships           |
 |----------------------|-----------------|-----------------------|-----------|-------------------------|

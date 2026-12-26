@@ -1,9 +1,9 @@
 import type { z } from 'zod/v3';
 import { eq } from 'drizzle-orm';
 import type { FamilyDatabase } from '@ancstra/db';
-import { persons, personNames, events, families, refreshRelatedSummaries, refreshSummary, type Database } from '@ancstra/db';
+import { persons, personNames, events, families, refreshRelatedSummaries, type Database } from '@ancstra/db';
 import type { createPersonSchema } from '@/lib/validation';
-import { dateFieldsFromText } from '@ancstra/shared';
+import { dateFieldsFromText, livingColumns } from '@ancstra/shared';
 import { addSibling } from '@/lib/queries';
 import { applyParentLinks, linkParent, type ParentLink } from '@/lib/family/link-parent';
 
@@ -44,7 +44,7 @@ export async function insertRelatedPerson(
       .values({
         id: personId,
         sex: input.sex,
-        isLiving: input.isLiving,
+        ...livingColumns(input.isLiving),
         privacyLevel,
         unconfirmed: of?.unconfirmed ?? false,
         notes: input.notes ?? null,
@@ -126,8 +126,7 @@ export async function insertRelatedPerson(
 
   // Person pages, lists and the tree read relatives from person_summary;
   // without these rows a new relative exists but shows up nowhere.
-  await refreshRelatedSummaries(db, personId);
-  if (ctx.ofPersonId) await refreshSummary(db, ctx.ofPersonId);
+  await refreshRelatedSummaries(db, personId, [ctx.ofPersonId]);
 
   return personId;
 }

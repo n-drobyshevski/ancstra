@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import {
   families,
   children,
-  refreshSummary,
+  refreshSummaries,
   refreshRelatedSummaries,
   removeChildFromFamily,
   type FamilyDatabase,
@@ -141,9 +141,7 @@ export async function PUT(
     if (existing.partner2Id) affectedIds.add(existing.partner2Id);
     if (data.partner1Id) affectedIds.add(data.partner1Id);
     if (data.partner2Id) affectedIds.add(data.partner2Id);
-    for (const pid of affectedIds) {
-      await refreshSummary(familyDb, pid);
-    }
+    await refreshSummaries(familyDb, affectedIds);
 
     const [updated] = await familyDb.select().from(families).where(eq(families.id, id)).all();
     treeChanged(ctx.familyId, request);
@@ -206,11 +204,8 @@ export async function DELETE(
     // this family disappear (the children rows are already gone).
     for (const { personId } of childRows) {
       await removeChildFromFamily(familyDb, id, personId);
-      await refreshRelatedSummaries(familyDb, personId);
     }
-
-    if (existing.partner1Id) await refreshSummary(familyDb, existing.partner1Id);
-    if (existing.partner2Id) await refreshSummary(familyDb, existing.partner2Id);
+    await refreshRelatedSummaries(familyDb, childRows.map((c) => c.personId), [existing.partner1Id, existing.partner2Id]);
     treeChanged(ctx.familyId, request);
     return NextResponse.json({ success: true });
   } catch (error) {

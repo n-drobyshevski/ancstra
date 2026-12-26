@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { createTestCentralDb, type TestCentralDb } from '@ancstra/db/test-fixtures';
+import { setLivingLimit } from '@ancstra/db';
 import * as centralSchema from '@ancstra/db/central-schema';
 import { eq } from 'drizzle-orm';
 import { appRouter } from '@/server/api/routers/_app';
@@ -21,6 +22,8 @@ vi.mock('@ancstra/db', async (importOriginal) => {
   return {
     ...original,
     ensureFamilySchema: vi.fn(async () => undefined),
+    // What it does to the tree is tested in @ancstra/db.
+    setLivingLimit: vi.fn(async () => 0),
   };
 });
 
@@ -170,6 +173,13 @@ describe('family.updateSettings', () => {
 
       const settings = await caller.family.getSettings();
       expect(settings.livingThresholdYears).toBe(75);
+      // The tree itself keeps who is past the limit, so it hears about it.
+      expect(vi.mocked(setLivingLimit)).toHaveBeenCalledWith(expect.anything(), 75);
+    });
+    it('leaves the tree alone when another setting changes', async () => {
+      vi.mocked(setLivingLimit).mockClear();
+      await createCaller(makeCtx(db, { userId: 'u-owner', role: 'owner' })).family.updateSettings({ moderationEnabled: true });
+      expect(vi.mocked(setLivingLimit)).not.toHaveBeenCalled();
     });
     it('admin cannot update threshold (FORBIDDEN)', async () => {
       const caller = createCaller(makeCtx(db, { userId: 'u-admin', role: 'admin' }));

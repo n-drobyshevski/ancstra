@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 import { unlinkedUnconfirmedIds, type Database } from '@ancstra/db';
-import type { PersonListItem } from '@ancstra/shared';
+import type { LivingSource, PersonListItem } from '@ancstra/shared';
 import type { TreeTableFilters } from '../tree/search-params';
 import { buildTreeTableWhere } from './tree-filters-to-where';
+import { livingSourceSql } from './living-sql';
 import { searchPersonsFts } from '../queries';
 import { getTopologyIds } from './tree-topology-ids';
 
@@ -93,6 +94,7 @@ export async function queryTreeTableRows(
     surname: string;
     sex: 'M' | 'F' | 'U';
     is_living: number;
+    living_source: LivingSource | null;
     birth_date: string | null;
     death_date: string | null;
     birth_place: string | null;
@@ -110,7 +112,7 @@ export async function queryTreeTableRows(
   }>(sql`
     SELECT
       ps.person_id AS id,
-      ps.given_name, ps.surname, ps.sex, ps.is_living,
+      ps.given_name, ps.surname, ps.sex, ps.is_living, ${livingSourceSql} AS living_source,
       ps.birth_date, ps.death_date, ps.birth_place,
       ps.completeness, ps.sources_count,
       ps.has_name, ps.has_birth_event, ps.has_birth_place,
@@ -131,6 +133,7 @@ export async function queryTreeTableRows(
     surname: r.surname,
     sex: r.sex,
     isLiving: Boolean(r.is_living),
+    livingSource: r.living_source,
     birthDate: r.birth_date,
     birthPlace: r.birth_place,
     deathDate: r.death_date,

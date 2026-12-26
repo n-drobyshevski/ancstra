@@ -84,3 +84,11 @@ describe('redactForViewer', () => {
     expect(lowThresholdRedacted.givenName).toBe('John');
   });
 });
+
+describe('isPresumablyLiving and what the family said', () => {
+  it('believes "is alive" over the birth date, but not over a death', () => {
+    expect(isPresumablyLiving({ isLiving: true, livingSource: 'stated', birthDateSort: 19000101 })).toBe(true);
+    expect(isPresumablyLiving({ isLiving: true, livingSource: 'dates', birthDateSort: 19000101 })).toBe(false);
+    expect(isPresumablyLiving({ isLiving: true, livingSource: 'stated', deathDateSort: 20200101 })).toBe(false);
+  });
+});

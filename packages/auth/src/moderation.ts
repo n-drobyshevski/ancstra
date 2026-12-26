@@ -142,6 +142,7 @@ async function applyPersonCreate(
       id: payload.id as string | undefined,
       sex: (payload.sex as 'M' | 'F' | 'U') ?? 'U',
       isLiving: payload.isLiving != null ? Boolean(payload.isLiving) : true,
+      livingSource: payload.isLiving != null ? 'stated' : 'none',
       privacyLevel: (payload.privacyLevel as 'public' | 'private' | 'restricted') ?? 'private',
       notes: (payload.notes as string) ?? null,
       createdBy,

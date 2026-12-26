@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
-import { events, refreshSummary } from '@ancstra/db';
+import { events, refreshLiving, refreshSummary } from '@ancstra/db';
 import { eq, sql } from 'drizzle-orm';
 import { createEventSchema } from '@/lib/validation';
 import { dateFieldsFromText, parseDateToSort } from '@ancstra/shared';
@@ -69,6 +69,9 @@ export async function POST(request: Request) {
     // tree, persons list, and dashboard see fresh data on next read.
     if (data.personId) {
       await refreshSummary(familyDb, data.personId);
+    } else {
+      // A wedding in 1880 says enough about both partners.
+      await refreshLiving(familyDb);
     }
     treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');

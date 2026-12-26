@@ -1,5 +1,6 @@
 'use client';
 
+import { isKnownLiving, type LivingSource } from '@ancstra/shared/living';
 import { formatGenealogicalDate } from '@ancstra/shared/date-display';
 import { useState, useEffect, useCallback, type ReactNode } from 'react';
 import Link from 'next/link';
@@ -230,10 +231,10 @@ export function PersonName({ givenName, surname }: { givenName: string; surname:
 }
 
 /** "1842–1907" / "1952–" / "b. 1842" — years only, for compact rows. */
-export function useYearsLabel(): (p: { birthDate?: string | null; deathDate?: string | null; isLiving: boolean }) => string {
+export function useYearsLabel(): (p: { birthDate?: string | null; deathDate?: string | null; isLiving: boolean; livingSource?: LivingSource | null }) => string {
   const t = useTranslations('tree.detail.lifespan');
   return (p) => {
-    const l = lifespanParts(p.birthDate, p.deathDate, p.isLiving);
+    const l = lifespanParts(p.birthDate, p.deathDate, isKnownLiving(p));
     switch (l.kind) {
       case 'range': return `${l.birth}\u2013${l.death}`;
       case 'living': return `${l.birth}\u2013`;
@@ -295,7 +296,7 @@ export function PersonHeader({
   const sex = (fullPerson?.sex ?? person.sex) as 'M' | 'F' | 'U';
   const birthDate = fullPerson?.birthDate ?? person.birthDate;
   const deathDate = fullPerson?.deathDate ?? person.deathDate;
-  const isLiving = fullPerson?.isLiving ?? person.isLiving;
+  const isLiving = isKnownLiving(fullPerson ?? person);
   const l = lifespanParts(birthDate, deathDate, isLiving);
 
   let years = '';

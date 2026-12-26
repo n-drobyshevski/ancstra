@@ -11,7 +11,7 @@ export function FacetLiving() {
   const tValues = useTranslations('persons.facets.living.values');
   const { filters } = usePersonsFilters();
   const update = useFilterUpdate();
-  const active = filters.living.length === 1;
+  const active = filters.living.length > 0 && filters.living.length < LIVING_VALUES.length;
 
   const toggle = (value: typeof LIVING_VALUES[number]) => {
     const next = filters.living.includes(value)

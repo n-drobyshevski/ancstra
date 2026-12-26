@@ -85,6 +85,7 @@ export const gedcomRouter = createTRPCRouter({
             isPresumablyLiving(
               {
                 isLiving: person.isLiving,
+                livingSource: person.livingSource,
                 birthDateSort: birthByPerson.get(person.id),
                 deathDateSort: deathByPerson.get(person.id),
               },

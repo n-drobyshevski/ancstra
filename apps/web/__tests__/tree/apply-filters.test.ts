@@ -105,6 +105,13 @@ describe('applyFilters — living', () => {
     expect(dimmedIds(out)).toEqual(['live']);
   });
 
+  it('keeps people whose status is unknown apart from both', () => {
+    const all = [...nodes, personNode({ id: 'open', isLiving: true, livingSource: 'none' })];
+    expect(dimmedIds(applyFilters(all, { ...NO_FILTERS, living: ['living'] }))).toEqual(['dead', 'open']);
+    expect(dimmedIds(applyFilters(all, { ...NO_FILTERS, living: ['unknown'] }))).toEqual(['live', 'dead']);
+    expect(dimmedIds(applyFilters(all, { ...NO_FILTERS, living: ['living', 'deceased', 'unknown'] }))).toEqual([]);
+  });
+
   it('living with both selected dims neither', () => {
     const out = applyFilters(nodes, {
       ...NO_FILTERS,

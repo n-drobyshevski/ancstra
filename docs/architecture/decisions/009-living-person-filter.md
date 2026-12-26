@@ -1,6 +1,6 @@
 # ADR-009: Comprehensive Living-Person Filter
 
-**Status:** Accepted
+**Status:** Accepted, extended by [ADR-026](026-living-status.md): who counts as living is worked out from the whole tree
 **Date:** 2026-03-21
 **Context:** The security assessment (PE-1) found that `filterForPrivacy` only replaces names — it doesn't strip events, places, media, or relationship details. Birth date + birth place is sufficient for re-identification. This is the root cause for PE-1 (incomplete filter), PE-2 (export filter), and AI-1 (AI context leakage).
 

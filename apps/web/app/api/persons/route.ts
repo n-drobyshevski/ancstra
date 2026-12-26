@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
+import { eq } from 'drizzle-orm';
 import { persons, personNames, events, refreshSummary } from '@ancstra/db';
 import { createPersonSchema } from '@/lib/validation';
-import { dateFieldsFromText } from '@ancstra/shared';
+import { dateFieldsFromText, livingColumns } from '@ancstra/shared';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
 import { treeChanged } from '@/lib/live/changed';
 import { personsCache } from '@/lib/persons/search-params';
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
         .values({
           id: personId,
           sex: data.sex,
-          isLiving: data.isLiving,
+          ...livingColumns(data.isLiving),
           notes: data.notes ?? null,
           createdBy: ctx.userId,
           createdAt: now,
@@ -82,6 +83,9 @@ export async function POST(request: Request) {
     });
 
     await refreshSummary(familyDb, personId);
+    const status = await familyDb
+      .select({ isLiving: persons.isLiving, livingSource: persons.livingSource })
+      .from(persons).where(eq(persons.id, personId)).get();
     treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');
     revalidateTag('dashboard-stats', 'max');
@@ -90,7 +94,7 @@ export async function POST(request: Request) {
       entityType: 'person',
       entityId: personId,
       summary: `Added ${data.givenName} ${data.surname}`,
-      metadata: { sex: data.sex, isLiving: data.isLiving },
+      metadata: { sex: data.sex },
     });
     return NextResponse.json(
       {
@@ -98,7 +102,7 @@ export async function POST(request: Request) {
         givenName: data.givenName,
         surname: data.surname,
         sex: data.sex,
-        isLiving: data.isLiving,
+        ...status,
       },
       { status: 201 }
     );

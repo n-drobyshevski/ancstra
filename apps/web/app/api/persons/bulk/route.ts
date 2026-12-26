@@ -5,11 +5,12 @@ import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guar
 import { treeChanged } from '@/lib/live/changed';
 import { resolveScope, RESOLVE_SCOPE_HARD_CAP } from '@/lib/persons/resolve-scope';
 import { deletePersons } from '@/lib/persons/bulk-delete';
+import { LIVING_VALUES } from '@/lib/persons/search-params';
 
 const PersonsFiltersSchema = z.object({
   q: z.string().default(''),
   sex: z.array(z.enum(['M', 'F', 'U'])).default([]),
-  living: z.array(z.enum(['alive', 'deceased'])).default([]),
+  living: z.array(z.enum(LIVING_VALUES)).default([]),
   validation: z.array(z.enum(['confirmed', 'proposed'])).default([]),
   bornFrom: z.number().int().nullable().default(null),
   bornTo: z.number().int().nullable().default(null),

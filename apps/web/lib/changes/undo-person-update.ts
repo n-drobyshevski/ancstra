@@ -2,7 +2,8 @@
  * Undo of an `update_person` batch (kind `person_update`).
  *
  * The batch holds the prior row of the person, of the primary name and of each
- * birth/death event it changed ('updated', with `before_json`), and the ids of
+ * birth/death event it changed ('updated', with `before_json`) or removed
+ * because nothing was left in it ('deleted'), and the ids of
  * the rows it inserted: birth/death events that did not exist, and the source
  * plus person citation a `source_id` made ('created').
  *
@@ -29,7 +30,7 @@ import {
   type StoredItem,
 } from '@ancstra/db';
 import { BATCH_REFERENCES, loadUndoableBatch, type UndoActor, type UndoBlocked, type UndoSuccess } from './undo-batch';
-import { parseBefore, readRowsJson, updateFromBefore } from './restore-rows';
+import { insertFromBefore, parseBefore, readRowsJson, updateFromBefore } from './restore-rows';
 
 const row = (r: Record<string, unknown>) => JSON.stringify(r);
 
@@ -62,6 +63,8 @@ async function blockersOf(tx: FamilyDatabase, batch: StoredBatch, items: readonl
       } else if (item.tableName === 'events') {
         if (now.updated_at !== batch.createdAt) blockers.push(`Event ${item.rowId} was edited after this batch.`);
       }
+    } else if (item.action === 'deleted') {
+      if (now) blockers.push(`${item.tableName} ${item.rowId} exists again.`);
     } else if (item.action === 'created') {
       if (!now) blockers.push(`${item.tableName} ${item.rowId} created by this batch no longer exists.`);
       else if (item.tableName === 'events' && now.updated_at !== batch.createdAt) blockers.push(`Event ${item.rowId} was edited after this batch.`);
@@ -103,6 +106,8 @@ export async function undoPersonUpdate(db: FamilyDatabase, batchId: string, acto
       const cur = await current(tx, item.tableName, item.rowId);
       if (cur) record.push({ tableName: item.tableName, rowId: item.rowId, action: item.action === 'created' ? 'deleted' : 'updated', beforeJson: row(cur) });
     }
+    const removed = items.filter((i) => i.action === 'deleted');
+    for (const i of removed) record.push({ tableName: i.tableName, rowId: i.rowId, action: 'created' });
     await recordItems(tx, undo.id, record);
 
     // 2. Restore what the batch changed.
@@ -117,6 +122,10 @@ export async function undoPersonUpdate(db: FamilyDatabase, batchId: string, acto
       } else {
         await updateFromBefore(tx, item.tableName, before, sql`id = ${item.rowId}`, spec.exclude);
       }
+      restored++;
+    }
+    for (const item of removed) {
+      await insertFromBefore(tx, item.tableName, parseBefore(item.beforeJson));
       restored++;
     }
     // 3. Remove what it created (each row is in the undo batch now).

@@ -75,7 +75,9 @@ export async function writeGedcomImport(
   const personRows = data.persons.map((p) => ({
     id: p.id,
     sex: p.sex,
+    // From the file alone; rebuildAfterImport works it out with the rest of the tree.
     isLiving: p.isLiving,
+    livingSource: p.livingSource,
     privacyLevel: opts.privacyLevel,
     notes: p.notes,
     createdBy: opts.userId,

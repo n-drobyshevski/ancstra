@@ -51,3 +51,12 @@ describe('birthplace on a tree card', () => {
     expect(card('compact', NO_PORTRAITS, place)).not.toContain('Examplegrad');
   });
 });
+
+describe('living status on a tree card', () => {
+  const dates = { birthDate: null, deathDate: null };
+  it('says "living" only about people known to be', () => {
+    expect(card('wide', {}, { ...dates, isLiving: true, livingSource: 'stated' })).toContain('living');
+    expect(card('wide', {}, { ...dates, isLiving: true, livingSource: 'none' })).not.toContain('living');
+    expect(card('wide', {}, { ...dates, isLiving: true, livingSource: 'none' })).toContain(messages.node.noDates);
+  });
+});

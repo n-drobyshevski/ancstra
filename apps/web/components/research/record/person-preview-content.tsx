@@ -1,5 +1,6 @@
 'use client';
 
+import { isKnownLiving } from '@ancstra/shared/living';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import {
@@ -132,7 +133,7 @@ export function PersonPreviewContent({ personId, onNavigate }: PersonPreviewCont
             <Badge variant="secondary" className="text-[10px] px-1.5 py-0 h-4">
               {tRecord(`sexValues.${person.sex}`)}
             </Badge>
-            {person.isLiving && (
+            {isKnownLiving(person) && (
               <Badge variant="outline" className="text-[10px] px-1.5 py-0 h-4 border-green-500/50 text-green-600">
                 {tRecord('living', { sex: person.sex })}
               </Badge>

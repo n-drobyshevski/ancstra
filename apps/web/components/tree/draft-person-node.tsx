@@ -38,7 +38,7 @@ function DraftPersonNodeComponent({ data }: NodeProps) {
       const res = await fetch('/api/persons', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
-        body: JSON.stringify({ givenName, surname, sex, isLiving: true }),
+        body: JSON.stringify({ givenName, surname, sex }),
       });
       if (!res.ok) {
         toast.error(t('createFailed'));

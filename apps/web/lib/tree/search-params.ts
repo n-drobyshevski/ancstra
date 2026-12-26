@@ -9,7 +9,7 @@ import {
 } from 'nuqs/server';
 
 export const TREE_SEX_VALUES = ['M', 'F', 'U'] as const;
-export const TREE_LIVING_VALUES = ['living', 'deceased'] as const;
+export const TREE_LIVING_VALUES = ['living', 'deceased', 'unknown'] as const;
 export const TREE_SORT_KEYS = [
   'name',
   'lifespan',

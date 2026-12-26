@@ -22,7 +22,8 @@ This is the **single source of truth** for the Ancstra database schema. All data
 CREATE TABLE persons (
   id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
   sex TEXT CHECK (sex IN ('M', 'F', 'U')) DEFAULT 'U',
-  is_living INTEGER NOT NULL DEFAULT 1,
+  is_living INTEGER NOT NULL DEFAULT 1,   -- 0: deceased, 1: living or unknown (ADR-026)
+  living_source TEXT,                     -- 'stated' | 'dates' | 'relatives' | 'none' (unknown); NULL: not worked out yet
   unconfirmed INTEGER NOT NULL DEFAULT 0, -- 1: not yet shown to belong to the family (ADR-024)
   privacy_level TEXT CHECK (privacy_level IN ('public', 'private', 'restricted')) DEFAULT 'private',
   notes TEXT,
@@ -545,6 +546,10 @@ function dateStringToSortValue(dateStr: string): number {
 
 ## Living Person Filter
 
+`is_living` itself is worked out from the dates of the whole tree, see
+[ADR-026](decisions/026-living-status.md). The function below is the check on top
+of it for one person's own dates.
+
 ```typescript
 // packages/shared/privacy/living-filter.ts
 
@@ -554,12 +559,16 @@ export function isPresumablyLiving(person: {
   birthDateSort?: number;
   deathDateSort?: number;
   isLiving: boolean;
+  livingSource?: string | null;
 }): boolean {
   // Explicit flag takes precedence
   if (!person.isLiving) return false;
 
   // If death date exists, they're not living
   if (person.deathDateSort && person.deathDateSort > 0) return false;
+
+  // Somebody said so
+  if (person.livingSource === 'stated') return true;
 
   // If no birth date, assume living (conservative)
   if (!person.birthDateSort || person.birthDateSort === 0) return true;

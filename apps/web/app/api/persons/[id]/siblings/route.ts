@@ -95,8 +95,7 @@ export async function POST(
     // added to an unknown-parents family; siblings are always newly linked).
     await addChildToFamily(familyDb, familyId, personId);
     await addChildToFamily(familyDb, familyId, siblingId);
-    await refreshRelatedSummaries(familyDb, siblingId);
-    await refreshRelatedSummaries(familyDb, personId);
+    await refreshRelatedSummaries(familyDb, [siblingId, personId]);
 
     treeChanged(ctx.familyId, request);
     await logAndInvalidate(centralDb, ctx, {

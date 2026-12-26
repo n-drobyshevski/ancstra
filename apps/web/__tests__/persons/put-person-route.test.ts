@@ -183,4 +183,64 @@ describe('PUT /api/persons/[id]', () => {
     const rows = await db.all<{ id: string; date_original: string }>(sql`SELECT id, date_original FROM events ORDER BY id`);
     expect(rows).toEqual([{ id: 'e0', date_original: '1848' }, { id: 'e1', date_original: '1850' }]);
   });
+
+  describe('living status', () => {
+    const status = async (id = 'p1') =>
+      (await db.all<{ is_living: number; living_source: string }>(sql`SELECT is_living, living_source FROM persons WHERE id = ${id}`))[0];
+    beforeEach(async () => {
+      await db.run(sql`INSERT INTO persons (id, sex, created_at, updated_at) VALUES ('p2', 'F', ${NOW}, ${NOW})`);
+      await db.run(sql`INSERT INTO person_names (id, person_id, given_name, surname, is_primary, created_at) VALUES ('n2', 'p2', 'Anna', 'Testowska', 1, ${NOW})`);
+    });
+
+    it('is worked out from the dates that are entered', async () => {
+      expect(await (await put('p2', { notes: 'x' })).json()).toMatchObject({ isLiving: true, livingSource: 'none' });
+      expect(await (await put('p2', { birthDate: '1990' })).json()).toMatchObject({ isLiving: true, livingSource: 'dates' });
+      expect(await (await put('p2', { deathDate: '2010' })).json()).toMatchObject({ isLiving: false, livingSource: 'dates' });
+      expect(await (await put('p2', { deathDate: '' })).json()).toMatchObject({ isLiving: true, livingSource: 'dates', deathDate: null });
+      expect(await (await put('p2', { birthDate: '1790' })).json()).toMatchObject({ isLiving: false, livingSource: 'dates' });
+    });
+
+    it('an emptied or never filled death leaves no death behind, unless something still cites it', async () => {
+      const deaths = () => db.all<{ id: string }>(sql`SELECT id FROM events WHERE person_id = 'p2' AND event_type = 'death'`);
+      await put('p2', { deathDate: '', deathPlace: '' });
+      expect(await deaths()).toEqual([]);
+      await put('p2', { deathDate: '1910', deathPlace: 'Newtown' });
+      await put('p2', { deathDate: '' });
+      expect(await deaths()).toHaveLength(1);
+      await put('p2', { deathPlace: '' });
+      expect(await deaths()).toEqual([]);
+      expect(await status('p2')).toEqual({ is_living: 1, living_source: 'none' });
+
+      await put('p2', { deathDate: '1910' });
+      await db.run(sql`INSERT INTO sources (id, title, created_at, updated_at) VALUES ('src', 'Register', ${NOW}, ${NOW})`);
+      await db.run(sql`INSERT INTO source_citations (id, source_id, event_id, created_at) VALUES ('cit', 'src', ${(await deaths())[0].id}, ${NOW})`);
+      await put('p2', { deathDate: '' });
+      expect(await deaths()).toHaveLength(1);
+      expect(await db.all(sql`SELECT id FROM source_citations`)).toHaveLength(1);
+    });
+
+    it('is what somebody says, until they leave it to the dates again', async () => {
+      await put('p2', { isLiving: false });
+      expect(await status('p2')).toEqual({ is_living: 0, living_source: 'stated' });
+      await put('p2', { isLiving: true });
+      expect(await status('p2')).toEqual({ is_living: 1, living_source: 'stated' });
+      await put('p2', { isLiving: null, base: { isLiving: true } });
+      expect(await status('p2')).toEqual({ is_living: 1, living_source: 'none' });
+    });
+
+    it('saying that someone is deceased counts as a change even when the dates agree', async () => {
+      await put('p2', { birthDate: '1790' });
+      expect(await status('p2')).toEqual({ is_living: 0, living_source: 'dates' });
+      await put('p2', { isLiving: false, base: { isLiving: null } });
+      await put('p2', { birthDate: '1990' });
+      expect(await status('p2')).toEqual({ is_living: 0, living_source: 'stated' });
+    });
+
+    it('refuses to replace what someone else said meanwhile', async () => {
+      await put('p2', { isLiving: true });
+      const res = await put('p2', { isLiving: false, base: { isLiving: null } });
+      expect(res.status).toBe(409);
+      expect((await res.json()).fields).toEqual(['isLiving']);
+    });
+  });
 });

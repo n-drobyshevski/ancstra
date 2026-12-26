@@ -58,6 +58,8 @@ export async function updateFromBefore(
   extra: Record<string, ReturnType<typeof sql>> = {},
 ): Promise<void> {
   assertRestorable(table);
+  // Rows stored before the column existed: without a source, "deceased" counts as somebody's word.
+  if (table === 'persons' && 'is_living' in before && !('living_source' in before)) before = { ...before, living_source: null };
   const cols = Object.keys(before).filter((c) => IDENT.test(c) && !exclude.includes(c) && !(c in extra));
   const parts = [
     ...cols.map((c) => sql`${sql.raw(`"${c}"`)} = ${before[c]}`),

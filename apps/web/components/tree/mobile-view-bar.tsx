@@ -90,6 +90,7 @@ export function MobileViewBar({
     !filterState.sex.U ||
     !filterState.living.living ||
     !filterState.living.deceased ||
+    !filterState.living.unknown ||
     showGaps ||
     topologyMode !== 'all';
 
@@ -207,6 +208,12 @@ export function MobileViewBar({
             onCheckedChange={() => onToggleFilter('living', 'deceased')}
           >
             {tLiving('deceased')}
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem
+            checked={filterState.living.unknown}
+            onCheckedChange={() => onToggleFilter('living', 'unknown')}
+          >
+            {tLiving('unknown')}
           </DropdownMenuCheckboxItem>
 
           <DropdownMenuSeparator />

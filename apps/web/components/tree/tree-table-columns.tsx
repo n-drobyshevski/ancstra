@@ -1,5 +1,6 @@
 'use client';
 
+import { isKnownLiving } from '@ancstra/shared/living';
 import { useMemo } from 'react';
 import { ArrowDown, ArrowUp, Network, ShieldAlert, ShieldCheck, Sprout } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -166,7 +167,7 @@ export function useTreeTableColumns(): ColumnDef<TreePersonRow>[] {
           const p = row.original;
           return (
             <span className="text-muted-foreground tabular-nums text-xs">
-              {compactLifespan(p.birthDate, p.deathDate, p.isLiving, lifespanStrings)}
+              {compactLifespan(p.birthDate, p.deathDate, isKnownLiving(p), lifespanStrings)}
             </span>
           );
         },
@@ -239,7 +240,7 @@ export function useTreeTableColumns(): ColumnDef<TreePersonRow>[] {
                   <TooltipContent>{tStatus('confirmedTooltip')}</TooltipContent>
                 </Tooltip>
               )}
-              {p.isLiving && (
+              {isKnownLiving(p) && (
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <Sprout

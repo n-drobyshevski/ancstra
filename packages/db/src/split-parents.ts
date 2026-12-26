@@ -1,7 +1,7 @@
 import { sql } from 'drizzle-orm';
 import type { FamilyDatabase } from './index';
 import { rebuildClosureTable } from './closure-table';
-import { refreshSummary } from './person-summary';
+import { refreshSummaries } from './person-summary';
 
 // Adding a father and then a mother one at a time used to give each of them a
 // family of their own with the child in both, so the tree showed two separate
@@ -190,5 +190,5 @@ export async function repairAfterJoin(
 ): Promise<void> {
   if (childIds.length === 0) return;
   await rebuildClosureTable(db);
-  for (const id of personIds) await refreshSummary(db, id);
+  await refreshSummaries(db, personIds);
 }
