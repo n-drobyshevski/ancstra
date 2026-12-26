@@ -1,6 +1,7 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { registerTreeTools } from './tools/tree';
 import { registerBriefTool } from './tools/brief';
+import { registerSearchTools } from './tools/searches';
 import { registerResearchTools } from './tools/research';
 import { registerPromoteTools } from './tools/promote';
 import { registerResearchReadTools } from './tools/research-read';
@@ -31,6 +32,7 @@ export const MCP_INSTRUCTIONS = `Ancstra holds the user's family tree and their 
 
 export function registerAncstraMcp(server: McpServer) {
   registerTreeTools(server);
+  registerSearchTools(server);
   registerResearchTools(server);
   registerResearchReadTools(server);
   registerBriefTool(server);

@@ -63,8 +63,8 @@ describe('get_research_brief', () => {
   it('describes one person: subject, known, relatives, gaps, open work, searched, not searched', async () => {
     const token = await seedToken();
     const { threadId, sheetId, sourceId } = await seedResearch(token);
-    await callTool(token, 'log_search', { person_id: 'p-karl', source: 'archive', source_label: 'jankaby.com', query: 'Exampleson Karl', outcome: 'negative', notes: 'No entry for 1850.', searched_at: '2025-03-01' });
-    await callTool(token, 'log_search', { person_id: 'p-karl', source: 'familysearch', query: 'Karl Exampleson 1850', outcome: 'found', searched_at: '2025-04-01' });
+    await callTool(token, 'log_search', { person_id: 'p-karl', searches: [{ source: 'archive', source_label: 'jankaby.com', query: 'Exampleson Karl', outcome: 'negative', notes: 'No entry for 1850.', searched_at: '2025-03-01' }] });
+    await callTool(token, 'log_search', { person_id: 'p-karl', searches: [{ source: 'familysearch', query: 'Karl Exampleson 1850', outcome: 'found', searched_at: '2025-04-01' }] });
     // A saved page from a host the catalogue also lists.
     await source(token, { url: 'https://db.zhnivo.com/by/nobility/?q=Exampleson' });
 

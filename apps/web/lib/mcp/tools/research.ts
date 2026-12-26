@@ -3,7 +3,6 @@ import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { FACTSHEET_STATUSES, FACT_SEX_VALUES, FACT_TYPES, factsheets, persons, researchFacts, researchItems, researchLinkPins, researchLinks, researchThreadEvents, researchThreads } from '@ancstra/db';
-import { SEARCH_OUTCOMES, SEARCH_PROVIDER_KINDS } from '@ancstra/db/vocab';
 import { executeProposeRelationship } from '@ancstra/ai';
 import {
   assignFactToFactsheet,
@@ -38,8 +37,7 @@ import { parseYear, personLinkContext } from '@/lib/research/link-context';
 import type { FamilyDatabase } from '@ancstra/db';
 import { McpToolError, openFamily } from '../auth';
 import { runTool } from '../tool-kit';
-import { CreateSearchAttemptSchema } from '@/lib/validators/search-attempts';
-import { insertSearchAttempt, listSearchAttempts } from '@/lib/research/search-attempts';
+import { listSearchAttempts } from '@/lib/research/search-attempts';
 import { assertNotLiving, maskDuplicate } from '../privacy';
 import {
   ADDITIVE, CONFIDENCE, DATE_FACT_TYPES, FACT_TYPE_HELP, NAME_FORMAT_HELP, READ_ONLY, assertThread, familyArg,
@@ -274,69 +272,6 @@ export function registerResearchTools(server: McpServer) {
         nextCursor: hasMore ? encodeCursor({ o: offset + limit }) : null,
         ...(searchLog ? { searchLog: searchLogView(searchLog) } : {}),
       };
-    }),
-  );
-
-  server.registerTool(
-    'log_search',
-    {
-      title: 'Log a search',
-      description:
-        'Record a search you ran, in the person\'s search log, so nobody repeats it. Log EVERY search, including ones that found nothing, with the query exactly as you ran it. A "negative" or "inconclusive" outcome needs notes saying what you looked at. Give person_id, or a thread_id whose thread was started for a person. Pass research_item_id (from save_source) when the search produced a saved source.',
-      inputSchema: z.object({
-        family: familyArg,
-        person_id: z.string().optional().describe('Tree person the search was about. Defaults to the thread\'s person.'),
-        thread_id: threadArg,
-        source: z.enum(SEARCH_PROVIDER_KINDS).describe('Kind of place searched; use "archive", "library", "family" or "other" with source_label for anything else.'),
-        source_label: z.string().min(1).max(200).optional().describe('Name of the site or archive, e.g. "Testville State Archive".'),
-        query: z.string().max(1000).optional().describe('The search terms exactly as run.'),
-        outcome: z.enum(SEARCH_OUTCOMES),
-        notes: z.string().max(2000).optional().describe('What you saw. Required for negative or inconclusive outcomes.'),
-        research_item_id: z.string().uuid().optional().describe('Saved source this search produced (from save_source).'),
-        searched_at: z.string().optional().describe('When the search was run (ISO date or datetime). Defaults to now.'),
-      }),
-      annotations: ADDITIVE,
-    },
-    runTool('log_search', async (input, { centralDb, caller }) => {
-      const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
-      await assertThread(fam.db, input.thread_id);
-      let personId = input.person_id;
-      if (!personId && input.thread_id) {
-        const thread = await fam.db
-          .select({ seedPersonId: researchThreads.seedPersonId })
-          .from(researchThreads)
-          .where(eq(researchThreads.id, input.thread_id))
-          .get();
-        personId = thread?.seedPersonId ?? undefined;
-      }
-      if (!personId) {
-        throw new McpToolError('Say which person the search was about: pass person_id (this thread has no person of its own).');
-      }
-      await assertPersons(fam.db, [personId]);
-      const parsed = CreateSearchAttemptSchema.safeParse({
-        threadId: input.thread_id ?? null,
-        researchItemId: input.research_item_id ?? null,
-        providerKind: input.source,
-        providerLabel: input.source_label ?? null,
-        query: input.query ?? null,
-        searchedAt: input.searched_at ?? new Date(),
-        outcome: input.outcome,
-        notes: input.notes ?? null,
-      });
-      if (!parsed.success) {
-        throw new McpToolError(parsed.error.issues.map((i) => `${i.path.join('.') || 'input'}: ${i.message}`).join('; '));
-      }
-      const row = await insertSearchAttempt(fam.db, { personId, userId: caller.userId, data: parsed.data });
-      revalidateTag(`search-attempts:person:${personId}`, 'max');
-      await logThreadEvent(fam.db, input.thread_id, {
-        eventType: 'note_added',
-        actorId: caller.userId,
-        personId,
-        researchItemId: input.research_item_id,
-        reason: `Searched ${row.providerLabel ?? row.providerKind}: ${row.outcome}`,
-        payload: { via: 'mcp', kind: 'search_logged', searchAttemptId: row.id },
-      });
-      return { id: row.id, personId, outcome: row.outcome };
     }),
   );
 

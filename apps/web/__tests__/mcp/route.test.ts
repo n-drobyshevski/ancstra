@@ -30,7 +30,7 @@ describe('/api/mcp', () => {
     expect(names).toEqual([
       'add_facts', 'add_photo', 'build_factsheet', 'compare_candidates', 'create_family', 'create_tree_group', 'delete_tree_group', 'dismiss_factsheet', 'export_report', 'find_research_gaps', 'get_factsheet', 'get_family_group', 'get_person', 'get_research_brief', 'get_research_links',
       'get_source', 'get_thread', 'import_gedcom', 'link_factsheets', 'list_families', 'list_research', 'list_tree_groups', 'log_search', 'merge_people', 'preview_place_group', 'promote_factsheet',
-      'propose_relationship', 'resolve_conflict', 'review_factsheet', 'save_family_group', 'save_source', 'search_people', 'search_record_archives',
+      'propose_relationship', 'resolve_conflict', 'review_factsheet', 'save_family_group', 'save_source', 'search_people', 'search_record_archives', 'search_web',
       'set_candidates', 'set_tree_group_members', 'start_thread', 'suggest_links', 'undo_batch', 'unlink_factsheets', 'update_facts', 'update_person', 'update_source', 'update_source_notes', 'update_thread', 'update_tree_group',
     ]);
   });
