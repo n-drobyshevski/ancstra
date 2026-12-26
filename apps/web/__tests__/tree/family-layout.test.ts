@@ -246,8 +246,23 @@ describe('family layout details', () => {
     const { at } = layout(tree);
     const treeRight = Math.max(at('dad').x, at('mum').x, at('kid').x) + W;
     for (let i = 0; i < 9; i += 1) expect(at(`loner${i}`).x).toBeGreaterThan(treeRight);
-    const lonerRows = new Set(Array.from({ length: 9 }, (_, i) => at(`loner${i}`).y));
-    expect(lonerRows.size).toBe(3);
+    // A block of several rows, closer together than generations are.
+    const lonerRows = [...new Set(Array.from({ length: 9 }, (_, i) => at(`loner${i}`).y))].sort((a, b) => a - b);
+    expect(lonerRows.length).toBeGreaterThan(1);
+    expect(lonerRows.length).toBeLessThan(9);
+    expect(lonerRows[1] - lonerRows[0]).toBeLessThan(at('kid').y - at('dad').y);
+  });
+
+  it('puts namesakes with no relatives next to each other', () => {
+    const named = (id: string, surname: string) => ({ ...person(id, 'U'), surname });
+    const tree: TreeData = {
+      persons: [named('b1', 'Beta'), named('x', ''), named('a1', 'Alpha'), named('b2', 'beta'), named('a2', 'Alpha')],
+      families: [],
+      childLinks: [],
+    };
+    const { nodes } = layout(tree);
+    const reading = [...nodes].sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x);
+    expect(reading.map((n) => n.id)).toEqual(['a1', 'a2', 'b1', 'b2', 'x']);
   });
 
   it('survives a cycle in bad data', () => {
@@ -325,5 +340,104 @@ describe('family layout: siblings and half-siblings', () => {
     if (fatherLeft) expect(Math.max(...solo)).toBeLessThan(Math.min(...shared));
     else expect(Math.min(...solo)).toBeGreaterThan(Math.max(...shared));
     expect(overlaps(nodes)).toBe(0);
+  });
+});
+
+/** Pairs of parent → child lines of different families that change sides
+ * between two rows. */
+function crossings(data: TreeData, at: (id: string) => { x: number; y: number }): number {
+  const lines = data.childLinks.map((l) => {
+    const f = data.families.find((x) => x.id === l.familyId)!;
+    const parents = [f.partner1Id, f.partner2Id].filter((p): p is string => !!p).map(at);
+    return {
+      family: f.id,
+      row: parents[0].y,
+      from: parents.reduce((sum, p) => sum + p.x, 0) / parents.length,
+      to: at(l.personId).x,
+    };
+  });
+  let count = 0;
+  for (let i = 0; i < lines.length; i += 1) {
+    for (let j = i + 1; j < lines.length; j += 1) {
+      const [a, b] = [lines[i], lines[j]];
+      if (a.family !== b.family && a.row === b.row && (a.from - b.from) * (a.to - b.to) < 0) count += 1;
+    }
+  }
+  return count;
+}
+
+/** People k1, k2, … with the given sexes, in input order. */
+function shapeOf(sexes: string, families: Array<[parents: string[], children: string[]]>): TreeData {
+  return {
+    persons: [...sexes].map((sex, i) => person(`k${i + 1}`, sex as 'M' | 'F' | 'U')),
+    families: families.map(([ps], i) => family(`f${i}`, ps[0], ps[1] ?? null)),
+    childLinks: families.flatMap(([, cs], i) => cs.map((c) => link(`f${i}`, c))),
+  };
+}
+
+describe('families joined by marriages', () => {
+  // The shape of a real tree: two couples whose four families are all known,
+  // and whose children married each other. The input order matters: sweeping
+  // from the top alone left one of seven siblings among another family.
+  const tree: TreeData = shapeOf(
+    'MMMFFMMMMFMFMMMMMFMMMUUFUFUFMUUUMUUUMUUUUUF',
+    [
+      [['k14'], ['k15']],
+      [['k11'], ['k19', 'k18', 'k9']],
+      [['k15', 'k12'], ['k27', 'k1']],
+      [['k18', 'k8'], ['k38', 'k16', 'k17', 'k43']],
+      [['k43', 'k29'], ['k7', 'k33']],
+      [['k7'], ['k23', 'k30']],
+      [['k5', 'k6'], ['k32', 'k24', 'k3', 'k4', 'k2', 'k36', 'k40']],
+      [['k10', 'k20'], ['k31', 'k25', 'k29']],
+      [['k1', 'k24'], ['k26', 'k22', 'k37']],
+      [['k37', 'k28'], ['k39', 'k41']],
+      [['k26', 'k33'], ['k34', 'k42']],
+      [['k22'], ['k35']],
+      [['k13'], ['k21', 'k20']],
+    ],
+  );
+  const { nodes, at } = layout(tree);
+
+  it('draws them without a crossing', () => {
+    expect(overlaps(nodes)).toBe(0);
+    expect(crossings(tree, at)).toBe(0);
+  });
+
+  it('keeps brothers and sisters together', () => {
+    const marriedIn = (id: string) => !tree.childLinks.some((l) => l.personId === id);
+    for (const f of tree.families) {
+      const own = tree.childLinks.filter((l) => l.familyId === f.id).map((l) => l.personId);
+      const xs = own.map((id) => at(id).x);
+      const between = nodes.filter((n) =>
+        n.position.y === at(own[0]).y && !own.includes(n.id) && !marriedIn(n.id) &&
+        n.position.x > Math.min(...xs) && n.position.x < Math.max(...xs));
+      expect(between.map((n) => n.id)).toEqual([]);
+    }
+  });
+
+  it('gives the same drawing every time', () => {
+    expect(layout(tree).nodes.map((n) => n.position)).toEqual(nodes.map((n) => n.position));
+  });
+});
+
+describe('rows', () => {
+  it('keeps every line one row long when one side is known further back', () => {
+    // The mother has four generations above her; the father's side has two,
+    // and an aunt with descendants.
+    // k1: the child. k2, k3: mother and father.
+    const tree = shapeOf('UFMUUUUUUUUUU', [
+      [['k2', 'k3'], ['k1']],
+      [['k4'], ['k2']], [['k5'], ['k4']], [['k6'], ['k5']], [['k7'], ['k6']],
+      [['k8'], ['k3']],
+      [['k9'], ['k8', 'k10']],
+      [['k10'], ['k11']], [['k11'], ['k12']], [['k12'], ['k13']],
+    ]);
+    const { at } = layout(tree);
+    const rowPitch = at('k1').y - at('k2').y;
+    for (const l of tree.childLinks) {
+      const f = tree.families.find((x) => x.id === l.familyId)!;
+      expect(at(l.personId).y - at(f.partner1Id!).y).toBe(rowPitch);
+    }
   });
 });
