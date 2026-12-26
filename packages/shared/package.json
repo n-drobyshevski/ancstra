@@ -12,7 +12,8 @@
     "./name-normalize": "./src/name-normalize.ts",
     "./date-input": "./src/date-input.ts",
     "./date-fields": "./src/date-fields.ts",
-    "./completeness": "./src/completeness.ts"
+    "./completeness": "./src/completeness.ts",
+    "./unconfirmed": "./src/unconfirmed.ts"
   },
   "peerDependencies": {
     "@sentry/nextjs": ">=10"

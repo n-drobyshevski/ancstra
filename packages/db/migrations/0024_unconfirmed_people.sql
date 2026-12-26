@@ -1,0 +1,1 @@
+ALTER TABLE `persons` ADD `unconfirmed` integer DEFAULT false NOT NULL;

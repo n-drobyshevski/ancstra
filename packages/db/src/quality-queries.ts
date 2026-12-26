@@ -27,7 +27,8 @@ export interface PriorityPerson {
 }
 
 /**
- * Get a summary of data quality metrics across all non-deleted persons.
+ * Get a summary of data quality metrics across all non-deleted persons, except
+ * unconfirmed ones: what they lack says nothing about this family's records.
  *
  * Single-pass aggregation: pre-aggregates per-person flags from person_names,
  * events, and source_citations in CTEs, then joins persons once. Replaces
@@ -81,7 +82,7 @@ export async function getQualitySummary(db: FamilyDatabase): Promise<QualitySumm
     LEFT JOIN name_flags nf ON nf.person_id = p.id
     LEFT JOIN event_flags ef ON ef.person_id = p.id
     LEFT JOIN source_flags sf ON sf.person_id = p.id
-    WHERE p.deleted_at IS NULL
+    WHERE p.deleted_at IS NULL AND p.unconfirmed = 0
   `);
 
   const total = row.total_persons;
@@ -127,7 +128,8 @@ export async function getQualitySummary(db: FamilyDatabase): Promise<QualitySumm
 }
 
 /**
- * Get persons sorted by lowest completeness score first (research priorities).
+ * Get persons sorted by lowest completeness score first (research priorities),
+ * unconfirmed ones left out.
  * Score uses the shared completenessScoreExpr fragment (living-aware renormalization).
  */
 export async function getPriorities(
@@ -143,7 +145,7 @@ export async function getPriorities(
   const offset = (page - 1) * pageSize;
 
   const [countRow] = await db.all<{ cnt: number }>(sql`
-    SELECT COUNT(*) AS cnt FROM persons WHERE deleted_at IS NULL
+    SELECT COUNT(*) AS cnt FROM persons WHERE deleted_at IS NULL AND unconfirmed = 0
   `);
   const total = countRow.cnt;
 
@@ -172,7 +174,7 @@ export async function getPriorities(
     FROM persons p
     LEFT JOIN person_names pn ON pn.person_id = p.id AND pn.is_primary = 1
     INNER JOIN person_flags pf ON pf.id = p.id
-    WHERE p.deleted_at IS NULL
+    WHERE p.deleted_at IS NULL AND p.unconfirmed = 0
     ORDER BY score ASC, p.id ASC
     LIMIT ${pageSize} OFFSET ${offset}
   `);

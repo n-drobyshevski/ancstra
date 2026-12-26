@@ -8,6 +8,7 @@ function createSchema(db: Database.Database) {
   db.exec(`
     CREATE TABLE persons (
       id TEXT PRIMARY KEY,
+      unconfirmed INTEGER NOT NULL DEFAULT 0,
       sex TEXT NOT NULL DEFAULT 'U',
       is_living INTEGER NOT NULL DEFAULT 1,
       privacy_level TEXT NOT NULL DEFAULT 'private',
@@ -199,6 +200,14 @@ describe('quality-queries', () => {
       ).run();
       const summary = await getQualitySummary(db as any);
       expect(summary.totalPersons).toBe(2);
+    });
+
+    it('excludes unconfirmed persons', async () => {
+      sqlite.prepare(`UPDATE persons SET unconfirmed = 1 WHERE id = 'person-minimal'`).run();
+      expect((await getQualitySummary(db as any)).totalPersons).toBe(2);
+      const priorities = await getPriorities(db as any, 1, 20);
+      expect(priorities.total).toBe(2);
+      expect(priorities.persons.map((p) => p.id)).not.toContain('person-minimal');
     });
 
     it('returns empty metrics for empty database', async () => {
