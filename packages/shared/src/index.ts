@@ -8,3 +8,4 @@ export * from './date-input';
 export * from './privacy';
 export * from './date-fields';
 export * from './unconfirmed';
+export * from './living';

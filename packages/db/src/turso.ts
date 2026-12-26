@@ -58,7 +58,8 @@ CREATE TABLE IF NOT EXISTS persons (
   updated_at TEXT NOT NULL,
   deleted_at TEXT,
   version INTEGER NOT NULL DEFAULT 1,
-  unconfirmed INTEGER NOT NULL DEFAULT 0
+  unconfirmed INTEGER NOT NULL DEFAULT 0,
+  living_source TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_persons_sex ON persons(sex);
 

@@ -21,7 +21,7 @@ import { setupMcpFamily, insertPerson, seedToken, rpc, callTool, NOW } from './h
 
 const SURNAME = 'Zzlivingtestova';
 const LIVING = 'p-living';
-const LIVING_STALE = 'p-living-stale'; // flagged living but has a death date: reaches a strong duplicate score
+const LIVING_TWIN = 'p-living-twin'; // has a father in the tree: reaches a strong duplicate score
 const FATHER = 'p-father';
 const SPOUSE = 'p-spouse';
 const REFUSAL = 'This person may be living. Ancstra does not research living people through the connector.';
@@ -31,13 +31,13 @@ const mcp = setupMcpFamily({
   tmpPrefix: 'ancstra-mcp-privacy-',
   seed: async (db) => {
     await insertPerson(db, { id: LIVING, given: 'Ivan', surname: SURNAME, living: true, birth: '1960', birthPlace: 'Testville' });
-    await insertPerson(db, { id: LIVING_STALE, given: 'Petr', surname: SURNAME, living: true, birth: '1955', birthPlace: 'Testville', death: '2001' });
+    await insertPerson(db, { id: LIVING_TWIN, given: 'Petr', surname: SURNAME, living: true, birth: '1955', birthPlace: 'Testville' });
     await insertPerson(db, { id: FATHER, given: 'Karl', surname: 'Exampleson', birth: '1925', death: '1990' });
     await insertPerson(db, { id: SPOUSE, given: 'Maria', surname: 'Exampleson', sex: 'F', birth: '1962', death: '2010' });
     await db.run(sql`INSERT INTO families (id, partner1_id, relationship_type, created_at, updated_at) VALUES ('fam-1', ${FATHER}, 'married', ${NOW}, ${NOW})`);
-    await db.run(sql`INSERT INTO children (id, family_id, person_id, created_at) VALUES ('ch-1', 'fam-1', ${LIVING}, ${NOW})`);
+    await db.run(sql`INSERT INTO children (id, family_id, person_id, created_at) VALUES ('ch-1', 'fam-1', ${LIVING}, ${NOW}), ('ch-2', 'fam-1', ${LIVING_TWIN}, ${NOW})`);
     await db.run(sql`INSERT INTO families (id, partner1_id, partner2_id, relationship_type, created_at, updated_at) VALUES ('fam-2', ${LIVING}, ${SPOUSE}, 'married', ${NOW}, ${NOW})`);
-    for (const id of [LIVING, LIVING_STALE, FATHER, SPOUSE]) await refreshSummary(db, id);
+    for (const id of [LIVING, LIVING_TWIN, FATHER, SPOUSE]) await refreshSummary(db, id);
   },
 });
 
@@ -176,7 +176,7 @@ const SCENARIOS: Record<string, Scenario> = {
 
   set_tree_group_members: async (call) => {
     const g = await call('create_tree_group', { name: 'Mixed', kind: 'manual' });
-    await call('set_tree_group_members', { group_id: g.data.id, add: [LIVING, LIVING_STALE, FATHER] });
+    await call('set_tree_group_members', { group_id: g.data.id, add: [LIVING, LIVING_TWIN, FATHER] });
     await call('set_tree_group_members', { group_id: g.data.id, remove: [LIVING] });
     await call('delete_tree_group', { group_id: g.data.id });
     return [];
@@ -218,7 +218,7 @@ const SCENARIOS: Record<string, Scenario> = {
 
   get_person: async (call) => {
     await call('get_person', { person_id: LIVING });
-    await call('get_person', { person_id: LIVING_STALE });
+    await call('get_person', { person_id: LIVING_TWIN });
     await call('get_person', { person_id: FATHER }); // child is living
     await call('get_person', { person_id: SPOUSE }); // spouse is living
     return [];
@@ -385,7 +385,7 @@ const SCENARIOS: Record<string, Scenario> = {
     // A living person's own factsheet, thread and tag never reach the brief.
     await mcp.familyDb.run(sql`INSERT INTO research_threads (id, title, status, seed_person_id, created_by, created_at, updated_at) VALUES ('t-live-brief', 'Seeded live', 'active', ${LIVING}, 'u-alice', ${NOW}, ${NOW})`);
     await call('get_research_brief', {});
-    for (const args of [{ person_id: LIVING }, { person_id: LIVING_STALE }, { thread_id: 't-live-brief' }]) {
+    for (const args of [{ person_id: LIVING }, { person_id: LIVING_TWIN }, { thread_id: 't-live-brief' }]) {
       const res = await call('get_research_brief', args);
       expect(res.isError).toBe(true);
       expect(res.text).toBe(REFUSAL);
@@ -432,7 +432,7 @@ const SCENARIOS: Record<string, Scenario> = {
     const { threadId, sourceId } = await baseline(call);
     const sheet = await lookAlikeFactsheet(call, sourceId);
     await call('set_candidates', { thread_id: threadId, role: 'parent', candidates: [{ factsheet_id: sheet, status: 'open' }] });
-    for (const target of [LIVING, LIVING_STALE]) {
+    for (const target of [LIVING, LIVING_TWIN]) {
       const res = await call('compare_candidates', { thread_id: threadId, role: 'parent', target_person_id: target });
       expect(res.data.target).toEqual({ personId: target, living: true });
       expect(res.data.candidates[0].dateChecks.every((d: { verdict: string }) => d.verdict === 'unknown')).toBe(true);
@@ -604,7 +604,7 @@ const SCENARIOS: Record<string, Scenario> = {
     const commit = await call('import_gedcom', { mode: 'commit', text: LOOK_ALIKE_GEDCOM, hash: preview.data.hash, allow_non_empty: true });
     const fam = (await mcp.familyDb.all<{ id: string }>(sql`SELECT id FROM families WHERE id IN (SELECT row_id FROM change_batch_items WHERE batch_id = ${commit.data.batchId} AND table_name = 'families')`))[0];
     // A living person from the tree attached as a child of an imported family blocks the undo; the answer names ids only.
-    await mcp.familyDb.run(sql`INSERT INTO children (id, family_id, person_id, created_at) VALUES ('ch-undo-block', ${fam.id}, ${LIVING_STALE}, ${NOW})`);
+    await mcp.familyDb.run(sql`INSERT INTO children (id, family_id, person_id, created_at) VALUES ('ch-undo-block', ${fam.id}, ${LIVING_TWIN}, ${NOW})`);
     const blocked = await call('undo_batch', { batch_id: commit.data.batchId });
     expect(blocked.isError).toBe(true);
     expect(blocked.text).toContain('children');
@@ -615,7 +615,7 @@ const SCENARIOS: Record<string, Scenario> = {
   },
 
   update_person: async (call) => {
-    const common = { person_id: LIVING_STALE, reason: 'The user gave this.', user_supplied: true, notes: 'A note.' };
+    const common = { person_id: LIVING_TWIN, reason: 'The user gave this.', user_supplied: true, notes: 'A note.' };
     const refused = await call('update_person', { ...common, version: 1 });
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain('user_named_person');
@@ -643,14 +643,14 @@ const SCENARIOS: Record<string, Scenario> = {
 
   merge_people: async (call) => {
     // Two living people: field names and ids only; committing needs user_named_person.
-    const preview = await call('merge_people', { keep_id: LIVING, merge_id: LIVING_STALE, mode: 'preview' });
+    const preview = await call('merge_people', { keep_id: LIVING, merge_id: LIVING_TWIN, mode: 'preview' });
     expect(preview.isError).toBe(false);
     expect(preview.data.differing.length).toBeGreaterThan(0);
     expect(preview.data.differing.every((d: Record<string, unknown>) => Object.keys(d).join() === 'field')).toBe(true);
     expect(preview.data.keep).toEqual({ id: LIVING, version: expect.any(Number), living: true });
     expect(preview.text).not.toMatch(/1960|1955|Ivan|Petr/);
     const decisions = preview.data.differing.map((d: { field: string }) => ({ field: d.field, keep: 'keep' }));
-    const refused = await call('merge_people', { keep_id: LIVING, merge_id: LIVING_STALE, mode: 'commit', hash: preview.data.hash, decisions });
+    const refused = await call('merge_people', { keep_id: LIVING, merge_id: LIVING_TWIN, mode: 'commit', hash: preview.data.hash, decisions });
     expect(refused.isError).toBe(true);
     expect(refused.text).toContain('user_named_person');
     // A living person with their own relative: refused as ancestor/descendant, ids only.
@@ -661,13 +661,13 @@ const SCENARIOS: Record<string, Scenario> = {
 
   promote_factsheet: async (call) => {
     const { sourceId } = await baseline(call);
-    // An exact match for a person flagged living (with a death date): a strong duplicate.
+    // An exact match for a living person, the father included: a strong duplicate.
     const facts = await call('add_facts', {
       source_id: sourceId,
       facts: [
         { type: 'name', value: `Petr ${SURNAME}`, confidence: 'low' },
         { type: 'birth_date', value: '1955', confidence: 'low' },
-        { type: 'death_date', value: '2001', confidence: 'low' },
+        { type: 'parent_name', value: 'Karl Exampleson', confidence: 'low' },
         { type: 'birth_place', value: 'Testville', confidence: 'low' },
       ],
     }, { echoesInput: true });
@@ -676,7 +676,7 @@ const SCENARIOS: Record<string, Scenario> = {
       factsheet_id: sheet.data.factsheetId, mode: 'create', reason: 'The user asked to add this person to the tree.',
     });
     expect(refused.isError).toBe(true);
-    expect(refused.text).toContain(LIVING_STALE);
+    expect(refused.text).toContain(LIVING_TWIN);
     // Merging research into a living person is refused too.
     const merge = await call('promote_factsheet', {
       factsheet_id: sheet.data.factsheetId, mode: 'merge', merge_into_person_id: LIVING,

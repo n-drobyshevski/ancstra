@@ -109,12 +109,9 @@ export function useInlineEdit(personId: string, onSaved: () => void) {
       const res = await fetch(`/api/persons/${personId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
-        // An empty string clears the field. Recording a death also means the
-        // person is no longer presumed living — otherwise the Died row would
-        // vanish again as soon as edit mode is closed.
+        // An empty string clears the field.
         body: JSON.stringify({
           [field]: value,
-          ...((field === 'deathDate' || field === 'deathPlace') && value !== '' ? { isLiving: false } : {}),
           base: { [field]: cur.originalValue },
         }),
       });

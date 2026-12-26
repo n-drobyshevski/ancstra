@@ -38,8 +38,9 @@
     "living": {
       "label": "Living",
       "values": {
-        "alive": "Alive",
-        "deceased": "Deceased"
+        "alive": "Living",
+        "deceased": "Deceased",
+        "unknown": "Not known"
       }
     },
     "validation": {
@@ -289,9 +290,7 @@
       "F": "Female",
       "U": "Unknown"
     },
-    "living": "Living",
-    "livingHint": "Turn off to add death details.",
-    "livingAuto": "Turned off because the birth date is more than 100 years ago.",
+    "livingHint": "Worked out from this person’s dates and their relatives. Choose “Deceased” to add death details.",
     "date": "Date",
     "place": "Place",
     "placePlaceholder": "e.g. Poltava",
@@ -328,7 +327,8 @@
     "leaveTitle": "Discard this person?",
     "leaveBody": "What you entered will not be saved.",
     "leaveKeep": "Keep editing",
-    "leaveDiscard": "Discard"
+    "leaveDiscard": "Discard",
+    "livingBornLongAgo": "Born long ago, so a death is expected. Choose “Living” if they are alive."
   },
   "detail": {
     "back": "People",
@@ -424,14 +424,19 @@
         "birthPlacePlaceholder": "London, England",
         "deathDatePlaceholder": "22 Nov 1945",
         "deathPlacePlaceholder": "Manchester, England",
-        "isLiving": "This person is living",
         "notesPlaceholder": "Life details, where facts came from…",
         "conflict": "{kind, select, cleared {This was cleared while you were editing. Save again to keep yours.} other {This was changed to “{value}” while you were editing. Save again to keep yours.}}",
         "conflictToast": "Not saved yet. Check the marked fields.",
         "save": "Save",
         "saving": "Saving…",
         "cancel": "Cancel",
-        "notes": "Notes"
+        "notes": "Notes",
+        "livingFrom": {
+          "living": "{source, select, relatives {Probably living, going by relatives’ dates.} other {Probably living, going by their dates.}}",
+          "deceased": "{source, select, relatives {Deceased, going by relatives’ dates.} other {Deceased, going by their dates.}}",
+          "unknown": "Not known: the dates don’t settle it. Until then the person stays hidden like someone living.",
+          "later": "Worked out from the dates when you save."
+        }
       },
       "family": "Family",
       "add": "Add",
@@ -478,6 +483,11 @@
         "linkHint": "Search the people already in your tree",
         "newHint": "Type a name; they're linked straight away",
         "cancel": "Cancel"
+      },
+      "unknown": "Not known",
+      "statusBasis": {
+        "relatives": "Going by relatives’ dates",
+        "stated": "Marked by hand"
       }
     },
     "loading": "Loading person",
@@ -626,5 +636,15 @@
       "too_large": "{file} is over 4 MB and this browser can't shrink it. Save it as a JPEG and try again.",
       "failed": "Couldn't add {file}. Try again."
     }
+  },
+  "livingControl": {
+    "label": "Living or deceased",
+    "options": {
+      "dates": "By dates",
+      "living": "Living",
+      "deceased": "Deceased"
+    },
+    "stated": "Stays this way until you choose “By dates”.",
+    "deathRecorded": "Deceased: a death date is recorded."
   }
 }

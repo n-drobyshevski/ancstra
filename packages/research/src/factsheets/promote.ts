@@ -4,6 +4,7 @@ import {
   families,
   children,
   addChildToFamily,
+  refreshSummaries,
   refreshSummary,
   withFamilyTransaction,
 } from '@ancstra/db';
@@ -342,7 +343,7 @@ export async function promoteFactsheetCluster(
 
     // Phase 3: lists, search filters and the duplicate check read people from
     // person_summary. Its counts of relatives need the families above.
-    for (const personId of touched) await refreshSummary(txDb, personId);
+    await refreshSummaries(txDb, touched);
 
     if (threadId) {
       for (const [factsheetId, personId] of factsheetToPersonId) {

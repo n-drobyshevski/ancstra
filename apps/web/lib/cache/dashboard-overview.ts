@@ -20,7 +20,6 @@ import {
 
 export interface TreeOverview {
   total: number;
-  living: number;
   deceased: number;
   generations: number;
   surnameCount: number;
@@ -58,13 +57,12 @@ export async function getCachedTreeOverview(dbFilename: string): Promise<TreeOve
 
   const [totals, surnames, surnameCount, places, placeCount, depth] = await Promise.all([
     db.all<{
-      total: number; living: number; deceased: number;
+      total: number; deceased: number;
       with_birth_date: number; with_birth_place: number; deceased_with_death: number;
       with_source: number; both_parents: number;
     }>(sql`
       SELECT
         COUNT(*) AS total,
-        SUM(CASE WHEN ps.is_living = 1 THEN 1 ELSE 0 END) AS living,
         SUM(CASE WHEN ps.is_living = 0 THEN 1 ELSE 0 END) AS deceased,
         SUM(CASE WHEN ps.birth_date IS NOT NULL AND ps.birth_date != '' THEN 1 ELSE 0 END) AS with_birth_date,
         SUM(CASE WHEN ps.has_birth_place = 1 THEN 1 ELSE 0 END) AS with_birth_place,
@@ -105,7 +103,6 @@ export async function getCachedTreeOverview(dbFilename: string): Promise<TreeOve
   const total = t?.total ?? 0;
   return {
     total,
-    living: t?.living ?? 0,
     deceased: t?.deceased ?? 0,
     generations: total > 0 ? (depth[0]?.d ?? 0) + 1 : 0,
     surnameCount: surnameCount[0]?.n ?? 0,

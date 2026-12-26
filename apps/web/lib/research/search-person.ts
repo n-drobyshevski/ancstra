@@ -54,8 +54,8 @@ export function loggedSearch(row: SearchAttemptRow): LoggedSearch | null {
 
 /** One person as the search page needs them; null when they are not in the tree. */
 export async function getSearchPerson(db: FamilyDatabase, id: string, livingThreshold: number): Promise<SearchPerson | null> {
-  const [person] = await db.all<{ sex: 'M' | 'F' | 'U'; living: number; birth: number | null; death: number | null }>(sql`
-    SELECT p.sex, p.is_living AS living, s.birth_date_sort AS birth, s.death_date_sort AS death
+  const [person] = await db.all<{ sex: 'M' | 'F' | 'U'; living: number; livingSource: string | null; birth: number | null; death: number | null }>(sql`
+    SELECT p.sex, p.is_living AS living, p.living_source AS livingSource, s.birth_date_sort AS birth, s.death_date_sort AS death
     FROM persons p LEFT JOIN person_summary s ON s.person_id = p.id
     WHERE p.id = ${id} AND p.deleted_at IS NULL
   `);
@@ -75,7 +75,7 @@ export async function getSearchPerson(db: FamilyDatabase, id: string, livingThre
   const birthYear = year(person.birth);
   const deathYear = year(person.death);
   const living = isPresumablyLiving(
-    { isLiving: Boolean(person.living), birthDateSort: person.birth ?? undefined, deathDateSort: person.death ?? undefined }, livingThreshold,
+    { isLiving: Boolean(person.living), livingSource: person.livingSource, birthDateSort: person.birth ?? undefined, deathDateSort: person.death ?? undefined }, livingThreshold,
   );
 
   const logged = log.items.flatMap((r) => loggedSearch(r) ?? []);

@@ -114,7 +114,7 @@ export function registerPersonEditTools(server: McpServer) {
         }
         for (const e of res.before.events) {
           items.push(e.before
-            ? { tableName: 'events', rowId: e.id, action: 'updated', beforeJson: JSON.stringify(e.before) }
+            ? { tableName: 'events', rowId: e.id, action: e.removed ? 'deleted' : 'updated', beforeJson: JSON.stringify(e.before) }
             : { tableName: 'events', rowId: e.id, action: 'created' });
         }
 

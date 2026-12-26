@@ -31,7 +31,8 @@ describe('buildPersonsWhere', () => {
 
   it('adds is_living condition for single living value', () => {
     expect(buildPersonsWhere({ ...baseFilters, living: ['alive'] })).toHaveLength(1);
-    expect(buildPersonsWhere({ ...baseFilters, living: ['alive', 'deceased'] })).toHaveLength(0);
+    expect(buildPersonsWhere({ ...baseFilters, living: ['alive', 'deceased'] })).toHaveLength(1);
+    expect(buildPersonsWhere({ ...baseFilters, living: ['alive', 'deceased', 'unknown'] })).toHaveLength(0);
   });
 
   it('adds validation condition for single value', () => {

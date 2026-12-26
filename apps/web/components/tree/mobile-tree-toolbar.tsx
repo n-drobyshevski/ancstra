@@ -45,6 +45,7 @@ export function MobileTreeToolbar({
     !filterState.sex.U ||
     !filterState.living.living ||
     !filterState.living.deceased ||
+    !filterState.living.unknown ||
     showGaps;
 
   return (
@@ -103,6 +104,12 @@ export function MobileTreeToolbar({
             onCheckedChange={() => onToggleFilter('living', 'deceased')}
           >
             {tLiving('deceased')}
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuCheckboxItem
+            checked={filterState.living.unknown}
+            onCheckedChange={() => onToggleFilter('living', 'unknown')}
+          >
+            {tLiving('unknown')}
           </DropdownMenuCheckboxItem>
 
           <DropdownMenuSeparator />

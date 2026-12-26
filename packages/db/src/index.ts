@@ -89,7 +89,7 @@ export async function ensureFamilySchema(db: FamilyDatabase, dbKey?: string): Pr
   }
   const existing = _ensuredDbs.get(dbKey);
   if (existing) return existing;
-  const promise = ensureFamilySchemaInner(db).catch((err) => {
+  const promise = ensureFamilySchemaInner(db, dbKey).catch((err) => {
     _ensuredDbs.delete(dbKey);
     throw err;
   });
@@ -97,7 +97,7 @@ export async function ensureFamilySchema(db: FamilyDatabase, dbKey?: string): Pr
   return promise;
 }
 
-async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
+async function ensureFamilySchemaInner(db: FamilyDatabase, dbKey?: string): Promise<void> {
 
   await db.run(sql`
     CREATE TABLE IF NOT EXISTS ancestor_paths (
@@ -666,6 +666,9 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
   try {
     await db.run(sql`ALTER TABLE persons ADD COLUMN unconfirmed INTEGER NOT NULL DEFAULT 0`);
   } catch { /* column already exists */ }
+  try {
+    await db.run(sql`ALTER TABLE persons ADD COLUMN living_source TEXT`);
+  } catch { /* column already exists */ }
 
   await db.run(sql`
     CREATE TABLE IF NOT EXISTS person_summary (
@@ -806,6 +809,17 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
     } catch (err) {
       log.warn({ err }, 'could not mark unconfirmed people from tree groups — will retry');
     }
+  }
+
+  // Who may be living (2026-12). Until then everyone without a death date was
+  // stored as living, whatever century they were born in. A failure must not
+  // keep people out of their tree: the next process start tries again.
+  try {
+    const { ensureLiving } = await import('./living-status');
+    const changed = await ensureLiving(db, dbKey);
+    if (changed > 0) log.info({ changed }, 'living status worked out');
+  } catch (err) {
+    log.warn({ err }, 'could not work out who may be living — will retry');
   }
 
   // Dashboard performance indexes (added 2026-04). Existing DBs predate these
@@ -1049,7 +1063,8 @@ export * as centralSchema from './central-schema';
 export * from './quality-queries';
 export * from './unconfirmed';
 export { rebuildClosureTable, addChildToFamily, removeChildFromFamily } from './closure-table';
-export { rebuildAllSummaries, refreshSummary, refreshRelatedSummaries } from './person-summary';
+export { rebuildAllSummaries, refreshSummary, refreshSummaries, refreshRelatedSummaries } from './person-summary';
+export { refreshLiving, setLivingLimit } from './living-status';
 export { unlinkDeletedPersons, repairAfterUnlink, type UnlinkedRelatives } from './deleted-persons';
 export { ensurePersonsFts, rebuildPersonsFts } from './persons-fts';
 export { backupDatabase, pruneBackups, restoreDatabase } from './backup';

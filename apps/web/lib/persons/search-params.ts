@@ -9,7 +9,7 @@ import {
 } from 'nuqs/server';
 
 export const SEX_VALUES = ['M', 'F', 'U'] as const;
-export const LIVING_VALUES = ['alive', 'deceased'] as const;
+export const LIVING_VALUES = ['alive', 'deceased', 'unknown'] as const;
 export const VALIDATION_VALUES = ['confirmed', 'proposed'] as const;
 export const CITATIONS_VALUES = ['any', 'none', 'gte1', 'gte3'] as const;
 export const PLACE_SCOPE_VALUES = ['birth', 'any'] as const;

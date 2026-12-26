@@ -17,7 +17,8 @@ describe('createRelatedPersonSchema isLiving', () => {
     expect(parsed.isLiving).toBe(expected);
   });
 
-  it('still requires a value', () => {
-    expect(createRelatedPersonSchema.safeParse({ ...base }).success).toBe(false);
+  // Nobody said anything: the status is worked out from the dates.
+  it.each([[{}], [{ isLiving: '' }]])('leaves %j open', (extra) => {
+    expect(createRelatedPersonSchema.parse({ ...base, ...extra }).isLiving).toBeUndefined();
   });
 });

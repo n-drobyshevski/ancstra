@@ -1,5 +1,5 @@
 import {
-  addChildToFamily, refreshRelatedSummaries, refreshSummary, removeChildFromFamily, type Database,
+  addChildToFamily, refreshRelatedSummaries, removeChildFromFamily, type Database,
 } from '@ancstra/db';
 import type { ProposedRelation } from '@ancstra/research';
 import {
@@ -33,7 +33,7 @@ export async function connectPeople(
     const { familyId, alreadyLinked } = await addSibling(db, person1Id, person2Id);
     if (!alreadyLinked) {
       for (const id of [person1Id, person2Id]) await addChildToFamily(db, familyId, id);
-      for (const id of [person1Id, person2Id]) await refreshRelatedSummaries(db, id);
+      await refreshRelatedSummaries(db, [person1Id, person2Id]);
     }
     return { familyId, added: !alreadyLinked };
   }
@@ -44,10 +44,8 @@ export async function connectPeople(
   for (const childId of merged.movedChildIds) {
     await removeChildFromFamily(db, familyId, childId);
     await addChildToFamily(db, familyId, childId);
-    await refreshRelatedSummaries(db, childId);
   }
   for (const id of merged.sourceFamilyIds) await softDeleteFamilyIfEmpty(db, id);
-  await refreshSummary(db, person1Id);
-  await refreshSummary(db, person2Id);
+  await refreshRelatedSummaries(db, merged.movedChildIds, [person1Id, person2Id]);
   return { familyId, added: created };
 }

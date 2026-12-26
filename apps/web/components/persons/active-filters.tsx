@@ -30,10 +30,10 @@ export function ActiveFilters() {
       remove: () => update({ sex: [] }),
     });
   }
-  if (filters.living.length === 1) {
+  if (filters.living.length > 0 && filters.living.length < 3) {
     chips.push({
       key: 'living',
-      label: t('living', { value: tLiving(filters.living[0]) }),
+      label: t('living', { value: filters.living.map((v) => tLiving(v)).join(', ') }),
       remove: () => update({ living: [] }),
     });
   }

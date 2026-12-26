@@ -23,6 +23,15 @@ describe('personEditBody', () => {
   });
 });
 
+describe('the living status in a form', () => {
+  const status = (isLiving: boolean, livingSource?: string) =>
+    personFieldValues({ isLiving, livingSource } as unknown as Person).isLiving;
+  it('is what somebody said, or null while it is worked out', () => {
+    expect([status(true, 'stated'), status(false, 'stated')]).toEqual([true, false]);
+    expect([status(true, 'none'), status(true, 'dates'), status(false, 'relatives'), status(true)]).toEqual([null, null, null, null]);
+  });
+});
+
 describe('personEditConflict', () => {
   const current = { id: 'p1' };
   it('reads a refused edit', () => {

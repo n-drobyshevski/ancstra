@@ -37,7 +37,7 @@ import { DERIVED_TABLES_DDL } from './derived-tables';
 const NORMAL_DDL = `
   CREATE TABLE persons (
     id TEXT PRIMARY KEY,
-    unconfirmed INTEGER NOT NULL DEFAULT 0,
+    unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT,
     sex TEXT NOT NULL DEFAULT 'U',
     is_living INTEGER NOT NULL DEFAULT 1,
     privacy_level TEXT NOT NULL DEFAULT 'private',
@@ -66,9 +66,12 @@ const NORMAL_DDL = `
     id TEXT PRIMARY KEY,
     person_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
     event_type TEXT NOT NULL,
+    family_id TEXT,
     source_factsheet_id TEXT,
     date_original TEXT,
     date_sort INTEGER,
+    date_modifier TEXT DEFAULT 'exact',
+    date_end_sort INTEGER,
     place_text TEXT,
     contested INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,

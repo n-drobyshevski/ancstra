@@ -13,13 +13,16 @@ import {
   events,
   personNames,
   persons,
+  setLivingLimit,
 } from '@ancstra/db';
+import { livingColumns } from '@ancstra/shared';
 import {
   createTRPCRouter,
   authenticatedProcedure,
   protectedProcedure,
 } from '../trpc';
 import { invalidateTags } from '../cache';
+import { treeChanged } from '@/lib/live/changed';
 
 const rootSelfSeed = z.object({
   kind: z.literal('root-self'),
@@ -165,6 +168,13 @@ export const familyRouter = createTRPCRouter({
         ctx.familyId,
         input,
       );
+
+      // Who counts as deceased depends on the limit. Asked again on every save
+      // that names it, in case an earlier one stopped halfway.
+      if (input.livingThresholdYears !== undefined && await setLivingLimit(ctx.familyDb, row.livingThresholdYears) > 0) {
+        treeChanged(ctx.familyId);
+        invalidateTags(['dashboard', 'persons-list']);
+      }
 
       if (changed.length > 0) {
         const labels = changed.map((k) => SETTINGS_FIELD_LABELS[k] ?? k);
@@ -345,7 +355,7 @@ async function seedRootSelf(
   await familyDb.insert(persons).values({
     id: personId,
     sex: seed.sex,
-    isLiving: true,
+    ...livingColumns(true),
     privacyLevel: 'private',
     createdBy: ownerId,
   }).run();

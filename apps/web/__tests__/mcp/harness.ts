@@ -18,6 +18,7 @@ import path from 'node:path';
 import { sql } from 'drizzle-orm';
 import { createTestCentralDb, type TestCentralDb } from '@ancstra/db/test-fixtures';
 import * as centralSchema from '@ancstra/db/central-schema';
+import { parseDateToSort } from '@ancstra/shared';
 import { createFamilyDb, ensureFamilySchema } from '@ancstra/db';
 import { runFamilySchemaDDL } from '@ancstra/db/turso';
 import { generateMcpToken } from '@/lib/mcp/tokens';
@@ -99,10 +100,10 @@ export async function insertPerson(
   await db.run(sql`INSERT INTO persons (id, sex, is_living, created_at, updated_at) VALUES (${p.id}, ${p.sex ?? 'M'}, ${p.living ? 1 : 0}, ${NOW}, ${NOW})`);
   await db.run(sql`INSERT INTO person_names (id, person_id, given_name, surname, is_primary, created_at) VALUES (${`n-${p.id}`}, ${p.id}, ${p.given}, ${p.surname}, 1, ${NOW})`);
   if (p.birth) {
-    await db.run(sql`INSERT INTO events (id, event_type, date_original, place_text, person_id, created_at, updated_at) VALUES (${`b-${p.id}`}, 'birth', ${p.birth}, ${p.birthPlace ?? null}, ${p.id}, ${NOW}, ${NOW})`);
+    await db.run(sql`INSERT INTO events (id, event_type, date_original, date_sort, place_text, person_id, created_at, updated_at) VALUES (${`b-${p.id}`}, 'birth', ${p.birth}, ${parseDateToSort(p.birth)}, ${p.birthPlace ?? null}, ${p.id}, ${NOW}, ${NOW})`);
   }
   if (p.death) {
-    await db.run(sql`INSERT INTO events (id, event_type, date_original, person_id, created_at, updated_at) VALUES (${`d-${p.id}`}, 'death', ${p.death}, ${p.id}, ${NOW}, ${NOW})`);
+    await db.run(sql`INSERT INTO events (id, event_type, date_original, date_sort, person_id, created_at, updated_at) VALUES (${`d-${p.id}`}, 'death', ${p.death}, ${parseDateToSort(p.death)}, ${p.id}, ${NOW}, ${NOW})`);
   }
 }
 

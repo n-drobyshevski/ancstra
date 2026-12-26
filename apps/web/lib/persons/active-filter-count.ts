@@ -8,7 +8,7 @@ export function countActiveFilters(filters: PersonsFilters): number {
   let n = 0;
   if (filters.q.trim() !== '') n++;
   if (filters.sex.length > 0 && filters.sex.length < 3) n++;
-  if (filters.living.length === 1) n++;
+  if (filters.living.length > 0 && filters.living.length < 3) n++;
   if (filters.validation.length === 1) n++;
   if (filters.bornFrom !== null || filters.bornTo !== null) n++;
   if (filters.diedFrom !== null || filters.diedTo !== null) n++;

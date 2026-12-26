@@ -8,18 +8,18 @@ import { TREE_LIVING_VALUES } from '@/lib/tree/search-params';
 
 export function FacetLiving() {
   const t = useTranslations('persons.facets.living');
-  // Tree's living keys are 'living'/'deceased' (vs persons' 'alive'/'deceased'),
+  // Tree's first key is 'living' (persons' is 'alive'),
   // so values come from the tree namespace while the panel label is shared.
   const tValues = useTranslations('tree.facets.living.values');
   const { filters } = useTreeTableFilters();
   const update = useTreeFilterUpdate();
-  const active = filters.living.length === 1;
+  const active = filters.living.length > 0;
 
   const toggle = (value: typeof TREE_LIVING_VALUES[number]) => {
     const next = filters.living.includes(value)
       ? filters.living.filter((v) => v !== value)
       : [...filters.living, value];
-    // Both selected == no filter; mirror the empty-array convention.
+    // All selected == no filter; mirror the empty-array convention.
     update({ living: next.length === TREE_LIVING_VALUES.length ? [] : next });
   };
 

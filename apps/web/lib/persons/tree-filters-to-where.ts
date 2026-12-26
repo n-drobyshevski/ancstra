@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { TreeTableFilters } from '../tree/search-params';
+import { livingWhere } from './living-sql';
 import { RELATIVE_FACT_TYPES_SQL } from '../research/relative-fact-types-sql';
 
 // WHERE predicates for the tree-table query — mirrors buildPersonsWhere with
@@ -26,13 +27,8 @@ export function buildTreeTableWhere(
     conditions.push(sql`ps.sex IN (${list})`);
   }
 
-  if (filters.living.length === 1) {
-    if (filters.living[0] === 'living') {
-      conditions.push(sql`ps.is_living = 1`);
-    } else {
-      conditions.push(sql`ps.is_living = 0`);
-    }
-  }
+  const living = livingWhere(filters.living);
+  if (living) conditions.push(living);
 
   if (filters.validation.length === 1) {
     conditions.push(sql`ps.validation = ${filters.validation[0]}`);

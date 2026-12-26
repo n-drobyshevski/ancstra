@@ -8,6 +8,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Pencil, Heart, Users, Link2, Trash2, Plus, UserPlus, ChevronRight } from 'lucide-react';
 import type { PersonDetail, PersonListItem } from '@ancstra/shared';
 import { formatGenealogicalDate } from '@ancstra/shared/date-display';
+import { livingStatus } from '@ancstra/shared/living';
 import { Linkified } from '@/lib/linkify';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { personEditBody, personEditConflict, personFieldValues, type PersonField, type PersonFieldValues } from '@/lib/persons/edit-diff';
@@ -15,7 +16,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import {
   AlertDialog,
@@ -39,6 +39,7 @@ import { cn } from '@/lib/utils';
 import { PersonPreviewPanel } from './person-preview-panel';
 import { ResearchLinksPanel } from '../research-links-panel';
 import { personLinkContext } from '@/lib/research/link-context';
+import { LivingControl } from '@/components/persons/living-control';
 import { SexControl } from '@/components/persons/sex-control';
 import { PersonPhotosCard } from '@/components/photos/person-photos';
 
@@ -260,7 +261,9 @@ function VitalsView({ person }: { person: PersonDetail }) {
   const t = useTranslations('persons.detail.record');
   const hasBirth = person.birthDate || person.birthPlace;
   const hasDeath = person.deathDate || person.deathPlace;
-  const isEmpty = !hasBirth && !hasDeath && !person.notes;
+  // A death on record or a birth date below speaks for itself.
+  const basis = person.livingSource === 'relatives' || person.livingSource === 'stated' ? person.livingSource : null;
+  const isEmpty = !hasBirth && !hasDeath && !person.notes && !basis;
   const sex = person.sex;
 
   if (isEmpty) {
@@ -290,7 +293,8 @@ function VitalsView({ person }: { person: PersonDetail }) {
         <span>{t(`sexValues.${sex}`)}</span>
       </VitalRow>
       <VitalRow label={t('status')}>
-        <span>{person.isLiving ? t('living', { sex }) : t('deceased', { sex })}</span>
+        <span>{t(livingStatus(person), { sex })}</span>
+        {basis && <span className="text-xs text-muted-foreground">{t(`statusBasis.${basis}`)}</span>}
       </VitalRow>
       {person.notes && (
         <div className="py-2.5">
@@ -317,6 +321,7 @@ function VitalRow({ label, children }: { label: string; children: React.ReactNod
 function VitalsForm({ person, onClose }: { person: PersonDetail; onClose: () => void }) {
   const t = useTranslations('persons.detail.record.form');
   const tRecord = useTranslations('persons.detail.record');
+  const tLiving = useTranslations('persons.livingControl.options');
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [initial, setInitial] = useState(() => personFieldValues(person));
@@ -374,7 +379,7 @@ function VitalsForm({ person, onClose }: { person: PersonDetail; onClose: () => 
     const theirs = initial[field];
     const value =
       field === 'sex' ? tRecord(`sexValues.${initial.sex}`)
-      : field === 'isLiving' ? tRecord(theirs ? 'living' : 'deceased', { sex: initial.sex })
+      : field === 'isLiving' ? tLiving(theirs === null ? 'dates' : theirs ? 'living' : 'deceased')
       : String(theirs);
     return (
       <p id={`${field}-conflict`} className="whitespace-pre-wrap break-words text-xs text-destructive">
@@ -427,10 +432,17 @@ function VitalsForm({ person, onClose }: { person: PersonDetail; onClose: () => 
       {/* Status + Notes */}
       <div className="space-y-3">
         <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <Switch id="isLiving" checked={values.isLiving} onCheckedChange={(v) => set('isLiving', v)} {...conflictProps('isLiving')} />
-            <Label htmlFor="isLiving" className="text-xs">{t('isLiving')}</Label>
-          </div>
+          <LivingControl
+            value={values.isLiving}
+            onChange={(v) => set('isLiving', v)}
+            deathRecorded={values.deathDate.trim() !== ''}
+            hint={initial.isLiving === null
+              ? t(`livingFrom.${livingStatus(person)}`, { source: person.livingSource ?? 'none' })
+              : t('livingFrom.later')}
+            invalid={conflicts.includes('isLiving')}
+            describedBy={conflicts.includes('isLiving') ? 'isLiving-conflict' : undefined}
+            labelClassName="text-xs"
+          />
           {conflictNote('isLiving')}
         </div>
         <div className="space-y-1.5">

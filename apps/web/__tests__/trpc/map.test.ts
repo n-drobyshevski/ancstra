@@ -83,6 +83,14 @@ describe('map.data', () => {
     expect(JSON.stringify(data)).not.toMatch(/boris|Рига|Вильнюс/);
   });
 
+  it('believes the family about someone alive beyond the limit, and names them to no viewer', async () => {
+    await person('vera', { living: 1 });
+    await event('vera-birth', { person: 'vera' }, 'birth', 'Полоцк', (new Date().getFullYear() - 104) * 10000);
+    expect(JSON.stringify(await as('viewer').map.data())).toMatch(/Полоцк/);
+    await family.run(sql`UPDATE persons SET living_source = 'stated' WHERE id = 'vera'`);
+    expect(JSON.stringify(await as('viewer').map.data())).not.toMatch(/vera|Полоцк/);
+  });
+
   it('leaves out unconfirmed people without a link to the family, for everyone', async () => {
     await person('stranger', { unconfirmed: 1 });
     await event('stranger-birth', { person: 'stranger' }, 'birth', 'Гродно', 18700000);

@@ -72,6 +72,7 @@ import {
   treeTableParsers,
   type TreeDensity,
   type TreeSexValue,
+  TREE_LIVING_VALUES,
   type TreeLivingValue,
   type TreeSortKey,
   type TreeSortDir,
@@ -574,7 +575,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
           : [...baseVisible, k];
         void setFilters({ sex: nextVisible.length === all.length ? [] : nextVisible, page: 1 });
       } else {
-        const all: TreeLivingValue[] = ['living', 'deceased'];
+        const all: TreeLivingValue[] = [...TREE_LIVING_VALUES];
         const k = key as TreeLivingValue;
         const baseVisible = filters.living.length === 0 ? all : filters.living;
         const isVisible = baseVisible.includes(k);

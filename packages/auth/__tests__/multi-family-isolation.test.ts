@@ -13,7 +13,7 @@ function createTestFamilyDb() {
   (sqlite as unknown as { ['exec']: (s: string) => void })['exec'](`
     CREATE TABLE persons (
       id TEXT PRIMARY KEY,
-      unconfirmed INTEGER NOT NULL DEFAULT 0,
+      unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT,
       name TEXT NOT NULL
     );
   `);

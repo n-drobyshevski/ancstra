@@ -12,7 +12,7 @@ const NOW = '2026-04-25T10:00:00.000Z';
 function createTestDb(): any {
   const sqlite = new Database(':memory:');
   sqlite.exec(`
-    CREATE TABLE persons (id TEXT PRIMARY KEY, unconfirmed INTEGER NOT NULL DEFAULT 0, sex TEXT NOT NULL DEFAULT 'U', is_living INTEGER NOT NULL DEFAULT 1, privacy_level TEXT NOT NULL DEFAULT 'private', notes TEXT, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, version INTEGER NOT NULL DEFAULT 1);
+    CREATE TABLE persons (id TEXT PRIMARY KEY, unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT, sex TEXT NOT NULL DEFAULT 'U', is_living INTEGER NOT NULL DEFAULT 1, privacy_level TEXT NOT NULL DEFAULT 'private', notes TEXT, created_by TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, version INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE person_names (id TEXT PRIMARY KEY, person_id TEXT NOT NULL, name_type TEXT NOT NULL DEFAULT 'birth', prefix TEXT, given_name TEXT NOT NULL, surname TEXT NOT NULL, suffix TEXT, nickname TEXT, is_primary INTEGER NOT NULL DEFAULT 0, sort_order INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE families (id TEXT PRIMARY KEY, partner1_id TEXT, partner2_id TEXT, relationship_type TEXT NOT NULL DEFAULT 'unknown', validation_status TEXT NOT NULL DEFAULT 'confirmed', created_at TEXT NOT NULL, updated_at TEXT NOT NULL, deleted_at TEXT, version INTEGER NOT NULL DEFAULT 1);
     CREATE TABLE children (id TEXT PRIMARY KEY, family_id TEXT NOT NULL, person_id TEXT NOT NULL, child_order INTEGER, relationship_to_parent1 TEXT NOT NULL DEFAULT 'biological', relationship_to_parent2 TEXT NOT NULL DEFAULT 'biological', validation_status TEXT NOT NULL DEFAULT 'confirmed', created_at TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1);
@@ -174,11 +174,13 @@ describe('queryTreeTableRows', () => {
   });
 
   it('filters by living=living', async () => {
-    p('p1', { isLiving: 1 }); n('p1', 'A', 'A');
+    p('p1'); n('p1', 'A', 'A'); evRow('e1', 'p1', 'birth', { dateSort: 19900101 });
     p('p2', { isLiving: 0 }); n('p2', 'B', 'B');
+    p('p3'); n('p3', 'C', 'C');
     const r = await list({ ...baseFilters, living: ['living'] });
-    expect(r.total).toBe(1);
-    expect(r.items[0].id).toBe('p1');
+    expect(r.items).toMatchObject([{ id: 'p1', livingSource: 'dates' }]);
+    const unknown = await list({ ...baseFilters, living: ['unknown'] });
+    expect(unknown.items).toMatchObject([{ id: 'p3', isLiving: true, livingSource: 'none' }]);
   });
 
   it('filters by living=deceased', async () => {

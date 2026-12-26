@@ -329,7 +329,8 @@ describe('merge_people commit and undo_batch', () => {
 
 describe('merge_people and living people', () => {
   it('hides values in a preview, and needs user_named_person to commit', async () => {
-    await mcp.familyDb.run(sql`UPDATE persons SET is_living = 1 WHERE id = 'p-dup'`);
+    // Somebody said so about each of them; a status worked out from dates never differs.
+    await mcp.familyDb.run(sql`UPDATE persons SET living_source = 'stated', is_living = (id = 'p-dup') WHERE id IN ('p-keep', 'p-dup')`);
     await mcp.familyDb.run(sql`UPDATE person_names SET surname = ${SURNAME} WHERE id = 'n-p-dup'`);
     const p = await preview();
     expect(p.isError).toBe(false);
@@ -367,5 +368,33 @@ describe('scope and role', () => {
     }
     await mcp.central.update(centralSchema.familyMembers).set({ role: 'admin' }).run();
     expect((await preview()).isError).toBe(false);
+  });
+});
+
+describe('merge_people and the living status', () => {
+  const status = async () =>
+    (await mcp.familyDb.all<{ is_living: number; living_source: string | null }>(sql`SELECT is_living, living_source FROM persons WHERE id = 'p-keep'`))[0];
+  const set = (id: string, living: number, source: string) =>
+    mcp.familyDb.run(sql`UPDATE persons SET is_living = ${living}, living_source = ${source} WHERE id = ${id}`);
+  const commit = async () => {
+    const p = await preview({ user_named_person: true });
+    return merge({ mode: 'commit', hash: p.data.hash, user_named_person: true, decisions: DECISIONS });
+  };
+
+  it('is worked out again when nobody said anything', async () => {
+    await set('p-keep', 1, 'none');
+    await set('p-dup', 0, 'dates');
+    expect((await commit()).isError).toBe(false);
+    expect(await status()).toEqual({ is_living: 0, living_source: 'dates' });
+  });
+
+  it('keeps what was said about only one of them, and undo brings both back', async () => {
+    await set('p-keep', 0, 'dates');
+    await set('p-dup', 0, 'stated');
+    const done = await commit();
+    expect(done.isError).toBe(false);
+    expect(await status()).toEqual({ is_living: 0, living_source: 'stated' });
+    await callTool(await editToken(), 'undo_batch', { family: 'f1', batch_id: done.data.batchId });
+    expect((await status()).living_source).toBe('dates');
   });
 });

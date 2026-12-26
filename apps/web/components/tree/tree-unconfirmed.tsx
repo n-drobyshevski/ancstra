@@ -1,5 +1,6 @@
 'use client';
 
+import { isKnownLiving } from '@ancstra/shared/living';
 import { useDeferredValue, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
@@ -96,7 +97,7 @@ export function TreeUnconfirmed({ treeData, selectedId, onSelect, onSeeOnTree }:
   const hidden = all.total - all.linked.length;
 
   const years = (p: PersonListItem) => {
-    const l = lifespanParts(p.birthDate, p.deathDate, p.isLiving);
+    const l = lifespanParts(p.birthDate, p.deathDate, isKnownLiving(p));
     switch (l.kind) {
       case 'range': return `${l.birth} – ${l.death}`;
       case 'living':
