@@ -30,6 +30,8 @@ Only connector tools that call `openFamily(..., 'tree:edit')` can use it:
 - merge two people (`merge_people`);
 - add a photo to a person from an image link (`add_photo`);
 - arrange, reorder, move and colour the cards on the canvas (`update_tree_layout`);
+- set and remove pins on the family map, and outline areas (`set_map_pins`,
+  `save_map_area`, `delete_map_area`; ADR-025);
 - undo a change batch made by the same connector (`undo_batch`).
 
 Registering these tools is done in later changes; this ADR only introduces the

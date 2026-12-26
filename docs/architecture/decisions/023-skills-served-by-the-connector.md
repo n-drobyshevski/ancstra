@@ -56,7 +56,8 @@ the instructions say not to.
 
 The tool list is part of every conversation, so descriptions say what a tool
 does, how to call it and what comes back; procedures belong in the skills. A
-test keeps the list under 70,000 characters.
+test keeps the list under 75,000 characters (70,000 until the map tools of
+ADR-025 were added on 2026-12-26).
 
 ## Consequences
 

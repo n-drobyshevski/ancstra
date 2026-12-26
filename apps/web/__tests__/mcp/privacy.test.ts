@@ -115,7 +115,40 @@ async function lookAlikeFactsheet(call: Call, sourceId: string, ready = false) {
   return sheet.data.factsheetId as string;
 }
 
+const SQUARE = [{ lat: 50, lng: 20 }, { lat: 50, lng: 30 }, { lat: 60, lng: 30 }, { lat: 60, lng: 20 }];
+
 const SCENARIOS: Record<string, Scenario> = {
+  get_map: async (call) => {
+    await call('get_map', { include_corners: true });
+    await call('get_map', { person_id: FATHER });
+    expect((await call('get_map', { person_id: LIVING })).isError).toBe(true);
+    return [];
+  },
+
+  look_up_places: async (call) => {
+    await call('look_up_places', { places: ['Testville'] });
+    return [];
+  },
+
+  set_map_pins: async (call) => {
+    await call('set_map_pins', { pins: [{ place: 'Testville', lat: 55, lng: 25 }] });
+    await call('get_map', {});
+    await call('set_map_pins', { remove: ['Testville'] });
+    return [];
+  },
+
+  save_map_area: async (call) => {
+    const a = await call('save_map_area', { name: 'Testville district', corners: SQUARE, place: 'Testville' });
+    await call('delete_map_area', { area_id: a.data.id });
+    return [];
+  },
+
+  delete_map_area: async (call) => {
+    const a = await call('save_map_area', { name: 'Gone', corners: SQUARE });
+    await call('delete_map_area', { area_id: a.data.id });
+    return [];
+  },
+
   list_tree_groups: async (call) => {
     const g = await call('create_tree_group', { name: 'Testville', kind: 'place', place_query: 'Testville' });
     await call('list_tree_groups', {});
