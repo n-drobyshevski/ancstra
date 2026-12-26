@@ -86,9 +86,11 @@ describe('factsheet page', () => {
     answer(200, { mode: 'first', personId: 'p9' });
     const onPromoted = vi.fn();
     render(
-      <FactsheetPromote factsheetId="f1" factCount={1} unresolvedConflicts={[]} hasLinks onPromoted={onPromoted} onRequestClusterUnmerge={vi.fn()} />,
+      <FactsheetPromote
+        factsheetId="f1" factCount={1} unresolvedConflicts={[]} hasLinks expanded onExpandedChange={vi.fn()}
+        onPromoted={onPromoted} onRequestClusterUnmerge={vi.fn()}
+      />,
     );
-    fireEvent.click(screen.getByRole('button', { name: /Promote to Tree/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Check for Matches' }));
     fireEvent.click(screen.getByRole('button', { name: 'Merge into this' }));
     expect(screen.queryByText(/family unit/)).toBeNull();

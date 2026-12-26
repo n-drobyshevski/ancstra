@@ -19,6 +19,8 @@ interface FactsheetPromoteProps {
   factCount: number;
   unresolvedConflicts: FactsheetConflict[];
   hasLinks: boolean;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
   onPromoted: () => void;
   /**
    * Bundle D 2026-05-25: forwarded to RepromoteDirtyModal so the cluster-detach
@@ -28,10 +30,9 @@ interface FactsheetPromoteProps {
 }
 
 export function FactsheetPromote({
-  factsheetId, factCount, unresolvedConflicts, hasLinks, onPromoted, onRequestClusterUnmerge,
+  factsheetId, factCount, unresolvedConflicts, hasLinks, expanded, onExpandedChange, onPromoted, onRequestClusterUnmerge,
 }: FactsheetPromoteProps) {
   const router = useRouter();
-  const [expanded, setExpanded] = useState(false);
   const [step, setStep] = useState(1);
   const [checkDups, setCheckDups] = useState(false);
   const [selectedMatch, setSelectedMatch] = useState<DuplicateMatch | null>(null);
@@ -105,7 +106,7 @@ export function FactsheetPromote({
     <div className="rounded-lg border border-border overflow-hidden">
       <button
         type="button"
-        onClick={() => setExpanded(!expanded)}
+        onClick={() => onExpandedChange(!expanded)}
         className="w-full flex items-center justify-between px-4 py-3 bg-muted/30 hover:bg-muted/50 transition-colors text-left"
         aria-expanded={expanded}
       >
