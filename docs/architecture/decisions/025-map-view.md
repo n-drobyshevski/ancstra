@@ -74,9 +74,18 @@ allowed, no uptime promise. `NEXT_PUBLIC_MAP_STYLE` switches to another provider
 or a self-hosted copy. If the background or WebGL 2 is missing, the list beside
 the map still works.
 
-The map is light in the dark theme too. Its container has the class `light`,
-which gives everything inside it the light tokens. The background is toned down
-and shows roads only from zoom 12: today's motorways say nothing about 1890.
+The map follows the theme of the app. It was light in both at first, and a
+bright panel in a dark page was tiring. `lib/map/basemap.ts` has the background's
+colors for each theme and puts them into the style before it is drawn. When the
+theme changes, the same map is repainted, so the view and the tiles stay. The
+dark land is a step lighter than the page and its names stop short of white.
+Pins have their own values in the dark theme (`--map-1` to `--map-4` in
+`globals.css`), checked against the dark land.
+
+Another provider's style isn't recolored, so it must be light. The map and the
+strip under it then keep the class `light`, which gives them the light tokens.
+
+Roads show only from zoom 12: today's motorways say nothing about 1890.
 
 Names on the background map and the labels of its buttons follow the interface
 language. OpenStreetMap has no Russian name for many small places; those keep

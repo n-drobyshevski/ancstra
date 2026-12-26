@@ -14,7 +14,7 @@ export const pinImageId = (kind: PinKind, state: PinState, label: string, segmen
 
 const DOT = 7;
 const RING = 4.5;
-/** A pale part keeps an edge in its full color, or it would be lost on the light land. */
+/** A pale part keeps an edge in its full color, or it would be lost on the land. */
 const PALE_EDGE = 1.5;
 export const PALE = 0.28;
 
@@ -43,7 +43,7 @@ export function drawPin(id: string, { surface, ink, font }: PinInk, ratio: numbe
   const cluster = kind.endsWith('cluster');
   const ring = kind.startsWith('ring');
   const r = pinRadius(kind, label, Number(label) || 1);
-  /** Room for the white edge, and for what goes around it. */
+  /** Room for the edge, and for what goes around it. */
   const edge = cluster || state ? 6 : 2;
   const size = 2 * (r + edge);
   const canvas = document.createElement('canvas');

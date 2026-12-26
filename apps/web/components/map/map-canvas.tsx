@@ -12,12 +12,14 @@ import {
   type MapMouseEvent,
   type MapTouchEvent,
   type PointLike,
+  type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { areaCenter, areaSize, MAX_CORNERS, MIN_CORNERS, type Corner, type MapArea } from '@/lib/map/areas';
-import { BASEMAP_STYLE, EXTRA_ATTRIBUTION, LABEL_FONT, MAP_COLORS, RESTYLE_BASEMAP, ROADS_FROM_ZOOM } from '@/lib/map/basemap';
+import { useIsDark } from '@/hooks/use-is-dark';
+import { basemapPaint, BASEMAP_STYLE, EXTRA_ATTRIBUTION, LABEL_FONT, MAP_THEME_CLASS, RESTYLE_BASEMAP, styleBasemap, type MapTheme } from '@/lib/map/basemap';
 import { partShares, partsOf, type Coloring } from '@/lib/map/coloring';
 import { curve, mainPart, type Position } from '@/lib/map/geo';
 import { drawArrow, drawPin, pinImageId, pinRadius, PIN_PREFIX, type PinKind, type PinState } from '@/lib/map/pin-image';
@@ -103,6 +105,8 @@ const SLOTS = Array.from({ length: 18 }, (_, i) => `c${i}`);
 const REACH = { mouse: 9, touch: 22 };
 const SMALL_MAP = 640;
 const CREDITS_STAY_MS = 5000;
+/** Pixels of a picture for each pixel of the page. */
+const imageRatio = () => Math.max(2, Math.ceil(window.devicePixelRatio));
 
 /** A design token as #rrggbb. The tokens are oklch, which WebGL styles can't read. */
 function tokenColor(map: MapLibre, token: string): string {
@@ -113,54 +117,57 @@ function tokenColor(map: MapLibre, token: string): string {
   return `#${[...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].map((n) => n.toString(16).padStart(2, '0')).join('')}`;
 }
 
-/** Names on the background map in the language of the interface; where the map has none, the local name. */
-function localizeLabels(map: MapLibre, locale: string) {
-  const fields = locale === 'en' ? ['name:en', 'name:latin', 'name'] : [`name:${locale}`, 'name'];
-  for (const layer of map.getStyle().layers) {
-    if (layer.type !== 'symbol' || !JSON.stringify(layer.layout?.['text-field'] ?? '').includes('name')) continue;
-    map.setLayoutProperty(layer.id, 'text-field', ['coalesce', ...fields.map((f) => ['get', f])] as ExpressionSpecification);
-  }
+/** What our own layers are drawn with, in the theme of the page. */
+const inksOf = (map: MapLibre) => ({
+  surface: tokenColor(map, '--card'),
+  ink: tokenColor(map, '--foreground'),
+  accent: tokenColor(map, '--tree-coloring-surname-border'),
+});
+
+/** The colors of our layers that don't come with the data. */
+function ownPaint({ surface, ink, accent }: ReturnType<typeof inksOf>) {
+  const name = { 'text-color': ink, 'text-halo-color': surface };
+  const selected: ExpressionSpecification = ['get', 'selected'];
+  return {
+    path: { 'line-color': accent },
+    'area-names': name,
+    'pin-names': name,
+    marked: name,
+    candidates: { 'circle-color': surface, 'circle-stroke-color': accent },
+    'candidate-labels': { 'text-color': ink },
+    'outline-middles': { 'circle-stroke-color': surface },
+    'outline-corners': {
+      'circle-color': ['case', selected, ink, surface] as ExpressionSpecification,
+      'circle-stroke-color': ['case', selected, surface, ['get', 'color']] as ExpressionSpecification,
+    },
+  };
 }
 
-/** Makes the background quiet, and leaves out what didn't exist when the events happened. */
-function restyleBasemap(map: MapLibre) {
-  for (const layer of map.getStyle().layers) {
-    const { id } = layer;
-    if (layer.type === 'background') {
-      map.setPaintProperty(id, 'background-color', MAP_COLORS.land);
-      continue;
-    }
-    if (!('source-layer' in layer)) continue;
-    const from = layer['source-layer'] ?? '';
-    if (/^(transportation|aeroway|aerodrome|building|housenumber)/.test(from)) {
-      map.setLayerZoomRange(id, Math.max(layer.minzoom ?? 0, ROADS_FROM_ZOOM), layer.maxzoom ?? 24);
-    } else if (layer.type === 'fill' && from === 'water') {
-      map.setPaintProperty(id, 'fill-color', MAP_COLORS.water);
-    } else if (layer.type === 'fill' && /^(landcover|park|landuse)$/.test(from)) {
-      map.setPaintProperty(id, 'fill-color', from === 'landuse' ? MAP_COLORS.town : MAP_COLORS.forest);
-    } else if (layer.type === 'line' && from === 'waterway') {
-      map.setPaintProperty(id, 'line-color', MAP_COLORS.river);
-    } else if (layer.type === 'line' && from === 'boundary') {
-      map.setPaintProperty(id, 'line-color', MAP_COLORS.border);
-    } else if (layer.type === 'symbol') {
-      map.setPaintProperty(id, 'text-color', MAP_COLORS.label);
-      map.setPaintProperty(id, 'text-halo-color', MAP_COLORS.land);
-    }
-  }
+/** Changes the theme of a map that is already drawn, so the view and the tiles stay. The data brings its own colors. */
+function repaint(map: MapLibre, theme: MapTheme) {
+  const set = (id: string, paint: object) => {
+    for (const [name, value] of Object.entries(paint)) map.setPaintProperty(id, name as 'line-color', value);
+  };
+  for (const layer of map.getStyle().layers) set(layer.id, basemapPaint(layer, theme));
+  const inks = inksOf(map);
+  for (const [id, paint] of Object.entries(ownPaint(inks))) set(id, paint);
+  // A pin's id has the colors of its parts, not those of its edge and number.
+  for (const id of map.listImages()) if (id.startsWith(PIN_PREFIX)) map.removeImage(id);
+  const arrow = drawArrow(inks.accent, inks.surface, imageRatio());
+  if (arrow) map.updateImage('path-arrow', arrow);
 }
 
 function addLayers(map: MapLibre) {
-  const surface = tokenColor(map, '--card');
-  const ink = tokenColor(map, '--foreground');
-  const accent = tokenColor(map, '--tree-coloring-surname-border');
+  const inks = inksOf(map);
+  const paint = ownPaint(inks);
   const container = getComputedStyle(map.getContainer());
-  const ratio = Math.max(2, Math.ceil(window.devicePixelRatio));
+  const ratio = imageRatio();
 
   map.setMissingStyleImageResolver((id) => {
-    const image = id.startsWith(PIN_PREFIX) && !map.hasImage(id) ? drawPin(id, { surface, ink, font: container.fontFamily }, ratio) : null;
+    const image = id.startsWith(PIN_PREFIX) && !map.hasImage(id) ? drawPin(id, { ...inksOf(map), font: container.fontFamily }, ratio) : null;
     if (image) map.addImage(id, image, { pixelRatio: ratio });
   });
-  const arrow = drawArrow(accent, surface, ratio);
+  const arrow = drawArrow(inks.accent, inks.surface, ratio);
   if (arrow) map.addImage('path-arrow', arrow, { pixelRatio: ratio });
 
   // `tolerance: 0` keeps curves round.
@@ -189,7 +196,7 @@ function addLayers(map: MapLibre) {
   map.addLayer({
     id: 'path', type: 'line', source: 'path', filter: ['==', ['geometry-type'], 'LineString'],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': accent, 'line-width': 2.5 },
+    paint: { ...paint.path, 'line-width': 2.5 },
   }, firstName);
   map.addLayer({
     id: 'path-arrows', type: 'symbol', source: 'path', filter: ['==', ['geometry-type'], 'Point'],
@@ -201,7 +208,7 @@ function addLayers(map: MapLibre) {
   map.addLayer({
     id: 'area-names', type: 'symbol', source: 'area-names',
     layout: { 'text-field': ['get', 'name'], 'text-font': LABEL_FONT, 'text-size': 13, 'text-max-width': 8, 'text-variable-anchor': ['center', 'top', 'bottom'], 'text-radial-offset': 2 },
-    paint: { 'text-color': ink, 'text-halo-color': surface, 'text-halo-width': 1.5, 'text-opacity': 0.8 },
+    paint: { ...paint['area-names'], 'text-halo-width': 1.5, 'text-opacity': 0.8 },
   });
   map.addLayer({
     id: 'pins', type: 'symbol', source: 'pins',
@@ -214,22 +221,21 @@ function addLayers(map: MapLibre) {
     'text-variable-anchor': ['top', 'right', 'left', 'bottom'] as ('top' | 'right' | 'left' | 'bottom')[],
     'text-radial-offset': ['get', 'gap'] as ExpressionSpecification,
   };
-  const namePaint = { 'text-color': ink, 'text-halo-color': surface, 'text-halo-width': 1.75 };
-  map.addLayer({ id: 'pin-names', type: 'symbol', source: 'pins', layout: names, paint: namePaint });
+  map.addLayer({ id: 'pin-names', type: 'symbol', source: 'pins', layout: names, paint: { ...paint['pin-names'], 'text-halo-width': 1.75 } });
   // What the reader points at or picked stands above all others, also when it is part of a cluster.
   map.addLayer({
     id: 'marked', type: 'symbol', source: 'marked',
     layout: { ...names, 'icon-image': ['get', 'icon'], 'icon-allow-overlap': true, 'icon-ignore-placement': true, 'text-optional': false, 'text-allow-overlap': true },
-    paint: namePaint,
+    paint: { ...paint.marked, 'text-halo-width': 1.75 },
   });
   map.addLayer({
     id: 'candidates', type: 'circle', source: 'candidates',
-    paint: { 'circle-color': surface, 'circle-radius': 12, 'circle-stroke-color': accent, 'circle-stroke-width': 3 },
+    paint: { ...paint.candidates, 'circle-radius': 12, 'circle-stroke-width': 3 },
   });
   map.addLayer({
     id: 'candidate-labels', type: 'symbol', source: 'candidates',
     layout: { 'text-field': ['get', 'label'], 'text-font': LABEL_FONT, 'text-size': 12, 'text-allow-overlap': true },
-    paint: { 'text-color': ink },
+    paint: paint['candidate-labels'],
   });
 
   const kind = (name: string): ExpressionSpecification => ['==', ['get', 'kind'], name];
@@ -244,14 +250,11 @@ function addLayers(map: MapLibre) {
   });
   map.addLayer({
     id: 'outline-middles', type: 'circle', source: 'outline', filter: kind('middle'),
-    paint: { 'circle-color': color, 'circle-radius': 3.5, 'circle-stroke-color': surface, 'circle-stroke-width': 1.5 },
+    paint: { ...paint['outline-middles'], 'circle-color': color, 'circle-radius': 3.5, 'circle-stroke-width': 1.5 },
   });
   map.addLayer({
     id: 'outline-corners', type: 'circle', source: 'outline', filter: kind('corner'),
-    paint: {
-      'circle-color': ['case', selected, ink, surface], 'circle-radius': 6,
-      'circle-stroke-color': ['case', selected, surface, color], 'circle-stroke-width': 2.5,
-    },
+    paint: { ...paint['outline-corners'], 'circle-radius': 6, 'circle-stroke-width': 2.5 },
   });
 }
 
@@ -262,6 +265,7 @@ export default function MapCanvas({
 }: MapCanvasProps) {
   const t = useTranslations('map.canvas');
   const locale = useLocale();
+  const theme: MapTheme = useIsDark() && RESTYLE_BASEMAP ? 'dark' : 'light';
 
   const container = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibre | null>(null);
@@ -275,9 +279,12 @@ export default function MapCanvas({
   const pointedAt = useRef<string | null>(null);
   const busy = placing || outline !== null;
 
-  const prepareStyle = useEffectEvent((map: MapLibre) => {
-    localizeLabels(map, locale);
-    if (RESTYLE_BASEMAP) restyleBasemap(map);
+  const drawnTheme = useRef(theme);
+  const prepareStyle = useEffectEvent((style: StyleSpecification) => {
+    drawnTheme.current = theme;
+    return styleBasemap(style, locale, theme);
+  });
+  const prepareLayers = useEffectEvent((map: MapLibre) => {
     addLayers(map);
     setProblem(null);
     setReady(true);
@@ -441,6 +448,7 @@ export default function MapCanvas({
       map = new MapLibre({
         container: container.current,
         style: BASEMAP_STYLE,
+        transformStyle: (_, style) => prepareStyle(style),
         center: [20, 45],
         zoom: 2,
         maxZoom: 16,
@@ -463,7 +471,7 @@ export default function MapCanvas({
     let credits: ReturnType<typeof setTimeout> | undefined;
     map.on('style.load', () => {
       hasStyle = true;
-      prepareStyle(map);
+      prepareLayers(map);
     });
     // On a phone the open credits cover a good part of the map. They stay behind their (i) button.
     map.once('load', () => {
@@ -496,6 +504,13 @@ export default function MapCanvas({
       pointedAt.current = null;
     };
   }, [locale]);
+
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || drawnTheme.current === theme) return;
+    repaint(map, theme);
+    drawnTheme.current = theme;
+  }, [theme, ready]);
 
   const alone = path !== null;
   useEffect(() => {
@@ -534,7 +549,7 @@ export default function MapCanvas({
     const marked = pins.filter((p) => p.id === selectedId || p.id === hoveredId).map((p) => feature(p, p.id === selectedId ? 'selected' : 'hover'));
     map.getSource<GeoJSONSource>('marked')?.setData(collection(marked));
     map.setFilter('pin-names', ['all', ['!', ['has', 'point_count']], ['!', ['in', ['get', 'id'], ['literal', marked.map((m) => m.properties.id as string)]]]]);
-  }, [pins, coloring, only, rings, alone, selectedId, hoveredId, ready]);
+  }, [pins, coloring, only, rings, alone, selectedId, hoveredId, theme, ready]);
 
   useEffect(() => {
     const legs = path?.slice(1).map((to, i) => curve(path[i]!, to)) ?? [];
@@ -566,13 +581,13 @@ export default function MapCanvas({
         return pinned.has(spotId(center)) ? [] : [point([center.lng, center.lat], { name: a.name })];
       }),
     ));
-  }, [areas, pins, selectedAreaId, editedArea, ready]);
+  }, [areas, pins, selectedAreaId, editedArea, theme, ready]);
 
   const showOutline = useEffectEvent(() => drawOutline());
   useEffect(() => {
     showOutline();
     if (!outline && mapRef.current) mapRef.current.getCanvas().style.cursor = '';
-  }, [outline, corner, ready]);
+  }, [outline, corner, theme, ready]);
 
   useEffect(() => {
     source('candidates')?.setData(collection(candidates.map((c, index) => point([c.lng, c.lat], { index, label: c.label }))));
@@ -633,14 +648,15 @@ export default function MapCanvas({
   return (
     <div
       className={cn(
-        'group/map light absolute inset-0 text-foreground',
+        'group/map absolute inset-0 text-foreground',
+        MAP_THEME_CLASS,
         placing && '[&_.maplibregl-canvas-container]:cursor-crosshair!',
       )}
       data-ready={ready || undefined}
     >
       {/* MapLibre adds its own class here, so this className must never change.
-          `light` because the background map is light in both themes. */}
-      <div ref={container} className="map-canvas light size-full bg-muted pointer-coarse:[&_.maplibregl-ctrl-group_button]:size-11!" />
+          Its controls take the dark theme's colors in globals.css. */}
+      <div ref={container} className="map-canvas size-full bg-muted pointer-coarse:[&_.maplibregl-ctrl-group_button]:size-11!" />
       {(placing || outline?.closed === false) && (
         // Marks where Enter puts the pin or the corner.
         <div
@@ -653,7 +669,7 @@ export default function MapCanvas({
         <Button
           variant="outline"
           size="sm"
-          className="absolute top-2.5 right-2.5 bg-card shadow-sm max-md:h-11"
+          className="absolute top-2.5 right-2.5 bg-card shadow-sm max-md:h-11 dark:bg-card dark:hover:bg-accent"
           onClick={() => show(cornersOf(pins), 9)}
         >
           {t('showOutside', { count: outside })}

@@ -15,6 +15,7 @@ import type { Corner, MapArea } from '@/lib/map/areas';
 import {
   COLOR_CHOICES, colorModeOf, readRememberedColor, rememberColor, type ColorChoice, type RememberedColor,
 } from '@/lib/map/color-choice';
+import { MAP_THEME_CLASS } from '@/lib/map/basemap';
 import { buildColoring, partShares, partsOf } from '@/lib/map/coloring';
 import type { PlaceCandidate } from '@/lib/map/geonames';
 import { histogram } from '@/lib/map/histogram';
@@ -38,7 +39,7 @@ import type { CandidatePin } from './map-canvas';
 // MapLibre is about 1 MB and draws with WebGL, so it loads in the browser only.
 const MapCanvas = dynamic(() => import('./map-canvas'), {
   ssr: false,
-  loading: () => <div className="light absolute inset-0 bg-muted" />,
+  loading: () => <div className={cn(MAP_THEME_CLASS, 'absolute inset-0 bg-muted')} />,
 });
 
 const parsers = {
