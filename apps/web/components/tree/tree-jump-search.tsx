@@ -1,5 +1,6 @@
 'use client';
 
+import { isKnownLiving } from '@ancstra/shared/living';
 import { useMemo, useState } from 'react';
 import type { PersonListItem } from '@ancstra/shared';
 import { useTranslations } from 'next-intl';
@@ -30,7 +31,7 @@ interface TreeJumpSearchProps {
 }
 
 function years(p: PersonListItem): string {
-  const l = lifespanParts(p.birthDate, p.deathDate, p.isLiving);
+  const l = lifespanParts(p.birthDate, p.deathDate, isKnownLiving(p));
   switch (l.kind) {
     case 'range': return `${l.birth}–${l.death}`;
     case 'living': return `${l.birth}–`;

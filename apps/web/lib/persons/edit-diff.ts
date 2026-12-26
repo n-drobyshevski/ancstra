@@ -1,4 +1,5 @@
 import type { Person, PersonDetail } from '@ancstra/shared';
+import { statedLiving } from '@ancstra/shared/living';
 
 /** A person's own fields as a form holds them: text is never null. */
 export interface PersonFieldValues {
@@ -9,7 +10,8 @@ export interface PersonFieldValues {
   birthPlace: string;
   deathDate: string;
   deathPlace: string;
-  isLiving: boolean;
+  /** What somebody said; null while it is worked out from the dates. */
+  isLiving: boolean | null;
   notes: string;
 }
 export type PersonField = keyof PersonFieldValues;
@@ -23,12 +25,12 @@ export function personFieldValues(person: Person): PersonFieldValues {
     birthPlace: person.birthPlace ?? '',
     deathDate: person.deathDate ?? '',
     deathPlace: person.deathPlace ?? '',
-    isLiving: person.isLiving,
+    isLiving: statedLiving(person),
     notes: person.notes ?? '',
   };
 }
 
-const norm = (v: string | boolean) => (typeof v === 'string' ? v.trim() : v);
+const norm = (v: string | boolean | null) => (typeof v === 'string' ? v.trim() : v);
 
 /**
  * The body of `PUT /api/persons/[id]` for an edit: only the fields that

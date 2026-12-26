@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { revalidateTag } from 'next/cache';
-import { events, refreshSummary } from '@ancstra/db';
+import { events, refreshLiving, refreshSummary } from '@ancstra/db';
 import { eq } from 'drizzle-orm';
 import { updateEventSchema } from '@/lib/validation';
 import { dateFieldsFromText, parseDateToSort } from '@ancstra/shared';
@@ -71,6 +71,8 @@ export async function PUT(
 
     if (existing.personId) {
       await refreshSummary(familyDb, existing.personId);
+    } else {
+      await refreshLiving(familyDb);
     }
     treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');
@@ -103,6 +105,8 @@ export async function DELETE(
 
     if (existing.personId) {
       await refreshSummary(familyDb, existing.personId);
+    } else {
+      await refreshLiving(familyDb);
     }
     treeChanged(ctx.familyId, request);
     revalidateTag('persons-list', 'max');

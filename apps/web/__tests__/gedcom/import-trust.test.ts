@@ -38,7 +38,7 @@ function createFamiliesAndChildrenTestDb() {
   sqlite.prepare(`
     CREATE TABLE persons (
       id TEXT PRIMARY KEY,
-      unconfirmed INTEGER NOT NULL DEFAULT 0,
+      unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT,
       sex TEXT NOT NULL DEFAULT 'U',
       is_living INTEGER NOT NULL DEFAULT 1,
       privacy_level TEXT NOT NULL DEFAULT 'private',

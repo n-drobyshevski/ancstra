@@ -1,16 +1,34 @@
 import { sql } from 'drizzle-orm';
 import type { FamilyDatabase } from './index';
 import { completenessScoreExpr } from './completeness-sql';
+import { refreshLiving } from './living-status';
 
 // Reused once at module load — both materializer fns use the same CTE alias 'src'.
 const COMPLETENESS = completenessScoreExpr('src', 'src');
 
 /**
- * Refresh the person_summary row for a single person.
+ * Refresh the person_summary row for a single person, and the living status of
+ * everyone it may affect. For several people use refreshSummaries.
+ */
+export async function refreshSummary(db: FamilyDatabase, personId: string): Promise<void> {
+  await refreshSummaries(db, [personId]);
+}
+
+/**
+ * Refresh the person_summary rows of several people. The living status is
+ * worked out once, at the end: the whole tree is read for it, because dates
+ * on one person say something about relatives several steps away.
+ */
+export async function refreshSummaries(db: FamilyDatabase, personIds: Iterable<string>): Promise<void> {
+  for (const id of new Set(personIds)) await writeSummary(db, id);
+  await refreshLiving(db);
+}
+
+/**
  * Computes all denormalized columns (display fields + facets + counts) in one
  * INSERT...SELECT. If the person doesn't exist or is deleted, the row is removed.
  */
-export async function refreshSummary(db: FamilyDatabase, personId: string): Promise<void> {
+async function writeSummary(db: FamilyDatabase, personId: string): Promise<void> {
   // Remove existing row first (handles deleted/nonexistent persons cleanly)
   await db.run(sql`DELETE FROM person_summary WHERE person_id = ${personId}`);
 
@@ -106,6 +124,7 @@ export async function refreshSummary(db: FamilyDatabase, personId: string): Prom
  * UNIQUE(person_id) violation.
  */
 export async function rebuildAllSummaries(db: FamilyDatabase): Promise<void> {
+  await refreshLiving(db);
   const now = new Date().toISOString();
 
   await db.run(sql`DELETE FROM person_summary`);
@@ -190,37 +209,42 @@ export async function rebuildAllSummaries(db: FamilyDatabase): Promise<void> {
 }
 
 /**
- * Refresh summaries for a person and all their immediate family members
- * (spouses, parents, children). Collects all related IDs in 3 queries,
- * then refreshes each.
+ * Refresh summaries for people and all their immediate family members
+ * (spouses, parents, children). `alsoFor` are people to refresh without theirs.
  */
-export async function refreshRelatedSummaries(db: FamilyDatabase, personId: string): Promise<void> {
-  // Single query to collect all related person IDs
-  const relatedRows = await db.all<{ person_id: string }>(sql`
-    SELECT DISTINCT person_id FROM (
-      -- Self
-      SELECT ${personId} AS person_id
-      -- Spouses (other partner in families where this person is a partner)
-      UNION SELECT CASE WHEN f.partner1_id = ${personId} THEN f.partner2_id ELSE f.partner1_id END
-        FROM families f
-        WHERE f.deleted_at IS NULL
-          AND (f.partner1_id = ${personId} OR f.partner2_id = ${personId})
-          AND f.partner1_id IS NOT NULL AND f.partner2_id IS NOT NULL
-      -- Parents (partners of families where this person is a child)
-      UNION SELECT f2.partner1_id FROM children c
-        JOIN families f2 ON f2.id = c.family_id AND f2.deleted_at IS NULL
-        WHERE c.person_id = ${personId} AND f2.partner1_id IS NOT NULL
-      UNION SELECT f3.partner2_id FROM children c2
-        JOIN families f3 ON f3.id = c2.family_id AND f3.deleted_at IS NULL
-        WHERE c2.person_id = ${personId} AND f3.partner2_id IS NOT NULL
-      -- Children (children of families where this person is a partner)
-      UNION SELECT c3.person_id FROM children c3
-        JOIN families f4 ON f4.id = c3.family_id AND f4.deleted_at IS NULL
-        WHERE f4.partner1_id = ${personId} OR f4.partner2_id = ${personId}
-    ) WHERE person_id IS NOT NULL
-  `);
-
-  for (const row of relatedRows) {
-    await refreshSummary(db, row.person_id);
+export async function refreshRelatedSummaries(
+  db: FamilyDatabase,
+  personIds: string | readonly string[],
+  alsoFor: ReadonlyArray<string | null | undefined> = [],
+): Promise<void> {
+  const all = new Set<string>(alsoFor.filter((id) => id != null));
+  for (const personId of typeof personIds === 'string' ? [personIds] : personIds) {
+    // Single query to collect all related person IDs
+    const relatedRows = await db.all<{ person_id: string }>(sql`
+      SELECT DISTINCT person_id FROM (
+        -- Self
+        SELECT ${personId} AS person_id
+        -- Spouses (other partner in families where this person is a partner)
+        UNION SELECT CASE WHEN f.partner1_id = ${personId} THEN f.partner2_id ELSE f.partner1_id END
+          FROM families f
+          WHERE f.deleted_at IS NULL
+            AND (f.partner1_id = ${personId} OR f.partner2_id = ${personId})
+            AND f.partner1_id IS NOT NULL AND f.partner2_id IS NOT NULL
+        -- Parents (partners of families where this person is a child)
+        UNION SELECT f2.partner1_id FROM children c
+          JOIN families f2 ON f2.id = c.family_id AND f2.deleted_at IS NULL
+          WHERE c.person_id = ${personId} AND f2.partner1_id IS NOT NULL
+        UNION SELECT f3.partner2_id FROM children c2
+          JOIN families f3 ON f3.id = c2.family_id AND f3.deleted_at IS NULL
+          WHERE c2.person_id = ${personId} AND f3.partner2_id IS NOT NULL
+        -- Children (children of families where this person is a partner)
+        UNION SELECT c3.person_id FROM children c3
+          JOIN families f4 ON f4.id = c3.family_id AND f4.deleted_at IS NULL
+          WHERE f4.partner1_id = ${personId} OR f4.partner2_id = ${personId}
+      ) WHERE person_id IS NOT NULL
+    `);
+    for (const row of relatedRows) all.add(row.person_id);
   }
+
+  await refreshSummaries(db, all);
 }

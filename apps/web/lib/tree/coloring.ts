@@ -1,3 +1,4 @@
+import { livingStatus } from '@ancstra/shared/living';
 import type { TreeData } from '@ancstra/shared';
 import type { Coloring } from './view-prefs-storage';
 import { computeAncestors, computeDescendants } from './topology';
@@ -77,8 +78,10 @@ export function computeColoringMap(
   if (mode === 'off') return out;
 
   if (mode === 'living') {
+    // Someone whose status is unknown keeps the plain card.
     for (const p of treeData.persons) {
-      out.set(p.id, p.isLiving ? LIVING_TONES.living : LIVING_TONES.deceased);
+      const status = livingStatus(p);
+      if (status !== 'unknown') out.set(p.id, LIVING_TONES[status]);
     }
     return out;
   }

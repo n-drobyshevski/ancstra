@@ -23,6 +23,8 @@ vi.mock('@ancstra/research', async () => {
 });
 
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
+// The database is a stub here; what the refresh does is tested in @ancstra/db.
+vi.mock('@ancstra/db', async (original) => ({ ...(await original<typeof import('@ancstra/db')>()), refreshLiving: vi.fn(async () => 0) }));
 
 // ---------------------------------------------------------------------------
 // Import the module under test and the mocked helpers AFTER vi.mock calls.

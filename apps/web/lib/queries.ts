@@ -9,9 +9,9 @@ import {
   addChildToFamily,
   removeChildFromFamily,
   refreshRelatedSummaries,
-  refreshSummary,
 } from '@ancstra/db';
 import type {
+  LivingSource,
   PersonDetail,
   PersonListItem,
   Event as EventType,
@@ -561,11 +561,9 @@ export async function applyChildLink(
     await removeChildFromFamily(db, result.movedFromFamilyId, childId);
     await softDeleteFamilyIfEmpty(db, result.movedFromFamilyId);
   }
-  for (const id of result.slotFilledChildIds ?? [childId]) {
-    await addChildToFamily(db, result.familyId, id);
-    await refreshRelatedSummaries(db, id);
-  }
-  await refreshSummary(db, parentId);
+  const childIds = result.slotFilledChildIds ?? [childId];
+  for (const id of childIds) await addChildToFamily(db, result.familyId, id);
+  await refreshRelatedSummaries(db, childIds, [parentId]);
 }
 
 // ---------------------------------------------------------------------------
@@ -849,6 +847,7 @@ export async function assemblePersonDetail(
     id: person.id,
     sex: person.sex,
     isLiving: person.isLiving,
+    livingSource: person.livingSource,
     privacyLevel: person.privacyLevel,
     notes: person.notes,
     createdAt: person.createdAt,
@@ -898,6 +897,7 @@ export async function getTreeData(db: Database): Promise<TreeData> {
       validation: 'confirmed' | 'proposed';
       sources_count: number;
       unconfirmed: number | null;
+      living_source: LivingSource | null;
     }>(sql`
       SELECT
         ps.person_id, ps.given_name, ps.surname, ps.sex, ps.is_living,
@@ -905,7 +905,7 @@ export async function getTreeData(db: Database): Promise<TreeData> {
         ps.completeness, ps.validation, ps.sources_count,
         ps.has_name, ps.has_birth_event, ps.has_birth_place,
         ps.has_death_event, ps.has_source,
-        p.unconfirmed
+        p.unconfirmed, p.living_source
       FROM person_summary ps
       LEFT JOIN persons p ON p.id = ps.person_id
       WHERE p.deleted_at IS NULL
@@ -938,6 +938,7 @@ export async function getTreeData(db: Database): Promise<TreeData> {
     surname: r.surname,
     sex: r.sex as 'M' | 'F' | 'U',
     isLiving: Boolean(r.is_living),
+    livingSource: r.living_source,
     birthDate: r.birth_date,
     birthPlace: r.birth_place,
     deathDate: r.death_date,

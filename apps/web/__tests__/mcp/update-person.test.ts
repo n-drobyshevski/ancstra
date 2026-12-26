@@ -161,6 +161,17 @@ describe('update_person', () => {
     expect((await call({ notes: 'by an editor' })).isError).toBe(false);
   });
 
+  it('undo_batch brings back an event that was emptied', async () => {
+    const before = await anna();
+    const res = await call({ birth_date: '', birth_place: '' });
+    expect(res.isError).toBe(false);
+    expect((await anna()).events).toEqual([]);
+    const undone = await callTool(await editToken(), 'undo_batch', { family: 'f1', batch_id: res.data.batchId });
+    expect(undone.isError).toBe(false);
+    expect((await anna()).events).toEqual(before.events);
+    expect(await mcp.familyDb.all(sql`SELECT id FROM events WHERE person_id = 'p-anna'`)).toEqual([{ id: 'b-p-anna' }]);
+  });
+
   it('undo_batch restores the previous values and removes what the update created', async () => {
     const before = await anna();
     const res = await call({ user_supplied: undefined, source_id: 'ri-1', given_name: 'Hanna', birth_date: '1851', death_date: '1920', notes: 'Midwife.' });

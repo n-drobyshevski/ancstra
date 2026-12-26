@@ -1,3 +1,4 @@
+import { isKnownLiving } from '@ancstra/shared/living';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { getFormatter, getTranslations } from 'next-intl/server';
@@ -297,7 +298,7 @@ export async function FrontierSection({
       {frontier.people.length > 0 && (
         <ul className="space-y-2 sm:grid sm:grid-cols-[repeat(auto-fill,minmax(13.5rem,1fr))] sm:gap-x-8 sm:gap-y-6 sm:space-y-0">
           {frontier.people.map((p) => {
-            const l = lifespanParts(p.birthDate, p.deathDate, p.isLiving);
+            const l = lifespanParts(p.birthDate, p.deathDate, isKnownLiving(p));
             const yearsLabel = l.kind === 'range' ? `${l.birth}–${l.death}`
               : l.kind === 'living' || l.kind === 'born' ? `b. ${l.birth}`
               : l.kind === 'died' ? `d. ${l.death}` : '';

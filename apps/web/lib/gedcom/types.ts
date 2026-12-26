@@ -1,3 +1,5 @@
+import type { LivingSource } from '@ancstra/shared';
+
 export interface GedcomNode {
   tag: string;
   data: string;
@@ -18,6 +20,7 @@ export interface GedcomPerson {
   id: string;
   sex: 'M' | 'F' | 'U';
   isLiving: boolean;
+  livingSource: LivingSource;
   notes: string | null;
   xref: string;
 }

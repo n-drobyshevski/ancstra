@@ -22,13 +22,14 @@
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { events, personNames, persons, type FamilyDatabase } from '@ancstra/db';
-import { dateFieldsFromText } from '@ancstra/shared';
+import { dateFieldsFromText, livingColumns, statedLiving, type LivingSource } from '@ancstra/shared';
 
 export interface PersonUpdateFields {
   givenName?: string;
   surname?: string;
   sex?: 'M' | 'F' | 'U';
-  isLiving?: boolean;
+  /** What somebody says; null has it worked out from the dates again. */
+  isLiving?: boolean | null;
   /** Not yet shown to belong to this family. */
   unconfirmed?: boolean;
   notes?: string | null;
@@ -47,8 +48,8 @@ export interface PersonUpdateBefore {
   person: PersonRow;
   /** The primary name row, when there was one. */
   name: PersonRow | null;
-  /** Birth/death rows written: `before` is null for a row this update inserted. */
-  events: Array<{ id: string; eventType: 'birth' | 'death'; before: PersonRow | null }>;
+  /** Birth/death rows written: `before` is null for a row this update inserted, `removed` marks one it deleted. */
+  events: Array<{ id: string; eventType: 'birth' | 'death'; before: PersonRow | null; removed?: true }>;
 }
 
 export type PersonUpdateResult =
@@ -115,12 +116,14 @@ export async function applyPersonUpdate(
   const [birth] = await rowsOf('birth');
   const [death] = await rowsOf('death');
 
+  const stated = statedLiving({ isLiving: Boolean(person.is_living), livingSource: person.living_source as LivingSource | null });
+
   if (opts.base) {
     const fields = changedSince(opts.base, data, {
       givenName: name?.given_name,
       surname: name?.surname,
       sex: person.sex,
-      isLiving: Boolean(person.is_living),
+      isLiving: stated,
       unconfirmed: Boolean(person.unconfirmed),
       birthDate: birth?.date_original,
       birthPlace: birth?.place_text,
@@ -136,7 +139,7 @@ export async function applyPersonUpdate(
   if (data.givenName !== undefined && name && data.givenName !== name.given_name) changed.push('given_name');
   if (data.surname !== undefined && name && data.surname !== name.surname) changed.push('surname');
   if (data.sex !== undefined && data.sex !== person.sex) changed.push('sex');
-  if (data.isLiving !== undefined && Number(data.isLiving) !== Number(person.is_living)) changed.push('is_living');
+  if (data.isLiving !== undefined && data.isLiving !== stated) changed.push('is_living');
   if (data.unconfirmed !== undefined && Number(data.unconfirmed) !== Number(person.unconfirmed)) changed.push('unconfirmed');
   if (data.notes !== undefined && !same(data.notes, person.notes as string | null)) changed.push('notes');
   const eventFields = (type: 'birth' | 'death', row: PersonRow | undefined, date?: string, place?: string) => {
@@ -150,7 +153,7 @@ export async function applyPersonUpdate(
   // 1. The persons row, with the optimistic lock: nothing else is written when it does not match.
   const personUpdates: Record<string, unknown> = { updatedAt: now, version: sql`${persons.version} + 1` };
   if (data.sex !== undefined) personUpdates.sex = data.sex;
-  if (data.isLiving !== undefined) personUpdates.isLiving = data.isLiving;
+  if (data.isLiving !== undefined) Object.assign(personUpdates, livingColumns(data.isLiving));
   if (data.unconfirmed !== undefined) personUpdates.unconfirmed = data.unconfirmed;
   if (data.notes !== undefined) personUpdates.notes = data.notes;
   const lock = await tx
@@ -174,11 +177,23 @@ export async function applyPersonUpdate(
     await tx.update(personNames).set(nameUpdates).where(eq(personNames.id, name.id as string)).run();
   }
 
-  // 3 and 4. Birth and death events: update the first one, or insert.
+  // 3 and 4. Birth and death events: update the first one, insert, or remove one left empty.
   const written: PersonUpdateBefore['events'] = [];
   const upsert = async (type: 'birth' | 'death', row: PersonRow | undefined, date?: string, place?: string) => {
     if (date === undefined && place === undefined) return;
+    const empty = nextText(date, (row?.date_original as string | null) ?? null) === null
+      && nextText(place, (row?.place_text as string | null) ?? null) === null;
+    // Nothing entered and nothing stored: an empty death would make the person deceased.
+    if (!row && empty) return;
     if (row) {
+      // Clearing the last thing an event says takes the event away, for the same reason.
+      const cleared = empty && (row.date_original != null || row.place_text != null) && !row.description
+        && (await tx.all(sql`SELECT 1 FROM source_citations WHERE event_id = ${row.id} LIMIT 1`)).length === 0;
+      if (cleared) {
+        await tx.delete(events).where(eq(events.id, row.id as string)).run();
+        written.push({ id: row.id as string, eventType: type, before: row, removed: true });
+        return;
+      }
       await tx.update(events).set({
         ...nextDateColumns(date, row),
         placeText: nextText(place, row.place_text as string | null),

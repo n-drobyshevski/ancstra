@@ -14,7 +14,6 @@ import { ParentSiblingsField, useParentSiblings } from '@/components/parent-sibl
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Switch } from '@/components/ui/switch';
 import { PlaceInput, formatPlaceValue, parsePlaceValue, type PlaceValue } from '@/components/place-input';
 import {
   AlertDialog,
@@ -33,13 +32,15 @@ import { PossibleDuplicates } from '@/components/persons/possible-duplicates';
 import { createRelatedPerson } from '@/server/api/routers/person/_actions';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { cn } from '@/lib/utils';
+import { statedLiving } from '@ancstra/shared/living';
+import { LivingControl } from '@/components/persons/living-control';
 import { SexControl } from '@/components/persons/sex-control';
 
 type Sex = 'M' | 'F' | 'U';
 const RELATIONS = ['father', 'mother', 'spouse', 'child', 'sibling'] as const;
 type Relation = (typeof RELATIONS)[number];
 
-/** Same rule as the living-person filter: born more than 100 years ago means presumed dead. */
+/** Born longer ago than this, the form asks for a death. The server decides by the family's own limit. */
 const PRESUMED_DEAD_AFTER_YEARS = 100;
 
 interface PersonFormProps {
@@ -138,13 +139,13 @@ function PersonFormInner({ person }: PersonFormProps) {
   const [confirmLeave, setConfirmLeave] = useState(false);
   const format = useFormatter();
 
-  // Living is inferred from the birth date until the person flips the switch.
-  const [livingOverride, setLivingOverride] = useState<boolean | null>(isEditMode ? person.isLiving : null);
+  // Null: worked out from the dates, on the server.
+  const [livingOverride, setLivingOverride] = useState<boolean | null>(isEditMode ? statedLiving(person) : null);
   const birth = parseDateInput(birthDate);
   const bornLongAgo =
     !!birth && Math.floor(birth.sort / 10000) < new Date().getFullYear() - PRESUMED_DEAD_AFTER_YEARS;
+  /** False: there is a death to fill in. */
   const isLiving = livingOverride ?? !bornLongAgo;
-  const livingInferred = livingOverride === null && bornLongAgo;
 
   const death = parseDateInput(deathDate);
   const deathBeforeBirth = !!birth && !!death && death.sort < birth.sort;
@@ -251,7 +252,7 @@ function PersonFormInner({ person }: PersonFormProps) {
       birthPlace: opt(formatPlaceValue(birthPlace)),
       deathDate: opt(isLiving ? '' : dateFieldValue(deathDate)),
       deathPlace: opt(isLiving ? '' : formatPlaceValue(deathPlace)),
-      isLiving,
+      isLiving: livingOverride ?? (isEditMode ? null : undefined),
       notes: opt(notes),
     };
   }
@@ -389,7 +390,7 @@ function PersonFormInner({ person }: PersonFormProps) {
               <>
                 <input type="hidden" name="relation" value={relation ?? ''} />
                 <input type="hidden" name="ofPersonId" value={ofPersonId ?? ''} />
-                <input type="hidden" name="isLiving" value={String(isLiving)} />
+                <input type="hidden" name="isLiving" value={livingOverride === null ? '' : String(livingOverride)} />
                 {parentSiblings.siblings.length > 0 && (
                   <input type="hidden" name="siblingIds" value={parentSiblings.checkedIds.join(',')} />
                 )}
@@ -478,21 +479,12 @@ function PersonFormInner({ person }: PersonFormProps) {
               </div>
             </section>
 
-            <div className="flex items-start justify-between gap-4 border-t pt-6">
-              <div className="space-y-1">
-                <Label htmlFor="isLiving" className="text-base font-semibold">
-                  {t('living')}
-                </Label>
-                <p id="isLiving-hint" className="text-xs text-muted-foreground">
-                  {livingInferred ? t('livingAuto') : t('livingHint')}
-                </p>
-              </div>
-              <Switch
-                id="isLiving"
-                checked={isLiving}
-                onCheckedChange={setLivingOverride}
-                aria-describedby="isLiving-hint"
-                className="mt-0.5"
+            <div className="border-t pt-6">
+              <LivingControl
+                value={livingOverride}
+                onChange={setLivingOverride}
+                hint={bornLongAgo ? t('livingBornLongAgo') : t('livingHint')}
+                labelClassName="text-base font-semibold"
               />
             </div>
 

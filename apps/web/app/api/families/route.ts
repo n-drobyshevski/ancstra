@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import {
   persons,
   families,
-  refreshSummary,
   refreshRelatedSummaries,
   addChildToFamily,
   removeChildFromFamily,
@@ -74,7 +73,6 @@ export async function POST(request: Request) {
       // through the couple family.
       await removeChildFromFamily(familyDb, familyId, childId);
       await addChildToFamily(familyDb, familyId, childId);
-      await refreshRelatedSummaries(familyDb, childId);
     }
     for (const src of merged.sourceFamilyIds) {
       await softDeleteFamilyIfEmpty(familyDb, src);
@@ -87,8 +85,7 @@ export async function POST(request: Request) {
       .all();
 
     if (created || merged.movedChildIds.length > 0) {
-      if (data.partner1Id) await refreshSummary(familyDb, data.partner1Id);
-      if (data.partner2Id) await refreshSummary(familyDb, data.partner2Id);
+      await refreshRelatedSummaries(familyDb, merged.movedChildIds, [data.partner1Id, data.partner2Id]);
       treeChanged(ctx.familyId, request);
       await logAndInvalidate(centralDb, ctx, {
         action: 'relationship_added',

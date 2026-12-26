@@ -4,6 +4,8 @@ export const DEFAULT_LIVING_THRESHOLD_YEARS = 100;
 
 interface LivingCheckInput {
   isLiving: boolean;
+  /** `persons.living_source`: what somebody 'stated' beats the birth date. */
+  livingSource?: string | null;
   birthDateSort?: number;
   deathDateSort?: number;
 }
@@ -21,6 +23,7 @@ export function isPresumablyLiving(
 ): boolean {
   if (!person.isLiving) return false;
   if (person.deathDateSort && person.deathDateSort > 0) return false;
+  if (person.livingSource === 'stated') return true;
   if (!person.birthDateSort || person.birthDateSort === 0) return true;
   const currentYear = new Date().getFullYear();
   const birthYear = Math.floor(person.birthDateSort / 10000);

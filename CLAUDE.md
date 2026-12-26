@@ -19,7 +19,7 @@
 ## Critical Constraints
 - AI/API discoveries create `proposed_relationships` (never directly modify tree)
 - GEDCOM imports are auto-trusted (`validation_status='confirmed'`)
-- Living-person filter: born within 100yr + no death = presumed living
+- Living status (ADR-026): `persons.is_living` is worked out from the dates of the whole tree (limit 100 years, set per family) unless `living_source` is `stated`; unknown people have `is_living = 1` and stay as private as living ones, but labels must use `livingStatus()`; after writing births, deaths or relationships call a summary refresh or `refreshLiving`
 - All relationships from external sources go through validation pipeline
 - RBAC roles: owner, admin, editor, viewer
 - MCP (`/api/mcp`, ADR-019): Claude writes only to the research layer; `promote_factsheet` needs a token created with the `promote` scope

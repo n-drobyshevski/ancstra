@@ -1,3 +1,4 @@
+import { livingStatus } from '@ancstra/shared/living';
 import dagre from '@dagrejs/dagre';
 import { Position, type Node, type Edge } from '@xyflow/react';
 import type {
@@ -997,12 +998,12 @@ export function validateConnection(
  *  `deriveLegacyFilterState(filters)`. */
 export interface FilterState {
   sex: { M: boolean; F: boolean; U: boolean };
-  living: { living: boolean; deceased: boolean };
+  living: { living: boolean; deceased: boolean; unknown: boolean };
 }
 
 export const DEFAULT_FILTERS: FilterState = {
   sex: { M: true, F: true, U: true },
-  living: { living: true, deceased: true },
+  living: { living: true, deceased: true, unknown: true },
 };
 
 /** Subset of TreeTableFilters that the canvas evaluates locally to set the
@@ -1046,6 +1047,7 @@ export function deriveLegacyFilterState(
     living: {
       living: livingAll || filters.living.includes('living'),
       deceased: livingAll || filters.living.includes('deceased'),
+      unknown: livingAll || filters.living.includes('unknown'),
     },
   };
 }
@@ -1074,10 +1076,9 @@ export function matchesCanvasFilters(
   if (filters.sex.length > 0 && filters.sex.length < 3) {
     if (!filters.sex.includes(data.sex as 'M' | 'F' | 'U')) return false;
   }
-  // living: empty OR both selected means pass.
-  if (filters.living.length === 1) {
-    const want = filters.living[0] === 'living';
-    if (!!data.isLiving !== want) return false;
+  // living: empty OR all 3 selected means pass.
+  if (filters.living.length > 0 && filters.living.length < 3) {
+    if (!filters.living.includes(livingStatus(data))) return false;
   }
   // validation: empty OR both selected means pass.
   if (filters.validation.length === 1) {

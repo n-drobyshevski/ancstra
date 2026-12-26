@@ -56,6 +56,7 @@ interface PersonRow {
   given: string | null;
   surname: string | null;
   isLiving: number;
+  livingSource: string | null;
   birth: number | null;
   death: number | null;
 }
@@ -77,7 +78,7 @@ export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfter
        WHERE e.place_text IS NOT NULL AND TRIM(e.place_text) <> ''
        ORDER BY e.date_sort, e.id`),
     db.all<PersonRow>(sql`
-      SELECT p.id AS id, n.given_name AS given, n.surname AS surname, p.is_living AS isLiving,
+      SELECT p.id AS id, n.given_name AS given, n.surname AS surname, p.is_living AS isLiving, p.living_source AS livingSource,
              (SELECT MAX(e.date_sort) FROM events e WHERE e.person_id = p.id AND e.event_type = 'birth') AS birth,
              (SELECT MAX(e.date_sort) FROM events e WHERE e.person_id = p.id AND e.event_type = 'death') AS death
         FROM persons p LEFT JOIN person_names n ON n.person_id = p.id AND n.is_primary = 1
@@ -92,7 +93,7 @@ export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfter
   const hidden = (p: PersonRow) =>
     options.hideLivingAfterYears !== null &&
     isPresumablyLiving(
-      { isLiving: Boolean(p.isLiving), birthDateSort: p.birth ?? undefined, deathDateSort: p.death ?? undefined },
+      { isLiving: Boolean(p.isLiving), livingSource: p.livingSource, birthDateSort: p.birth ?? undefined, deathDateSort: p.death ?? undefined },
       options.hideLivingAfterYears,
     );
 

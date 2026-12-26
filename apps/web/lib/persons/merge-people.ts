@@ -60,7 +60,7 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { FamilyDatabase } from '@ancstra/db';
-import { parseDateToSort } from '@ancstra/shared';
+import { livingColumns, parseDateToSort, statedLiving, type LivingSource } from '@ancstra/shared';
 import { canonicalJson } from '@/lib/mcp/idempotency';
 import { readRowsJson } from '@/lib/changes/restore-rows';
 
@@ -143,13 +143,15 @@ async function loadSide(tx: FamilyDatabase, id: string): Promise<PersonSide | nu
     (await tx.all<Row>(sql`SELECT * FROM events WHERE person_id = ${id} AND event_type = ${type} ORDER BY rowid LIMIT 1`))[0] ?? null;
   const birth = await first('birth');
   const death = await first('death');
+  const stated = statedLiving({ isLiving: Boolean(Number(person.is_living)), livingSource: person.living_source as LivingSource | null });
   return {
     person, primary, names, birth, death,
     values: {
       given_name: blank(primary?.given_name),
       surname: blank(primary?.surname),
       sex: person.sex === 'U' ? null : blank(person.sex),
-      is_living: String(Number(person.is_living)),
+      // Only what somebody said: otherwise the merged dates and relatives decide.
+      is_living: stated === null ? null : String(Number(stated)),
       notes: blank(person.notes),
       birth_date: blank(birth?.date_original),
       birth_place: blank(birth?.place_text),
@@ -265,8 +267,8 @@ export async function planMerge(tx: FamilyDatabase, keepId: string, mergeId: str
   for (const f of MERGE_FIELDS) {
     const k = keep.values[f];
     const m = merge.values[f];
-    if (f === 'is_living') { if (k !== m) differing.push({ field: f, keep: k === '1' ? 'living' : 'not living', merge: m === '1' ? 'living' : 'not living' }); continue; }
-    if (k !== null && m !== null && k !== m) differing.push({ field: f, keep: k, merge: m });
+    const shown = (v: string) => (f === 'is_living' ? (v === '1' ? 'living' : 'not living') : v);
+    if (k !== null && m !== null && k !== m) differing.push({ field: f, keep: shown(k), merge: shown(m) });
     else if (k === null && m !== null) fills.push(f);
   }
 
@@ -378,7 +380,7 @@ export async function planMerge(tx: FamilyDatabase, keepId: string, mergeId: str
     const out = {} as Record<MergeField, string | null>;
     for (const f of MERGE_FIELDS) {
       const k = keep.values[f]; const m = merge.values[f];
-      if (f === 'is_living' || (k !== null && m !== null && k !== m)) out[f] = decisions.get(f) === 'merge' ? m : k;
+      if (k !== null && m !== null && k !== m) out[f] = decisions.get(f) === 'merge' ? m : k;
       else out[f] = k ?? m;
     }
     return out;
@@ -433,7 +435,7 @@ export async function applyMerge(
 
   // 1. Field results onto the kept person, as plan entries.
   const sexOut = final.sex ?? 'U';
-  const personCols: Record<string, Cell> = { sex: sexOut, is_living: Number(final.is_living), notes: final.notes };
+  const living = livingColumns(final.is_living === null ? null : final.is_living === '1');
   // Names: swap which one is primary, or edit the kept primary in place.
   if (keep.primary) {
     const wantGiven = final.given_name ?? ''; const wantSurname = final.surname ?? '';
@@ -505,7 +507,7 @@ export async function applyMerge(
   // Found to be the same person as someone confirmed, they are confirmed too.
   const unconfirmed = Number(Boolean(keep.person.unconfirmed) && Boolean(merge.person.unconfirmed));
   await tx.run(sql`
-    UPDATE persons SET sex = ${sexOut}, is_living = ${personCols.is_living}, notes = ${personCols.notes}, unconfirmed = ${unconfirmed}, version = version + 1, updated_at = ${now}
+    UPDATE persons SET sex = ${sexOut}, is_living = ${Number(living.isLiving)}, living_source = ${living.livingSource}, notes = ${final.notes}, unconfirmed = ${unconfirmed}, version = version + 1, updated_at = ${now}
     WHERE id = ${keepId}`);
   await tx.run(sql`UPDATE persons SET deleted_at = ${now}, updated_at = ${now}, version = version + 1 WHERE id = ${mergeId}`);
 

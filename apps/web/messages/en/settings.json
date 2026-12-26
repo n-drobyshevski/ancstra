@@ -402,7 +402,7 @@
     },
     "livingThreshold": {
       "label": "Living-person threshold",
-      "description": "Persons born within this many years, with no recorded death, are presumed living and redacted from viewers. Range {min}–{max} years.",
+      "description": "People count as deceased when a death is recorded, or when their own dates or those of their relatives show they were born more than this many years ago. Everyone else is treated as possibly living. Range {min}–{max} years.",
       "yearsSuffix": "years",
       "saving": "Saving…",
       "save": "Save",

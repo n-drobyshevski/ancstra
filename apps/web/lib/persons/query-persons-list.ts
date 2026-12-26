@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm';
 import type { Database } from '@ancstra/db';
-import type { PersonListItem } from '@ancstra/shared';
+import type { LivingSource, PersonListItem } from '@ancstra/shared';
 import type { PersonsFilters } from './search-params';
 import { buildPersonsWhere } from './filters-to-where';
+import { livingSourceSql } from './living-sql';
 import { searchPersonsFts } from '../queries';
 
 export interface PersonsListResult {
@@ -51,7 +52,7 @@ export async function queryPersonsList(
   const offset = (filters.page - 1) * filters.size;
 
   const rows = await db.all<{
-    id: string; sex: 'M' | 'F' | 'U'; is_living: number;
+    id: string; sex: 'M' | 'F' | 'U'; is_living: number; living_source: LivingSource | null;
     given_name: string; surname: string;
     birth_date: string | null; death_date: string | null; birth_place: string | null;
     completeness: number; sources_count: number;
@@ -61,7 +62,7 @@ export async function queryPersonsList(
     total: number;
   }>(sql`
     SELECT
-      ps.person_id AS id, ps.sex, ps.is_living,
+      ps.person_id AS id, ps.sex, ps.is_living, ${livingSourceSql} AS living_source,
       ps.given_name, ps.surname,
       ps.birth_date, ps.death_date, ps.birth_place,
       ps.completeness, ps.sources_count,
@@ -77,7 +78,7 @@ export async function queryPersonsList(
   `);
 
   const items: PersonListItem[] = rows.map((r) => ({
-    id: r.id, sex: r.sex, isLiving: Boolean(r.is_living),
+    id: r.id, sex: r.sex, isLiving: Boolean(r.is_living), livingSource: r.living_source,
     givenName: r.given_name, surname: r.surname,
     birthDate: r.birth_date, deathDate: r.death_date, birthPlace: r.birth_place,
     completeness: r.completeness, sourcesCount: r.sources_count,

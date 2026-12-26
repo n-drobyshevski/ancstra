@@ -12,10 +12,11 @@ export const PERSON_MUTATION_TAGS = ['dashboard'] as const;
 export const createRelatedPersonSchema = createPersonSchema.extend({
   // The form action receives FormData, where a boolean arrives as the string
   // "true"/"false" (or a checkbox's "on"). Accept those next to real booleans
-  // so the tRPC procedure and the form action share one schema.
+  // so the tRPC procedure and the form action share one schema. Empty means
+  // that nobody said: the status is worked out.
   isLiving: z.preprocess(
-    (v) => (typeof v === 'string' ? v === 'true' || v === 'on' : v),
-    z.boolean(),
+    (v) => (v === '' ? undefined : typeof v === 'string' ? v === 'true' || v === 'on' : v),
+    z.boolean().optional(),
   ),
   relation: z.string().nullable().optional(),
   ofPersonId: z.string().nullable().optional(),

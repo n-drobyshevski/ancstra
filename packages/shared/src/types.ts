@@ -1,8 +1,13 @@
+import type { LivingSource } from './living';
+
 // Assembled person type (what GET /api/persons/[id] returns)
 export interface Person {
   id: string;
   sex: 'M' | 'F' | 'U';
+  /** False: deceased. True: living or unknown; see `livingStatus`. */
   isLiving: boolean;
+  /** Why `isLiving` is what it is; 'none' means the status is unknown. */
+  livingSource?: LivingSource | null;
   privacyLevel: 'public' | 'private' | 'restricted';
   notes: string | null;
   createdAt: string;
@@ -32,7 +37,8 @@ export interface CreatePersonInput {
   birthPlace?: string;
   deathDate?: string;
   deathPlace?: string;
-  isLiving: boolean;
+  /** Left out: worked out from the dates of the person and their relatives. */
+  isLiving?: boolean;
   notes?: string;
 }
 
@@ -42,7 +48,9 @@ export interface PersonListItem {
   givenName: string;
   surname: string;
   sex: 'M' | 'F' | 'U';
+  /** False: deceased. True: living or unknown; see `livingStatus`. */
   isLiving: boolean;
+  livingSource?: LivingSource | null;
   birthDate?: string | null;
   deathDate?: string | null;
   sourcesCount?: number;

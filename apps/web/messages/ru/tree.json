@@ -8,7 +8,8 @@
     },
     "living": {
       "living": "Живые",
-      "deceased": "Умершие"
+      "deceased": "Умершие",
+      "unknown": "Неизвестно"
     },
     "surnameHighlight": {
       "triggerLabel": "Выделить ветвь по фамилии",
@@ -78,7 +79,8 @@
     "living": {
       "values": {
         "living": "Живые",
-        "deceased": "Умершие"
+        "deceased": "Умершие",
+        "unknown": "Неизвестно"
       }
     }
   },
@@ -157,7 +159,8 @@
     "living": "Статус: {value}",
     "livingValues": {
       "living": "Живой",
-      "deceased": "Умерший"
+      "deceased": "Умерший",
+      "unknown": "Неизвестно"
     },
     "validation": "Проверка: {value}",
     "born": "Рождение: {from}–{to}",

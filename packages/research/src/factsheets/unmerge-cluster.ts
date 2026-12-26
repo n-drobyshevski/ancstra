@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { rebuildClosureTable, refreshSummary, withFamilyTransaction } from '@ancstra/db';
+import { rebuildClosureTable, refreshSummaries, withFamilyTransaction } from '@ancstra/db';
 import type { Database, FamilyDatabase } from '@ancstra/db';
 import { logReverseEvent } from '../audit/log-reverse-event';
 import { ReasonRequiredError } from '../audit/reason';
@@ -190,7 +190,7 @@ export async function unmergeFactsheetCluster(
 
     if (outside.length > 0) {
       await rebuildClosureTable(txDb);
-      for (const id of outside) await refreshSummary(txDb, id);
+      await refreshSummaries(txDb, outside);
     }
 
     // 3d. Clear cluster_promotion_id on every member. Without this the

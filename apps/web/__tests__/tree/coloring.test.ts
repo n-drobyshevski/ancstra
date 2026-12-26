@@ -78,6 +78,11 @@ describe('computeColoringMap', () => {
       expect(unrelatedTone).toBeDefined();
       expect(meTone).not.toEqual(unrelatedTone);
     });
+    it('leaves someone whose status is unknown on the plain card', () => {
+      const tree = makeTree();
+      tree.persons = tree.persons.map((p) => (p.id === 'me' ? { ...p, isLiving: true, livingSource: 'none' } : p));
+      expect(computeColoringMap(tree, 'living').has('me')).toBe(false);
+    });
     it('every tone exposes both bg (fill) and border variants', () => {
       const m = computeColoringMap(makeTree(), 'living');
       for (const tone of m.values()) {

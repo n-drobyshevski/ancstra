@@ -1,5 +1,6 @@
 'use client';
 
+import { isKnownLiving } from '@ancstra/shared/living';
 import {
   useCallback,
   useEffect,
@@ -557,13 +558,13 @@ function MobileTreeRow({
           {person.givenName} {person.surname}
         </div>
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-          <span>{compactLifespanInline(person.birthDate, person.deathDate, person.isLiving, {
+          <span>{compactLifespanInline(person.birthDate, person.deathDate, isKnownLiving(person), {
             living: tLifespan('living'),
             birthPrefix: (year) => tLifespan('birthPrefix', { year }),
             deathPrefix: (year) => tLifespan('deathPrefix', { year }),
             emDash: tLifespan('emDash'),
           })}</span>
-          {person.isLiving && (
+          {isKnownLiving(person) && (
             <Sprout className="size-3" style={{ color: 'var(--status-confirmed)' }} aria-hidden />
           )}
           {person.validation === 'proposed' && (

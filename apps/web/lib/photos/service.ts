@@ -53,6 +53,7 @@ async function hiddenPhotos(db: FamilyDatabase, photoIds: string[], requester: P
     .select({
       photoId: mediaPersons.mediaId,
       isLiving: persons.isLiving,
+      livingSource: persons.livingSource,
       birth: eventDate('birth'),
       death: eventDate('death'),
     })
@@ -65,7 +66,7 @@ async function hiddenPhotos(db: FamilyDatabase, photoIds: string[], requester: P
     people
       .filter((p) =>
         isPresumablyLiving(
-          { isLiving: p.isLiving, birthDateSort: p.birth ?? undefined, deathDateSort: p.death ?? undefined },
+          { isLiving: p.isLiving, livingSource: p.livingSource, birthDateSort: p.birth ?? undefined, deathDateSort: p.death ?? undefined },
           threshold,
         ),
       )

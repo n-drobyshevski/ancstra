@@ -26,7 +26,6 @@ import {
   rebuildClosureTable,
   recordItems,
   refreshRelatedSummaries,
-  refreshSummary,
   startBatch,
   withFamilyTransaction,
   type BatchItem,
@@ -132,9 +131,7 @@ export async function undoMerge(db: FamilyDatabase, batchId: string, actor: Undo
 
   if (outcome.undone && ids) {
     await rebuildClosureTable(db);
-    await refreshSummary(db, ids.mergeId);
-    await refreshRelatedSummaries(db, ids.keepId);
-    await refreshRelatedSummaries(db, ids.mergeId);
+    await refreshRelatedSummaries(db, [ids.keepId, ids.mergeId]);
   }
   return outcome;
 }

@@ -151,7 +151,6 @@ export function PersonCreateDialog({
           givenName: givenName.trim(),
           surname: surname.trim(),
           sex,
-          isLiving: true,
         }),
       });
 

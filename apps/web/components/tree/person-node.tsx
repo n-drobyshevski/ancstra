@@ -1,3 +1,4 @@
+import { isKnownLiving } from '@ancstra/shared/living';
 import { memo, type CSSProperties } from 'react';
 import { Handle, Position, useConnection, type Node, type NodeProps } from '@xyflow/react';
 import { Home, Quote } from 'lucide-react';
@@ -49,6 +50,7 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
   const showGaps = !!data.showGaps;
   const missingSet = new Set(data.missingFields ?? []);
   const isLiving = data.isLiving;
+  const knownLiving = isKnownLiving(data);
   const isCompact = data.nodeStyle === 'compact';
   const showDates = data.showDates ?? true;
   const showLivingIndicator = data.showLivingIndicator ?? true;
@@ -116,7 +118,7 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
 
   const birthFull = data.birthDate ? formatGenealogicalDate(data.birthDate, locale) : null;
   const deathFull = data.deathDate ? formatGenealogicalDate(data.deathDate, locale) : null;
-  const life = lifespanParts(data.birthDate, data.deathDate, isLiving);
+  const life = lifespanParts(data.birthDate, data.deathDate, knownLiving);
   // Full dates live in the title so the card can show years only.
   const datesTitle = [
     birthFull && tNode('birthPrefix', { date: birthFull }),
@@ -128,7 +130,7 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
   const hasPhoto = usePortrait(id) !== null && !isCompact;
   const longName = fullName.length > (hasPhoto ? 18 : 24);
 
-  const livingMark = showLivingIndicator && isLiving ? (
+  const livingMark = showLivingIndicator && knownLiving ? (
     <span className={cn('ml-1', !filled && 'text-completion-high')}>{tNode('livingShort')}</span>
   ) : null;
 

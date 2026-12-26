@@ -1,5 +1,6 @@
 import { sql, type SQL } from 'drizzle-orm';
 import type { PersonsFilters } from './search-params';
+import { livingWhere } from './living-sql';
 import { RELATIVE_FACT_TYPES_SQL } from '../research/relative-fact-types-sql';
 
 // All filter predicates run against `person_summary ps` (denormalized table
@@ -25,13 +26,8 @@ export function buildPersonsWhere(
     conditions.push(sql`ps.sex IN (${list})`);
   }
 
-  if (filters.living.length === 1) {
-    if (filters.living[0] === 'alive') {
-      conditions.push(sql`ps.is_living = 1`);
-    } else {
-      conditions.push(sql`ps.is_living = 0`);
-    }
-  }
+  const living = livingWhere(filters.living.map((v) => (v === 'alive' ? 'living' : v)));
+  if (living) conditions.push(living);
 
   if (filters.validation.length === 1) {
     conditions.push(sql`ps.validation = ${filters.validation[0]}`);

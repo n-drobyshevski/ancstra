@@ -10,7 +10,8 @@ export const createPersonSchema = z.object({
   birthPlace: z.string().optional(),
   deathDate: z.string().optional(),
   deathPlace: z.string().optional(),
-  isLiving: z.boolean(),
+  /** Only when somebody said so; otherwise it is worked out from the dates. */
+  isLiving: z.boolean().optional(),
   notes: z.string().optional(),
 });
 
@@ -30,7 +31,8 @@ export const updatePersonSchema = z.object({
   birthPlace: z.string().optional(),
   deathDate: z.string().optional(),
   deathPlace: z.string().optional(),
-  isLiving: z.boolean().optional(),
+  /** null: work it out from the dates again. */
+  isLiving: z.boolean().nullable().optional(),
   notes: z.string().optional(),
   version: z.number().int().optional(),
   /** What the edited fields held when the editor opened them. A field changed since is a conflict (409). */
@@ -42,7 +44,7 @@ export const updatePersonSchema = z.object({
     birthPlace: z.string().nullable(),
     deathDate: z.string().nullable(),
     deathPlace: z.string().nullable(),
-    isLiving: z.boolean(),
+    isLiving: z.boolean().nullable(),
     notes: z.string().nullable(),
   }).partial().optional(),
 }).refine(
