@@ -35,11 +35,11 @@ export type { DuplicateMatch, DuplicateScore, PersonRecord, Relatives } from './
 export {
   promoteSingleFactsheet,
   promoteFactsheetCluster,
-  getPromotableCluster,
+  withRelativesInTree,
   FactsheetNotPromotableError,
   _promoteSingleFactsheetInTransaction,
 } from './promote';
-export type { PromoteSingleInput, PromoteSingleResult, PromoteClusterResult, PromotableClusterMember } from './promote';
+export type { PromoteSingleInput, PromoteSingleResult, PromoteClusterResult } from './promote';
 
 export {
   listRelationshipProposals, countRelationshipProposals,
@@ -51,6 +51,9 @@ export {
   ProposalClosedError,
 } from './relationship-proposals';
 export type { RelationshipProposal, ProposedRelation, ProposalPerson } from './relationship-proposals';
+
+export { clusterFamilyBlockers, ClusterFamilyError } from './cluster-families';
+export type { LinkProblem } from './cluster-families';
 
 export { batchDismissFactsheets } from './batch';
 

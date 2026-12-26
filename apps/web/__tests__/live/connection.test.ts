@@ -28,13 +28,14 @@ let connection: LiveConnection;
 const onPeople = vi.fn();
 const onOpen = vi.fn();
 const onLost = vi.fn();
+const onMotion = vi.fn();
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('EventSource', FakeEventSource);
   FakeEventSource.all = [];
   got = [];
   vi.clearAllMocks();
-  connection = new LiveConnection('run.5', { onChanges: (changes) => got.push(...changes), onPeople, onOpen, onLost });
+  connection = new LiveConnection('run.5', { onChanges: (changes) => got.push(...changes), onPeople, onMotion, onOpen, onLost });
   connection.start();
 });
 afterEach(() => {

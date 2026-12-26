@@ -3,8 +3,9 @@ import { act, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Node } from '@xyflow/react';
 import type { ReactNode } from 'react';
+import { HeldCards } from '@/lib/live/held-cards';
 import type { LiveEvents } from '@/lib/live/connection';
-import type { OnlinePerson, ReceivedChange } from '@/lib/live/protocol';
+import { STILL, type OnlinePerson, type ReceivedChange } from '@/lib/live/protocol';
 
 let enabled = true;
 vi.mock('@/hooks/use-experimental-features', () => ({
@@ -15,7 +16,7 @@ vi.mock('@/lib/live/connection', () => ({
   LiveConnection: class {
     entry;
     constructor(cursor: string, { onChanges, onPeople, onOpen }: LiveEvents) {
-      this.entry = { cursor, stopped: false, say: (...changes: ReceivedChange[]) => act(() => onChanges(changes)), people: (list: OnlinePerson[]) => act(() => { onOpen(); onPeople(list); }) };
+      this.entry = { cursor, stopped: false, say: (...changes: ReceivedChange[]) => act(() => onChanges(changes)), people: (list: OnlinePerson[]) => act(() => { onOpen({ missed: false, you: 'me' }); onPeople(list); }) };
     }
     start() { connections.push(this.entry); }
     stop() { this.entry.stopped = true; }
@@ -24,6 +25,8 @@ vi.mock('@/lib/live/connection', () => ({
 const refresh = vi.fn();
 vi.mock('next/navigation', () => ({ useRouter: () => router }));
 const router = { refresh };
+const reloadPhotos = vi.fn();
+vi.mock('@/lib/trpc/client', () => ({ trpc: { useUtils: () => ({ photos: { invalidate: reloadPhotos } }) } }));
 
 const { LiveUpdatesProvider, useLiveChanges } = await import('@/components/tree/live-updates');
 const { layoutUpdate, useLiveLayout } = await import('@/components/tree/use-live-layout');
@@ -38,7 +41,7 @@ const setHidden = (hidden: boolean) => {
 };
 const person = (id: string, x: number, extra: Partial<Node> = {}): Node => ({ id, type: 'person', position: { x, y: 0 }, data: {}, ...extra });
 
-beforeEach(() => { enabled = true; connections.length = 0; refresh.mockClear(); });
+beforeEach(() => { enabled = true; connections.length = 0; refresh.mockClear(); reloadPhotos.mockClear(); });
 afterEach(() => { setHidden(false); vi.unstubAllGlobals(); });
 
 describe('LiveUpdatesProvider', () => {
@@ -62,6 +65,17 @@ describe('LiveUpdatesProvider', () => {
 });
 
 describe('useLiveTree', () => {
+  it('loads photos again when they, or the people, change', () => {
+    renderHook(() => useLiveTree(), { wrapper });
+    live().say({ kind: 'layouts' });
+    expect(reloadPhotos).not.toHaveBeenCalled();
+    live().say({ kind: 'photos' });
+    expect(reloadPhotos).toHaveBeenCalledTimes(1);
+    expect(refresh).not.toHaveBeenCalled();
+    live().say({ kind: 'tree' });
+    expect(reloadPhotos).toHaveBeenCalledTimes(2);
+  });
+
   it('loads the tree for other people’s changes, not for this tab’s own', () => {
     const { result } = renderHook(() => useLiveTree(), { wrapper });
     live().say({ kind: 'tree', own: true });
@@ -114,12 +128,13 @@ describe('useLiveLayout', () => {
     const onUpdate = vi.fn();
     const onDeleted = vi.fn();
     const saver = { version, settled, unsaved: () => new Set<string>(), move: vi.fn(), fill: vi.fn(), save: vi.fn(), flush: vi.fn() };
+    const held = new HeldCards();
     const nodes = [person('a', 0)];
     const getNodes = () => nodes;
     const hook = renderHook(() => useLiveLayout({
-      layoutId: 'l1', initial: JSON.stringify({ positions: { a: { x: 0, y: 0 } } }), enabled: true, saves: true, saver, getNodes, onUpdate, onDeleted,
+      layoutId: 'l1', initial: JSON.stringify({ positions: { a: { x: 0, y: 0 } } }), enabled: true, saves: true, saver, held, getNodes, onUpdate, onDeleted,
     }), { wrapper });
-    return { ...hook, fetchMock, onUpdate, onDeleted, nodes };
+    return { ...hook, fetchMock, onUpdate, onDeleted, nodes, held };
   }
   const settle = () => act(async () => { for (let i = 0; i < 20; i += 1) await Promise.resolve(); });
 
@@ -179,6 +194,31 @@ describe('useLiveLayout', () => {
     answer(stored({}));
     await settle();
     expect(t.fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaves a card in someone’s hand alone, and takes over once their drop is saved', async () => {
+    let positions: object = { a: { x: 0, y: 0 }, b: { x: 3, y: 0 } };
+    const t = setup({ fetch: async () => stored(positions) });
+    t.nodes[0] = person('a', 40);
+    t.nodes.push(person('b', 0));
+    const hand = (done: boolean) => t.held.update(
+      [{ ...STILL, tab: 1, userId: 'x', layoutId: 'l1', drag: { cards: { a: [40, 0] }, done } }],
+      () => ({ x: 0, y: 0 }), vi.fn(),
+    );
+    hand(false);
+    live().say({ kind: 'layout', id: 'l1' });
+    await settle();
+    expect(Object.fromEntries(t.onUpdate.mock.lastCall![0].positions)).toEqual({ b: { x: 3, y: 0 } });
+    // Dropped, but not saved yet: still not pulled back.
+    hand(true);
+    live().say({ kind: 'layout', id: 'l1' });
+    await settle();
+    expect(t.onUpdate.mock.lastCall![0].positions.has('a')).toBe(false);
+    positions = { a: { x: 41, y: 0 }, b: { x: 3, y: 0 } };
+    live().say({ kind: 'layout', id: 'l1' });
+    await settle();
+    expect(t.onUpdate.mock.lastCall![0].positions.get('a')).toEqual({ x: 41, y: 0 });
+    expect(t.held.has('a')).toBe(false);
   });
 
   it('reports a deleted layout', async () => {

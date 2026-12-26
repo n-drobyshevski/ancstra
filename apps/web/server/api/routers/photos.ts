@@ -3,6 +3,7 @@ import { TRPCError } from '@trpc/server';
 import { logActivity } from '@ancstra/auth';
 import { createTRPCRouter, protectedProcedure } from '../trpc';
 import { invalidateTags } from '../cache';
+import { photosChanged } from '@/lib/live/changed';
 import { MAX_CAPTION_LENGTH } from '@/lib/photos/constants';
 import {
   PhotoNotFoundError,
@@ -44,12 +45,22 @@ export const photosRouter = createTRPCRouter({
   setPortrait: protectedProcedure
     .meta({ permission: 'media:upload' })
     .input(z.object({ personId: id, photoId: id }))
-    .mutation(({ ctx, input }) => mapErrors(() => setPortrait(ctx.familyDb, input.personId, input.photoId))),
+    .mutation(({ ctx, input }) =>
+      mapErrors(async () => {
+        await setPortrait(ctx.familyDb, input.personId, input.photoId);
+        photosChanged(ctx.familyId);
+      }),
+    ),
 
   setCaption: protectedProcedure
     .meta({ permission: 'media:upload' })
     .input(z.object({ photoId: id, caption: z.string().trim().max(MAX_CAPTION_LENGTH) }))
-    .mutation(({ ctx, input }) => mapErrors(() => setCaption(ctx.familyDb, input.photoId, input.caption || null))),
+    .mutation(({ ctx, input }) =>
+      mapErrors(async () => {
+        await setCaption(ctx.familyDb, input.photoId, input.caption || null);
+        photosChanged(ctx.familyId);
+      }),
+    ),
 
   delete: protectedProcedure
     .meta({ permission: 'media:delete' })
@@ -57,6 +68,7 @@ export const photosRouter = createTRPCRouter({
     .mutation(({ ctx, input }) =>
       mapErrors(async () => {
         const [personId] = await deletePhoto(ctx.familyDb, input.photoId);
+        photosChanged(ctx.familyId);
         await logActivity(ctx.centralDb, {
           familyId: ctx.familyId,
           userId: ctx.userId!,

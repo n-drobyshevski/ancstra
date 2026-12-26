@@ -3,7 +3,7 @@
  * which change it saw last, so after any gap (a deploy, a closed laptop, the
  * server ending the stream) the server can tell whether something was missed.
  */
-import { EVERYTHING, LIVE_PING_MS, type OnlinePerson, type ReceivedChange } from './protocol';
+import { EVERYTHING, LIVE_PING_MS, type MotionMessage, type OnlinePerson, type ReceivedChange } from './protocol';
 import { tabName } from './tab';
 
 const RETRY_MIN_MS = 1_000;
@@ -14,12 +14,24 @@ const SILENCE_CHECK_MS = 10_000;
 /** Longer than an ordinary reconnect: from here on, who else is online is a guess. */
 const LOST_MS = 10_000;
 
+/** The first message of a stream. */
+export interface Hello {
+  /** Something changed since this tab's cursor. */
+  missed: boolean;
+  /** This user's id. */
+  you: string;
+  /** Lets this tab report motion while the stream is open. */
+  ticket?: string;
+}
+
 export interface LiveEvents {
   onChanges: (changes: readonly ReceivedChange[]) => void;
   /** Who else is here now. */
   onPeople: (people: readonly OnlinePerson[]) => void;
+  /** What the others' canvases show. */
+  onMotion: (message: MotionMessage) => void;
   /** The server knows this tab, also after each reconnect. */
-  onOpen: () => void;
+  onOpen: (hello: Hello) => void;
   /** Not connected for a while. */
   onLost: () => void;
 }
@@ -62,8 +74,9 @@ export class LiveConnection {
       this.retryIn = RETRY_MIN_MS;
       clearTimeout(this.lost);
       this.lost = undefined;
-      this.events.onOpen();
-      if ((JSON.parse(e.data) as { missed: boolean }).missed) this.events.onChanges(EVERYTHING);
+      const hello = JSON.parse(e.data) as Hello;
+      this.events.onOpen(hello);
+      if (hello.missed) this.events.onChanges(EVERYTHING);
     });
     source.addEventListener('change', (e) => {
       this.heard(e);
@@ -72,6 +85,10 @@ export class LiveConnection {
     source.addEventListener('people', (e) => {
       this.heard(e);
       this.events.onPeople(JSON.parse(e.data) as OnlinePerson[]);
+    });
+    source.addEventListener('motion', (e) => {
+      this.heard(e);
+      this.events.onMotion(JSON.parse(e.data) as MotionMessage);
     });
     source.addEventListener('ping', (e) => this.heard(e));
     source.addEventListener('error', () => {

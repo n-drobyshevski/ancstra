@@ -21,11 +21,13 @@ describe('proxy matcher', () => {
     '/api/trpc/family.listMine',
     '/ru/tree',
     '/api/layouts',
+    '/api/live',
+    '/api/live/presence',
   ])('runs for %s', (url) => {
     expect(matches(url)).toBe(true);
   });
 
-  it.each(['/logo.png', '/favicon.ico', '/_next/static/chunks/a.js', '/api/mcp', '/api/auth/session', '/api/oauth/token'])(
+  it.each(['/logo.png', '/favicon.ico', '/_next/static/chunks/a.js', '/api/mcp', '/api/auth/session', '/api/oauth/token', '/api/live/motion'])(
     'skips %s',
     (url) => {
       expect(matches(url)).toBe(false);

@@ -9,6 +9,7 @@ import { logActivity } from '@ancstra/auth';
 import {
   STRONG_DUPLICATE_SCORE,
   checkDuplicates,
+  clusterFamilyBlockers,
   getFactsheetCluster,
   isFactsheetPromotable,
   promoteFactsheetCluster,
@@ -56,7 +57,7 @@ export function registerPromoteTools(server: McpServer) {
     {
       title: 'Promote a factsheet into the tree',
       description:
-        'Turn a ready factsheet into a person in the tree, with events and sources from its facts. Only call this when the user has asked you to add the person to the tree in this conversation. Needs a token with the promote scope. mode "create" adds a new person and is refused when a strong duplicate exists; "merge" adds the facts to merge_into_person_id; "cluster" promotes the factsheet and every factsheet linked to it as one family. create and cluster return a batchId that undo_batch (tree:edit scope) can take back.',
+        'Turn a ready factsheet into a person in the tree, with events and sources from its facts. Only call this when the user has asked you to add the person to the tree in this conversation. Needs a token with the promote scope. mode "create" adds a new person and is refused when a strong duplicate exists; "merge" adds the facts to merge_into_person_id; "cluster" promotes the factsheet and every factsheet linked to it as one family: link each child to both parents when both are known, because a child linked to one parent is also added to that parent\'s spouse if the group has exactly one. create and cluster return a batchId that undo_batch (tree:edit scope) can take back.',
       inputSchema: z.object({
         family: familyArg,
         factsheet_id: z.string().min(1),
@@ -88,6 +89,7 @@ export function registerPromoteTools(server: McpServer) {
       const blockers = (
         await Promise.all(sheetIds.map((id) => promotionBlockers(fam.db, id, input.mode === 'merge' ? 'merge' : 'create')))
       ).flat();
+      if (input.mode === 'cluster') blockers.push(...(await clusterFamilyBlockers(fam.db, sheetIds)));
       if (blockers.length > 0) throw new McpToolError(`Not promoted. ${blockers.join(' ')}`);
 
       const threadId = input.thread_id ?? null;

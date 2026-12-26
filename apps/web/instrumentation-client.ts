@@ -1,4 +1,5 @@
 import * as Sentry from '@sentry/nextjs';
+import { isMotion } from './lib/sentry/skip-motion';
 
 Sentry.init({
   dsn: process.env.NEXT_PUBLIC_SENTRY_DSN,
@@ -28,6 +29,11 @@ Sentry.init({
   replaysOnErrorSampleRate: 1.0,
 
   enableLogs: true,
+
+  integrations: [
+    Sentry.browserTracingIntegration({ shouldCreateSpanForRequest: (url) => !isMotion(url) }),
+  ],
+  beforeBreadcrumb: (breadcrumb) => (isMotion(breadcrumb.data?.url) ? null : breadcrumb),
 });
 
 // Lazy-load Replay so its ~70KB worth of JS isn't shipped on every page load.

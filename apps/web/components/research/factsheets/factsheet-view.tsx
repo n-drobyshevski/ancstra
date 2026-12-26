@@ -36,6 +36,7 @@ export function FactsheetView({ sheet, options }: FactsheetViewProps) {
         <FactsheetHeading
           sheet={{
             id: sheet.id, title: sheet.title, status: sheet.status, cluster: sheet.cluster, treeCluster: sheet.treeCluster,
+            relatives: sheet.relatives, linkProblems: sheet.linkProblems,
             blocked, isProposal: sheet.proposal !== null,
           }}
         />

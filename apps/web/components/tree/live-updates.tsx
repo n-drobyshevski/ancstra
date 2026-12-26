@@ -3,6 +3,7 @@
 import { createContext, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useExperimentalFeatures } from '@/hooks/use-experimental-features';
 import { LiveConnection } from '@/lib/live/connection';
+import { MotionClient, type Followed } from '@/lib/live/motion-client';
 import { PresenceClient, type Visitor } from '@/lib/live/presence-client';
 import { NOWHERE, type OnlinePerson, type Position, type ReceivedChange } from '@/lib/live/protocol';
 
@@ -12,12 +13,14 @@ const LiveContext = createContext<{
   enabled: boolean;
   listen: (listener: Listener) => () => void;
   presence: PresenceClient;
+  motion: MotionClient;
 } | null>(null);
 
 /**
  * Hears about changes other people (or Claude) make to the family's tree
- * while the page is open, and who else has it open. Does nothing unless the user has turned on the
- * `liveEditing` experimental feature.
+ * while the page is open, who else has it open, and what they are doing there.
+ * Does nothing unless the user has turned on the `liveEditing` experimental
+ * feature.
  */
 export function LiveUpdatesProvider({ cursor, children }: {
   /** `currentCursor` from just before the server read the page's data. */
@@ -27,6 +30,7 @@ export function LiveUpdatesProvider({ cursor, children }: {
   const enabled = useExperimentalFeatures().isEnabled('liveEditing');
   const [listeners] = useState(() => new Set<Listener>());
   const [presence] = useState(() => new PresenceClient());
+  const [motion] = useState(() => new MotionClient());
   const listen = useCallback((listener: Listener) => {
     listeners.add(listener);
     return () => {
@@ -52,26 +56,53 @@ export function LiveUpdatesProvider({ cursor, children }: {
         for (const change of changes) waiting.set(JSON.stringify(change), change);
         deliver();
       },
-      onPeople: (people) => presence.show(people),
-      onOpen: () => presence.opened(),
-      onLost: () => presence.closed(),
+      onPeople: (people) => {
+        presence.show(people);
+        motion.watchedBy(people.length);
+      },
+      onMotion: (message) => motion.show(message),
+      onOpen: (hello) => {
+        presence.opened();
+        motion.opened(hello);
+      },
+      onLost: () => {
+        presence.closed();
+        motion.closed();
+      },
     });
     connection.start();
+    const leave = () => motion.leave();
+    window.addEventListener('pagehide', leave);
     document.addEventListener('visibilitychange', deliver);
     return () => {
       document.removeEventListener('visibilitychange', deliver);
+      window.removeEventListener('pagehide', leave);
+      leave();
       connection.stop();
       presence.closed();
+      motion.closed();
     };
-  }, [enabled, firstCursor, listeners, presence]);
+  }, [enabled, firstCursor, listeners, presence, motion]);
 
-  const value = useMemo(() => ({ enabled, listen, presence }), [enabled, listen, presence]);
+  const value = useMemo(() => ({ enabled, listen, presence, motion }), [enabled, listen, presence, motion]);
   return <LiveContext value={value}>{children}</LiveContext>;
 }
 
 /** Whether this page hears about other people's changes. */
 export function useLiveEnabled(): boolean {
   return use(LiveContext)?.enabled ?? false;
+}
+
+/** Pointers, views and drags of the others. Null when this page isn't live. */
+export function useMotion(): MotionClient | null {
+  const live = use(LiveContext);
+  return live?.enabled ? live.motion : null;
+}
+
+/** Whose view this tab follows. */
+export function useFollowed(): Followed | null {
+  const motion = useMotion();
+  return useSyncExternalStore(motion?.subscribe ?? nothingToWatch, motion?.followed ?? nobody, nobody);
 }
 
 /** Runs `listener` with what changed elsewhere. Outside the provider it never runs. */
@@ -85,6 +116,7 @@ export function useLiveChanges(listener: Listener): void {
 }
 
 const nothingToWatch = () => () => {};
+const nobody = () => null;
 const NOBODY: readonly OnlinePerson[] = [];
 const NO_VISITORS: readonly Visitor[] = [];
 

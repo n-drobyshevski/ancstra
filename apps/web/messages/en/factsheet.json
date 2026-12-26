@@ -66,7 +66,10 @@
     "submit": "Add to tree",
     "adding": "Adding…",
     "done": "Added to the tree",
-    "blocked": "This factsheet can’t be added yet. Check its facts and links."
+    "blocked": "This factsheet can’t be added yet. Check its facts and links.",
+    "relatives": "{count, plural, one {The new person is linked to {names}, who is already in the tree.} other {The new person is linked to {names}, who are already in the tree.}}",
+    "tooManyParents": "{inTree, plural, =0 {{child} is linked to too many parents: {parents}. Two at most can stay.} one {{child} has one parent in the tree, and the links add {parents}. Remove a wrong link.} other {{child} has two parents in the tree already, and the links add {parents}. Remove the wrong link.}}",
+    "circle": "The parent links between {people} go in a circle: someone would be their own ancestor. Remove the wrong link."
   },
   "field": {
     "name": "name",
@@ -175,8 +178,8 @@
     "unmergeCluster": "Take the whole group out"
   },
   "unmergeCluster": {
-    "title": "Take these people out of the tree",
-    "description": "These {count} people were added together and are taken out together, with any changes made to them since. The factsheets stay.",
+    "title": "{count, plural, =1 {Take this person out of the tree} other {Take these people out of the tree}}",
+    "description": "{count, plural, =1 {This person was added with links to their relatives. The links go with them, and so do any changes made since. The factsheet stays.} other {These # people were added together and are taken out together, with any changes made to them since. The factsheets stay.}}",
     "action": "Take out of the tree",
     "summary": "{families, plural, one {# family} other {# families}} and {children, plural, one {# parent–child link} other {# parent–child links}} are removed with them."
   },

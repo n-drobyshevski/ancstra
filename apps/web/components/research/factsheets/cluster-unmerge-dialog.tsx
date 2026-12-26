@@ -76,7 +76,7 @@ export function ClusterUnmergeDialog({
     <ReverseActionDialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t('unmergeCluster.title')}
+      title={t('unmergeCluster.title', { count: members.length })}
       description={t('unmergeCluster.description', { count: members.length })}
       destructive
       diff={<ClusterMemberList members={members} edgeCount={edgeCount} />}

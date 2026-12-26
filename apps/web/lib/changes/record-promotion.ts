@@ -57,6 +57,16 @@ export async function recordPromotionBatch(
       found.set(ref.table, set);
     }
   }
+  // Siblings whose parents are unknown get a family that no new person is a
+  // partner in, so the walk above does not reach it.
+  const people = inSet(opts.personIds);
+  const siblings = await tx.all<{ id: string }>(sql`
+    SELECT id FROM families
+    WHERE partner1_id IS NULL AND partner2_id IS NULL
+      AND id IN (SELECT family_id FROM children WHERE person_id IN ${people})
+      AND NOT EXISTS (SELECT 1 FROM children WHERE family_id = families.id AND person_id NOT IN ${people})`);
+  found.set('families', new Set([...(found.get('families') ?? []), ...siblings.map((f) => f.id)]));
+
   const items: BatchItem[] = [];
   for (const [table, ids] of found) items.push(...createdItems(table, [...ids]));
 

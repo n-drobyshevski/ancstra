@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import type { Database } from '@ancstra/db';
+import { withFamilyTransaction } from '@ancstra/db';
+import type { Database, FamilyDatabase } from '@ancstra/db';
 import { logReverseEvent } from '../audit/log-reverse-event';
 import { ReasonRequiredError } from '../audit/reason';
 import {
@@ -86,7 +87,7 @@ export async function isPersonDirtySincePromote(
 
 /**
  * Inner transaction body for unmerge. Caller MUST have already opened a
- * transaction (BEGIN IMMEDIATE) and is responsible for COMMIT/ROLLBACK.
+ * transaction and is responsible for COMMIT/ROLLBACK.
  *
  * Performs cluster + dirty checks, then deletes promotion artifacts.
  * Does NOT write the audit event — caller writes it (so audit can sit inside
@@ -229,17 +230,15 @@ export async function unmergeFactsheet(
     throw new ReasonRequiredError('unmergeFactsheet', 'reason is required');
   }
 
-  // Explicit BEGIN/COMMIT/ROLLBACK — Drizzle's db.transaction(async tx) breaks
-  // on better-sqlite3 (see project memory feedback_drizzle_transactions.md).
-  await db.run(sql`BEGIN IMMEDIATE`);
-  try {
-    const result = await _unmergeFactsheetInTransaction(db, {
+  return withFamilyTransaction(db as unknown as FamilyDatabase, async (txDb) => {
+    const tx = txDb as unknown as Database;
+    const result = await _unmergeFactsheetInTransaction(tx, {
       factsheetId: input.factsheetId,
     });
 
     // Audit log — inside the transaction so row mutations + audit are atomic.
     await logReverseEvent({
-      db,
+      db: tx,
       eventType: 'factsheet_unmerged',
       reason: trimmed,
       actorId: input.actorId,
@@ -249,10 +248,6 @@ export async function unmergeFactsheet(
       payload: { previousPersonId: result.personId },
     });
 
-    await db.run(sql`COMMIT`);
     return { deleted: result.deleted };
-  } catch (err) {
-    await db.run(sql`ROLLBACK`);
-    throw err;
-  }
+  });
 }

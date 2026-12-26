@@ -3,7 +3,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import type { DuplicateMatch, FactsheetView } from '@ancstra/research';
+import type { DuplicateMatch, FactsheetView, LinkProblem } from '@ancstra/research';
 import { send, useAction } from '@/components/research/shared/use-action';
 import { PersonPicker, type PickedPerson } from '@/components/research/threads/person-picker';
 import { Button } from '@/components/ui/button';
@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 
 interface AddToTreeDialogProps {
-  sheet: Pick<FactsheetView, 'id' | 'title' | 'cluster'>;
+  sheet: Pick<FactsheetView, 'id' | 'title' | 'cluster' | 'relatives' | 'linkProblems'>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
@@ -44,6 +44,8 @@ function AddToTreeForm({ sheet, onDone }: { sheet: AddToTreeDialogProps['sheet']
   const others = sheet.cluster.filter((m) => m.id !== sheet.id);
   const linkedBlocked = sheet.cluster.some((m) => m.blocked);
   const [withLinked, setWithLinked] = useState(false);
+  const list = new Intl.ListFormat(useLocale(), { type: 'conjunction' });
+  const problems = choice !== NEW ? [] : withLinked ? sheet.linkProblems.together : sheet.linkProblems.alone;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -59,7 +61,7 @@ function AddToTreeForm({ sheet, onDone }: { sheet: AddToTreeDialogProps['sheet']
   }, [sheet.id]);
 
   const target = choice === OTHER ? other?.id : choice === NEW ? undefined : choice ?? undefined;
-  const complete = choice === NEW || Boolean(target);
+  const complete = (choice === NEW || Boolean(target)) && problems.length === 0;
 
   const add = () => run(() => send(`/api/research/factsheets/${sheet.id}/promote`, {
     mode: choice === NEW ? 'create' : 'merge',
@@ -68,7 +70,7 @@ function AddToTreeForm({ sheet, onDone }: { sheet: AddToTreeDialogProps['sheet']
     reason: 'Added from the factsheet page',
   }), {
     onDone: () => { toast.success(t('done')); onDone(); },
-    explain: (code) => (code === 'FactsheetNotPromotable' ? t('blocked') : undefined),
+    explain: (code) => (code === 'FactsheetNotPromotable' || code === 'ClusterFamilyInvalid' ? t('blocked') : undefined),
   });
 
   return (
@@ -113,11 +115,27 @@ function AddToTreeForm({ sheet, onDone }: { sheet: AddToTreeDialogProps['sheet']
         </div>
       )}
 
+      {choice === NEW && problems.length === 0 && sheet.relatives.length > 0 && (
+        <p>{t('relatives', { count: sheet.relatives.length, names: list.format(sheet.relatives.map((r) => r.title)) })}</p>
+      )}
+      {problems.length > 0 && (
+        <ul role="alert" className="space-y-1 text-destructive">
+          {problems.map((p, i) => <li key={i}><Problem problem={p} list={list} /></li>)}
+        </ul>
+      )}
+
       <DialogFooter>
         <Button type="submit" disabled={!complete || pending}>{t(pending ? 'adding' : 'submit')}</Button>
       </DialogFooter>
     </form>
   );
+}
+
+function Problem({ problem, list }: { problem: LinkProblem; list: Intl.ListFormat }) {
+  const t = useTranslations('factsheet.add');
+  return problem.kind === 'circle'
+    ? t('circle', { people: list.format(problem.people) })
+    : t('tooManyParents', { child: problem.child, parents: list.format(problem.parents), inTree: problem.inTree });
 }
 
 function Option({ value, id, note, children }: { value: string; id: string; note?: React.ReactNode; children: React.ReactNode }) {

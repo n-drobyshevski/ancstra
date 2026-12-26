@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { withAuth, handleAuthError, logAndInvalidate } from '@/lib/auth/api-guard';
+import { photosChanged } from '@/lib/live/changed';
 import { MAX_UPLOAD_BYTES } from '@/lib/photos/constants';
 import { processPhoto, UnreadablePhotoError } from '@/lib/photos/process';
 import { addPhoto, findPersonName } from '@/lib/photos/service';
@@ -37,6 +38,7 @@ export async function POST(
       userId: ctx.userId,
     });
 
+    photosChanged(ctx.familyId);
     await logAndInvalidate(centralDb, ctx, {
       action: 'media_uploaded',
       entityType: 'person',

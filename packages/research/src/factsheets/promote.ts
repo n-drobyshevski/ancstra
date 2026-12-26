@@ -1,16 +1,16 @@
 import { eq, sql } from 'drizzle-orm';
 import {
-  addChildToFamily,
   factsheets,
-  factsheetLinks,
   families,
   children,
+  addChildToFamily,
   refreshSummary,
   withFamilyTransaction,
 } from '@ancstra/db';
 import type { Database, FamilyDatabase } from '@ancstra/db';
 import { isFactsheetPromotable } from './validation';
-import { PROPOSAL_FACTSHEET_IDS } from './relationship-proposals';
+import { getFactsheetCluster } from './links';
+import { ClusterFamilyError, groupBlockers, loadPromotionGroup, planClusterFamilies } from './cluster-families';
 import { _createPersonFromFactsheet, _writeFactsheetEvidence } from './promote-helpers';
 import { addEvent, recordEvent } from '../threads/events';
 
@@ -192,222 +192,168 @@ export class FactsheetNotPromotableError extends Error {
   }
 }
 
-export interface PromotableClusterMember {
-  id: string;
-  title: string;
-  status: 'draft' | 'ready';
+/** This factsheet and the ones linked to it whose people are in the tree. */
+export async function withRelativesInTree(db: Database, factsheetId: string): Promise<string[]> {
+  const rows = await db.all<{ id: string }>(sql`
+    SELECT f.id FROM factsheets f
+    JOIN persons p ON p.id = f.promoted_person_id AND p.deleted_at IS NULL
+    WHERE f.id <> ${factsheetId} AND f.status IN ('promoted', 'merged') AND f.id IN (
+      SELECT to_factsheet_id FROM factsheet_links WHERE from_factsheet_id = ${factsheetId}
+      UNION SELECT from_factsheet_id FROM factsheet_links WHERE to_factsheet_id = ${factsheetId}
+    )`);
+  return [factsheetId, ...rows.map((r) => r.id)];
 }
 
 /**
- * The factsheets that "promote with linked factsheets" would add: everything
- * reachable from `rootId` through links between open (draft or ready)
- * factsheets. A linked factsheet that is already in the tree, dismissed or a
- * relationship proposal is not a member and does not lead further.
- */
-export async function getPromotableCluster(db: Database, rootId: string): Promise<PromotableClusterMember[]> {
-  const open = await db.all<PromotableClusterMember>(sql`
-    SELECT id, title, status FROM factsheets
-    WHERE status IN ('draft', 'ready') AND id NOT IN (${PROPOSAL_FACTSHEET_IDS})
-  `);
-  const byId = new Map(open.map((s) => [s.id, s]));
-  const links = await db.all<{ a: string; b: string }>(sql`
-    SELECT from_factsheet_id AS a, to_factsheet_id AS b FROM factsheet_links
-  `);
-  const members: PromotableClusterMember[] = [];
-  const seen = new Set<string>();
-  const queue = [rootId];
-  while (queue.length > 0) {
-    const id = queue.shift()!;
-    const sheet = byId.get(id);
-    if (seen.has(id) || !sheet) continue;
-    seen.add(id);
-    members.push(sheet);
-    for (const l of links) {
-      if (l.a === id) queue.push(l.b);
-      else if (l.b === id) queue.push(l.a);
-    }
-  }
-  return members;
-}
-
-interface PlannedFamily {
-  /** Factsheet ids: none (siblings whose parents are unknown), one or two. */
-  partners: string[];
-  children: string[];
-}
-
-/**
- * The families a set of factsheet links describes. Two parents of one child
- * share one family; a child of someone with exactly one spouse in the set
- * joins that couple. Throws when a child has more than two parents or someone
- * would be their own ancestor.
- */
-export function planClusterFamilies(
-  links: Array<{ from: string; to: string; type: string }>,
-  titleOf: (id: string) => string = (id) => id,
-): PlannedFamily[] {
-  const families: PlannedFamily[] = [];
-  const couple = (a: string, b: string) => {
-    const known = families.find((f) => f.partners.includes(a) && f.partners.includes(b));
-    if (known) return known;
-    const made: PlannedFamily = { partners: [a, b], children: [] };
-    families.push(made);
-    return made;
-  };
-  for (const l of links) if (l.type === 'spouse' || l.type === 'partner') couple(l.from, l.to);
-
-  const parentsOf = new Map<string, Set<string>>();
-  for (const l of links) {
-    if (l.type !== 'parent_child') continue;
-    parentsOf.set(l.to, (parentsOf.get(l.to) ?? new Set()).add(l.from));
-  }
-  const isAncestor = (id: string, of: string, seen = new Set<string>()): boolean =>
-    [...(parentsOf.get(of) ?? [])].some((p) => p === id || (!seen.has(p) && isAncestor(id, p, seen.add(p))));
-
-  const familyOfChild = new Map<string, PlannedFamily>();
-  // Children with two parents first, so a single-parent child finds the couple.
-  const byParents = [...parentsOf].sort((a, b) => b[1].size - a[1].size);
-  for (const [child, set] of byParents) {
-    const parents = [...set];
-    const refuse = (reason: string) =>
-      new FactsheetNotPromotableError([{ factsheetId: child, title: titleOf(child), reason }]);
-    if (parents.length > 2) throw refuse('linked to more than two parents');
-    if (parents.includes(child) || isAncestor(child, child)) throw refuse('linked as their own ancestor');
-    let family: PlannedFamily | undefined;
-    if (parents.length === 2) {
-      family = couple(parents[0]!, parents[1]!);
-    } else {
-      const own = families.filter((f) => f.partners.includes(parents[0]!));
-      family = own.length === 1 ? own[0] : own.find((f) => f.partners.length === 1);
-      if (!family) families.push((family = { partners: [parents[0]!], children: [] }));
-    }
-    family.children.push(child);
-    familyOfChild.set(child, family);
-  }
-
-  for (const l of links) {
-    if (l.type !== 'sibling' || l.from === l.to) continue;
-    const a = familyOfChild.get(l.from);
-    const b = familyOfChild.get(l.to);
-    if (a && b) {
-      // Two groups with no parents are one group; known parents are left alone.
-      if (a === b || a.partners.length > 0 || b.partners.length > 0) continue;
-      for (const id of b.children) { a.children.push(id); familyOfChild.set(id, a); }
-      families.splice(families.indexOf(b), 1);
-      continue;
-    }
-    const family = a ?? b ?? { partners: [], children: [] };
-    if (!a && !b) families.push(family);
-    for (const id of [l.from, l.to]) {
-      if (familyOfChild.has(id)) continue;
-      family.children.push(id);
-      familyOfChild.set(id, family);
-    }
-  }
-  return families;
-}
-
-/**
- * Promote a factsheet and the open factsheets linked to it as one family:
- * a person for each (`getPromotableCluster`), then families and child links
- * from the factsheet links (`planClusterFamilies`), all in one transaction.
+ * Promote a cluster of linked factsheets as a family unit.
+ * Creates persons for each factsheet, then the families and child links that
+ * factsheet_links stand for (see `planClusterFamilies`). Members who are in
+ * the tree already are not created again: the new people are linked to them.
+ * With `onlyThis`, one person is created and linked to the relatives who are
+ * in the tree; the other linked factsheets wait.
  *
- * Every member gets the same `cluster_promotion_id`, which is what lets
- * `unmergeFactsheetCluster` take the whole promotion back.
+ * Throws `ClusterFamilyError` when the links cannot be a family, such as a
+ * child with more than two parents, and `FactsheetNotPromotableError` when a
+ * factsheet has no facts or an open conflict. Nothing is written then.
  *
- * Throws FactsheetNotPromotableError, and changes nothing, when a member has
- * an open conflict or no facts, or the links contradict each other.
+ * Bundle D 2026-05-25 changes:
+ *   - Generates a shared `clusterPromotionId` UUID and stamps it on every
+ *     member factsheet via `_promoteSingleFactsheetInTransaction`. This
+ *     enables precise (non-heuristic) cluster detection via `getClusterMembership`.
+ *   - Phase 1 (promote each member) + phase 2 (wire families/children) now
+ *     run inside a SINGLE outer transaction so the
+ *     entire cluster promotion is atomic. Prior behavior wrote families/children
+ *     in a SEPARATE transaction — a correctness gap where phase-2 failure
+ *     could leave half-promoted cluster members.
  */
 export async function promoteFactsheetCluster(
   db: Database,
   rootFactsheetId: string,
   userId: string,
   threadId?: string | null,
+  { onlyThis = false }: { onlyThis?: boolean } = {},
 ): Promise<PromoteClusterResult> {
-  const members = await getPromotableCluster(db, rootFactsheetId);
-  if (members.length === 0) {
-    const check = await isFactsheetPromotable(db, rootFactsheetId);
-    throw new FactsheetNotPromotableError([
-      { factsheetId: rootFactsheetId, title: rootFactsheetId, reason: check.blockers.join('; ') || 'not open' },
-    ]);
-  }
-  const titles = new Map(members.map((m) => [m.id, m.title]));
-  const blockers: FactsheetNotPromotableError['blockers'] = [];
-  for (const m of members) {
-    const check = await isFactsheetPromotable(db, m.id);
-    for (const reason of check.blockers) blockers.push({ factsheetId: m.id, title: m.title, reason });
-  }
-  if (blockers.length > 0) throw new FactsheetNotPromotableError(blockers);
+  const clusterIds = onlyThis
+    ? await withRelativesInTree(db, rootFactsheetId)
+    : await getFactsheetCluster(db, rootFactsheetId);
 
-  const links = (await db.select().from(factsheetLinks).all())
-    .filter((l) => titles.has(l.fromFactsheetId) && titles.has(l.toFactsheetId))
-    .map((l) => ({ from: l.fromFactsheetId, to: l.toFactsheetId, type: l.relationshipType as string }));
-  const planned = planClusterFamilies(links, (id) => titles.get(id) ?? id);
-
+  // Bundle D 2026-05-25: one UUID per cluster, stamped on every member
+  // factsheet so getClusterMembership can resolve membership precisely
+  // (replaces Bundle B's ±5s heuristic). See spec §3.1.
   const clusterPromotionId = crypto.randomUUID();
   const now = new Date().toISOString();
   const results: PromoteSingleResult[] = [];
-  const personOf = new Map<string, string>();
+  let familiesCreated = 0;
   let childLinksCreated = 0;
+  const factsheetToPersonId = new Map<string, string>();
 
-  // Every query below must use the handle the helper passes in: libsql pins
-  // one connection to it.
+  // Bundle D 2026-05-25: phase 1 (promote each member) + phase 2 (wire
+  // families/children) now share a single outer transaction so the whole
+  // cluster is atomic. Prior behavior wrote families/children in a SEPARATE
+  // transaction, which could leave a half-promoted cluster if phase 2 failed.
+  // The helper hands us `tx`; every query below must use it (libsql pins one
+  // connection/stream to it). It used to be BEGIN IMMEDIATE; on better-sqlite3
+  // the helper issues a plain BEGIN, which behaves the same on one connection.
   await withFamilyTransaction(db as unknown as FamilyDatabase, async (txDb) => {
     const tx = txDb as unknown as Database;
-    for (const m of members) {
+    const group = await loadPromotionGroup(tx, clusterIds);
+    const notReady: FactsheetNotPromotableError['blockers'] = [];
+    // Someone in the tree is not added again, but may still bring in their relatives.
+    const [root] = await tx.all<{ status: string }>(sql`SELECT status FROM factsheets WHERE id = ${rootFactsheetId}`);
+    const rootInTree = root?.status === 'promoted' || root?.status === 'merged';
+    for (const id of new Set([...(rootInTree ? [] : [rootFactsheetId]), ...group.toCreate])) {
+      const check = await isFactsheetPromotable(tx, id);
+      for (const reason of check.blockers) notReady.push({ factsheetId: id, title: group.titles.get(id) ?? id, reason });
+    }
+    if (notReady.length > 0) throw new FactsheetNotPromotableError(notReady);
+    const blockers = groupBlockers(group);
+    if (blockers.length > 0) throw new ClusterFamilyError(blockers);
+
+    // Phase 1: promote each factsheet, stamping cluster_promotion_id.
+    for (const fsId of group.toCreate) {
       const result = await _promoteSingleFactsheetInTransaction(
         tx,
-        { factsheetId: m.id, mode: 'create', userId, threadId, skipValidation: true, clusterPromotionId },
+        {
+          factsheetId: fsId,
+          mode: 'create',
+          userId,
+          threadId,
+          skipValidation: true,
+          clusterPromotionId,
+        },
         now,
       );
-      personOf.set(m.id, result.personId);
+      factsheetToPersonId.set(fsId, result.personId);
       results.push(result);
     }
 
-    const childLinks: Array<{ familyId: string; personId: string }> = [];
-    for (const f of planned) {
-      const familyId = crypto.randomUUID();
-      await tx.insert(families)
-        .values({
-          id: familyId,
-          partner1Id: f.partners[0] ? personOf.get(f.partners[0])! : null,
-          partner2Id: f.partners[1] ? personOf.get(f.partners[1])! : null,
-          relationshipType: 'unknown',
-          validationStatus: 'confirmed',
-          createdAt: now,
-          updatedAt: now,
-        })
-        .run();
-      for (const child of f.children) {
-        const personId = personOf.get(child)!;
-        await tx.insert(children)
-          .values({ id: crypto.randomUUID(), familyId, personId, createdAt: now })
+    // Phase 2: write the families the links stand for.
+    const personOf = (id: string) => factsheetToPersonId.get(id) ?? id;
+    const touched = new Set(results.map((r) => r.personId));
+    for (const planned of planClusterFamilies(group.links, group.tree)) {
+      const partner1Id = planned.partner1 && personOf(planned.partner1);
+      const partner2Id = planned.partner2 && personOf(planned.partner2);
+      for (const id of [partner1Id, partner2Id]) if (id) touched.add(id);
+
+      const familyId = planned.id ?? crypto.randomUUID();
+      if (!planned.id) {
+        await tx.insert(families)
+          .values({
+            id: familyId,
+            partner1Id,
+            partner2Id,
+            relationshipType: 'unknown',
+            validationStatus: 'confirmed',
+            createdAt: now,
+            updatedAt: now,
+          })
           .run();
-        childLinks.push({ familyId, personId });
-        childLinksCreated++;
+        familiesCreated++;
+      } else if (planned.joins) {
+        const joins = personOf(planned.joins);
+        await tx.run(sql`
+          UPDATE families
+          SET partner1_id = COALESCE(partner1_id, ${joins}), partner2_id = COALESCE(partner2_id, ${joins}), updated_at = ${now}
+          WHERE id = ${familyId}`);
+      }
+
+      for (const { person, from } of planned.children) {
+        const childPersonId = personOf(person);
+        touched.add(childPersonId);
+        if (!from) {
+          await tx.insert(children)
+            .values({
+              id: crypto.randomUUID(),
+              familyId,
+              personId: childPersonId,
+              createdAt: now,
+            })
+            .run();
+          childLinksCreated++;
+        } else if (from !== familyId) {
+          await tx.run(sql`UPDATE children SET family_id = ${familyId} WHERE family_id = ${from} AND person_id = ${childPersonId}`);
+          await tx.run(sql`
+            UPDATE families SET deleted_at = ${now}, updated_at = ${now}
+            WHERE id = ${from} AND NOT EXISTS (SELECT 1 FROM children WHERE family_id = ${from})`);
+        }
+        await addChildToFamily(txDb, familyId, childPersonId);
       }
     }
-    // Ancestor paths and person summaries: without them the new people have no
-    // name in lists and no ancestors in the tree until something else is edited.
-    for (const l of childLinks) await addChildToFamily(txDb, l.familyId, l.personId);
-    for (const r of results) await refreshSummary(txDb, r.personId);
+
+    // Phase 3: lists, search filters and the duplicate check read people from
+    // person_summary. Its counts of relatives need the families above.
+    for (const personId of touched) await refreshSummary(txDb, personId);
 
     if (threadId) {
-      for (const m of members) {
-        await recordEvent(tx, {
-          threadId,
-          eventType: 'factsheet_promoted',
-          actorId: userId,
-          factsheetId: m.id,
-          personId: personOf.get(m.id)!,
-        });
+      for (const [factsheetId, personId] of factsheetToPersonId) {
+        await recordEvent(tx, { threadId, eventType: 'factsheet_promoted', actorId: userId, factsheetId, personId });
       }
     }
   });
 
   return {
     personsCreated: results.length,
-    familiesCreated: planned.length,
+    familiesCreated,
     childLinksCreated,
     results,
   };

@@ -16,7 +16,7 @@ import { AddToTreeDialog } from './add-to-tree-dialog';
 import { ClusterUnmergeDialog } from './cluster-unmerge-dialog';
 import { useDismissFactsheets } from './use-dismiss';
 
-type HeadingSheet = Pick<FactsheetView, 'id' | 'title' | 'status' | 'cluster' | 'treeCluster'> & {
+type HeadingSheet = Pick<FactsheetView, 'id' | 'title' | 'status' | 'cluster' | 'treeCluster' | 'relatives' | 'linkProblems'> & {
   /** Why it cannot go into the tree yet. */
   blocked: 'noFacts' | 'conflicts' | null;
   isProposal: boolean;

@@ -96,6 +96,71 @@ describe('promotion batches', () => {
     expect((await all(`SELECT status FROM factsheets WHERE id IN ('${father}', '${child}')`)).map((r) => r.status)).toEqual(['ready', 'ready']);
   });
 
+  it('adds two marriages with each child under its own parents, and undoes all of it', async () => {
+    const t = await token();
+    const [father, first, second, elder, younger] = [
+      await readySheet(t, 'Viktor Hain', '1850'), await readySheet(t, 'Wilma Orth', '1852'), await readySheet(t, 'Xenia Pohl', '1860'),
+      await readySheet(t, 'Yorick Hain', '1875'), await readySheet(t, 'Zelda Hain', '1890'),
+    ];
+    for (const [from, relationship, to] of [
+      [father, 'spouse', first], [father, 'spouse', second],
+      [father, 'parent_child', elder], [first, 'parent_child', elder],
+      [father, 'parent_child', younger], [second, 'parent_child', younger],
+    ]) {
+      const link = await callTool(t, 'link_factsheets', { from_factsheet_id: from, to_factsheet_id: to, relationship, confidence: 'medium' });
+      expect(link.isError).toBe(false);
+    }
+    const promoted = await callTool(t, 'promote_factsheet', { factsheet_id: younger, mode: 'cluster', reason: 'The user asked to add the family to the tree.' });
+    expect(promoted.isError).toBe(false);
+    expect(promoted.data.personIds).toHaveLength(5);
+
+    const ids = (promoted.data.personIds as string[]).map((id) => `'${id}'`).join(',');
+    const parents = await all(`
+      SELECT k.given_name AS child, GROUP_CONCAT(p.given_name) AS parents FROM children c
+      JOIN person_names k ON k.person_id = c.person_id
+      JOIN families f ON f.id = c.family_id
+      JOIN person_names p ON p.person_id IN (f.partner1_id, f.partner2_id)
+      WHERE c.person_id IN (${ids}) GROUP BY c.id`);
+    expect(parents.map((r) => `${r.child}: ${String(r.parents).split(',').sort().join(', ')}`).sort()).toEqual(['Yorick: Viktor, Wilma', 'Zelda: Viktor, Xenia']);
+    // the lists and the duplicate check know them
+    expect(await n(`SELECT COUNT(*) FROM person_summary WHERE person_id IN (${ids})`)).toBe(5);
+    expect(await n(`SELECT COUNT(*) FROM ancestor_paths WHERE depth = 1 AND descendant_id IN (${ids})`)).toBe(4);
+
+    const undone = await callTool(t, 'undo_batch', { batch_id: promoted.data.batchId });
+    expect(undone.isError).toBe(false);
+    expect(undone.data.removed).toEqual({ persons: 5, families: 2, childLinks: 2 });
+    expect(await n(`SELECT COUNT(*) FROM person_summary WHERE person_id IN (${ids})`)).toBe(0);
+    expect(await n(`SELECT COUNT(*) FROM ancestor_paths WHERE descendant_id IN (${ids})`)).toBe(0);
+  });
+
+  it('undoes the family of siblings whose parents are unknown', async () => {
+    const t = await token();
+    const [elder, younger] = [await readySheet(t, 'Hedda Ravn', '1880'), await readySheet(t, 'Ivar Ravn', '1884')];
+    await callTool(t, 'link_factsheets', { from_factsheet_id: elder, to_factsheet_id: younger, relationship: 'sibling', confidence: 'medium' });
+    const families = await n('SELECT COUNT(*) FROM families WHERE deleted_at IS NULL');
+
+    const promoted = await callTool(t, 'promote_factsheet', { factsheet_id: elder, mode: 'cluster', reason: 'The user asked to add the family to the tree.' });
+    expect(promoted.isError).toBe(false);
+    expect(await n('SELECT COUNT(*) FROM families WHERE deleted_at IS NULL')).toBe(families + 1);
+
+    const undone = await callTool(t, 'undo_batch', { batch_id: promoted.data.batchId });
+    expect(undone.data.removed).toEqual({ persons: 2, families: 1, childLinks: 2 });
+    expect(await n('SELECT COUNT(*) FROM families WHERE deleted_at IS NULL')).toBe(families);
+  });
+
+  it('names the child with too many parents instead of failing', async () => {
+    const t = await token();
+    const child = await readySheet(t, 'Arno Quist', '1880');
+    const people = await n('SELECT COUNT(*) FROM persons');
+    for (const [name, birth] of [['Bruno Quist', '1850'], ['Clara Rehm', '1852'], ['Dora Stahl', '1854']]) {
+      await callTool(t, 'link_factsheets', { from_factsheet_id: await readySheet(t, name, birth), to_factsheet_id: child, relationship: 'parent_child', confidence: 'low' });
+    }
+    const res = await callTool(t, 'promote_factsheet', { factsheet_id: child, mode: 'cluster', reason: 'The user asked to add the family to the tree.' });
+    expect(res.isError).toBe(true);
+    expect(res.text).toContain('Not promoted. "Arno Quist" is linked to 3 parents ("Bruno Quist", "Clara Rehm", "Dora Stahl").');
+    expect(await n('SELECT COUNT(*) FROM persons')).toBe(people);
+  });
+
   it('refuses to undo a promotion once the person was edited', async () => {
     const t = await token();
     const sheet = await readySheet(t, 'Tamsin Voss', '1890');

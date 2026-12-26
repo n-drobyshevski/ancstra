@@ -139,7 +139,7 @@ export function TreeToolbar(props: TreeToolbarProps) {
           </>
         )}
 
-        <PeopleOnline persons={persons} onJump={onJump} />
+        <PeopleOnline persons={persons} onJump={onJump} followOn={viewMenuProps.activeLayoutId} />
 
         <TreeJumpSearch
           persons={persons}

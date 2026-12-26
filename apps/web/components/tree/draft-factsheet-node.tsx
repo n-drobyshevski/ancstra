@@ -65,7 +65,8 @@ export function DraftFactsheetNode({ data }: { data: DraftFactsheetNodeData }) {
       toast.success(done);
       onPromoted();
     } catch (err) {
-      toast.error(t(err instanceof ActionError && err.code === 'FactsheetNotPromotable' ? 'notReady' : 'failed'));
+      const code = err instanceof ActionError ? err.code : null;
+      toast.error(t(code === 'FactsheetNotPromotable' ? 'notReady' : code === 'ClusterFamilyInvalid' ? 'linksWrong' : 'failed'));
     } finally {
       setAdding(false);
     }

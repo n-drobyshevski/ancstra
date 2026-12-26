@@ -8,6 +8,8 @@ import {
   promoteSingleFactsheet,
   promoteFactsheetCluster,
   FactsheetNotPromotableError,
+  ClusterFamilyError,
+  withRelativesInTree,
   getClusterMembership,
   isPersonDirtySincePromote,
   computePatchDiff,
@@ -40,9 +42,9 @@ export async function POST(
     const threadId = await getActiveThreadIdFromCookies(ctx.familyId);
 
     // -----------------------------------------------------------------------
-    // Cluster-promotion branch (existing Bundle A behavior preserved)
+    // Cluster-promotion branch. A merge concerns one person: promoting the
+    // group instead would create that person a second time.
     // -----------------------------------------------------------------------
-    // Merging adds facts to one person, so it never takes linked factsheets along.
     if (body.cluster === true && body.mode !== 'merge') {
       const result = await promoteFactsheetCluster(familyDb, factsheetId, ctx.userId, threadId);
       revalidateAll(factsheetId, ctx.familyId, request);
@@ -89,13 +91,17 @@ export async function POST(
       if (mode === 'merge' && !body.mergeTargetPersonId) {
         return NextResponse.json({ error: 'mergeTargetPersonId required for merge mode' }, { status: 400 });
       }
-      const result = await promoteSingleFactsheet(familyDb, {
-        factsheetId,
-        mode,
-        mergeTargetPersonId: body.mergeTargetPersonId,
-        userId: ctx.userId,
-        threadId,
-      });
+      // A new person is linked to the relatives who are in the tree already.
+      const hasRelatives = mode === 'create' && (await withRelativesInTree(familyDb, factsheetId)).length > 1;
+      const result = hasRelatives
+        ? (await promoteFactsheetCluster(familyDb, factsheetId, ctx.userId, threadId, { onlyThis: true })).results[0]!
+        : await promoteSingleFactsheet(familyDb, {
+            factsheetId,
+            mode,
+            mergeTargetPersonId: body.mergeTargetPersonId,
+            userId: ctx.userId,
+            threadId,
+          });
       revalidateAll(factsheetId, ctx.familyId, request);
       return NextResponse.json({
         mode: 'first',
@@ -219,6 +225,9 @@ export async function POST(
         { error: 'reason-required', message: err.message },
         { status: 400 },
       );
+    }
+    if (err instanceof ClusterFamilyError) {
+      return NextResponse.json({ error: 'ClusterFamilyInvalid', message: err.message }, { status: 422 });
     }
     if (err instanceof FactsheetNotPromotableError) {
       return NextResponse.json(

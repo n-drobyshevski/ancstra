@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import type { Database } from '@ancstra/db';
+import { rebuildClosureTable, refreshSummary, withFamilyTransaction } from '@ancstra/db';
+import type { Database, FamilyDatabase } from '@ancstra/db';
 import { logReverseEvent } from '../audit/log-reverse-event';
 import { ReasonRequiredError } from '../audit/reason';
 import {
@@ -22,6 +23,8 @@ import { _unmergeFactsheetInTransaction } from './unmerge';
  * Finally clears `cluster_promotion_id` so the unmerged factsheets are no
  * longer cluster-tagged and per-factsheet operations (solo-unmerge, detach,
  * patch) accept them again.
+ *
+ * Relatives from outside the group stay, with the families they share with it.
  *
  * One outer transaction wraps the whole operation — a mid-flight failure
  * rolls everything back and the cluster stays intact.
@@ -119,54 +122,57 @@ export async function unmergeFactsheetCluster(
   const clusterUnmergeId = crypto.randomUUID();
   const memberCount = memberIds.length;
 
-  // 3. ONE outer BEGIN IMMEDIATE — every delete + factsheet revert + audit
-  //    write must commit or roll back together (spec §3.5).
-  //    Explicit BEGIN/COMMIT/ROLLBACK — see project memory
-  //    feedback_drizzle_transactions.md (Drizzle's db.transaction() breaks on
-  //    better-sqlite3).
-  await db.run(sql`BEGIN IMMEDIATE`);
-  try {
-    // 3a. Delete children edges referencing any member person, EITHER
-    //     directly (children.person_id) OR transitively (the family they sit
-    //     in references a member person). FK dependency order requires
-    //     children before families before persons.
+  // 3. One transaction: every delete, factsheet revert and audit write must
+  //    commit or roll back together (spec §3.5).
+  await withFamilyTransaction(db as unknown as FamilyDatabase, async (txDb) => {
+    const tx = txDb as unknown as Database;
+    // Relatives who are not part of the group. They stay in the tree, so what
+    // it stores about their ancestors and relatives has to be corrected below.
+    let outside: string[] = [];
     if (memberPersonIds.length > 0) {
-      const idsSql = sql.join(
-        memberPersonIds.map((id) => sql`${id}`),
-        sql`, `,
-      );
+      const ids = sql`(SELECT value FROM json_each(${JSON.stringify(memberPersonIds)}))`;
+      outside = (await tx.all<{ id: string }>(sql`
+        SELECT id FROM (
+          SELECT partner1_id AS id FROM families WHERE partner2_id IN ${ids}
+          UNION SELECT partner2_id FROM families WHERE partner1_id IN ${ids}
+          UNION SELECT c.person_id FROM children c JOIN families f ON f.id = c.family_id
+            WHERE f.partner1_id IN ${ids} OR f.partner2_id IN ${ids}
+          UNION SELECT f.partner1_id FROM families f JOIN children c ON c.family_id = f.id WHERE c.person_id IN ${ids}
+          UNION SELECT f.partner2_id FROM families f JOIN children c ON c.family_id = f.id WHERE c.person_id IN ${ids}
+        ) WHERE id IS NOT NULL AND id NOT IN ${ids}
+      `)).map((r) => r.id);
 
-      // children → families pre-step: find every family that touches a member
-      // person; children rows inside those families must be wiped even if
-      // their person_id is some other (non-member) child of the cluster
-      // couple. Otherwise the families DELETE below would FK-violate.
-      const familyRows = await db.all<{ id: string }>(sql`
-        SELECT id FROM families
-        WHERE partner1_id IN (${idsSql}) OR partner2_id IN (${idsSql})
+      // Siblings whose parents are unknown sit in a family without partners.
+      // It is the group's own when all its children are.
+      const touching = await tx.all<{ id: string; shared: number }>(sql`
+        SELECT id,
+          (partner1_id IS NOT NULL AND partner1_id NOT IN ${ids})
+          OR (partner2_id IS NOT NULL AND partner2_id NOT IN ${ids}) AS shared
+        FROM families WHERE partner1_id IN ${ids} OR partner2_id IN ${ids}
+        UNION ALL
+        SELECT f.id, 0 FROM families f
+        WHERE f.partner1_id IS NULL AND f.partner2_id IS NULL
+          AND f.id IN (SELECT family_id FROM children WHERE person_id IN ${ids})
+          AND NOT EXISTS (SELECT 1 FROM children c WHERE c.family_id = f.id AND c.person_id NOT IN ${ids})
       `);
-      const familyIds = familyRows.map((r) => r.id);
+      const own = sql`(SELECT value FROM json_each(${JSON.stringify(touching.filter((f) => !f.shared).map((f) => f.id))}))`;
+      const shared = sql`(SELECT value FROM json_each(${JSON.stringify(touching.filter((f) => f.shared).map((f) => f.id))}))`;
 
-      if (familyIds.length > 0) {
-        const famIdsSql = sql.join(
-          familyIds.map((id) => sql`${id}`),
-          sql`, `,
-        );
-        await db.run(sql`
-          DELETE FROM children
-          WHERE family_id IN (${famIdsSql}) OR person_id IN (${idsSql})
-        `);
-      } else {
-        // No families touch members; only direct children.person_id matches
-        // remain (shouldn't happen for a cluster, but be defensive).
-        await db.run(sql`
-          DELETE FROM children WHERE person_id IN (${idsSql})
-        `);
-      }
+      // 3a. The group's own families go, with everyone's child links in them.
+      //     FK dependency order: children before families before persons.
+      await tx.run(sql`DELETE FROM children WHERE person_id IN ${ids} OR family_id IN ${own}`);
+      await tx.run(sql`DELETE FROM families WHERE id IN ${own}`);
 
-      // 3b. Delete families that reference any member person.
-      await db.run(sql`
-        DELETE FROM families
-        WHERE partner1_id IN (${idsSql}) OR partner2_id IN (${idsSql})
+      // 3b. A family with a partner from outside the group stays for the
+      //     children it still has; only the member leaves it.
+      await tx.run(sql`
+        UPDATE families
+        SET partner1_id = CASE WHEN partner1_id IN ${ids} THEN NULL ELSE partner1_id END,
+            partner2_id = CASE WHEN partner2_id IN ${ids} THEN NULL ELSE partner2_id END
+        WHERE id IN ${shared}
+      `);
+      await tx.run(sql`
+        DELETE FROM families WHERE id IN ${shared} AND NOT EXISTS (SELECT 1 FROM children WHERE family_id = families.id)
       `);
     }
 
@@ -175,11 +181,16 @@ export async function unmergeFactsheetCluster(
     //     members (we ARE the cluster-level driver). The helper clears
     //     promoted_person_id and reverts the factsheet status.
     for (const memberId of memberIds) {
-      await _unmergeFactsheetInTransaction(db, {
+      await _unmergeFactsheetInTransaction(tx, {
         factsheetId: memberId,
         skipDirtyCheck: true,
         skipClusterCheck: true,
       });
+    }
+
+    if (outside.length > 0) {
+      await rebuildClosureTable(txDb);
+      for (const id of outside) await refreshSummary(txDb, id);
     }
 
     // 3d. Clear cluster_promotion_id on every member. Without this the
@@ -187,7 +198,7 @@ export async function unmergeFactsheetCluster(
     //     `getClusterMembership` call, blocking subsequent per-factsheet
     //     operations (solo-unmerge, detach, patch). The cluster is gone.
     const now = new Date().toISOString();
-    await db.run(sql`
+    await tx.run(sql`
       UPDATE factsheets
       SET cluster_promotion_id = NULL,
           updated_at = ${now}
@@ -196,10 +207,10 @@ export async function unmergeFactsheetCluster(
 
     // 3e. Per-member audit event. `clusterUnmergeId` is shared across all
     //     events so a downstream reader can re-group. The person is gone, so
-    //     the id captured at step 2 goes in the payload.
+    //     their id (captured at step 2) goes into the payload.
     for (const memberId of memberIds) {
       await logReverseEvent({
-        db,
+        db: tx,
         eventType: 'factsheet_unmerged',
         reason: trimmed,
         actorId: input.actorId,
@@ -213,11 +224,7 @@ export async function unmergeFactsheetCluster(
         },
       });
     }
+  });
 
-    await db.run(sql`COMMIT`);
-    return { memberCount, clusterUnmergeId, clusterPromotionId };
-  } catch (err) {
-    await db.run(sql`ROLLBACK`);
-    throw err;
-  }
+  return { memberCount, clusterUnmergeId, clusterPromotionId };
 }

@@ -18,7 +18,11 @@ const first = async (res: Response) => {
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
   let text = '';
-  while (!text.includes('event: hello')) text += decoder.decode((await reader.read()).value);
+  while (!text.includes('event: hello')) {
+    const { done, value } = await reader.read();
+    if (done) throw new Error(`No hello in: ${text}`);
+    text += decoder.decode(value);
+  }
   return text;
 };
 
@@ -26,7 +30,7 @@ const centralDb = {
   select: () => ({ from: () => ({ where: () => ({ get: async () => ({ id: 'u1', name: 'Anna', avatarUrl: null }) }) }) }),
 };
 beforeEach(() => {
-  withAuthAndExperimental.mockResolvedValue({ ctx: { familyId: 'fam-route', userId: 'u1' }, centralDb });
+  withAuthAndExperimental.mockResolvedValue({ ctx: { familyId: 'fam-route', userId: 'u1', role: 'editor' }, centralDb });
 });
 afterEach(closeAllStreams);
 

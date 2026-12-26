@@ -53,7 +53,8 @@ export async function deleteFactsheetLink(db: Database, linkId: string) {
 
 /**
  * BFS traversal to find all connected factsheets in a cluster.
- * Used for family unit promotion.
+ * Used for family unit promotion. A dismissed factsheet is listed but leads
+ * no further: whoever is linked only through it is not part of the family.
  */
 export async function getFactsheetCluster(db: Database, startId: string): Promise<string[]> {
   const visited = new Set<string>();
@@ -63,6 +64,10 @@ export async function getFactsheetCluster(db: Database, startId: string): Promis
     const current = queue.shift()!;
     if (visited.has(current)) continue;
     visited.add(current);
+    if (current !== startId) {
+      const [sheet] = await db.select({ status: factsheets.status }).from(factsheets).where(eq(factsheets.id, current)).all();
+      if (sheet?.status === 'dismissed') continue;
+    }
 
     const links = await db.select()
       .from(factsheetLinks)

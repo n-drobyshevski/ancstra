@@ -175,7 +175,8 @@ export async function getClusterMembers(
 
 /**
  * Count `families` + `children` rows that will be deleted by
- * `unmergeFactsheetCluster`. Used by the cluster unmerge dialog summary
+ * `unmergeFactsheetCluster`; families shared with someone outside the group
+ * stay and are not counted. Used by the cluster unmerge dialog summary
  * line (Bundle D Task 13).
  *
  * IN-list interpolation uses `sql.join` — matches the codebase convention
@@ -201,7 +202,12 @@ export async function getClusterEdgeCount(
 
   const familiesRows = await db.all<{ n: number }>(sql`
     SELECT COUNT(DISTINCT id) AS n FROM families
-    WHERE partner1_id IN (${idsSql}) OR partner2_id IN (${idsSql})
+    WHERE (partner1_id IN (${idsSql}) OR partner2_id IN (${idsSql})
+        OR id IN (SELECT family_id FROM children WHERE person_id IN (${idsSql})))
+      AND (partner1_id IS NULL OR partner1_id IN (${idsSql}))
+      AND (partner2_id IS NULL OR partner2_id IN (${idsSql}))
+      AND (partner1_id IS NOT NULL OR partner2_id IS NOT NULL OR NOT EXISTS (
+        SELECT 1 FROM children c WHERE c.family_id = families.id AND c.person_id NOT IN (${idsSql})))
   `);
   const childrenRows = await db.all<{ n: number }>(sql`
     SELECT COUNT(*) AS n FROM children

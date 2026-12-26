@@ -1,4 +1,5 @@
 import { sql } from 'drizzle-orm';
+import { refreshSummary } from '@ancstra/db';
 import type { Database } from '@ancstra/db';
 import { releasePerson } from './unmerge';
 import { _createPersonFromFactsheet, _writeFactsheetEvidence } from './promote-helpers';
@@ -25,6 +26,7 @@ import { _createPersonFromFactsheet, _writeFactsheetEvidence } from './promote-h
  *   3. Flip the factsheet pointer.
  *   4. Write fresh evidence rows attached to the new person.
  *   5. Only THEN delete the old person + its now-orphaned evidence.
+ *   6. Write the new person's summary row.
  *
  * Caller MUST have opened an outer BEGIN IMMEDIATE transaction; this function
  * does NOT open/commit its own transaction. Audit event written by the caller
@@ -92,6 +94,16 @@ export async function _forceRepromoteClusterMemberInTransaction(
     UPDATE children SET person_id = ${personIdNew}
     WHERE person_id = ${personIdOld}
   `);
+  // The new person takes over the old one's place among ancestors and
+  // descendants; deleting the old person would remove these rows.
+  await db.run(sql`
+    UPDATE ancestor_paths SET ancestor_id = ${personIdNew}
+    WHERE ancestor_id = ${personIdOld}
+  `);
+  await db.run(sql`
+    UPDATE ancestor_paths SET descendant_id = ${personIdNew}
+    WHERE descendant_id = ${personIdOld}
+  `);
 
   // Step 3: flip the factsheet's promoted_person_id. `cluster_promotion_id`
   // is intentionally NOT touched — cluster identity is the cluster's, not
@@ -123,6 +135,9 @@ export async function _forceRepromoteClusterMemberInTransaction(
   await db.run(sql`DELETE FROM events WHERE person_id = ${personIdOld}`);
   await db.run(sql`DELETE FROM source_citations WHERE person_id = ${personIdOld}`);
   await db.run(sql`DELETE FROM persons WHERE id = ${personIdOld}`);
+
+  // Step 6: the old person's person_summary row went with them.
+  await refreshSummary(db, personIdNew);
 
   return {
     factsheetId,
