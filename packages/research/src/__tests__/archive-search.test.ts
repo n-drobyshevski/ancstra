@@ -213,12 +213,20 @@ describe('DomainSearchProvider', () => {
     return { name: 'Mock', search: vi.fn(async () => rows), healthCheck: async () => true };
   }
 
-  it('quotes the name and passes the sites to the backend', async () => {
+  it('asks for the quoted surname alone and passes the sites to the backend', async () => {
     const ad = adapter([]);
     const p = new DomainSearchProvider(ad, ['forum.vgd.ru', 'lubgens.eu']);
     await p.searchStrict({ givenName: 'Jan', surname: 'Nowak', freeText: 'Gomel' });
-    expect(ad.search.mock.calls[0]![0]).toBe('"Jan Nowak" Gomel');
+    expect(ad.search.mock.calls[0]![0]).toBe('"Nowak"');
     expect(ad.search.mock.calls[0]![2]).toMatchObject({ sites: ['forum.vgd.ru', 'lubgens.eu'] });
+  });
+
+  it('keeps only the quoted words of a typed query, or all of it when nothing is quoted', async () => {
+    const ad = adapter([]);
+    const p = new DomainSearchProvider(ad);
+    await p.searchStrict({ freeText: '"Ковалевский" Игуменский уезд 1850' });
+    await p.searchStrict({ freeText: 'Ковалевский Игуменский уезд' });
+    expect(ad.search.mock.calls.map((c) => c[0])).toEqual(['"Ковалевский"', 'Ковалевский Игуменский уезд']);
   });
 
   it('drops results from other hosts (engines that ignore site:) and duplicates', async () => {

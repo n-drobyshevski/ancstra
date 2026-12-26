@@ -47,9 +47,10 @@ export {
   tagPersonToItem,
   untagPersonFromItem,
   deleteResearchItem,
-  listUnanchoredItems,
-  getUnanchoredCount,
+  ResearchItemInUseError,
 } from './items/queries';
+export { countRecords, getRecordView, listPersonRecords, listRecordEntries } from './items/view';
+export type { PersonSource, RecordEntry, RecordFactGroup, RecordFactView, RecordView } from './items/view';
 export type { CreateResearchItemInput, ResearchItemFilters, UpdateResearchItemContentInput } from './items/queries';
 export { saveResearchExcerpt } from './items/save-excerpt';
 export type { SaveExcerptResult, SaveExcerptStatus } from './items/save-excerpt';

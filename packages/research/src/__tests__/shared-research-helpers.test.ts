@@ -39,7 +39,8 @@ const DDL = `
     search_query TEXT, created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL
   );
   CREATE TABLE research_item_persons (research_item_id TEXT NOT NULL, person_id TEXT NOT NULL);
-  CREATE TABLE search_attempts (id TEXT PRIMARY KEY, thread_id TEXT, research_item_id TEXT);
+  CREATE TABLE search_attempts (id TEXT PRIMARY KEY, thread_id TEXT, research_item_id TEXT, person_id TEXT);
+  CREATE TABLE persons (id TEXT PRIMARY KEY, deleted_at TEXT);
 `;
 
 let db: TestCentralDb;

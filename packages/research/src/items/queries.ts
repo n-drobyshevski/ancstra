@@ -1,8 +1,40 @@
-import { eq, desc, and, sql } from 'drizzle-orm';
-import { researchItems, researchItemPersons } from '@ancstra/db';
-import type { Database, ResearchItemStatus, SourceKind } from '@ancstra/db';
+import { eq, desc, and, sql, type SQL } from 'drizzle-orm';
+import { researchItems, researchItemPersons, scrapeJobs, withFamilyTransaction } from '@ancstra/db';
+import type { Database, FamilyDatabase, ResearchItemStatus, SourceKind } from '@ancstra/db';
 import { excerptHash } from './excerpt-hash';
-import { likeContains } from '../like';
+import { likeAnyCase } from '../like';
+
+/**
+ * SELECT of (item_id, person_id) for everyone a saved record is about: linked
+ * by hand, named by a fact read from it (directly or on a factsheet that is
+ * now in the tree), or the person of the search that found it. Most records
+ * are tied to people only through their facts.
+ */
+export const ITEM_PEOPLE: SQL = sql`
+  SELECT research_item_id AS item_id, person_id FROM research_item_persons
+  UNION
+  SELECT research_item_id, person_id FROM research_facts WHERE research_item_id IS NOT NULL AND person_id IS NOT NULL
+  UNION
+  SELECT ip_f.research_item_id, ip_s.promoted_person_id FROM research_facts ip_f
+    JOIN factsheets ip_s ON ip_s.id = ip_f.factsheet_id
+    WHERE ip_f.research_item_id IS NOT NULL AND ip_s.promoted_person_id IS NOT NULL
+  UNION
+  SELECT research_item_id, person_id FROM search_attempts WHERE research_item_id IS NOT NULL
+`;
+
+/** People of each of the given items, without those deleted from the tree. */
+export async function peopleOfItems(db: Database, itemIds: string[]): Promise<Map<string, string[]>> {
+  if (itemIds.length === 0) return new Map();
+  const rows = await db.all<{ item: string; person: string }>(sql`
+    SELECT ip.item_id AS item, ip.person_id AS person FROM (${ITEM_PEOPLE}) ip
+    JOIN persons p ON p.id = ip.person_id AND p.deleted_at IS NULL
+    WHERE ip.item_id IN (SELECT value FROM json_each(${JSON.stringify(itemIds)}))
+    ORDER BY ip.person_id
+  `);
+  const people = new Map<string, string[]>();
+  for (const r of rows) people.set(r.item, [...(people.get(r.item) ?? []), r.person]);
+  return people;
+}
 
 export interface CreateResearchItemInput {
   title: string;
@@ -31,6 +63,8 @@ export interface ResearchItemFilters {
   threadId?: string;
   /** Text search over title, excerpt and the values of facts read from the item. */
   q?: string;
+  /** Only items nobody has read facts from, or that are not about anyone yet. */
+  missing?: 'facts' | 'people';
   limit?: number;
   offset?: number;
 }
@@ -82,16 +116,7 @@ export async function getResearchItem(db: Database, id: string) {
   const item = items[0];
   if (!item) return null;
 
-  const personRows = await db
-    .select({ personId: researchItemPersons.personId })
-    .from(researchItemPersons)
-    .where(eq(researchItemPersons.researchItemId, id))
-    .all();
-
-  return {
-    ...item,
-    personIds: personRows.map((r) => r.personId),
-  };
+  return { ...item, personIds: (await peopleOfItems(db, [id])).get(id) ?? [] };
 }
 
 export async function listResearchItems(db: Database, filters?: ResearchItemFilters) {
@@ -105,15 +130,8 @@ export async function listResearchItems(db: Database, filters?: ResearchItemFilt
     conditions.push(eq(researchItems.status, filters.status));
   }
 
-  // If filtering by personId, we need a subquery
   if (filters?.personId) {
-    conditions.push(
-      sql`${researchItems.id} IN (
-        SELECT ${researchItemPersons.researchItemId}
-        FROM ${researchItemPersons}
-        WHERE ${researchItemPersons.personId} = ${filters.personId}
-      )`
-    );
+    conditions.push(sql`${researchItems.id} IN (SELECT item_id FROM (${ITEM_PEOPLE}) WHERE person_id = ${filters.personId})`);
   }
 
   if (filters?.threadId) {
@@ -126,13 +144,21 @@ export async function listResearchItems(db: Database, filters?: ResearchItemFilt
   }
 
   if (filters?.q?.trim()) {
-    const p = likeContains(filters.q);
+    const q = filters.q;
     conditions.push(
-      sql`(${researchItems.title} LIKE ${p} ESCAPE '\\'
-        OR ${researchItems.snippet} LIKE ${p} ESCAPE '\\'
-        OR ${researchItems.fullText} LIKE ${p} ESCAPE '\\'
-        OR ${researchItems.id} IN (SELECT research_item_id FROM research_facts WHERE fact_value LIKE ${p} ESCAPE '\\'))`,
+      sql`(${likeAnyCase(sql`${researchItems.title}`, q)}
+        OR ${likeAnyCase(sql`${researchItems.snippet}`, q)}
+        OR ${likeAnyCase(sql`${researchItems.fullText}`, q)}
+        OR ${researchItems.id} IN (SELECT research_item_id FROM research_facts WHERE ${likeAnyCase(sql`fact_value`, q)}))`,
     );
+  }
+
+  // Rejected facts count: somebody has read the record.
+  if (filters?.missing === 'facts') {
+    conditions.push(sql`${researchItems.id} NOT IN (SELECT research_item_id FROM research_facts WHERE research_item_id IS NOT NULL)`);
+  }
+  if (filters?.missing === 'people') {
+    conditions.push(sql`${researchItems.id} NOT IN (SELECT item_id FROM (${ITEM_PEOPLE}))`);
   }
 
   const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
@@ -146,33 +172,8 @@ export async function listResearchItems(db: Database, filters?: ResearchItemFilt
   if (filters?.limit !== undefined) query = query.limit(filters.limit).offset(filters.offset ?? 0);
   const items = await query.all();
 
-  // Batch-fetch personIds for all items
-  const itemIds = items.map((i) => i.id);
-  const allPersonTags =
-    itemIds.length > 0
-      ? await db
-          .select()
-          .from(researchItemPersons)
-          .where(
-            sql`${researchItemPersons.researchItemId} IN (${sql.join(
-              itemIds.map((id) => sql`${id}`),
-              sql`, `
-            )})`
-          )
-          .all()
-      : [];
-
-  const personMap = new Map<string, string[]>();
-  for (const tag of allPersonTags) {
-    const existing = personMap.get(tag.researchItemId) ?? [];
-    existing.push(tag.personId);
-    personMap.set(tag.researchItemId, existing);
-  }
-
-  return items.map((item) => ({
-    ...item,
-    personIds: personMap.get(item.id) ?? [],
-  }));
+  const people = await peopleOfItems(db, items.map((i) => i.id));
+  return items.map((item) => ({ ...item, personIds: people.get(item.id) ?? [] }));
 }
 
 export async function updateResearchItemNotes(db: Database, id: string, notes: string) {
@@ -222,6 +223,7 @@ export async function updateResearchItemContent(
 export async function tagPersonToItem(db: Database, itemId: string, personId: string) {
   await db.insert(researchItemPersons)
     .values({ researchItemId: itemId, personId })
+    .onConflictDoNothing()
     .run();
 }
 
@@ -236,51 +238,23 @@ export async function untagPersonFromItem(db: Database, itemId: string, personId
     .run();
 }
 
+/** The record cannot go: facts were read from it, or other records rely on it. */
+export class ResearchItemInUseError extends Error {
+  constructor(public readonly facts: number, public readonly derived: number) {
+    super(`Research item is in use: ${facts} facts, ${derived} records derived from it`);
+    this.name = 'ResearchItemInUseError';
+  }
+}
+
+/** Delete a saved record that nothing rests on. Its search log entries and thread events stay, without the link. */
 export async function deleteResearchItem(db: Database, id: string) {
-  await db.delete(researchItems)
-    .where(eq(researchItems.id, id))
-    .run();
-}
-
-/**
- * List research items not linked to any person (unanchored inbox).
- */
-export async function listUnanchoredItems(db: Database, opts?: { limit?: number; offset?: number }) {
-  const limit = opts?.limit ?? 50;
-  const offset = opts?.offset ?? 0;
-
-  return await db.all<{
-    id: string;
-    title: string;
-    url: string | null;
-    snippet: string | null;
-    status: string;
-    discoveryMethod: string;
-    createdAt: string;
-  }>(sql`
-    SELECT ri.id, ri.title, ri.url, ri.snippet, ri.status,
-           ri.discovery_method as discoveryMethod, ri.created_at as createdAt
-    FROM research_items ri
-    WHERE NOT EXISTS (
-        SELECT 1 FROM research_item_persons rip
-        WHERE rip.research_item_id = ri.id
-      )
-    ORDER BY ri.created_at DESC
-    LIMIT ${limit} OFFSET ${offset}
-  `);
-}
-
-/**
- * Count unanchored research items (for inbox badge).
- */
-export async function getUnanchoredCount(db: Database): Promise<number> {
-  const rows = await db.all<{ count: number }>(sql`
-    SELECT COUNT(*) as count
-    FROM research_items ri
-    WHERE NOT EXISTS (
-        SELECT 1 FROM research_item_persons rip
-        WHERE rip.research_item_id = ri.id
-      )
-  `);
-  return rows[0]?.count ?? 0;
+  await withFamilyTransaction(db as unknown as FamilyDatabase, async (tx) => {
+    const [used] = await tx.all<{ facts: number; derived: number }>(sql`
+      SELECT (SELECT COUNT(*) FROM research_facts WHERE research_item_id = ${id}) AS facts,
+             (SELECT COUNT(*) FROM research_items WHERE derived_from_item_id = ${id}) AS derived
+    `);
+    if (used && (used.facts > 0 || used.derived > 0)) throw new ResearchItemInUseError(Number(used.facts), Number(used.derived));
+    await tx.delete(scrapeJobs).where(eq(scrapeJobs.itemId, id)).run();
+    await tx.delete(researchItems).where(eq(researchItems.id, id)).run();
+  });
 }

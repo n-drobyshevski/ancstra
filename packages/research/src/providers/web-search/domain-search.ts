@@ -6,6 +6,7 @@ import type {
   SearchResult,
 } from '../types';
 import { ProviderUnavailableError } from '../errors';
+import { quotedWords } from './query';
 import type { WebSearchAdapter, WebSearchOptions, WebSearchResult } from './types';
 
 /**
@@ -70,13 +71,15 @@ export class DomainSearchProvider implements SearchProvider {
     this.name = `Forums and memory books (${this.domains.join(', ')})`;
   }
 
-  /** `"Given Surname" free text`. Empty string when there is nothing to search for. */
+  /**
+   * The surname alone, in quotes: with a place or a year as well, Yandex
+   * answers with pages of the forum that name neither. Free text without a
+   * quoted word goes out as written. Empty string: nothing to search for.
+   */
   buildQuery(query: SearchRequest): string {
-    const name = [query.givenName, query.surname].filter(Boolean).join(' ');
-    return [name ? `"${name}"` : '', query.freeText ?? '', query.location ?? '']
-      .map((t) => t.trim())
-      .filter(Boolean)
-      .join(' ');
+    const surnames = query.surname?.trim() ? [query.surname.trim()] : quotedWords(query.freeText ?? '');
+    if (surnames.length > 0) return surnames.map((s) => `"${s}"`).join(' ');
+    return [query.givenName, query.freeText, query.location].map((t) => t?.trim()).filter(Boolean).join(' ');
   }
 
   async search(query: SearchRequest): Promise<SearchResult[]> {
