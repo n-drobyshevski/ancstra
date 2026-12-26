@@ -8,7 +8,7 @@ import { presenceSchema } from '@/lib/validation';
 /**
  * A tab says which person its user has open and which field they are editing.
  * Only a tab with an open `/api/live` stream can, and opening that already
- * checked the liveEditing feature, so this stays free of database reads.
+ * checked that the family has live editing on, so this stays free of database reads.
  */
 export async function POST(request: Request) {
   try {

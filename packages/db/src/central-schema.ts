@@ -62,6 +62,9 @@ export const familyRegistry = sqliteTable('family_registry', {
   // 2026-05-08). Person born within last N years with no death is presumed
   // living. Owner-configurable via family.updateSettings; range 50-150.
   livingThresholdYears: integer('living_threshold_years').notNull().default(100),
+  // Whether members see each other work on the tree (ADR-022). Owner and admins
+  // switch it for everyone via family.setLiveEditing.
+  liveEditing: integer('live_editing').notNull().default(0),
   // Soft-delete timestamp (ISO 8601). NULL means active. Per-family DB
   // (dbFilename) is preserved on soft-delete; full reclamation is a
   // separate, future purge job.

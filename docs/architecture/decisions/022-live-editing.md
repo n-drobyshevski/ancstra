@@ -1,6 +1,7 @@
 # ADR-022: Live Editing over Server-Sent Events
 
-**Status:** Accepted, behind the `liveEditing` experimental feature
+**Status:** Accepted. A setting of the family since 2026-12-26; before that an
+experimental feature of each user
 **Date:** 2026-12-25
 
 ## Context
@@ -23,8 +24,20 @@ or `photos`. The browser then loads the data the way it always does, so
 permissions and the living-person filter apply without a second copy of those
 rules.
 
-The stream needs `tree:view` and the feature. It ends after 4 to 5 minutes and
+The stream needs `tree:view` and live editing to be on for the family. It ends after 4 to 5 minutes and
 the browser reconnects, which checks access again.
+
+### The family's owner or an admin turns it on, for everyone
+
+`family_registry.live_editing`, switched in Settings → Members
+(`family.setLiveEditing`, needs `members:manage`). It was a personal switch in
+Labs, which suits a tool one person uses. Here it meant that two people saw each
+other only if both had found the switch, and it was hidden until they turned on
+experimental features.
+
+- New families start with it off. Existing ones got what their owner had.
+- Turning it off ends the family's open streams, and reconnecting is refused.
+  Pages opened before it was turned on need a reload.
 
 ### Every write announces itself through one helper
 
@@ -83,8 +96,9 @@ under the same user.
   make people flicker. Someone who leaves disappears after that.
 - Only ids are sent. The browser takes a person's name from the tree it has
   loaded, so the living-person filter applies here too.
-- Only members with the feature on are visible, and only to each other. The
-  text in Settings says so.
+- With live editing on, every member with the tree open is visible to the
+  others. The text next to the switch says so. The same account in two windows
+  counts as one person and doesn't see itself.
 - Two people can still edit the same field. The marker warns them, and saving
   catches the conflict.
 - Marks on cards carry `data-no-export`, which image export skips.
@@ -122,7 +136,7 @@ waited 3 seconds or more for ended streams' connections to be used again.
 
 ## Consequences
 
-- No new service and no new table.
+- No new service and no new table, one column.
 - Only the tree page is live. Other pages show changes on the next load.
 - If two people move the same card, the last move wins. Edits to the same field
   are caught when saving (`base` in `PUT /api/persons/[id]`).

@@ -1,8 +1,10 @@
+import { NextResponse } from 'next/server';
 import { eq } from 'drizzle-orm';
 import { hasPermission } from '@ancstra/auth';
 import { centralSchema } from '@ancstra/db';
-import { withAuthAndExperimental, handleAuthError } from '@/lib/auth/api-guard';
+import { withAuth, handleAuthError } from '@/lib/auth/api-guard';
 import { isShuttingDown } from '@/lib/live/bus';
+import { isLiveEditingOn } from '@/lib/live/family-setting';
 import { liveStream } from '@/lib/live/stream';
 import { MAX_CLIENT_NAME } from '@/lib/validation';
 
@@ -14,7 +16,10 @@ export async function GET(request: Request) {
   // Make the browser try again on a new connection, which reaches the next server.
   if (isShuttingDown()) return new Response(null, { status: 503, headers: { Connection: 'close' } });
   try {
-    const { ctx, centralDb } = await withAuthAndExperimental('tree:view', 'liveEditing', request);
+    const { ctx, centralDb } = await withAuth('tree:view', request);
+    if (!(await isLiveEditingOn(centralDb, ctx.familyId))) {
+      return NextResponse.json({ error: 'Live editing is off for this family' }, { status: 403 });
+    }
     const { users } = centralSchema;
     const user = await centralDb.select({ id: users.id, name: users.name, avatarUrl: users.avatarUrl })
       .from(users).where(eq(users.id, ctx.userId)).get();

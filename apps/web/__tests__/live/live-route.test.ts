@@ -1,13 +1,13 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ExperimentalFeatureDisabledError } from '@ancstra/auth';
-import { closeAllStreams, currentCursor, publish } from '@/lib/live/bus';
+import { getTableName, type Table } from 'drizzle-orm';
+import { closeAllStreams, closeStreams, currentCursor, publish } from '@/lib/live/bus';
 
-const withAuthAndExperimental = vi.fn();
+const withAuth = vi.fn();
 vi.mock('@/lib/auth/api-guard', async () => {
   const { NextResponse } = await import('next/server');
   return {
-    withAuthAndExperimental: (...args: unknown[]) => withAuthAndExperimental(...args),
+    withAuth: (...args: unknown[]) => withAuth(...args),
     handleAuthError: (e: Error) => NextResponse.json({ error: e.message }, { status: 403 }),
   };
 });
@@ -26,20 +26,37 @@ const first = async (res: Response) => {
   return text;
 };
 
+let on = 1;
 const centralDb = {
-  select: () => ({ from: () => ({ where: () => ({ get: async () => ({ id: 'u1', name: 'Anna', avatarUrl: null }) }) }) }),
+  select: () => ({ from: (table: Table) => ({ where: () => ({
+    get: async () => (getTableName(table) === 'family_registry' ? { on } : { id: 'u1', name: 'Anna', avatarUrl: null }),
+  }) }) }),
 };
 beforeEach(() => {
-  withAuthAndExperimental.mockResolvedValue({ ctx: { familyId: 'fam-route', userId: 'u1', role: 'editor' }, centralDb });
+  on = 1;
+  withAuth.mockResolvedValue({ ctx: { familyId: 'fam-route', userId: 'u1', role: 'editor' }, centralDb });
 });
 afterEach(closeAllStreams);
 
 describe('GET /api/live', () => {
-  it('needs tree:view and the liveEditing feature', async () => {
+  it('needs tree:view', async () => {
     const request = new Request('http://test/api/live');
-    withAuthAndExperimental.mockRejectedValue(new ExperimentalFeatureDisabledError('liveEditing'));
+    withAuth.mockRejectedValue(new Error('No access'));
     expect((await GET(request)).status).toBe(403);
-    expect(withAuthAndExperimental).toHaveBeenCalledWith('tree:view', 'liveEditing', request);
+    expect(withAuth).toHaveBeenCalledWith('tree:view', request);
+  });
+
+  it('refuses a family that has live editing off', async () => {
+    on = 0;
+    expect((await GET(new Request('http://test/api/live'))).status).toBe(403);
+  });
+
+  it('ends the streams of one family when it is turned off there', async () => {
+    const running = await GET(new Request('http://test/api/live'));
+    closeStreams('another-family');
+    publish('fam-route', { kind: 'groups' });
+    closeStreams('fam-route');
+    expect(await running.text()).toContain('"kind":"groups"');
   });
 
   it('sends an event stream that nothing on the way may compress or buffer', async () => {

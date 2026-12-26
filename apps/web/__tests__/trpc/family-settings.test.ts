@@ -7,6 +7,8 @@ import { appRouter } from '@/server/api/routers/_app';
 import { createCallerFactory } from '@/server/api/trpc';
 import type { BaseContext } from '@/server/api/init';
 import type { Role } from '@ancstra/auth';
+import { subscribe } from '@/lib/live/bus';
+import { isLiveEditingOn } from '@/lib/live/family-setting';
 
 vi.mock('@/auth', () => ({ auth: vi.fn(async () => null) }));
 
@@ -272,5 +274,44 @@ describe('family.delete', () => {
     await expect(
       caller.family.delete({ confirmName: 'Test Family' }),
     ).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+});
+
+describe('family.setLiveEditing', () => {
+  let db: TestCentralDb;
+
+  beforeEach(async () => {
+    db = createTestCentralDb();
+    await seedFamily(db);
+  });
+
+  const setAs = (role: Role, on: boolean) =>
+    createCaller(makeCtx(db, { userId: `u-${role}`, role })).family.setLiveEditing({ on });
+  const isOn = () => isLiveEditingOn(db as never, 'f1');
+  const feed = async () => (await db.select().from(centralSchema.activityFeed).all()).map((a) => a.summary);
+
+  it('is off for a new family; the owner and admins switch it for everyone', async () => {
+    expect(await isOn()).toBe(false);
+    await setAs('owner', true);
+    expect(await isOn()).toBe(true);
+    await setAs('admin', false);
+    expect(await isOn()).toBe(false);
+    expect(await feed()).toEqual(['Turned live editing on', 'Turned live editing off']);
+  });
+
+  it('is not for editors', async () => {
+    await expect(setAs('editor', true)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(await isOn()).toBe(false);
+  });
+
+  it('ends open streams only when it goes from on to off', async () => {
+    const close = vi.fn();
+    const unsubscribe = subscribe('f1', { receive: () => {}, close });
+    await setAs('owner', false);
+    await setAs('owner', true);
+    expect(close).not.toHaveBeenCalled();
+    await setAs('owner', false);
+    expect(close).toHaveBeenCalledTimes(1);
+    unsubscribe();
   });
 });
