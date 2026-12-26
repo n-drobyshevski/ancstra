@@ -112,9 +112,9 @@
     "lastUpdated": "Last updated {relative}",
     "noSession": "No research session yet.",
     "startNewSession": "Start one",
-    "aiSuggestions": "AI suggestions",
-    "reviewSuggestions": "Review suggestions",
-    "noSuggestions": "No new suggestions.",
+    "unreadRecords": "Records without facts",
+    "readRecords": "Read them",
+    "noUnreadRecords": "Every record has been read.",
     "myContributions": "My contributions",
     "noContributions": "Nothing submitted yet.",
     "statusBadges": {

@@ -1,13 +1,13 @@
 import Link from 'next/link';
 import { getTranslations } from 'next-intl/server';
-import { Microscope, Sparkles, ListTodo, ArrowRight } from 'lucide-react';
+import { Microscope, FileText, ListTodo, ArrowRight } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { getFormatRelativeTime } from '@/lib/format-server';
 import {
   getCachedMyContributionsStatus,
-  getCachedAiSuggestionsCount,
+  getCachedUnreadRecordsCount,
   getCachedLastFactsheetForUser,
 } from '@/lib/cache/dashboard-editor';
 
@@ -19,7 +19,7 @@ interface ResearchFocusHeroProps {
 /**
  * Editor hero. Three signals editors care about most when they land:
  *   - "Continue" — last factsheet they touched (or a "start one" CTA when none)
- *   - AI suggestions — unprocessed `ai_suggestion` research items in draft
+ *   - Records nobody has read facts from yet
  *   - My contributions — pending / approved / needs-revision counts
  *
  * Visual register: Heritage Modern. Primary indigo only on hero numbers; the
@@ -28,9 +28,9 @@ interface ResearchFocusHeroProps {
  * decoder ring.
  */
 export async function ResearchFocusHero({ dbFilename, userId }: ResearchFocusHeroProps) {
-  const [lastFactsheet, aiSuggestionsCount, myStatus, t, tStatus, formatRelative] = await Promise.all([
+  const [lastFactsheet, unreadRecords, myStatus, t, tStatus, formatRelative] = await Promise.all([
     getCachedLastFactsheetForUser(dbFilename, userId),
-    getCachedAiSuggestionsCount(dbFilename),
+    getCachedUnreadRecordsCount(dbFilename),
     getCachedMyContributionsStatus(dbFilename, userId),
     getTranslations('dashboard.researchFocus'),
     getTranslations('dashboard.researchFocus.statusBadges'),
@@ -102,38 +102,38 @@ export async function ResearchFocusHero({ dbFilename, userId }: ResearchFocusHer
             )}
           </div>
 
-          {/* AI suggestions tile */}
+          {/* Records without facts */}
           <div className="rounded-md border border-border bg-card p-3 md:p-4">
             <div className="flex items-center gap-2">
-              <Sparkles
+              <FileText
                 className={
                   'size-4 ' +
-                  (aiSuggestionsCount > 0 ? 'text-primary' : 'text-muted-foreground')
+                  (unreadRecords > 0 ? 'text-primary' : 'text-muted-foreground')
                 }
                 aria-hidden
               />
               <span className="text-xs font-medium text-muted-foreground">
-                {t('aiSuggestions')}
+                {t('unreadRecords')}
               </span>
             </div>
             <p
               className={
                 'mt-2 text-2xl font-bold tabular-nums ' +
-                (aiSuggestionsCount > 0 ? 'text-primary' : 'text-foreground')
+                (unreadRecords > 0 ? 'text-primary' : 'text-foreground')
               }
             >
-              {aiSuggestionsCount.toLocaleString()}
+              {unreadRecords.toLocaleString()}
             </p>
-            {aiSuggestionsCount > 0 ? (
+            {unreadRecords > 0 ? (
               <Link
-                href="/research?filter=ai_suggestion"
+                href="/research/records?show=no-facts"
                 className="mt-2 inline-block text-xs text-primary underline-offset-4 hover:underline"
               >
-                {t('reviewSuggestions')}
+                {t('readRecords')}
               </Link>
             ) : (
               <p className="mt-2 text-xs text-muted-foreground">
-                {t('noSuggestions')}
+                {t('noUnreadRecords')}
               </p>
             )}
           </div>

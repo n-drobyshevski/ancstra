@@ -151,7 +151,7 @@ describe('createWebSearchProvider', () => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ results: [] }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     try {
-      await createWebSearchProvider()!.search({ query: 'Lincoln' } as never);
+      await createWebSearchProvider()!.search({ freeText: 'Lincoln' });
       const calledUrl = String((fetchMock.mock.calls[0] as unknown[])[0]);
       expect(calledUrl.startsWith('https://searxng.example.test/search?')).toBe(true);
       expect(calledUrl).not.toMatch(/\s/);

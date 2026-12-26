@@ -4,15 +4,16 @@ import { memo } from 'react';
 import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import { AlertTriangle } from 'lucide-react';
 import type { CanvasNodeData } from './canvas-utils';
-import { FACT_TYPE_LABELS } from '../extraction/types';
+import { useFactTypeLabel } from '../shared/labels';
 
 type ConflictNodeType = Node<CanvasNodeData, 'conflict'>;
 
 function ConflictNodeComponent({ data, selected }: NodeProps<ConflictNodeType>) {
+  const typeLabel = useFactTypeLabel();
   const info = data.conflictInfo;
   if (!info) return null;
 
-  const label = (FACT_TYPE_LABELS as Record<string, string>)[info.factType] ?? info.factType;
+  const label = typeLabel(info.factType);
   const maxShow = 3;
   const shown = info.values.slice(0, maxShow);
   const remaining = info.values.length - maxShow;

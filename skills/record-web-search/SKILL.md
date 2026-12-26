@@ -44,7 +44,7 @@ Send the spellings of one search together. `queries` takes up to five:
 - `language` sets the language of the results. Cyrillic queries default to Russian. When the Belarusian or Polish spelling brings little, send it again with `be` or `pl`.
 - Put the surname alone in quotes. Without them the engine often answers about the place and leaves the surname out. Quotes match one form of the word, so send the plural and the genitive too: "Ковалевские", "Ковалевского".
 - Do not quote a full name. Records and forums write "Surname, Given name", initials or a patronymic in between.
-- `sites` limits the search to hosts, for example `["forum.vgd.ru", "ru.openlist.wiki"]`. Each query runs once per site; queries × sites is at most 10.
+- `sites` limits the search to hosts, for example `["forum.vgd.ru", "ru.openlist.wiki"]`. Each query runs once per site; queries × sites is at most 10. On `forum.vgd.ru` send only the surname in quotes, one form per query: with a village or a year added, the engine answers with forum pages that name neither.
 - Search for the place too. "Тестово метрические книги" finds which archive holds the parish books even when nobody has indexed the person.
 
 When a round is empty, change one thing at a time, in this order: drop the year, use another form of the surname, drop the quotes, change the script, replace the given name with the village, search the village alone. Then go to `get_research_links`. Two empty rounds after that are enough; say what was tried.

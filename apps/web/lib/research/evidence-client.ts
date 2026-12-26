@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
-import type { ConflictItem } from '@ancstra/research';
+import type { ConflictItem, PersonSource } from '@ancstra/research';
 
 // ---------------------------------------------------------------------------
 // Generic fetch hook helper
@@ -90,64 +90,9 @@ export function usePersonResearchItems(personId: string) {
 }
 
 // ---------------------------------------------------------------------------
-// extractFacts — POST /api/research/facts/extract
+// usePersonRecords — fetch /api/persons/:id/records
 // ---------------------------------------------------------------------------
-export async function extractFacts(text: string, personContext?: string) {
-  const res = await fetch('/api/research/facts/extract', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, personContext }),
-  });
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Extraction failed' }));
-    throw new Error(err.error ?? 'Extraction failed');
-  }
-
-  return res.json();
-}
-
-// ---------------------------------------------------------------------------
-// promoteToCitation — PATCH /api/research/items/:id → status: 'extracted'
-// (spec §3.3 research_items.status vocab — 'promoted' was renamed to 'extracted')
-// ---------------------------------------------------------------------------
-export async function promoteToCitation(researchItemId: string, _personId: string) {
-  const res = await fetch(`/api/research/items/${encodeURIComponent(researchItemId)}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status: 'extracted' }),
-  });
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: 'Promotion failed' }));
-    throw new Error(err.error ?? 'Promotion failed');
-  }
-
-  return res.json();
-}
-
-// ---------------------------------------------------------------------------
-// useResearchItemFacts — fetch /api/research/facts?researchItemId=...
-// ---------------------------------------------------------------------------
-export function useResearchItemFacts(researchItemId: string) {
-  const { data, isLoading, error, refetch } = useFetchData<{
-    facts: Array<{
-      id: string;
-      personId: string;
-      researchItemId: string | null;
-      factType: string;
-      factValue: string;
-      factDateSort: number | null;
-      confidence: string;
-      notes: string | null;
-      createdAt: string;
-    }>;
-  }>(`/api/research/facts?researchItemId=${researchItemId}`);
-
-  return {
-    facts: data?.facts ?? [],
-    isLoading,
-    error,
-    refetch,
-  };
+export function usePersonRecords(personId: string) {
+  const { data, isLoading, error, refetch } = useFetchData<{ records: PersonSource[] }>(`/api/persons/${encodeURIComponent(personId)}/records`);
+  return { records: data?.records ?? [], isLoading, error, refetch };
 }

@@ -1,7 +1,7 @@
 import { eq, and, sql, asc, desc, isNull } from 'drizzle-orm';
 import { factsheets, researchFacts, factsheetLinks } from '@ancstra/db';
 import type { Database } from '@ancstra/db';
-import { likeContains } from '../like';
+import { likeAnyCase } from '../like';
 import { loadFactsheetFacts, unresolvedConflictsOf } from './validation';
 
 export interface CreateFactsheetInput {
@@ -87,10 +87,9 @@ export async function listFactsheets(db: Database, filters: FactsheetFilters = {
   }
   // Text search over title and the values of the factsheet's facts.
   if (filters.q?.trim()) {
-    const p = likeContains(filters.q);
     conds.push(
-      sql`(${factsheets.title} LIKE ${p} ESCAPE '\\'
-        OR ${factsheets.id} IN (SELECT factsheet_id FROM research_facts WHERE factsheet_id IS NOT NULL AND fact_value LIKE ${p} ESCAPE '\\'))`,
+      sql`(${likeAnyCase(sql`${factsheets.title}`, filters.q)}
+        OR ${factsheets.id} IN (SELECT factsheet_id FROM research_facts WHERE factsheet_id IS NOT NULL AND ${likeAnyCase(sql`fact_value`, filters.q)}))`,
     );
   }
 

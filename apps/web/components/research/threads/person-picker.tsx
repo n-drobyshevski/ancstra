@@ -13,7 +13,11 @@ export interface PickedPerson {
 }
 
 /** Find one person in the tree by name. */
-export function PersonPicker({ value, onChange }: { value: PickedPerson | null; onChange: (p: PickedPerson | null) => void }) {
+export function PersonPicker({ value, onChange, autoFocus }: {
+  value: PickedPerson | null;
+  onChange: (p: PickedPerson | null) => void;
+  autoFocus?: boolean;
+}) {
   const t = useTranslations('research.threads.create');
   const tp = useTranslations('research.person');
   const [query, setQuery] = useState('');
@@ -44,7 +48,7 @@ export function PersonPicker({ value, onChange }: { value: PickedPerson | null; 
   }
   return (
     <Command shouldFilter={false} label={t('person')} className="h-auto rounded-lg border border-input">
-      <CommandInput value={query} onValueChange={setQuery} placeholder={t('personPlaceholder')} />
+      <CommandInput autoFocus={autoFocus} value={query} onValueChange={setQuery} placeholder={t('personPlaceholder')} />
       {wanted && found.query === wanted && (
         <CommandList className="max-h-48">
           <CommandEmpty>{t('personNone')}</CommandEmpty>

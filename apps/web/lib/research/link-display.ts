@@ -1,13 +1,4 @@
-import type { LinkContext, ResearchLinkRegion } from '@ancstra/research/links';
-
-/** Short region labels used by the filter chips and group headers. */
-export const REGION_CHIP_LABELS: Record<ResearchLinkRegion, string> = {
-  'by-lt': 'Belarus & Lithuania',
-  'ru-ua': 'Russia & Ukraine',
-  pl: 'Poland',
-  global: 'Global',
-  web: 'Web search',
-};
+import type { LinkContext } from '@ancstra/research/links';
 
 /** Hostname without "www.", or '' when the URL can't be parsed (placeholders are neutralised first). */
 export function hostOf(url: string): string {
@@ -36,13 +27,13 @@ export function matchesQuery(
 }
 
 /** "Иван Иванов · b. 1890 · Минск" — what the links will send. Empty string if there is no name. */
-export function contextSummary(ctx?: LinkContext): string {
+export function contextSummary(
+  ctx: LinkContext | undefined,
+  lifespan: (p: { birthYear: number | null; deathYear: number | null }) => string,
+): string {
   if (!ctx) return '';
   const name = [ctx.given, ctx.surname].filter(Boolean).join(' ').trim();
   if (!name) return '';
-  const parts = [name];
-  if (ctx.birthYear) parts.push(`b. ${ctx.birthYear}`);
-  if (ctx.deathYear) parts.push(`d. ${ctx.deathYear}`);
-  if (ctx.place) parts.push(ctx.place);
-  return parts.join(' · ');
+  const year = (y: number | string | undefined) => (y ? Number(y) : null);
+  return [name, lifespan({ birthYear: year(ctx.birthYear), deathYear: year(ctx.deathYear) }), ctx.place].filter(Boolean).join(' · ');
 }

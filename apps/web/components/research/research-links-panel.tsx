@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import {
   ChevronDown,
   ExternalLink,
@@ -15,7 +16,6 @@ import {
 } from 'lucide-react';
 import {
   RESEARCH_LINKS,
-  CATEGORY_LABELS,
   buildLinkUrl,
   type LinkContext,
   type ResearchLink,
@@ -36,6 +36,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { useLifespan } from '@/components/research/shared/labels';
 import { cn } from '@/lib/utils';
 import { useClientHydratedState } from '@/hooks/use-client-hydrated-state';
 import { useCustomLinks, type CustomResearchLink } from '@/lib/research/links-client';
@@ -49,7 +50,6 @@ import {
   type LinkUsage,
 } from '@/lib/research/link-usage';
 import {
-  REGION_CHIP_LABELS,
   contextSummary,
   hostOf,
   isPrefilled,
@@ -83,7 +83,9 @@ interface DisplayLink {
   source?: CustomResearchLink;
 }
 
-function toBuiltIn(l: ResearchLink, ctx?: LinkContext): DisplayLink {
+type CategoryName = (category: ResearchLinkCategory) => string;
+
+function toBuiltIn(l: ResearchLink, categoryName: CategoryName, ctx?: LinkContext): DisplayLink {
   const href = buildLinkUrl(l, ctx);
   return {
     key: `builtin:${l.id}`,
@@ -91,7 +93,7 @@ function toBuiltIn(l: ResearchLink, ctx?: LinkContext): DisplayLink {
     notes: l.notes,
     region: l.region,
     category: l.category,
-    categoryLabel: CATEGORY_LABELS[l.category],
+    categoryLabel: categoryName(l.category),
     host: hostOf(l.homeUrl),
     href,
     prefilled: isPrefilled(href, l.homeUrl, !!ctx),
@@ -99,7 +101,7 @@ function toBuiltIn(l: ResearchLink, ctx?: LinkContext): DisplayLink {
   };
 }
 
-function toCustom(c: CustomResearchLink, ctx?: LinkContext): DisplayLink {
+function toCustom(c: CustomResearchLink, categoryName: CategoryName, ctx?: LinkContext): DisplayLink {
   const href = buildLinkUrl(c.urlTemplate, ctx);
   return {
     key: `custom:${c.id}`,
@@ -107,7 +109,7 @@ function toCustom(c: CustomResearchLink, ctx?: LinkContext): DisplayLink {
     notes: c.notes ?? undefined,
     region: c.region,
     category: c.category,
-    categoryLabel: CATEGORY_LABELS[c.category],
+    categoryLabel: categoryName(c.category),
     host: hostOf(c.urlTemplate),
     href,
     prefilled: isPrefilled(href, buildLinkUrl(c.urlTemplate), !!ctx),
@@ -117,6 +119,8 @@ function toCustom(c: CustomResearchLink, ctx?: LinkContext): DisplayLink {
 }
 
 export function ResearchLinksPanel({ context, isLiving = false, wide }: ResearchLinksPanelProps) {
+  const t = useTranslations('research.links');
+  const tc = useTranslations('settings.sources.customLinks');
   const { links: custom, canEdit, pins, setPin, isLoading, error, refresh } = useCustomLinks();
   const [editing, setEditing] = useState<CustomResearchLink | 'new' | null>(null);
   const [toDelete, setToDelete] = useState<CustomResearchLink | null>(null);
@@ -137,12 +141,19 @@ export function ResearchLinksPanel({ context, isLiving = false, wide }: Research
     }, 0);
 
   const effectiveCtx = isLiving ? undefined : context;
-  const summary = contextSummary(effectiveCtx);
+  const lifespan = useLifespan();
+  const summary = contextSummary(effectiveCtx, lifespan);
   const twoCol = wide ?? !context;
 
   const items = useMemo<DisplayLink[]>(
-    () => [...custom.map((c) => toCustom(c, effectiveCtx)), ...RESEARCH_LINKS.map((l) => toBuiltIn(l, effectiveCtx))],
-    [custom, effectiveCtx],
+    () => {
+      const categoryName: CategoryName = (c) => tc(`categoriesList.${c}`);
+      return [
+        ...custom.map((c) => toCustom(c, categoryName, effectiveCtx)),
+        ...RESEARCH_LINKS.map((l) => toBuiltIn(l, categoryName, effectiveCtx)),
+      ];
+    },
+    [custom, effectiveCtx, tc],
   );
 
   const yourKeys = useMemo(() => new Set(selectYourLinks(items, pins, usage)), [items, pins, usage]);
@@ -183,7 +194,7 @@ export function ResearchLinksPanel({ context, isLiving = false, wide }: Research
           <span className="flex items-center gap-2">
             <span className="min-w-0 truncate font-medium">{i.name}</span>
             {i.prefilled && (
-              <Badge variant="outline" className="shrink-0 text-muted-foreground">Prefilled</Badge>
+              <Badge variant="outline" className="shrink-0 text-muted-foreground">{t('prefilled')}</Badge>
             )}
           </span>
           <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
@@ -194,14 +205,14 @@ export function ResearchLinksPanel({ context, isLiving = false, wide }: Research
               </>
             )}
             <span className="shrink-0">
-              {(i.host ? '· ' : '') + i.categoryLabel + (i.custom ? ' · custom' : '')}
+              {(i.host ? '· ' : '') + i.categoryLabel + (i.custom ? ` · ${t('custom')}` : '')}
             </span>
           </span>
           {i.notes && (
             <span className="line-clamp-1 text-xs text-muted-foreground">{i.notes}</span>
           )}
         </span>
-        <span className="sr-only">(opens in a new tab)</span>
+        <span className="sr-only">{t('newTab')}</span>
       </a>
       <div className="flex shrink-0 items-center justify-end self-center pr-1">
       <Button
@@ -210,7 +221,7 @@ export function ResearchLinksPanel({ context, isLiving = false, wide }: Research
         size="icon"
         className="size-10 shrink-0"
         aria-pressed={pins.includes(i.key)}
-        aria-label={`Pin ${i.name}`}
+        aria-label={t('pin', { name: i.name })}
         onClick={() => setPin(i.key, !pins.includes(i.key))}
       >
         <Star
@@ -221,16 +232,16 @@ export function ResearchLinksPanel({ context, isLiving = false, wide }: Research
       {canEdit && i.source && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" aria-label={`Actions for ${i.name}`} onFocus={rememberFocus}>
+            <Button type="button" variant="ghost" size="icon" className="size-10 shrink-0" aria-label={t('actions', { name: i.name })} onFocus={rememberFocus}>
               <MoreVertical className="size-4" aria-hidden />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onSelect={() => setEditing(i.source!)}>
-              <Pencil className="size-3.5" aria-hidden /> Edit
+              <Pencil className="size-3.5" aria-hidden /> {tc('edit')}
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={() => setToDelete(i.source!)}>
-              <Trash2 className="size-3.5" aria-hidden /> Delete
+              <Trash2 className="size-3.5" aria-hidden /> {tc('delete')}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -242,43 +253,39 @@ export function ResearchLinksPanel({ context, isLiving = false, wide }: Research
   const listClass = cn('grid grid-cols-1 gap-1.5', twoCol && 'lg:grid-cols-2');
 
   return (
-    <section aria-label="Research links" className="min-w-0 space-y-3">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <h3 className="text-sm font-semibold">Research links</h3>
-          {summary && !isLiving ? (
-            <p className="break-words text-xs text-muted-foreground">
-              Searching for <span className="font-medium text-foreground">{summary}</span>
-            </p>
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              External sites to search by hand. Links open in a new tab.
-            </p>
-          )}
-        </div>
+    <section aria-labelledby="databases" className="min-w-0 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 id="databases" className="min-w-0 text-lg font-medium">{t('title')}</h2>
         {canEdit && (
           <Button ref={addRef} type="button" variant="outline" size="sm" className="shrink-0" onFocus={rememberFocus} onClick={() => setEditing('new')}>
             <Plus className="mr-1 size-3.5" aria-hidden />
-            Add link
+            {tc('add')}
           </Button>
         )}
       </div>
+      {summary && !isLiving ? (
+        <p className="max-w-prose text-sm wrap-break-word text-muted-foreground">
+          {t.rich('filledWith', { summary, strong: (text) => <span className="font-medium text-foreground">{text}</span> })}
+        </p>
+      ) : (
+        <p className="max-w-prose text-sm text-muted-foreground">{t('intro')}</p>
+      )}
 
       {isLiving && (
         <p className="flex items-start gap-1.5 rounded-md bg-muted/50 px-2.5 py-2 text-xs text-muted-foreground">
           <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
-          This person may be living, so links open site home pages without their name.
+          {t('living')}
         </p>
       )}
 
       {/* Your links: pinned, custom, most opened */}
       {(yourOrdered.length > 0 || showYoursEmpty) && (
         <div>
-          <h4 className="mb-1 text-xs font-medium uppercase tracking-wider text-muted-foreground">Your links</h4>
+          <h3 className="mb-1 text-sm font-medium">{t('yours')}</h3>
           {yourOrdered.length > 0 ? (
             <ul className={listClass}>{yourOrdered.map(renderRow)}</ul>
           ) : (
-            <p className="text-xs text-muted-foreground">Pin the sites you use most and they&apos;ll stay here.</p>
+            <p className="text-xs text-muted-foreground">{t('yoursEmpty')}</p>
           )}
         </div>
       )}
@@ -291,23 +298,23 @@ export function ResearchLinksPanel({ context, isLiving = false, wide }: Research
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search sites, e.g. мемор, Geneteka"
-            aria-label="Search research links"
+            placeholder={t('searchPlaceholder')}
+            aria-label={t('search')}
             className="pl-8"
           />
         </div>
-        <div role="group" aria-label="Filter by region" className="flex flex-wrap gap-1.5">
+        <div role="group" aria-label={tc('region')} className="flex flex-wrap gap-1.5">
           {[ALL, ...REGION_ORDER].map((r) => (
             <Button
               key={r}
               type="button"
               size="sm"
-              variant={region === r ? 'secondary' : 'outline'}
+              variant="outline"
               aria-pressed={region === r}
-              className="h-8 rounded-full px-3 text-xs"
+              className="h-8 rounded-full px-3 text-xs aria-pressed:border-primary aria-pressed:bg-primary/10"
               onClick={() => setRegion(r)}
             >
-              {r === ALL ? 'All' : REGION_CHIP_LABELS[r as ResearchLinkRegion]}
+              {r === ALL ? t('all') : tc(`regions.${r as ResearchLinkRegion}`)}
             </Button>
           ))}
         </div>
@@ -315,20 +322,20 @@ export function ResearchLinksPanel({ context, isLiving = false, wide }: Research
 
       {isLoading && (
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
-          <Loader2 className="size-3 animate-spin" aria-hidden /> Loading custom links…
+          <Loader2 className="size-3 animate-spin" aria-hidden /> {t('loading')}
         </p>
       )}
       {error && (
         <p className="text-xs text-destructive" role="alert">
-          Couldn&apos;t load your custom links ({error}). Built-in links are still shown.
+          {t('loadFailed')}
         </p>
       )}
 
       {nothing ? (
         <div className="py-4 text-center text-sm text-muted-foreground">
-          <p>No links match.</p>
+          <p>{t('noMatch')}</p>
           <Button type="button" variant="outline" size="sm" className="mt-2" onClick={() => { setQuery(''); setRegion(ALL); }}>
-            Clear search
+            {t('clear')}
           </Button>
         </div>
       ) : (
@@ -343,7 +350,7 @@ export function ResearchLinksPanel({ context, isLiving = false, wide }: Research
               >
                 <CollapsibleTrigger className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg px-2 text-left text-sm font-medium hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                   <span>
-                    {REGION_CHIP_LABELS[g.region]} <span className="text-muted-foreground">· {g.items.length}</span>
+                    {tc(`regions.${g.region}`)} <span className="text-muted-foreground">· {g.items.length}</span>
                   </span>
                   <ChevronDown className={cn('size-4 text-muted-foreground transition-transform', open && 'rotate-180')} aria-hidden />
                 </CollapsibleTrigger>

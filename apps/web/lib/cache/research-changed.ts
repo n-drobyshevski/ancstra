@@ -5,7 +5,7 @@
  */
 import { revalidateTag } from 'next/cache';
 
-const TAGS = ['factsheets', 'factsheets-list', 'factsheet-count', 'factsheet-links', 'inbox-count', 'threads-list'];
+const TAGS = ['factsheets', 'factsheets-list', 'factsheet-count', 'factsheet-links', 'inbox-count', 'threads-list', 'research-items'];
 
 export function researchChanged(touched: { factsheets?: Array<string | null | undefined>; thread?: string | null } = {}): void {
   const tags = [

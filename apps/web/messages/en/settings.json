@@ -187,11 +187,11 @@
       "saveFailed": "Could not save. Try again.",
       "research": {
         "title": "Research",
-        "hint": "Research workspace, inbox, factsheets and threads, plus the research tabs on each person and the research items in tree menus."
+        "hint": "Search, records, inbox, factsheets and threads, plus the research tabs on each person and the research items in tree menus."
       },
       "notice": {
         "title": "Research is in preview",
-        "body": "The research workspace, inbox, factsheets and threads are still changing, so they are hidden until you turn them on.",
+        "body": "Search, records, inbox, factsheets and threads are still changing, so they are hidden until you turn them on.",
         "action": "Turn on in Settings"
       }
     }

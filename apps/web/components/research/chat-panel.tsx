@@ -1,256 +1,107 @@
 'use client';
 
-import { useRef, useEffect, useCallback, type KeyboardEvent, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { useChat } from '@ai-sdk/react';
 import { DefaultChatTransport } from 'ai';
-import {
-  Send,
-  RotateCcw,
-  Loader2,
-  Sparkles,
-  Search,
-  AlertTriangle,
-  Lightbulb,
-} from 'lucide-react';
+import { SendIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
+import { useActiveThread } from '@/lib/research/active-thread';
 import { ChatMessage } from './chat-message';
 import { CostBadge } from './cost-badge';
-import { useActiveThread } from '@/lib/research/active-thread';
 
-const STARTER_PROMPTS = [
-  { label: 'What gaps exist in my tree?', icon: AlertTriangle },
-  { label: 'Suggest records to search for', icon: Search },
-  { label: 'What should I research next?', icon: Lightbulb },
-];
+const STARTERS = ['gaps', 'records', 'next'] as const;
 
-interface ChatPanelProps {
+export interface ChatPanelProps {
   focusPersonId?: string;
   initialPrompt?: string | null;
   onPromptConsumed?: () => void;
-  searchContext?: { query: string; topResults: { title: string; providerId: string }[] } | null;
+  /** What is typed into the search page next to the chat. */
+  searchQuery?: string;
 }
 
-export function ChatPanel({ focusPersonId, initialPrompt, onPromptConsumed, searchContext }: ChatPanelProps) {
+export function ChatPanel({ focusPersonId, initialPrompt, onPromptConsumed, searchQuery }: ChatPanelProps) {
+  const t = useTranslations('research.chat');
   const scrollRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
   const [input, setInput] = useState('');
-  const { thread: activeThread } = useActiveThread();
-  const threadId = activeThread?.id ?? null;
-
-  const {
-    messages,
-    sendMessage,
-    status,
-    error,
-    setMessages,
-  } = useChat({
+  const { thread } = useActiveThread();
+  const threadId = thread?.id ?? null;
+  const { messages, sendMessage, status, error, setMessages } = useChat({
     transport: new DefaultChatTransport({ api: '/api/ai/chat' }),
   });
+  const busy = status === 'streaming' || status === 'submitted';
 
-  const isLoading = status === 'streaming' || status === 'submitted';
-
-  // Auto-scroll to bottom on new messages
   useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
-    }
+    if (scrollRef.current) scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messages]);
 
-  // Auto-send initial prompt from "Ask AI" button
+  const ask = useCallback((text: string) => {
+    sendMessage({ text }, {
+      body: { focusPersonId, threadId, ...(searchQuery && { searchContext: `User was searching for: "${searchQuery}".` }) },
+    });
+  }, [sendMessage, focusPersonId, threadId, searchQuery]);
+
+  // A question brought along by the button that opened the chat.
   useEffect(() => {
-    if (initialPrompt) {
-      sendMessage(
-        { text: initialPrompt },
-        {
-          body: {
-            focusPersonId,
-            threadId,
-            ...(searchContext && {
-              searchContext: `User was searching for: "${searchContext.query}". Top results: ${searchContext.topResults.map((r) => `${r.title} (${r.providerId})`).join(', ')}`,
-            }),
-          },
-        }
-      );
-      onPromptConsumed?.();
-    }
+    if (!initialPrompt) return;
+    ask(initialPrompt);
+    onPromptConsumed?.();
   }, [initialPrompt]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Handle enter to submit (shift+enter for newline)
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent<HTMLTextAreaElement>) => {
-      if (e.key === 'Enter' && !e.shiftKey) {
-        e.preventDefault();
-        if (!isLoading && input.trim()) {
-          sendMessage(
-            { text: input },
-            {
-              body: {
-                focusPersonId,
-                threadId,
-                ...(searchContext && {
-                  searchContext: `User was searching for: "${searchContext.query}". Top results: ${searchContext.topResults.map((r) => `${r.title} (${r.providerId})`).join(', ')}`,
-                }),
-              },
-            }
-          );
-          setInput('');
-        }
-      }
-    },
-    [isLoading, input, sendMessage, focusPersonId, threadId, searchContext]
-  );
-
-  const handleNewChat = useCallback(() => {
-    setMessages([]);
-  }, [setMessages]);
-
-  const handleStarterClick = useCallback(
-    (prompt: string) => {
-      sendMessage(
-        { text: prompt },
-        {
-          body: {
-            focusPersonId,
-            threadId,
-            ...(searchContext && {
-              searchContext: `User was searching for: "${searchContext.query}". Top results: ${searchContext.topResults.map((r) => `${r.title} (${r.providerId})`).join(', ')}`,
-            }),
-          },
-        }
-      );
-    },
-    [sendMessage, focusPersonId, threadId, searchContext]
-  );
-
-  const isEmpty = messages.length === 0;
+  const submit = () => {
+    if (busy || !input.trim()) return;
+    ask(input);
+    setInput('');
+  };
 
   return (
     <div className="flex h-full flex-col">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <div className="flex items-center gap-2">
-          <Sparkles className="size-4 text-primary" />
-          <h2 className="text-sm font-semibold">AI Research Assistant</h2>
-        </div>
-        <div className="flex items-center gap-2">
-          <CostBadge />
-          {messages.length > 0 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleNewChat}
-              className="h-7 text-xs"
-            >
-              <RotateCcw className="mr-1 size-3" />
-              New Chat
-            </Button>
-          )}
-        </div>
+      <div className="flex min-h-10 items-center justify-between gap-2 px-4">
+        <CostBadge />
+        {messages.length > 0 && <Button variant="ghost" onClick={() => setMessages([])}>{t('restart')}</Button>}
       </div>
-      {/* Messages */}
-      <div
-        ref={scrollRef}
-        className="flex-1 overflow-y-auto px-4 py-4 space-y-4"
-      >
-        {isEmpty ? (
-          <div className="flex h-full flex-col items-center justify-center gap-6 text-center">
-            <div className="space-y-2">
-              <Sparkles className="mx-auto size-8 text-muted-foreground" />
-              <h3 className="text-base font-medium">Research Assistant</h3>
-              <p className="mx-auto max-w-sm text-sm text-muted-foreground">
-                Ask me anything about your family tree. I can search records,
-                analyze gaps, and help with research.
-              </p>
-            </div>
-
-            {/* Starter prompts */}
-            <div className="flex flex-wrap justify-center gap-2">
-              {STARTER_PROMPTS.map(({ label, icon: Icon }) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => handleStarterClick(label)}
-                  className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
-                >
-                  <Icon className="size-3" />
-                  {label}
-                </button>
+      <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto px-4 pb-4">
+        {messages.length === 0 && (
+          <div className="space-y-3 pt-2">
+            <p className="text-sm text-muted-foreground">{t('intro')}</p>
+            <ul className="space-y-1.5">
+              {STARTERS.map((s) => (
+                <li key={s}>
+                  <Button variant="outline" className="h-auto min-h-8 w-full justify-start py-1.5 text-left whitespace-normal" onClick={() => ask(t(`starter.${s}`))}>
+                    {t(`starter.${s}`)}
+                  </Button>
+                </li>
               ))}
-            </div>
-          </div>
-        ) : (
-          messages.map((message) => (
-            <div key={message.id} className="group">
-              <ChatMessage message={message} />
-            </div>
-          ))
-        )}
-
-        {/* Loading indicator */}
-        {isLoading && (
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-            <span>Thinking...</span>
+            </ul>
           </div>
         )}
-
-        {/* Error state */}
+        {messages.map((message) => <ChatMessage key={message.id} message={message} />)}
+        {busy && <p role="status" className="text-sm text-muted-foreground">{t('thinking')}</p>}
         {error && (
-          <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm">
-            <p className="font-medium text-destructive">
-              {error.message.includes('budget')
-                ? 'Monthly AI budget reached. Increase your limit in settings.'
-                : 'Something went wrong.'}
-            </p>
-          </div>
+          <p role="alert" className="rounded-lg border border-destructive/50 px-3 py-2 text-sm text-destructive">
+            {t(error.message.includes('budget') ? 'overBudget' : 'failed')}
+          </p>
         )}
       </div>
-      {/* Input */}
-      <div className="border-t border-border p-4">
-        <form
-          onSubmit={(e) => {
+      <form className="flex items-end gap-2 border-t border-border p-4" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <Textarea
+          value={input}
+          onChange={(e) => setInput(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return;
             e.preventDefault();
-            if (!isLoading && input.trim()) {
-              sendMessage(
-                { text: input },
-                {
-                  body: {
-                    focusPersonId,
-                    threadId,
-                    ...(searchContext && {
-                      searchContext: `User was searching for: "${searchContext.query}". Top results: ${searchContext.topResults.map((r) => `${r.title} (${r.providerId})`).join(', ')}`,
-                    }),
-                  },
-                }
-              );
-              setInput('');
-            }
+            submit();
           }}
-          className="flex items-end gap-2"
-        >
-          <Textarea
-            ref={textareaRef}
-            value={input}
-            onChange={e => setInput(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Ask about your family tree..."
-            className="min-h-10 max-h-32 resize-none"
-            rows={1}
-            disabled={isLoading}
-          />
-          <Button
-            type="submit"
-            size="sm"
-            disabled={isLoading || !input.trim()}
-            className="h-10 w-10 shrink-0 p-0"
-          >
-            <Send className="size-4" />
-            <span className="sr-only">Send message</span>
-          </Button>
-        </form>
-      </div>
+          aria-label={t('question')}
+          placeholder={t('placeholder')}
+          className="max-h-32 min-h-10 resize-none"
+          rows={1}
+        />
+        <Button type="submit" size="icon" className="h-10 w-10" disabled={busy || !input.trim()} aria-label={t('send')}>
+          <SendIcon aria-hidden />
+        </Button>
+      </form>
     </div>
   );
 }
