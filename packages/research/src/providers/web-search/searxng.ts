@@ -1,5 +1,5 @@
 import { ProviderUnavailableError } from '../errors';
-import type { WebSearchAdapter, WebSearchResult } from './types';
+import type { WebSearchAdapter, WebSearchOptions, WebSearchResult } from './types';
 
 interface SearXNGResult {
   title?: string;
@@ -22,16 +22,17 @@ const REQUEST_TIMEOUT_MS = 10_000;
  */
 const GENERAL_ENGINES = ['google', 'duckduckgo', 'brave', 'startpage'];
 
+const CYRILLIC = /\p{Script=Cyrillic}/u;
+
 /**
  * Engines to ask for a query. Named explicitly because SearXNG has the two
  * that do answer servers, Yandex and Seznam, switched off by default.
- * - Yandex indexes Russian-language genealogy best but answers nothing to `site:`.
- * - Seznam understands `site:`, but its Cyrillic results are noise.
+ * - Yandex indexes Russian-language genealogy best. It honours one `site:` per
+ *   query and answers nothing to `(site:a OR site:b)`.
+ * - Seznam's Cyrillic results are noise.
  */
 export function enginesFor(query: string): string[] {
-  if (/\bsite:/i.test(query)) return [...GENERAL_ENGINES, 'seznam'];
-  if (/\p{Script=Cyrillic}/u.test(query)) return [...GENERAL_ENGINES, 'yandex'];
-  return [...GENERAL_ENGINES, 'yandex', 'seznam'];
+  return CYRILLIC.test(query) ? [...GENERAL_ENGINES, 'yandex'] : [...GENERAL_ENGINES, 'yandex', 'seznam'];
 }
 
 export class SearXNGAdapter implements WebSearchAdapter {
@@ -39,7 +40,18 @@ export class SearXNGAdapter implements WebSearchAdapter {
 
   constructor(private readonly baseUrl: string) {}
 
-  async search(query: string, limit = 20): Promise<WebSearchResult[]> {
+  /** With `sites`, one request per site (see `enginesFor`), and the answers take turns in the result. */
+  async search(query: string, limit = 20, { sites, language }: WebSearchOptions = {}): Promise<WebSearchResult[]> {
+    if (!sites?.length) return (await this.request(query, language)).slice(0, limit);
+
+    const answers = await Promise.allSettled(sites.map((site) => this.request(`${query} site:${site}`, language)));
+    const lists = answers.flatMap((a) => (a.status === 'fulfilled' ? [a.value] : []));
+    if (lists.length === 0) throw (answers[0] as PromiseRejectedResult).reason;
+    const longest = Math.max(...lists.map((l) => l.length));
+    return Array.from({ length: longest }, (_, i) => lists.flatMap((l) => l.slice(i, i + 1))).flat().slice(0, limit);
+  }
+
+  private async request(query: string, language: string | undefined): Promise<WebSearchResult[]> {
     const engines = enginesFor(query);
     const params = new URLSearchParams({
       q: query,
@@ -49,7 +61,8 @@ export class SearXNGAdapter implements WebSearchAdapter {
     });
     // Without it the instance's default (English) applies, and Yandex ranks
     // LinkedIn above the genealogy forums for a Russian surname.
-    if (/\p{Script=Cyrillic}/u.test(query)) params.set('language', 'ru');
+    const lang = language ?? (CYRILLIC.test(query) ? 'ru' : undefined);
+    if (lang) params.set('language', lang);
 
     const res = await fetch(`${this.baseUrl}/search?${params.toString()}`, {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -71,7 +84,7 @@ export class SearXNGAdapter implements WebSearchAdapter {
       }
     }
 
-    return results.slice(0, limit).map((r) => ({
+    return results.map((r) => ({
       title: r.title ?? '',
       url: r.url ?? '',
       snippet: r.content ?? '',

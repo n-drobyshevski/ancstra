@@ -37,9 +37,32 @@ describe('SearXNGAdapter', () => {
     expect(requested(fetched).get('language')).toBe('ru');
   });
 
-  it('does not ask Yandex when the query uses site:', () => {
-    expect(enginesFor('(site:forum.vgd.ru OR site:lubgens.eu) "Ковалевский"')).not.toContain('yandex');
-    expect(enginesFor('(site:forum.vgd.ru OR site:lubgens.eu) "Ковалевский"')).toContain('seznam');
+  it('asks for each site on its own, since Yandex answers nothing to (site:a OR site:b)', async () => {
+    const fetched = vi.fn(async (url: string) => {
+      const site = new URL(url).searchParams.get('q')!.split('site:')[1]!;
+      return Response.json({ results: [1, 2].map((n) => ({ title: site, url: `https://${site}/${n}`, content: '' })) });
+    });
+    vi.stubGlobal('fetch', fetched);
+    const rows = await new SearXNGAdapter('http://sx').search('Ковалевский', 3, { sites: ['a.test', 'b.test'] });
+    const asked = fetched.mock.calls.map(([url]) => new URL(url).searchParams);
+    expect(asked.map((p) => p.get('q'))).toEqual(['Ковалевский site:a.test', 'Ковалевский site:b.test']);
+    expect(asked.every((p) => p.get('engines')!.split(',').includes('yandex'))).toBe(true);
+    // The sites take turns, so the first one does not fill the page.
+    expect(rows.map((r) => r.url)).toEqual(['https://a.test/1', 'https://b.test/1', 'https://a.test/2']);
+  });
+
+  it('keeps the sites that answered when another failed, and fails when all did', async () => {
+    vi.stubGlobal('fetch', async (url: string) =>
+      url.includes('a.test') ? new Response('', { status: 500 }) : Response.json({ results: [hit] }));
+    const sx = new SearXNGAdapter('http://sx');
+    expect(await sx.search('q', 5, { sites: ['a.test', 'b.test'] })).toHaveLength(1);
+    await expect(sx.search('q', 5, { sites: ['a.test'] })).rejects.toThrow('HTTP 500');
+  });
+
+  it('uses the language it is given', async () => {
+    const fetched = mockFetch({ results: [hit] });
+    await new SearXNGAdapter('http://sx').search('Kowalewski', 5, { language: 'pl' });
+    expect(requested(fetched).get('language')).toBe('pl');
   });
 
   it('is healthy only when a search returns something', async () => {
@@ -57,6 +80,12 @@ describe('BraveSearchAdapter', () => {
     const fetched = mockFetch({ web: { results: [] } });
     await new BraveSearchAdapter('key').search('Lincoln', 60);
     expect(requested(fetched).get('count')).toBe('20');
+  });
+
+  it('writes the sites into the query', async () => {
+    const fetched = mockFetch({ web: { results: [] } });
+    await new BraveSearchAdapter('key').search('Lincoln', 5, { sites: ['a.test', 'b.test'] });
+    expect(requested(fetched).get('q')).toBe('(site:a.test OR site:b.test) Lincoln');
   });
 });
 

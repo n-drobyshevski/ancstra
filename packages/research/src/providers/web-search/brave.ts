@@ -1,5 +1,5 @@
 import { ProviderUnavailableError } from '../errors';
-import type { WebSearchAdapter, WebSearchResult } from './types';
+import type { WebSearchAdapter, WebSearchOptions, WebSearchResult } from './types';
 
 const BRAVE_API_BASE = 'https://api.search.brave.com/res/v1/web/search';
 /** The API rejects a larger `count` with HTTP 422. */
@@ -23,11 +23,13 @@ export class BraveSearchAdapter implements WebSearchAdapter {
 
   constructor(private readonly apiKey: string) {}
 
-  async search(query: string, limit = 20): Promise<WebSearchResult[]> {
+  async search(query: string, limit = 20, { sites, language }: WebSearchOptions = {}): Promise<WebSearchResult[]> {
+    const scope = sites?.length ? `(${sites.map((s) => `site:${s}`).join(' OR ')}) ` : '';
     const params = new URLSearchParams({
-      q: query,
+      q: scope + query,
       count: String(Math.min(limit, BRAVE_MAX_COUNT)),
     });
+    if (language) params.set('search_lang', language);
 
     const res = await fetch(`${BRAVE_API_BASE}?${params.toString()}`, {
       headers: {

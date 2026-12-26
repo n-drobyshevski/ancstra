@@ -6,7 +6,7 @@ import type {
   SearchResult,
 } from '../types';
 import { ProviderUnavailableError } from '../errors';
-import type { WebSearchAdapter } from './types';
+import type { WebSearchAdapter, WebSearchOptions, WebSearchResult } from './types';
 
 /**
  * Forums and memory-book sites whose own search is closed to automation
@@ -26,18 +26,35 @@ export function hostMatches(url: string, domains: readonly string[]): boolean {
 }
 
 /**
- * Web search restricted to a fixed list of domains.
- *
- * It wraps a `WebSearchAdapter` (SearXNG or Brave, configured by SEARXNG_URL or
- * BRAVE_API_KEY), prefixes the query with `(site:a OR site:b)` and then drops
- * every result whose host is not on the list.
- *
- * Caveat: SearXNG has no `site:` operator of its own. It forwards the query to
- * the engines enabled on that instance, and only some of them honour `site:`
- * (Google, Bing, DuckDuckGo, Brave and Startpage do; others ignore it). The
- * host filter keeps off-domain results out regardless, but an engine that
- * ignores `site:` will make the answer thin ("empty") rather than wrong.
- * The app never talks to the target sites; only to the search backend.
+ * One web search: results without a URL, repeats and, with `sites`, anything
+ * hosted elsewhere are dropped. Engines may ignore the site restriction, so an
+ * empty answer is weak evidence that a site holds nothing.
+ */
+export async function searchWeb(
+  adapter: WebSearchAdapter,
+  { query, limit = 20, sites, language }: { query: string; limit?: number } & WebSearchOptions,
+): Promise<WebSearchResult[]> {
+  let rows: WebSearchResult[];
+  try {
+    // Over-fetch: rows from other hosts are dropped below.
+    rows = await adapter.search(query, sites?.length ? Math.max(limit * 3, 20) : limit, { sites, language });
+  } catch (err) {
+    if (err instanceof ProviderUnavailableError) throw err;
+    throw new ProviderUnavailableError('web search backend request failed');
+  }
+  const seen = new Set<string>();
+  return rows
+    .filter((r) => {
+      if (!r.url || seen.has(r.url) || (sites?.length && !hostMatches(r.url, sites))) return false;
+      seen.add(r.url);
+      return true;
+    })
+    .slice(0, limit);
+}
+
+/**
+ * Web search restricted to a fixed list of domains. The app never talks to the
+ * target sites, only to the search backend (SEARXNG_URL or BRAVE_API_KEY).
  */
 export class DomainSearchProvider implements SearchProvider {
   readonly id = 'domain_search';
@@ -53,15 +70,13 @@ export class DomainSearchProvider implements SearchProvider {
     this.name = `Forums and memory books (${this.domains.join(', ')})`;
   }
 
-  /** `(site:a OR site:b) "Given Surname" free text`. Empty string when there is nothing to search for. */
+  /** `"Given Surname" free text`. Empty string when there is nothing to search for. */
   buildQuery(query: SearchRequest): string {
     const name = [query.givenName, query.surname].filter(Boolean).join(' ');
-    const terms = [name ? `"${name}"` : '', query.freeText ?? '', query.location ?? '']
+    return [name ? `"${name}"` : '', query.freeText ?? '', query.location ?? '']
       .map((t) => t.trim())
-      .filter(Boolean);
-    if (terms.length === 0) return '';
-    const sites = this.domains.map((d) => `site:${d}`).join(' OR ');
-    return `(${sites}) ${terms.join(' ')}`;
+      .filter(Boolean)
+      .join(' ');
   }
 
   async search(query: SearchRequest): Promise<SearchResult[]> {
@@ -75,31 +90,15 @@ export class DomainSearchProvider implements SearchProvider {
   async searchStrict(query: SearchRequest): Promise<SearchResult[]> {
     const q = this.buildQuery(query);
     if (!q) return [];
-    const limit = query.limit ?? 20;
-    let raw;
-    try {
-      // Over-fetch: engines that ignore `site:` return off-domain rows we then drop.
-      raw = await this.adapter.search(q, Math.max(limit * 3, 20));
-    } catch (err) {
-      if (err instanceof ProviderUnavailableError) throw err;
-      throw new ProviderUnavailableError('web search backend request failed');
-    }
-    const seen = new Set<string>();
-    const out: SearchResult[] = [];
-    for (const r of raw) {
-      if (!r.url || seen.has(r.url) || !hostMatches(r.url, this.domains)) continue;
-      seen.add(r.url);
-      out.push({
-        providerId: this.id,
-        externalId: r.url,
-        title: r.title,
-        snippet: r.snippet,
-        url: r.url,
-        recordType: 'online',
-      });
-      if (out.length >= limit) break;
-    }
-    return out;
+    const rows = await searchWeb(this.adapter, { query: q, limit: query.limit, sites: this.domains });
+    return rows.map((r) => ({
+      providerId: this.id,
+      externalId: r.url,
+      title: r.title,
+      snippet: r.snippet,
+      url: r.url,
+      recordType: 'online',
+    }));
   }
 
   async healthCheck(): Promise<HealthStatus> {
