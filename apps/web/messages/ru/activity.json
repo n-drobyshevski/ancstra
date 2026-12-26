@@ -135,6 +135,7 @@
     "tree_group_created": "Создана группа на дереве «{name}»",
     "tree_group_updated": "Изменена группа на дереве «{name}»",
     "tree_group_deleted": "Удалена группа на дереве «{name}»",
+    "tree_layout_updated": "Изменён макет дерева «{name}»",
     "redacted": "Зафиксирована активность одного из участников семьи"
   }
 }

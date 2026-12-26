@@ -29,7 +29,7 @@ Research tools write only to the research layer. These tools change the tree its
 - `merge_people`: merge a duplicate; `mode: "preview"` first, then `commit` with the hash and a decision for every differing field.
 - `import_gedcom`: `mode: "preview"` first, then `commit` with its hash.
 - `create_family`: a new empty tree.
-- `undo_batch`: take back a batch by `batch_id` (from an import, promotion, edit, merge or photo).
+- `undo_batch`: take back a batch by `batch_id` (from an import, promotion, edit, merge, photo or layout change).
 
 Always preview, show the user what will change, and wait for their go-ahead before the commit. Report the `batchId` so the change can be undone. Living people are edited only when the user named them.
 
@@ -42,6 +42,16 @@ Groups are tinted frames behind people on the tree, for example the branch that 
 - Pick the text to match the name used in the period and its spelling variants. Prefer historical names, as with the Gomel reference. If one text is too broad or misses a variant, make several groups, or a manual group with `person_ids`, rather than an over-broad text.
 - Use `set_tree_group_members` for exceptions: removing someone from a place group keeps them out.
 - Report what you created with the group ids, the member count and the place text used. Living people appear only as ids.
+
+## Card places and colours
+
+`get_tree_layout` says where the cards are and which colour each has. `update_tree_layout` changes both for the whole family, so use it only when the user asked. It needs the `tree:edit` scope and an editor role, but no preview: report the `batchId` instead.
+
+- `arrange: "rows"` is auto layout, `"fan"` bends it into a fan. Both replace every position, also cards the user placed by hand; say so first if the layout looks arranged by hand.
+- `order` puts people from left to right in the room they already take. Add `include: "descendants"` to move whole branches.
+- `move` puts cards anywhere, `to` a place or `by` a distance. Generations sit in rows, so keep `y` unless the user wants otherwise.
+- `colour` takes sky, moss, amber, rose, slate, teal, plum, sand or none. Tell the user what each colour stands for.
+- If the answer lists `overlapping` cards, move them apart.
 
 ## Names and spelling
 

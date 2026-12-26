@@ -155,6 +155,20 @@ const SCENARIOS: Record<string, Scenario> = {
     return [];
   },
 
+  get_tree_layout: async (call) => {
+    await call('get_tree_layout', {});
+    await call('get_tree_layout', { person_ids: [LIVING], include: 'ancestors' });
+    await call('get_tree_layout', { layout_id: 'nope' });
+    return [];
+  },
+
+  update_tree_layout: async (call) => {
+    await call('update_tree_layout', { arrange: 'rows', colour: [{ person_ids: [LIVING, FATHER], colour: 'teal' }] });
+    await call('update_tree_layout', { move: [{ person_ids: [LIVING], to: { x: 0, y: 0 } }, { person_ids: [FATHER], to: { x: 0, y: 0 } }] });
+    await call('update_tree_layout', { order: [{ person_ids: [LIVING] }] });
+    return [];
+  },
+
   list_families: async (call) => {
     await call('list_families', {});
     return [];

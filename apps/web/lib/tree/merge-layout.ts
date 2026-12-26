@@ -9,6 +9,10 @@
 import { eq, sql } from 'drizzle-orm';
 import { retryWhileBusy, treeLayouts, type FamilyDatabase } from '@ancstra/db';
 import type { PatchLayoutData } from '../validation';
+import type { Point } from './tween-positions';
+
+/** What a change may name. A null position forgets the card's place; only undo needs that. */
+export type LayoutMerge = Omit<PatchLayoutData, 'mode' | 'positions'> & { positions?: Record<string, Point | null> };
 
 /** The stored JSON in the current format: old layouts are a flat positions record. */
 const current = sql`CASE WHEN json_type(${treeLayouts.layoutData}, '$.positions') = 'object'
@@ -16,13 +20,14 @@ const current = sql`CASE WHEN json_type(${treeLayouts.layoutData}, '$.positions'
   ELSE json_object('positions', json(${treeLayouts.layoutData})) END`;
 
 /**
- * `mode: 'set'` (default): the change wins. `fan: null` removes the fan.
+ * `mode: 'set'` (default): the change wins. `fan: null` removes the fan, a
+ * null colour takes the colour off.
  * `mode: 'fill'`: what is stored wins, so only people the layout doesn't know
  * yet are added.
  *
  * Returns false when the layout doesn't exist.
  */
-export async function mergeLayout(db: FamilyDatabase, id: string, change: PatchLayoutData): Promise<boolean> {
+export async function mergeLayout(db: FamilyDatabase, id: string, change: LayoutMerge & Pick<PatchLayoutData, 'mode'>): Promise<boolean> {
   const { mode, ...data } = change;
   const incoming = JSON.stringify(data);
   const result = await retryWhileBusy(db, () => db
