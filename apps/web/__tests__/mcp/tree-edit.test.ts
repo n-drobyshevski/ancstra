@@ -232,7 +232,7 @@ describe('import_gedcom refusals', () => {
 
     const preview = await callTool(token, 'import_gedcom', { family: familyId, text: GED, mode: 'preview' });
     expect(preview.data.existingPeopleInTree).toBe(2);
-    expect(preview.data.requiresAllowNonEmpty).toBe(true);
+    expect(preview.data).toMatchObject({ requiresAllowNonEmpty: true, willBeUnconfirmed: true });
     const dups = preview.data.probableDuplicates.listed as Array<Record<string, unknown>>;
     expect(dups.length).toBeGreaterThan(0);
     const living = dups.find((d) => d.personId === 'old-living');
@@ -250,6 +250,11 @@ describe('import_gedcom refusals', () => {
     const ok = await callTool(token, 'import_gedcom', { family: familyId, text: GED, mode: 'commit', hash: preview.data.hash, allow_non_empty: true });
     expect(ok.isError).toBe(false);
     expect(await count(db, 'persons', 'deleted_at IS NULL')).toBe(18);
+    // A file brings no link to the people who were there, and the mark doesn't stand in the way of undo.
+    expect(ok.data.unconfirmed).toBe(16);
+    expect(await db.all(sql`SELECT id FROM persons WHERE unconfirmed = 0 ORDER BY id`)).toEqual([{ id: 'old-dead' }, { id: 'old-living' }]);
+    expect((await callTool(token, 'undo_batch', { family: familyId, batch_id: ok.data.batchId })).isError).toBe(false);
+    expect(await count(db, 'persons', 'deleted_at IS NULL')).toBe(2);
   });
 
   it('replays a commit that carries the same idempotency_key', async () => {

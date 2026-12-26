@@ -45,11 +45,10 @@ const byOrder = (a: StoredItem, b: StoredItem) =>
   (RESTORE_ORDER as readonly string[]).indexOf(a.tableName) - (RESTORE_ORDER as readonly string[]).indexOf(b.tableName);
 
 /** Where the live row of an item is (composite join tables: row id `other|person`). */
-function locate(item: StoredItem, keepId: string, mergeId: string) {
+function locate(item: StoredItem) {
   const otherCol = MERGE_COMPOSITE_KEYS[item.tableName];
   if (otherCol) {
-    const [otherId] = item.rowId.split('|');
-    const person = item.action === 'deleted' ? mergeId : keepId;
+    const [otherId, person] = item.rowId.split('|');
     return sql`${sql.raw(otherCol)} = ${otherId} AND person_id = ${person}`;
   }
   return sql`id = ${item.rowId}`;
@@ -67,7 +66,7 @@ export async function undoMerge(db: FamilyDatabase, batchId: string, actor: Undo
     ids = { keepId, mergeId };
 
     const live = async (item: StoredItem): Promise<Row | null> =>
-      (await readRowsJson(tx, item.tableName, locate(item, keepId, mergeId)))[0] ?? null;
+      (await readRowsJson(tx, item.tableName, locate(item)))[0] ?? null;
 
     // Blockers.
     const blockers: string[] = [];
@@ -123,7 +122,7 @@ export async function undoMerge(db: FamilyDatabase, batchId: string, actor: Undo
     // 3. Repointed rows get their old values.
     const changed = items.filter((i) => i.action === 'updated' && i !== keepItem).sort(byOrder);
     for (const item of changed) {
-      await updateFromBefore(tx, item.tableName, parseBefore(item.beforeJson), locate(item, keepId, mergeId), item.tableName in MERGE_COMPOSITE_KEYS ? [] : ['id']);
+      await updateFromBefore(tx, item.tableName, parseBefore(item.beforeJson), locate(item), item.tableName in MERGE_COMPOSITE_KEYS ? [] : ['id']);
     }
     await tx.run(sql`UPDATE change_batches SET undone_at = ${new Date().toISOString()} WHERE id = ${batchId}`);
     return { undone: true, undoBatchId: undo.id, removed: { persons: 0, families: 0, childLinks: 0 }, restored: changed.length + removed.length + 2 };

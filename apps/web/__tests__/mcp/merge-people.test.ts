@@ -219,6 +219,29 @@ describe('merging someone unconfirmed', () => {
     expect((await commit()).isError).toBe(false);
     expect(await kept()).toBe(1);
   });
+
+  it('says in the preview that they will be confirmed', async () => {
+    const says = async () => ((await merge({ mode: 'preview' })).data.warnings as string[]).filter((w) => w.includes('will be confirmed'));
+    expect(await says()).toEqual([]);
+    await mcp.familyDb.run(sql`UPDATE persons SET unconfirmed = 1 WHERE id = 'p-dup'`);
+    expect(await says()).toEqual([expect.stringContaining('p-dup is unconfirmed')]);
+  });
+
+  it.each(['p-keep', 'p-dup'])('takes %s out of the group for unconfirmed people, and undo puts them back', async (id) => {
+    await mcp.familyDb.run(sql`UPDATE persons SET unconfirmed = 1 WHERE id = ${id}`);
+    await mcp.familyDb.run(sql`
+      INSERT INTO tree_groups (id, name, color, kind, visible, sort_order, created_by, created_at, updated_at)
+      VALUES ('tg-u', 'Не подтверждено', 'amber', 'manual', 1, 9, 'u-alice', ${NOW}, ${NOW})`);
+    await mcp.familyDb.run(sql`INSERT INTO tree_group_members (group_id, person_id, mode) VALUES ('tg-u', ${id}, 'include')`);
+    const members = () => mcp.familyDb.all(sql`SELECT person_id, mode FROM tree_group_members WHERE group_id = 'tg-u'`);
+
+    const res = await commit();
+    expect(res.isError).toBe(false);
+    expect(await members()).toEqual([]);
+    const undone = await callTool(await editToken(), 'undo_batch', { family: 'f1', batch_id: res.data.batchId });
+    expect(undone.isError, undone.text).toBe(false);
+    expect(await members()).toEqual([{ person_id: id, mode: 'include' }]);
+  });
 });
 
 describe('merge_people commit and undo_batch', () => {

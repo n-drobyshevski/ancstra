@@ -19,9 +19,25 @@ not hide them.
 belongs to the family. It is separate from `validation_status`, which is about
 one relationship, and from draft factsheets, which are not in the tree at all.
 
-On the first start with the column, members of a manual tree group named like
-"Не подтверждено" or "Unconfirmed" get the mark. This runs once per database.
-The group stays, and joining it later doesn't mark anyone.
+### A group called "Unconfirmed" says the same as the mark
+
+Before the mark, people were kept in a manual tree group named like
+"Не подтверждено" or "Unconfirmed". Such a group still works:
+
+- **Joining it marks someone**, in the app and through the connector. So does
+  creating it with people in it, or giving a group that name.
+- **Confirming someone takes them out of it**, and marking someone puts them in
+  if the tree has one. A merge or an undo keeps the two in step as well.
+- Taking someone out of the group, or deleting it, confirms nobody.
+- People marked automatically (promotion, import, a new relative) don't join: a
+  group row would keep their batch from being undone.
+
+A one-time pass marks its members (`unconfirmed_from_groups_version`). Version 1
+ran when the column was added. Until version 2, joining the group marked nobody
+and a merge could take the mark off someone who stayed in the group. They then
+counted as confirmed, were missing from the Unconfirmed tab, and kept their
+whole family on the tree. Version 2 runs the same pass once more. It also marks
+anyone who was confirmed on purpose and left in the group.
 
 ### Whether the tree shows someone depends on their links
 
@@ -57,17 +73,24 @@ keep everyone.
   hidden, so a card moved here is moved there too. Auto Layout moves only the
   unlinked people in it, and nobody can be added without a relative: a new
   person is confirmed and would not show up.
-- **Card menu on the tree, and the details panel.**
+- **In the app:** the switch "Unconfirmed" when editing someone (details panel,
+  phone sheet, person page), the card menu on the tree, also for several people
+  at once, and the row menu in the list.
 - **A new relative** of an unconfirmed person is unconfirmed too. Otherwise
   adding a father to a hidden family would bring all of it onto the tree.
-- **A merge** keeps the mark only when both people had it.
+- **A merge** keeps the mark only when both people had it. The preview warns when
+  only one has it.
 - **`promote_factsheet`** marks new people who aren't related to anyone
   confirmed and lists them in `unconfirmedPersonIds`. The first people of a tree
   are not marked. Promotion in the app doesn't mark anyone: a person is looking
   at what they add.
+- **`import_gedcom`** marks everyone it adds to a tree that already has people,
+  because a file brings no link to them. Importing a file in the app marks
+  nobody, for the same reason as promotion.
 - **`update_person`** sets or clears it, with a reason, and can be undone.
 
 ## Consequences
 
 - Dashboard totals can be lower than the number of rows on the People page.
-- GEDCOM has no field for the mark, so an export and import confirms everyone.
+- GEDCOM has no field for the mark, so an export and an import in the app
+  confirms everyone.

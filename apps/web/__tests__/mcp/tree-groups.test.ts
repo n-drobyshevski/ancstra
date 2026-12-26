@@ -149,3 +149,18 @@ describe('writing', () => {
     expect(missing.isError).toBe(true);
   });
 });
+
+describe('a group called "Unconfirmed"', () => {
+  it('marks whoever joins it and says who', async () => {
+    const ed = await editor();
+    const made = await callTool(ed, 'create_tree_group', { name: 'Unconfirmed', kind: 'manual', person_ids: ['p-a'] });
+    expect(made.data.markedUnconfirmed).toEqual(['p-a']);
+    const added = await callTool(ed, 'set_tree_group_members', { group_id: made.data.id, add: ['p-a', 'p-c'] });
+    expect(added.data.group.markedUnconfirmed).toEqual(['p-c']);
+    expect((await callTool(ed, 'get_person', { person_id: 'p-c' })).data).toMatchObject({ unconfirmed: true });
+
+    const other = await callTool(ed, 'create_tree_group', { name: 'Founders', kind: 'manual', person_ids: ['p-b'] });
+    expect(other.data).not.toHaveProperty('markedUnconfirmed');
+    await mcp.familyDb.run(sql`UPDATE persons SET unconfirmed = 0`);
+  });
+});

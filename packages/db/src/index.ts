@@ -793,17 +793,18 @@ async function ensureFamilySchemaInner(db: FamilyDatabase, dbKey?: string): Prom
   }
 
   // One-time fill (2026-12): people kept in a tree group called "not
-  // confirmed" get the mark that replaced such groups. The group stays.
+  // confirmed" get the mark. Version 2 runs it once more: until then, joining
+  // the group didn't mark anyone and a merge could take the mark away.
   const [unconfirmedRow] = await db.all<{ value: string }>(
     sql`SELECT value FROM _ancstra_meta WHERE key = 'unconfirmed_from_groups_version'`,
   );
-  if ((unconfirmedRow?.value ?? '0') < '1') {
+  if ((unconfirmedRow?.value ?? '0') < '2') {
     try {
       const { markUnconfirmedFromGroups } = await import('./unconfirmed');
       const marked = await markUnconfirmedFromGroups(db);
       await db.run(sql`
         INSERT OR REPLACE INTO _ancstra_meta(key, value)
-        VALUES ('unconfirmed_from_groups_version', '1')
+        VALUES ('unconfirmed_from_groups_version', '2')
       `);
       log.info({ marked }, 'people marked as unconfirmed from their tree group');
     } catch (err) {

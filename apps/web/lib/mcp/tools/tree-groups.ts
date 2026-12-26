@@ -7,7 +7,8 @@ import { TREE_EDIT_SCOPE } from '../token-constants';
 import { runTool } from '../tool-kit';
 import { livingPersonIds, maskPersonsById } from '../privacy';
 import { familyArg, READ_ONLY } from './shared';
-import { groupsChanged } from '@/lib/live/changed';
+import { revalidateTag } from 'next/cache';
+import { groupsChanged, treeChanged } from '@/lib/live/changed';
 import {
   MAX_GROUP_NAME,
   MAX_PERSON_IDS,
@@ -72,6 +73,15 @@ async function present(db: FamilyDatabase, g: TreeGroupRecord) {
     memberCount: g.memberIds.length,
     members: await maskedMembers(db, g.memberIds),
   };
+}
+
+/** The group, and who got the unconfirmed mark because it is called that. */
+async function presentSaved(familyId: string, db: FamilyDatabase, g: TreeGroupRecord, marked: string[]) {
+  if (marked.length > 0) {
+    treeChanged(familyId);
+    for (const tag of ['dashboard', 'quality']) revalidateTag(tag, 'max');
+  }
+  return { ...(await present(db, g)), ...(marked.length > 0 ? { markedUnconfirmed: marked } : {}) };
 }
 
 export function registerTreeGroupTools(server: McpServer) {
@@ -150,7 +160,7 @@ export function registerTreeGroupTools(server: McpServer) {
           summary: `Created the tree group “${group.name}”`,
           metadata: { name: group.name, kind: group.kind, via: 'mcp', tokenId: caller.tokenId },
         });
-        return present(fam.db, group);
+        return presentSaved(fam.familyId, fam.db, group, group.marked);
       } catch (err) {
         return fail(err);
       }
@@ -195,7 +205,7 @@ export function registerTreeGroupTools(server: McpServer) {
           summary: `Updated the tree group “${group.name}”`,
           metadata: { name: group.name, changed, via: 'mcp', tokenId: caller.tokenId },
         });
-        return present(fam.db, group);
+        return presentSaved(fam.familyId, fam.db, group, group.marked);
       } catch (err) {
         return fail(err);
       }
@@ -207,7 +217,7 @@ export function registerTreeGroupTools(server: McpServer) {
     {
       title: 'Add or remove group members',
       description:
-        'Add people to and/or remove people from a group. Needs the tree:edit scope and an editor role. Adding writes an include; removing from a place group keeps a matching person out with an exclude, from a manual group it drops them. The same person cannot be in add and remove.',
+        'Add people to and/or remove people from a group. Needs the tree:edit scope and an editor role. Removing from a place group keeps a matching person out. Joining a group called “Unconfirmed” or “Не подтверждено” marks people unconfirmed.',
       inputSchema: z.object({
         family: familyArg,
         group_id: groupIdArg,
@@ -232,7 +242,7 @@ export function registerTreeGroupTools(server: McpServer) {
           summary: `Changed members of the tree group “${r.group.name}” (+${r.added}, −${r.removed})`,
           metadata: { name: r.group.name, added: r.added, removed: r.removed, via: 'mcp', tokenId: caller.tokenId },
         });
-        return { added: r.added, removed: r.removed, group: await present(fam.db, r.group) };
+        return { added: r.added, removed: r.removed, group: await presentSaved(fam.familyId, fam.db, r.group, r.marked) };
       } catch (err) {
         return fail(err);
       }

@@ -113,7 +113,8 @@ records are not imported"), probable duplicates (the factsheet matcher, living
 people as ids only) and `hash` = sha-256 of family id + normalised text (no BOM,
 LF line endings). `commit` needs that hash; another text or family is refused;
 a tree that has people needs `allow_non_empty`. An optional `idempotency_key`
-replays the first result. Imported people are `confirmed`, as in the app.
+replays the first result. Relationships are `confirmed`, as in the app. People
+added to a tree that already has some are marked unconfirmed (ADR-024).
 
 ### update_person
 

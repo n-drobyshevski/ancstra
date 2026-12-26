@@ -176,3 +176,45 @@ describe('treeGroups behaviour', () => {
     expect(feed.map((f) => f.action).sort()).toEqual(['tree_group_created', 'tree_group_deleted', 'tree_group_updated']);
   });
 });
+
+describe('a group called "Unconfirmed"', () => {
+  const marked = async () => (await family.all<{ id: string }>(sql`SELECT id FROM persons WHERE unconfirmed = 1 ORDER BY id`)).map((r) => r.id);
+  beforeEach(async () => {
+    const { ensureFamilySchema } = await vi.importActual<typeof import('@ancstra/db')>('@ancstra/db');
+    await ensureFamilySchema(family);
+  });
+
+  it('marks whoever is put into it, and confirms nobody on the way out', async () => {
+    const c = as('editor');
+    const g = await c.treeGroups.create({ name: 'Не подтверждено', color: 'amber', kind: 'manual', personIds: ['anna'] });
+    expect(g.marked).toEqual(['anna']);
+    const added = await c.treeGroups.addMembers({ groupId: g.id, personIds: ['anna', 'boris'] });
+    expect(added.marked).toEqual(['boris']);
+    expect(await marked()).toEqual(['anna', 'boris']);
+
+    await c.treeGroups.removeMembers({ groupId: g.id, personIds: ['boris'] });
+    await c.treeGroups.delete({ id: g.id });
+    expect(await marked()).toEqual(['anna', 'boris']);
+  });
+
+  it('marks its members when an ordinary group gets that name, and not when its frame is hidden', async () => {
+    const c = as('editor');
+    const g = await c.treeGroups.create({ name: 'Northvale', color: 'sky', kind: 'manual', personIds: ['anna', 'clara'] });
+    expect(g.marked).toEqual([]);
+    expect((await c.treeGroups.update({ id: g.id, patch: { name: 'Unconfirmed' } })).marked).toEqual(['anna', 'clara']);
+
+    await family.run(sql`UPDATE persons SET unconfirmed = 0 WHERE id = 'clara'`);
+    expect((await c.treeGroups.update({ id: g.id, patch: { visible: false } })).marked).toEqual([]);
+    expect(await marked()).toEqual(['anna']);
+  });
+
+  it('is left by someone who is confirmed, and rejoined on undo', async () => {
+    const c = as('editor');
+    const g = await c.treeGroups.create({ name: 'Unconfirmed', color: 'amber', kind: 'manual', personIds: ['anna', 'boris'] });
+    const members = async () => (await c.treeGroups.list()).find((x) => x.id === g.id)!.memberIds.sort();
+    await c.person.setUnconfirmed({ personIds: ['anna'], unconfirmed: false });
+    expect(await members()).toEqual(['boris']);
+    await c.person.setUnconfirmed({ personIds: ['anna'], unconfirmed: true });
+    expect(await members()).toEqual(['anna', 'boris']);
+  });
+});

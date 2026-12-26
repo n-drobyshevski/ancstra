@@ -65,7 +65,7 @@ export function registerTreeEditTools(server: McpServer) {
     {
       title: 'Import a GEDCOM file into the tree',
       description:
-        `Import a GEDCOM file into a family tree in two steps. mode "preview" writes nothing and returns counts, warnings, probable duplicates with people already in the tree (living people as ids only) and a hash. mode "commit" needs that hash from a preview of the same text for the same family; any change to the text or a different family is refused. A tree that already has people is refused unless allow_non_empty is true. Imported people are trusted (confirmed). GEDCOM source records are not imported. Limits: ${MCP_GEDCOM_MAX_BYTES / 1024 / 1024} MB of text and ${MCP_GEDCOM_MAX_PEOPLE} people per file. The import is one change batch, returned as batchId; undo_batch takes it back. Needs a token with the tree:edit scope and an owner or admin role.`,
+        `Import a GEDCOM file into a family tree in two steps. mode "preview" writes nothing and returns counts, warnings, probable duplicates with people already in the tree (living people as ids only) and a hash. mode "commit" needs that hash from a preview of the same text for the same family; any change to the text or a different family is refused. A tree that already has people is refused unless allow_non_empty is true. People added to a non-empty tree are marked unconfirmed. GEDCOM source records are not imported. Limits: ${MCP_GEDCOM_MAX_BYTES / 1024 / 1024} MB of text and ${MCP_GEDCOM_MAX_PEOPLE} people per file. The import is one change batch, returned as batchId; undo_batch takes it back. Needs a token with the tree:edit scope and an owner or admin role.`,
       inputSchema: z.object({
         family: familyArg,
         text: z.string().min(1).describe('The full GEDCOM text.'),
@@ -106,6 +106,7 @@ export function registerTreeEditTools(server: McpServer) {
           counts,
           existingPeopleInTree: existing,
           requiresAllowNonEmpty: existing > 0,
+          ...(existing > 0 ? { willBeUnconfirmed: true } : {}),
           warnings,
           probableDuplicates: {
             total: dup.total,
@@ -131,10 +132,11 @@ export function registerTreeEditTools(server: McpServer) {
           if (!input.allow_non_empty && (await countTreePersons(tx)) > 0) {
             throw new McpToolError('The tree already has people. Preview shows requiresAllowNonEmpty; pass allow_non_empty: true to import into it anyway.');
           }
-          const written = await writeGedcomImport(tx, data, { userId: caller.userId, privacyLevel, tokenId: caller.tokenId });
+          const written = await writeGedcomImport(tx, data, { userId: caller.userId, privacyLevel, tokenId: caller.tokenId, markUnlinked: true });
           return {
             batchId: written.batchId,
             counts: { people: written.counts.persons, families: written.counts.families, events: written.counts.events },
+            ...(written.counts.unconfirmed > 0 ? { unconfirmed: written.counts.unconfirmed } : {}),
           };
         },
       });
