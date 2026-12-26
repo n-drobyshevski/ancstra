@@ -112,9 +112,9 @@
     "lastUpdated": "Обновлено {relative}",
     "noSession": "Нет активной сессии.",
     "startNewSession": "Начать новую",
-    "aiSuggestions": "ИИ-подсказки",
-    "reviewSuggestions": "Просмотреть",
-    "noSuggestions": "Новых подсказок нет.",
+    "unreadRecords": "Записи без фактов",
+    "readRecords": "Просмотреть",
+    "noUnreadRecords": "Все записи разобраны.",
     "myContributions": "Мои вклады",
     "noContributions": "Пока ничего не отправлено.",
     "statusBadges": {

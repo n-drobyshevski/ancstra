@@ -2,9 +2,9 @@
 
 import { Suspense, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
-import Link from 'next/link';
 import { ChevronLeft, Pencil, Search, Sparkles } from 'lucide-react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
+import { Link } from '@/i18n/navigation';
 import { useLocale, useTranslations } from 'next-intl';
 import type { PersonDetail } from '@ancstra/shared';
 import { formatGenealogicalDate } from '@ancstra/shared/date-display';
@@ -12,8 +12,8 @@ import { Button } from '@/components/ui/button';
 import { PersonName } from '@/components/persons/persons-columns';
 import { WorkspaceTabs, useVisibleWorkspaceTabs, type WorkspaceView } from './workspace-tabs';
 import { useSetHeaderLeaf } from '@/lib/header-context';
+import { useExperimentalFeatures, useResearchPreview } from '@/hooks/use-experimental-features';
 import { useBadgeCounts } from '@/lib/research/badge-counts-client';
-import { setLastWorkspace } from '@/lib/research/activity';
 import { RecordTab } from '../record/record-tab';
 import { PersonPicture } from '@/components/photos/person-picture';
 import { RoleGate } from '@/components/auth/role-gate';
@@ -24,7 +24,7 @@ import { workspaceTabLoaders } from './tab-loaders';
 // (timeline, canvas with React Flow, factsheets, matrix…) is fetched the
 // first time someone opens them instead of on every person page.
 const loading = () => <TabContentSkeleton />;
-const BoardTab = dynamic(workspaceTabLoaders.board, { loading });
+const SourcesTab = dynamic(workspaceTabLoaders.board, { loading });
 const ConflictsTab = dynamic(workspaceTabLoaders.conflicts, { loading });
 const TimelineTab = dynamic(workspaceTabLoaders.timeline, { loading });
 const HintsPanel = dynamic(workspaceTabLoaders.hints, { loading });
@@ -59,6 +59,8 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
   const activeView: WorkspaceView = isVisible(requestedView) ? requestedView : 'record';
   const { conflictCount, hintCount, factsheetCount, searchAttemptCount } = useBadgeCounts(person.id);
   const t = useTranslations('persons.detail');
+  const researchOn = useResearchPreview();
+  const { isEnabled } = useExperimentalFeatures();
   const locale = useLocale();
   const birth = person.birthDate ? formatGenealogicalDate(person.birthDate, locale) : '';
   const death = person.deathDate ? formatGenealogicalDate(person.deathDate, locale) : '';
@@ -79,11 +81,6 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
     const qs = params.toString();
     router.replace(qs ? `${pathname}?${qs}` : pathname);
   }, [searchParams, router, pathname]);
-
-  // Track last workspace for "Continue where you left off"
-  useEffect(() => {
-    setLastWorkspace({ personId: person.id, personName, view: activeView });
-  }, [person.id, personName, activeView]);
 
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
@@ -162,18 +159,18 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
                   </Button>
                 </RoleGate>
               )}
-              <RoleGate permission="ai:research">
-                <Button variant="outline" size="sm">
-                  <Search className="mr-1.5" />
-                  {t('searchSources')}
-                </Button>
-              </RoleGate>
-              <RoleGate permission="ai:research">
-                <Button variant="default" size="sm">
-                  <Sparkles className="mr-1.5" />
-                  {t('askAi')}
-                </Button>
-              </RoleGate>
+              {researchOn && (
+                <RoleGate permission="ai:research">
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href={`/research?person=${person.id}`}><Search />{t('searchSources')}</Link>
+                  </Button>
+                  {isEnabled('researchChat') && (
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href={`/research?person=${person.id}&askAi=`}><Sparkles />{t('askAi')}</Link>
+                    </Button>
+                  )}
+                </RoleGate>
+              )}
             </div>
           </div>
         </div>
@@ -192,7 +189,7 @@ function ShellInner({ person, children }: WorkspaceShellProps) {
         {children ?? (
           <>
             {activeView === 'record' && <RecordTab person={person} />}
-            {activeView === 'board' && <BoardTab personId={person.id} />}
+            {activeView === 'board' && <SourcesTab person={{ id: person.id, name: personName }} />}
             {activeView === 'matrix' && (
               <MatrixTab personId={person.id} personName={personName} />
             )}

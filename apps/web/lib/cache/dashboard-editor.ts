@@ -3,8 +3,8 @@ import { eq, and, desc, sql } from 'drizzle-orm';
 import {
   pendingContributions,
   factsheets,
-  researchItems,
 } from '@ancstra/db';
+import { countRecords } from '@ancstra/research';
 import { getFamilyDb } from '@/lib/db';
 
 import type { FactsheetStatus } from '@ancstra/db';
@@ -70,32 +70,14 @@ export async function getCachedMyContributionsStatus(
 }
 
 // ---------------------------------------------------------------------------
-// Editor hero — AI suggestions count (research items)
+// Editor hero — records nobody has read facts from
 // ---------------------------------------------------------------------------
-/**
- * Number of unprocessed AI-suggested research items: `discoveryMethod =
- * 'ai_suggestion'` AND `status = 'collected'` (initial lifecycle state — not
- * yet processed/extracted/discarded). Family-wide (research is collaborative),
- * not per-user.
- */
-export async function getCachedAiSuggestionsCount(dbFilename: string): Promise<number> {
+/** The same number as the "No facts yet" filter of the records list. */
+export async function getCachedUnreadRecordsCount(dbFilename: string): Promise<number> {
   'use cache';
   cacheLife('dashboard');
   cacheTag('research-items', `research-items-${dbFilename}`);
-
-  const db = await getFamilyDb(dbFilename);
-  const rows = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(researchItems)
-    .where(
-      and(
-        eq(researchItems.discoveryMethod, 'ai_suggestion'),
-        eq(researchItems.status, 'collected'),
-      ),
-    )
-    .all();
-
-  return rows[0]?.count ?? 0;
+  return (await countRecords(await getFamilyDb(dbFilename))).noFacts;
 }
 
 // ---------------------------------------------------------------------------

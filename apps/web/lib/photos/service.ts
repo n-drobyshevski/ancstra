@@ -3,9 +3,8 @@
  * and `media_persons`. Callers check permissions and write the activity log.
  */
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
-import { DEFAULT_LIVING_THRESHOLD_YEARS, isPresumablyLiving, type Role } from '@ancstra/auth';
+import { isPresumablyLiving, type Role } from '@ancstra/auth';
 import {
-  centralSchema,
   media,
   mediaFiles,
   mediaPersons,
@@ -15,6 +14,7 @@ import {
   type CentralDatabase,
   type FamilyDatabase,
 } from '@ancstra/db';
+import { getLivingThreshold } from '@/lib/auth/living-threshold';
 import type { PhotoSize } from './constants';
 import type { ProcessedPhoto } from './process';
 
@@ -46,12 +46,7 @@ export interface PhotoRequester {
  */
 async function hiddenPhotos(db: FamilyDatabase, photoIds: string[], requester: PhotoRequester): Promise<Set<string>> {
   if (requester.role !== 'viewer' || photoIds.length === 0) return new Set();
-  const family = await requester.centralDb
-    .select({ years: centralSchema.familyRegistry.livingThresholdYears })
-    .from(centralSchema.familyRegistry)
-    .where(eq(centralSchema.familyRegistry.id, requester.familyId))
-    .get();
-  const threshold = family?.years ?? DEFAULT_LIVING_THRESHOLD_YEARS;
+  const threshold = await getLivingThreshold(requester.centralDb, requester.familyId);
   const eventDate = (type: 'birth' | 'death') =>
     sql<number | null>`(SELECT MAX(e.date_sort) FROM events e WHERE e.person_id = persons.id AND e.event_type = ${type})`;
   const people = await db

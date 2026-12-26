@@ -26,7 +26,7 @@ export { createScrapeUrlTool } from './tools/research/scrape-url';
 export { createGetResearchItemsTool } from './tools/research/get-research-items';
 export { createExtractFactsTool, parseExtractedFacts, validateFactType } from './tools/research/extract-facts';
 export { createDetectConflictsTool, executeDetectConflicts } from './tools/research/detect-conflicts';
-export { createSuggestSearchesTool, executeSuggestSearches } from './tools/research/suggest-searches';
+export { createSuggestSearchesTool, type SuggestedSearch } from './tools/research/suggest-searches';
 export { createSummarizeThreadTool } from './tools/research/summarize-thread';
 export type { SummarizeThreadResult } from './tools/research/summarize-thread';
 export { createSuggestNextStepTool } from './tools/research/suggest-next-step';

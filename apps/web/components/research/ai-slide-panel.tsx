@@ -1,81 +1,29 @@
 'use client';
 
-import { Suspense, useEffect, useRef } from 'react';
-import { X, Sparkles } from 'lucide-react';
-import { ChatPanel } from './chat-panel';
-import { cn } from '@/lib/utils';
+import { useEffect } from 'react';
+import { useTranslations } from 'next-intl';
+import { XIcon } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { ChatPanel, type ChatPanelProps } from './chat-panel';
 
-interface AiSlidePanelProps {
-  open: boolean;
-  onClose: () => void;
-  initialPrompt?: string | null;
-  onPromptConsumed?: () => void;
-  searchContext?: { query: string; topResults: { title: string; providerId: string }[] } | null;
-}
-
-export function AiSlidePanel({
-  open,
-  onClose,
-  initialPrompt,
-  onPromptConsumed,
-  searchContext,
-}: AiSlidePanelProps) {
-  const panelRef = useRef<HTMLDivElement>(null);
-
-  // Close on Escape
+/** The chat on a wide screen: beside the page, which stays usable. */
+export function AiSlidePanel({ open, onClose, ...chat }: { open: boolean; onClose: () => void } & ChatPanelProps) {
+  const t = useTranslations('research.chat');
   useEffect(() => {
     if (!open) return;
-    function handleKeyDown(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    const close = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) onClose(); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
   }, [open, onClose]);
 
+  if (!open) return null;
   return (
-    <div
-      ref={panelRef}
-      role="complementary"
-      aria-label="AI Chat"
-      className={cn(
-        'fixed inset-y-0 right-0 z-40 w-[330px] border-l border-border bg-background shadow-lg',
-        'flex flex-col',
-        'motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-spring',
-        'motion-reduce:transition-none',
-        open ? 'translate-x-0' : 'translate-x-full'
-      )}
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-border px-4 py-3">
-        <div className="flex items-center gap-2 text-sm font-semibold">
-          <Sparkles className="size-4 text-primary" />
-          AI Chat
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          aria-label="Close AI Chat"
-        >
-          <X className="size-4" />
-        </button>
+    <aside aria-label={t('title')} className="fixed inset-y-0 right-0 z-40 flex w-88 flex-col border-l border-border bg-background shadow-lg">
+      <div className="flex items-center justify-between border-b border-border py-2 pr-2 pl-4">
+        <h2 className="text-sm font-semibold">{t('title')}</h2>
+        <Button variant="ghost" size="icon" aria-label={t('close')} onClick={onClose}><XIcon aria-hidden /></Button>
       </div>
-
-      {/* Chat content */}
-      <div className="flex-1 overflow-hidden">
-        {open && (
-          <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Loading chat...</div>}>
-            <ChatPanel
-              initialPrompt={initialPrompt}
-              onPromptConsumed={onPromptConsumed}
-              searchContext={searchContext}
-            />
-          </Suspense>
-        )}
-      </div>
-    </div>
+      <div className="min-h-0 flex-1"><ChatPanel {...chat} /></div>
+    </aside>
   );
 }

@@ -4,7 +4,7 @@ import { Handle, Position, type Node, type NodeProps } from '@xyflow/react';
 import type { FactNodeData } from './factsheet-graph-utils';
 import { ConfidenceChip } from '@/components/confidence/confidence-chip';
 import type { Confidence } from '@ancstra/db';
-import { FACT_TYPE_LABELS } from '../extraction/types';
+import { useFactTypeLabel } from '../shared/labels';
 
 type FactNodeType = Node<FactNodeData, 'factNode'>;
 
@@ -17,8 +17,9 @@ const CONFIDENCE_COLORS: Record<string, string> = {
 
 function FactNodeComponent({ data }: NodeProps<FactNodeType>) {
   const { fact, hasConflict } = data;
+  const typeLabel = useFactTypeLabel();
   const borderColor = CONFIDENCE_COLORS[fact.confidence] ?? CONFIDENCE_COLORS.medium;
-  const label = (FACT_TYPE_LABELS as Record<string, string>)[fact.factType] ?? fact.factType;
+  const label = typeLabel(fact.factType);
 
   return (
     <>

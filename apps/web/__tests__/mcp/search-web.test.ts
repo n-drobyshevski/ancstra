@@ -1,7 +1,7 @@
 /** search_web through the real `/api/mcp` route, with the SearXNG server mocked. */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { setupMcpFamily, insertPerson, seedToken, callTool } from './harness';
-import { pageKey, queryKey } from '@/lib/mcp/tools/searches';
+import { pageKey, queryKey } from '@/lib/research/page-key';
 
 const mcp = setupMcpFamily({
   familyName: 'Testovas',

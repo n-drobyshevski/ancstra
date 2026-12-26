@@ -10,7 +10,8 @@ import {
   Home,
   Users,
   GitBranch,
-  Microscope,
+  FileText,
+  Search,
   ArrowLeftRight,
   Activity,
   BarChart3,
@@ -46,8 +47,9 @@ type NavItemKey =
   | 'dashboard'
   | 'people'
   | 'tree'
-  | 'research'
+  | 'recordSearch'
   | 'inbox'
+  | 'records'
   | 'factsheets'
   | 'threads'
   | 'importExport'
@@ -78,8 +80,9 @@ const coreItems: NavItem[] = [
 ];
 
 const researchItems: NavItem[] = [
-  { key: 'research', href: '/research', icon: Microscope, permission: 'ai:research' },
+  { key: 'recordSearch', href: '/research', icon: Search, permission: 'ai:research' },
   { key: 'inbox', href: '/inbox', icon: Inbox, permission: 'ai:research' },
+  { key: 'records', href: '/research/records', icon: FileText, permission: 'ai:research' },
   {
     key: 'factsheets',
     href: '/research/factsheets',

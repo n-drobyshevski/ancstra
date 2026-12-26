@@ -62,7 +62,7 @@ export function createSearchWebTool(registry: ProviderRegistry) {
     description: 'Search the web across multiple genealogy record providers for historical records and information. Sources listed under "unavailable" could not be searched: say so, and do not report them as having no records.',
     inputSchema: z.object({
       query: z.string().describe('Search query text'),
-      providers: z.array(z.string()).optional().describe('Specific provider IDs to search (e.g., ["nara", "chronicling_america"])'),
+      providers: z.array(z.string()).optional().describe('Sources to search instead of all: web_search, domain_search (the genealogy forum forum.vgd.ru, takes only a surname in quotes), nara, chronicling_america'),
       maxResults: z.number().default(10).describe('Maximum number of results to return'),
     }),
     execute: async (params) => executeSearchWeb(registry, params),

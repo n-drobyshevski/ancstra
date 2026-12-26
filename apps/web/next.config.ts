@@ -76,6 +76,12 @@ const nextConfig: NextConfig = {
     // silently eats clicks on anything in that corner.
     position: 'bottom-right',
   },
+  // Records lived under /research/item before they had a list.
+  redirects: () => ['', '/:locale(ru|en)'].map((prefix) => ({
+    source: `${prefix}/research/item/:id`,
+    destination: `${prefix.replace(/\(.*/, '')}/research/records/:id`,
+    permanent: true,
+  })),
   turbopack: {
     rules: {
       // lib/mcp/skills.ts reads the connector's skills into the bundle as text.

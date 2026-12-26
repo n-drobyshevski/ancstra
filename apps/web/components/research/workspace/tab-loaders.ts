@@ -8,7 +8,7 @@ import type { WorkspaceView } from './workspace-tabs';
  * A module that is already loaded resolves immediately.
  */
 export const workspaceTabLoaders = {
-  board: () => import('../board/board-tab').then((m) => m.BoardTab),
+  board: () => import('../records/sources-tab').then((m) => m.SourcesTab),
   conflicts: () => import('../conflicts/conflicts-tab').then((m) => m.ConflictsTab),
   timeline: () => import('../timeline/timeline-tab').then((m) => m.TimelineTab),
   hints: () => import('../hints/hints-panel').then((m) => m.HintsPanel),

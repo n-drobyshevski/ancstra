@@ -11,11 +11,10 @@ import { NextResponse } from 'next/server';
 import { withAuthAndExperimental, handleAuthError } from '@/lib/auth/api-guard';
 import { createCentralDb, centralSchema } from '@ancstra/db';
 import { withSpan } from '@ancstra/shared/perf';
+import { suggestSearches } from '@/lib/research/search-person';
+import { searchSources } from '@/lib/research/search-sources';
 import {
   ProviderRegistry,
-  NARAProvider,
-  ChroniclingAmericaProvider,
-  createWebSearchProvider,
   getThread,
   getThreadTimeline,
 } from '@ancstra/research';
@@ -129,10 +128,7 @@ export async function POST(request: Request) {
 
     // Build provider registry for web search tools
     const registry = new ProviderRegistry();
-    registry.register(new NARAProvider());
-    registry.register(new ChroniclingAmericaProvider());
-    const webSearch = createWebSearchProvider();
-    if (webSearch) registry.register(webSearch);
+    for (const source of searchSources()) registry.register(source);
 
     // Assemble all tools; wrap each execute in a named Sentry span so
     // per-tool latency is visible in traces.
@@ -151,13 +147,11 @@ export async function POST(request: Request) {
       }),
       searchFamilySearch: createSearchFamilySearchTool(),
       searchWeb: createSearchWebTool(registry),
-      scrapeUrl: createScrapeUrlTool({
-        workerBaseUrl: process.env.WORKER_URL,
-      }),
+      scrapeUrl: createScrapeUrlTool(),
       getResearchItems: createGetResearchItemsTool(familyDb),
       extractFacts: createExtractFactsTool(),
       detectConflicts: createDetectConflictsTool(familyDb),
-      suggestSearches: createSuggestSearchesTool(familyDb),
+      suggestSearches: createSuggestSearchesTool((personId) => suggestSearches(familyDb, personId, ctx.familyId)),
       summarizeThread: createSummarizeThreadTool(familyDb),
       suggestNextStep: createSuggestNextStepTool(familyDb),
     };

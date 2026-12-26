@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import {
@@ -21,6 +22,7 @@ interface UsageData {
 }
 
 export function CostBadge() {
+  const t = useTranslations('research.chat.usage');
   const [usage, setUsage] = useState<UsageData | null>(null);
 
   useEffect(() => {
@@ -67,15 +69,15 @@ export function CostBadge() {
         </TooltipTrigger>
         <TooltipContent className="max-w-xs">
           <div className="space-y-1.5 text-xs">
-            <p className="font-medium">AI Usage This Month</p>
-            <p>{usage.totalRequests} requests</p>
+            <p className="font-medium">{t('title')}</p>
+            <p>{t('requests', { count: usage.totalRequests })}</p>
             {Object.entries(usage.byModel).map(([model, data]) => (
               <p key={model}>
-                {model}: {data.requests} req, ${data.cost.toFixed(4)}
+                {model}: {t('requests', { count: data.requests })}, ${data.cost.toFixed(4)}
               </p>
             ))}
             {usage.overBudget && (
-              <p className="font-medium text-destructive">Budget exceeded</p>
+              <p className="font-medium text-destructive">{t('over')}</p>
             )}
           </div>
         </TooltipContent>

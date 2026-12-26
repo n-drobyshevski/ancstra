@@ -10,6 +10,9 @@ import {
   Microscope,
   Menu,
   FileStack,
+  FileText,
+  Inbox,
+  Workflow,
   ArrowLeftRight,
   Activity,
   BarChart3,
@@ -45,7 +48,7 @@ import { cn } from '@/lib/utils';
  *
  * Replaces the hamburger drawer entirely on mobile. Five fixed tabs at the
  * bottom; "More" opens a bottom Sheet containing every secondary action
- * that no longer fits in the tab bar — Factsheets, Data, Activity, Data
+ * that no longer fits in the tab bar — the research pages, Data, Activity, Data
  * Quality, plus the footer staples (Settings, Help, Sign Out, Lens, Locale).
  *
  * Lives behind a flag because it's a structural UX change worth A/B-ing
@@ -70,7 +73,10 @@ const TABS: TabItem[] = [
 
 interface SecondaryItem {
   key:
+    | 'inbox'
+    | 'records'
     | 'factsheets'
+    | 'threads'
     | 'importExport'
     | 'activity'
     | 'dataQuality'
@@ -87,8 +93,15 @@ interface SecondaryItem {
   onClick?: () => void;
 }
 
-const SECONDARY: SecondaryItem[] = [
+const RESEARCH: SecondaryItem[] = [
+  { key: 'inbox', href: '/inbox', icon: Inbox, permission: 'ai:research' },
+  { key: 'records', href: '/research/records', icon: FileText, permission: 'ai:research' },
   { key: 'factsheets', href: '/research/factsheets', icon: FileStack, permission: 'ai:research' },
+  { key: 'threads', href: '/research/threads', icon: Workflow, permission: 'ai:research' },
+];
+
+const SECONDARY: SecondaryItem[] = [
+  ...RESEARCH,
   {
     key: 'importExport',
     href: '/data',
@@ -107,7 +120,7 @@ export function MobileTabBar() {
   const tDock = useTranslations('navigation.mobileDock');
   const researchOn = useResearchPreview();
   const visibleTabs = useVisibleNavItems(TABS).filter((t) => researchOn || t.key !== 'research');
-  const visibleSecondary = useVisibleNavItems(SECONDARY).filter((i) => researchOn || i.key !== 'factsheets');
+  const visibleSecondary = useVisibleNavItems(SECONDARY).filter((i) => researchOn || !RESEARCH.includes(i));
 
   // External help link (kept off the SECONDARY list because it's an anchor,
   // not a next/link Link, and the URL is env-driven).
@@ -181,7 +194,7 @@ export function MobileTabBar() {
           <SheetHeader>
             <SheetTitle>{tDock('more')}</SheetTitle>
             <SheetDescription className="sr-only">
-              Secondary navigation and account actions.
+              {tDock('moreDescription')}
             </SheetDescription>
           </SheetHeader>
           <SidebarMenu className="px-2 pb-2">

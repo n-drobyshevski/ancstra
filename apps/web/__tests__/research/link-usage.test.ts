@@ -92,10 +92,11 @@ describe('link-display', () => {
   });
 
   it('contextSummary', () => {
-    expect(contextSummary({ given: 'Иван', surname: 'Иванов', birthYear: 1890, place: 'Минск' })).toBe(
+    const years = (p: { birthYear: number | null }) => (p.birthYear ? `b. ${p.birthYear}` : '');
+    expect(contextSummary({ given: 'Иван', surname: 'Иванов', birthYear: 1890, place: 'Минск' }, years)).toBe(
       'Иван Иванов · b. 1890 · Минск',
     );
-    expect(contextSummary({ birthYear: 1890 })).toBe('');
-    expect(contextSummary()).toBe('');
+    expect(contextSummary({ birthYear: 1890 }, years)).toBe('');
+    expect(contextSummary(undefined, years)).toBe('');
   });
 });

@@ -19,13 +19,12 @@ type FactsheetRow = {
 };
 
 const myStatusRows: StatusRow[] = [];
-let aiSuggestionCount = 0;
 let lastFactsheetRow: FactsheetRow | null = null;
 const recentFactsheetRows: FactsheetRow[] = [];
 
 // One in-memory Drizzle-shaped shim. The tests pin a `lastFromTable` flag
 // from the .from() call so different chains route to the right canned data.
-let lastFromTable: 'pendingContributions' | 'researchItems' | 'factsheetsLast' | 'factsheetsRecent' | null = null;
+let lastFromTable: 'pendingContributions' | 'factsheetsLast' | 'factsheetsRecent' | null = null;
 
 const mockDb = {
   select: () => ({
@@ -40,9 +39,6 @@ const mockDb = {
             all: async () => myStatusRows.slice(),
           }),
           all: async () => {
-            if (lastFromTable === 'researchItems') {
-              return [{ count: aiSuggestionCount }];
-            }
             return myStatusRows.slice();
           },
           orderBy: () => ({
@@ -71,12 +67,13 @@ vi.mock('@/lib/db', () => ({
 vi.mock('@ancstra/db', () => ({
   pendingContributions: { _: { name: 'pending_contributions' } },
   factsheets: { _: { name: 'factsheets' } },
-  researchItems: { _: { name: 'research_items' } },
 }));
+
+vi.mock('@ancstra/research', () => ({ countRecords: async () => ({ all: 9, noFacts: 7, noPeople: 2 }) }));
 
 import {
   getCachedMyContributionsStatus,
-  getCachedAiSuggestionsCount,
+  getCachedUnreadRecordsCount,
   getCachedLastFactsheetForUser,
   getCachedRecentFactsheets,
 } from '@/lib/cache/dashboard-editor';
@@ -141,22 +138,9 @@ describe('getCachedMyContributionsStatus', () => {
   });
 });
 
-describe('getCachedAiSuggestionsCount', () => {
-  beforeEach(() => {
-    aiSuggestionCount = 0;
-    setMode('researchItems');
-  });
-
-  it('returns the count from the query', async () => {
-    aiSuggestionCount = 7;
-    const result = await getCachedAiSuggestionsCount('fam.db');
-    expect(result).toBe(7);
-  });
-
-  it('returns 0 when there are no rows', async () => {
-    aiSuggestionCount = 0;
-    const result = await getCachedAiSuggestionsCount('fam.db');
-    expect(result).toBe(0);
+describe('getCachedUnreadRecordsCount', () => {
+  it('counts the records without facts', async () => {
+    expect(await getCachedUnreadRecordsCount('fam.db')).toBe(7);
   });
 });
 

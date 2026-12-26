@@ -6,7 +6,7 @@
  */
 export const IMMEDIATE_TAGS: ReadonlySet<string> = new Set([
   'tree-data', 'persons', 'tree-layouts',
-  'factsheets', 'factsheets-list', 'factsheet-count', 'factsheet-links', 'inbox-count', 'threads-list',
+  'factsheets', 'factsheets-list', 'factsheet-count', 'factsheet-links', 'inbox-count', 'threads-list', 'research-items',
 ]);
 const IMMEDIATE_PREFIX = /^(factsheet-|thread:)/;
 

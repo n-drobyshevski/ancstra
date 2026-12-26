@@ -47,7 +47,8 @@ describe('sectionPathFor (where a family switch lands)', () => {
 describe('sectionKeyFor (page title in the header)', () => {
   it('prefers the most specific section', () => {
     expect(sectionKeyFor('/research/factsheets/f1')).toBe('factsheets');
-    expect(sectionKeyFor('/research')).toBe('research');
+    expect(sectionKeyFor('/research')).toBe('recordSearch');
+    expect(sectionKeyFor('/research/records/r1')).toBe('records');
   });
   it('maps routes to nav labels, ignoring the locale', () => {
     expect(sectionKeyFor('/persons/abc')).toBe('people');

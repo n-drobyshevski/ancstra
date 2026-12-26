@@ -5,6 +5,7 @@ import { eq, isNotNull } from 'drizzle-orm';
 import { researchItems, researchThreads, withFamilyTransaction, type FamilyDatabase } from '@ancstra/db';
 import { SEARCH_OUTCOMES, SEARCH_PROVIDER_KINDS } from '@ancstra/db/vocab';
 import { createWebSearchAdapter, searchWeb } from '@ancstra/research';
+import { pageKey, queryKey } from '@/lib/research/page-key';
 import { insertSearchAttempt, listSearchAttempts, type SearchAttemptRow } from '@/lib/research/search-attempts';
 import { CreateSearchAttemptSchema } from '@/lib/validators/search-attempts';
 import { McpToolError, openFamily } from '../auth';
@@ -31,16 +32,6 @@ async function subjectOf(db: FamilyDatabase, personId: string | undefined, threa
     .where(eq(researchThreads.id, threadId))
     .get();
   return thread?.seedPersonId ?? undefined;
-}
-
-/** The same page under http/https, with or without www, a trailing slash or a #fragment. */
-export function pageKey(url: string): string {
-  return url.trim().replace(/^https?:\/\/(www\.)?/i, '').replace(/#.*$/, '').replace(/\/$/, '');
-}
-
-/** A query for comparing with the log, whatever the case, quotes and spacing: people log loosely. */
-export function queryKey(query: string): string {
-  return query.toLowerCase().replace(/["'«»“”„]/g, '').replace(/\s+/g, ' ').trim();
 }
 
 /** What the engine sees. Quotes stay: with and without them it returns different pages. */

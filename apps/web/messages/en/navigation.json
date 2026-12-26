@@ -20,7 +20,9 @@
     "platform": "Platform",
     "settings": "Settings",
     "help": "Help",
-    "signOut": "Sign Out"
+    "signOut": "Sign Out",
+    "recordSearch": "Search",
+    "records": "Records"
   },
   "groups": {
     "research": "Research",
@@ -38,7 +40,7 @@
   "mobileDock": {
     "ariaLabel": "Primary navigation",
     "more": "More",
-    "moreDescription": "Research, data, settings and help"
+    "moreDescription": "Other pages and account actions."
   },
   "fab": {
     "actions": {

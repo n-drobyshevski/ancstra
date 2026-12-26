@@ -1,112 +1,28 @@
 import { tool } from 'ai';
 import { z } from 'zod/v3';
+import { PageError, readPage } from '@ancstra/research/read-page';
 
-interface ScrapeResult {
-  title: string | null;
-  textContent: string;
-  metadata: Record<string, string | undefined>;
-  jobId?: string;
-  async?: boolean;
-  error?: string;
-}
+const MAX_TEXT = 10_000;
 
-/**
- * Create the scrapeUrl tool.
- * Dispatches to the scraper worker if available, otherwise does a lightweight fetch.
- */
-export function createScrapeUrlTool(options?: {
-  workerBaseUrl?: string;
-}) {
+const REASONS: Record<PageError['problem'], string> = {
+  not_public: 'This address is not a public web page.',
+  no_answer: 'The site did not answer.',
+  refused: 'The site does not let programs read this page. Ask the user to paste the text.',
+  not_a_page: 'This is a file, not a web page. Ask the user to paste the text.',
+  no_text: 'The page has no readable text. Ask the user to paste it.',
+};
+
+/** Read a public web page for the assistant. */
+export function createScrapeUrlTool(read: typeof readPage = readPage) {
   return tool({
-    description: 'Scrape a URL to extract its text content and metadata for genealogy research',
-    inputSchema: z.object({
-      url: z.string().url().describe('The URL to scrape'),
-      extractEntities: z.boolean().default(false).describe('Whether to attempt entity extraction from the page content'),
-    }),
-    execute: async ({ url, extractEntities }) => {
-      if (options?.workerBaseUrl) {
-        try {
-          const response = await fetch(`${options.workerBaseUrl}/jobs/scrape-url`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url, extractEntities }),
-          });
-
-          if (!response.ok) {
-            return {
-              title: null,
-              textContent: '',
-              metadata: {},
-              error: `Scraper worker returned status ${response.status}`,
-            } satisfies ScrapeResult;
-          }
-
-          const data = await response.json() as { jobId: string; status: string };
-          return {
-            title: null,
-            textContent: '',
-            metadata: {},
-            jobId: data.jobId,
-            async: true,
-            error: undefined,
-          } satisfies ScrapeResult;
-        } catch {
-          // Worker unavailable — fall through to lightweight fetch
-        }
-      }
-
-      // Lightweight fetch fallback (no Playwright)
+    description: 'Read the title and the text of a public web page for genealogy research',
+    inputSchema: z.object({ url: z.string().url().describe('The address of the page') }),
+    execute: async ({ url }) => {
       try {
-        const res = await fetch(url, {
-          headers: {
-            'User-Agent': 'Ancstra/1.0 (genealogy research tool)',
-            Accept: 'text/html',
-          },
-          signal: AbortSignal.timeout(15_000),
-        });
-
-        if (!res.ok) {
-          return {
-            title: null,
-            textContent: '',
-            metadata: {},
-            error: `Fetch returned ${res.status}`,
-          } satisfies ScrapeResult;
-        }
-
-        const html = await res.text();
-
-        const titleMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
-        const title = titleMatch?.[1]?.trim() ?? null;
-
-        const descMatch = html.match(
-          /<meta[^>]*name=["']description["'][^>]*content=["']([^"']+)["']/i,
-        );
-        const description = descMatch?.[1]?.trim();
-
-        // Extract visible text (rough: strip tags)
-        const textContent = html
-          .replace(/<script[\s\S]*?<\/script>/gi, '')
-          .replace(/<style[\s\S]*?<\/style>/gi, '')
-          .replace(/<[^>]+>/g, ' ')
-          .replace(/\s+/g, ' ')
-          .trim()
-          .slice(0, 10_000);
-
-        return {
-          title,
-          textContent,
-          metadata: {
-            description,
-          },
-        } satisfies ScrapeResult;
+        const page = await read(url);
+        return { title: page.title, description: page.description, text: page.text.slice(0, MAX_TEXT) };
       } catch (err) {
-        return {
-          title: null,
-          textContent: '',
-          metadata: {},
-          error: `Fetch failed: ${err instanceof Error ? err.message : String(err)}`,
-        } satisfies ScrapeResult;
+        return { error: err instanceof PageError ? REASONS[err.problem] : 'The page could not be read.' };
       }
     },
   });

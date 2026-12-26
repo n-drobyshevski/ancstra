@@ -20,7 +20,9 @@
     "platform": "Платформа",
     "settings": "Настройки",
     "help": "Помощь",
-    "signOut": "Выйти"
+    "signOut": "Выйти",
+    "recordSearch": "Поиск",
+    "records": "Записи"
   },
   "groups": {
     "research": "Исследование",
@@ -38,7 +40,7 @@
   "mobileDock": {
     "ariaLabel": "Основная навигация",
     "more": "Ещё",
-    "moreDescription": "Исследования, данные, настройки и справка"
+    "moreDescription": "Остальные страницы и действия с аккаунтом."
   },
   "fab": {
     "actions": {

@@ -366,8 +366,8 @@
         "description": "Searches and negative results"
       },
       "board": {
-        "label": "Board",
-        "description": "Sources and fact extraction"
+        "label": "Sources",
+        "description": "Records about this person and what they say"
       },
       "matrix": {
         "label": "Matrix",
