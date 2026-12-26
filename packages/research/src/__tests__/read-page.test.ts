@@ -39,6 +39,21 @@ describe('htmlToText', () => {
       <script>track()</script><footer>© 2020</footer></body>`);
     expect(text).toBe('Ревизская сказка\n\nДеревня Любча,\n1858 год\n\nСемён Вербицкий\t23\nАгафья Ивановна\t21');
   });
+  it('leaves out hidden parts, and reads the main part when it holds the text', () => {
+    const long = 'Метрическая запись о рождении. '.repeat(10).trim();
+    expect(htmlToText(`<p hidden>a</p><div aria-hidden="true">b</div><div aria-hidden="false">c</div>`)).toBe('c');
+    expect(htmlToText(`<div>Реклама</div><main><nav>Меню</nav><p>${long}</p></main>`)).toBe(long);
+    expect(htmlToText('<div>Весь текст здесь</div><main>Коротко</main>')).toBe('Весь текст здесь\nКоротко');
+  });
+
+  it('reads very long and very deep pages without stalling', () => {
+    const started = performance.now();
+    expect(htmlToText(`${'<nav>x</nav>'.repeat(80_000)}<p>end</p>`)).toBe('end');
+    expect(htmlToText(`${'<div>'.repeat(20_000)}deep`)).toBe('deep');
+    // Removing the menus one by one took 19 seconds.
+    expect(performance.now() - started).toBeLessThan(4_000);
+  });
+
   it('tells saved HTML from saved words', () => {
     expect(looksLikeHtml('<p class="x">Семён</p>')).toBe(true);
     expect(looksLikeHtml('Семён <ок. 1835> сын Ивана')).toBe(false);

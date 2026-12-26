@@ -1,6 +1,6 @@
 import { isUtf8 } from 'node:buffer';
 import { loadBuffer } from 'cheerio';
-import { documentText } from './html-text';
+import { documentText, elementText } from './html-text';
 import { isPublicUrl } from './public-address';
 
 export { documentText, htmlToText, looksLikeHtml } from './html-text';
@@ -107,7 +107,8 @@ function parse(url: string, contentType: string, bytes: Buffer): PageText {
     return { url, title: null, description: null, text };
   }
   const clean = (s: string | undefined) => s?.replace(/\s+/g, ' ').trim() || null;
-  const title = clean($('title').first().text()) ?? clean($('h1').first().text());
+  const h1 = $('h1')[0];
+  const title = clean($('title').first().text()) ?? clean(h1 && elementText(h1));
   const description = clean($('meta[name="description"]').attr('content')) ?? clean($('meta[property="og:description"]').attr('content'));
   const text = documentText($).slice(0, MAX_TEXT);
   if (text.length < MIN_TEXT) throw new PageError('no_text');
