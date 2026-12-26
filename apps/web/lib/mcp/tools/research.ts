@@ -381,7 +381,7 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Save a source',
       description:
-        'Save one passage you relied on, with a verbatim excerpt of the text that supports your claims. Every fact must point to a saved source. One page may hold several records (forum posts, register entries): call this once per passage, each with its own excerpt and a locator. Returns status "created" (new URL), "added_excerpt" (this URL was saved before, but this excerpt is new, so it gets its own source id) or "exists" (the same excerpt of this URL is already saved: its id is returned and title, notes, locator, source_kind and derived_from_source_id are not changed; use update_source for those). Say what kind of source it is with source_kind (primary, derivative or authored) and, for a reprint or index of a document you already saved, derived_from_source_id: this is how independent corroboration is counted.',
+        'Save one passage you relied on, word for word. Every fact must point to a saved source. A page with several records (a forum thread, a register) needs one call per passage, each with its locator. status is "created"; "added_excerpt" (the URL was saved before, this passage is new and gets its own id); or "exists" (this passage is saved already: its id is returned and nothing changes; correct it with update_source). source_kind and, for a reprint or index of a saved document, derived_from_source_id decide how independent sources are counted.',
       inputSchema: z.object({
         family: familyArg,
         title: z.string().min(3).max(300).describe('What the record is, e.g. "1900 US Census, Cook County, IL, ED 1023, sheet 5A".'),

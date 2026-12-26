@@ -36,7 +36,7 @@ export function registerReviewTools(server: McpServer) {
     {
       title: 'Review a factsheet',
       description:
-        'Check a factsheet before it is marked ready. Read-only. blocking issues keep it from ready (build_factsheet with ready=true refuses while any remain): a fact with no saved source; a quote that is not in its source\'s excerpt; an unresolved conflict; impossible dates (died before born, older than 110, married before 12) and, across parent_child and spouse links, impossible dates between the two people (a parent younger than 12 or born after the child, …); a parent known only from the child\'s patronymic but rated above low; a tie to a person who may be living. warnings are for you to weigh: unlikely dates, a link that no fact supports (no evidence fact on the link and no parent_name/child_name/spouse_name/sibling_name fact naming the other person), a look-alike already in the tree, a confidence higher than the sources allow, a fact with no quote. Each issue has a code, a message and the fact, link or person it is about. Only the check at the moment a factsheet is set to ready is enforced; factsheets that are already ready keep their status.',
+        'Check a factsheet before marking it ready; build_factsheet with ready=true refuses while blocking issues remain. blocking: a fact without a saved source, a quote that is not in its excerpt, an unresolved conflict, impossible dates (also between linked relatives), a parent known only from a patronymic but rated above low, a tie to a person who may be living. warnings are for you to weigh: unlikely dates, a link that no fact supports, a look-alike in the tree, a confidence higher than the sources allow, a fact without a quote. Each issue names the fact, link or person it is about.',
       inputSchema: z.object({ family: familyArg, factsheet_id: z.string().min(1) }),
       annotations: { ...READ_ONLY, openWorldHint: false },
     },
@@ -89,7 +89,7 @@ export function registerReviewTools(server: McpServer) {
     {
       title: 'Get a family group',
       description:
-        'The family a factsheet belongs to: every factsheet connected to it by links (the group promote_factsheet mode "cluster" would promote together). Per member: title, status, a summary of its facts (count, by type, name, birth, death, sex) and its review (blocking issues and warnings, as review_factsheet). Also the links between members, and clusterBlockers: what stops the group from being promoted together (a member that is not ready, an unresolved conflict, a strong duplicate in the tree, blocking review issues, a member tied to a person who may be living). promotable is true when there are none. Read-only. A member tied to a person who may be living is shown as "Living person" and nothing else.',
+        'The factsheets connected to this one by links: the group that promote_factsheet mode "cluster" adds to the tree together. Per member: title, status, a summary of its facts and its review. clusterBlockers says what stops the group (a member that is not ready, a conflict, a strong duplicate in the tree, blocking issues, links that cannot be a family); promotable is true when there are none. Members in the tree already carry a personId and are only linked to. A member who may be living is shown as "Living person".',
       inputSchema: z.object({ family: familyArg, factsheet_id: z.string().min(1) }),
       annotations: { ...READ_ONLY, openWorldHint: false },
     },

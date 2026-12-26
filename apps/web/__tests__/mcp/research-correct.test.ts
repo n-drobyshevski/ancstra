@@ -259,6 +259,33 @@ describe('resolve_conflict', () => {
     expect(promoted.text).toContain(PROMOTED_MESSAGE);
   });
 
+  it('settles facts about a person of the tree without a factsheet, and only facts of that person', async () => {
+    const token = await seedToken();
+    await insertPerson(mcp.familyDb, { id: 'p-anna', given: 'Anna', surname: 'Exampleson', birth: '1852', death: '1905' });
+    const people = [{ id: 'p-karl' }, { id: 'p-anna' }];
+    const saved = await callTool(token, 'save_source', { title: 'Two registers', url: 'https://example.org/two', excerpt: 'died 1889; died 1901' });
+    const facts = await callTool(token, 'add_facts', {
+      source_id: saved.data.sourceId,
+      facts: [
+        { type: 'death_date', value: '1889', confidence: 'medium', person_id: people[0].id },
+        { type: 'death_date', value: '1901', confidence: 'low', person_id: people[0].id },
+        { type: 'death_date', value: '1905', confidence: 'low', person_id: people[1].id },
+        { type: 'death_date', value: '1907', confidence: 'low' },
+      ],
+    });
+    const [keep, drop, other, loose] = facts.data.factIds as string[];
+    const bad = await callTool(token, 'resolve_conflict', { accept_fact_id: keep, reject_fact_ids: [other, loose], reason: 'Because.' });
+    expect(bad.isError).toBe(true);
+    expect(bad.text).toContain(`${other}: is about another person`);
+    expect(bad.text).toContain(`${loose}: not attached to a person`);
+
+    const res = await callTool(token, 'resolve_conflict', { accept_fact_id: keep, reject_fact_ids: [drop], reason: 'The burial register is contemporary.' });
+    expect(res.data).toEqual({ personId: people[0].id, accepted: keep, rejected: [drop] });
+    expect([(await factRow(keep)).accepted, (await factRow(drop)).accepted, (await factRow(other)).accepted]).toEqual([1, 0, null]);
+    const ev = await rows<{ reason: string }>(sql`SELECT reason FROM research_thread_events WHERE event_type = 'conflict_resolved' AND person_id = ${people[0].id}`);
+    expect(ev).toEqual([{ reason: 'The burial register is contemporary.' }]);
+  });
+
   it('records the event with no thread when the factsheet has none', async () => {
     const token = await seedToken();
     const s = await scene(token, { thread: false });
