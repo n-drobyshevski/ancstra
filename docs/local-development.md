@@ -52,7 +52,7 @@ pnpm --filter web dev
 ```
 
 ## First sign-up and family
-Sign up at http://localhost:3000/signup with a password of at least 8 characters. On `/create-family`, name the family and choose a start option. A family file of about 500 KB then appears in `~/.ancstra/families/`. `/api/health` answers only for a signed-in user who belongs to a family.
+Sign up at http://localhost:3000/signup with a password of at least 8 characters. On `/create-family`, name the family and choose a start option. A family file of about 500 KB then appears in `~/.ancstra/families/`. `/api/health` answers without signing in, so it is a quick way to see that the server is up.
 
 ## Import a GEDCOM file
 On http://localhost:3000/data, choose a `.ged` file, check the preview and confirm. On this branch the import does not yet rebuild the tree, so if the people list stays empty, run this once in the browser console on any app page:

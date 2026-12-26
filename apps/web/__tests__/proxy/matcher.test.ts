@@ -23,11 +23,13 @@ describe('proxy matcher', () => {
     '/api/layouts',
     '/api/live',
     '/api/live/presence',
+    '/api/health/anything-else',
+    '/api/healthcheck',
   ])('runs for %s', (url) => {
     expect(matches(url)).toBe(true);
   });
 
-  it.each(['/logo.png', '/favicon.ico', '/_next/static/chunks/a.js', '/api/mcp', '/api/auth/session', '/api/oauth/token', '/api/live/motion'])(
+  it.each(['/logo.png', '/favicon.ico', '/_next/static/chunks/a.js', '/api/mcp', '/api/auth/session', '/api/oauth/token', '/api/live/motion', '/api/health'])(
     'skips %s',
     (url) => {
       expect(matches(url)).toBe(false);
