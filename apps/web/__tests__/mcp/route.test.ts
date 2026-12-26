@@ -28,12 +28,12 @@ describe('/api/mcp', () => {
     expect(status).toBe(200);
     const names = (body.result.tools as Array<{ name: string }>).map((t) => t.name).sort();
     // Every client carries this list in its context, so it has a budget (ADR-023).
-    expect(JSON.stringify(body.result.tools).length).toBeLessThan(70_000);
+    expect(JSON.stringify(body.result.tools).length).toBeLessThan(75_000);
     expect(names).toEqual([
-      'add_facts', 'add_photo', 'build_factsheet', 'compare_candidates', 'create_family', 'create_tree_group', 'delete_tree_group', 'dismiss_factsheet', 'export_report', 'find_research_gaps', 'get_factsheet', 'get_family_group', 'get_person', 'get_research_brief', 'get_research_links',
-      'get_source', 'get_thread', 'get_tree_layout', 'import_gedcom', 'link_factsheets', 'list_families', 'list_research', 'list_tree_groups', 'log_search', 'merge_people', 'preview_place_group', 'promote_factsheet',
-      'propose_relationship', 'resolve_conflict', 'review_factsheet', 'save_family_group', 'save_source', 'search_people', 'search_record_archives', 'search_web',
-      'set_candidates', 'set_tree_group_members', 'start_thread', 'suggest_links', 'undo_batch', 'unlink_factsheets', 'update_facts', 'update_person', 'update_source', 'update_source_notes', 'update_thread', 'update_tree_group', 'update_tree_layout',
+      'add_facts', 'add_photo', 'build_factsheet', 'compare_candidates', 'create_family', 'create_tree_group', 'delete_map_area', 'delete_tree_group', 'dismiss_factsheet', 'export_report', 'find_research_gaps', 'get_factsheet', 'get_family_group', 'get_map', 'get_person', 'get_research_brief', 'get_research_links',
+      'get_source', 'get_thread', 'get_tree_layout', 'import_gedcom', 'link_factsheets', 'list_families', 'list_research', 'list_tree_groups', 'log_search', 'look_up_places', 'merge_people', 'preview_place_group', 'promote_factsheet',
+      'propose_relationship', 'resolve_conflict', 'review_factsheet', 'save_family_group', 'save_map_area', 'save_source', 'search_people', 'search_record_archives', 'search_web',
+      'set_candidates', 'set_map_pins', 'set_tree_group_members', 'start_thread', 'suggest_links', 'undo_batch', 'unlink_factsheets', 'update_facts', 'update_person', 'update_source', 'update_source_notes', 'update_thread', 'update_tree_group', 'update_tree_layout',
     ]);
   });
 

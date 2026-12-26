@@ -25,6 +25,36 @@ are drawn as one.
 Rejected: coordinates on `events`. The same village would be placed again for
 every event, and a GEDCOM import would add more to place.
 
+### Areas
+
+Many records name a district or a parish, not a village. Editors can outline an
+area (`map_areas`): a name, one of the tree group colors, and 3 to 500 corners.
+Its panel lists what happened inside. An area can stand for one place text; that
+place is then drawn in the middle of the area, unless it has a pin of its own.
+Areas follow the same rules as pins: no tree edit, no caches.
+
+Rejected: ready-made historical borders. There is no free set that covers the
+uezds and parishes of this region, and a wrong border looks like a fact.
+
+### Colors for pins
+
+Pins can be colored by event type, branch, tree group or surname
+(`apps/web/lib/map/coloring.ts`). Several colors in one pin or cluster make a
+ring with a share for each. The legend also filters.
+
+- Branches are the lines of the four grandparents of one person, by default the
+  home person of the tree.
+- Event types, branches and surnames use at most four hues and a gray for the
+  rest. More hues can't be told apart on a map, where any two can be neighbors.
+  The four pass the checks for color blindness and for contrast with the land
+  for every pair. Tree groups keep the colors they have on the canvas.
+- A color belongs to a category, so a filter never repaints what stays.
+
+### Years as bars
+
+The strip under the map shows how many events each decade has, and is the filter
+by year. It replaced a slider that didn't say where the events are.
+
 ### MapLibre GL and OpenFreeMap
 
 `maplibre-gl` is used directly, without a React wrapper. The background is
@@ -34,7 +64,12 @@ or a self-hosted copy. If the background or WebGL 2 is missing, the list beside
 the map still works.
 
 The map is light in the dark theme too. Its container has the class `light`,
-which gives everything inside it the light tokens.
+which gives everything inside it the light tokens. The background is toned down
+and shows roads only from zoom 12: today's motorways say nothing about 1890.
+
+Names on the background map and the labels of its buttons follow the interface
+language. OpenStreetMap has no Russian name for many small places; those keep
+their local name. Pins always have the name the family wrote down.
 
 ### GeoNames for the lookup, and people for the doubt
 
@@ -66,7 +101,14 @@ through AI coding tools, and wants the developer to decide on it deliberately. T
 
 ### Permissions
 
-`tree:view` shows the map. `event:edit` places pins.
+`tree:view` shows the map. `event:edit` places pins and outlines areas.
+
+### Connector
+
+Claude can read the map (`get_map`), look places up (`look_up_places`), place
+pins (`set_map_pins`) and outline areas (`save_map_area`, `delete_map_area`).
+The tools that write need the `tree:edit` scope (ADR-021) and the family role.
+A pin isn't a tree edit, but everyone in the family sees it.
 
 ## Consequences
 

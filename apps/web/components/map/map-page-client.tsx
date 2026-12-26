@@ -9,17 +9,26 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
 import { useHasPermission } from '@/lib/auth/use-has-permission';
-import { buildPath, buildPins, EVENT_GROUPS, eventYear, filterEvents, spotId, yearBounds } from '@/lib/map/pins';
-import type { MapPlace } from '@/lib/map/map-data';
+import type { TreeGroupColor } from '@ancstra/db/vocab';
+import { useClientHydratedState } from '@/hooks/use-client-hydrated-state';
+import type { Corner, MapArea } from '@/lib/map/areas';
+import { buildColoring, COLOR_MODES, colorShares, paletteOf, type ColorMode } from '@/lib/map/coloring';
 import type { PlaceCandidate } from '@/lib/map/geonames';
+import { histogram } from '@/lib/map/histogram';
+import type { MapPlace } from '@/lib/map/map-data';
+import { buildPath, buildPins, EVENT_GROUPS, eventGroup, eventYear, filterEvents, spotId, yearBounds, type EventGroup } from '@/lib/map/pins';
+import { splitPlaceText } from '@/lib/map/place-text';
+import { readHomePerson } from '@/lib/tree/view-prefs-storage';
 import { trpc } from '@/lib/trpc/client';
 import { cn } from '@/lib/utils';
-import { MapFilters } from './map-filters';
+import { AreaForm, AreaPanel, OutlineBar } from './area-panels';
+import { MapFilters, MapLegend, PathBar } from './map-filters';
 import { MapSkeleton } from './map-skeleton';
 import { PathPanel } from './path-panel';
 import { PinPanel } from './pin-panel';
 import { PlaceList } from './place-list';
 import { PlacingBar } from './placing-bar';
+import { TimeStrip } from './time-strip';
 import type { CandidatePin } from './map-canvas';
 
 // MapLibre is about 1 MB and draws with WebGL, so it loads in the browser only.
@@ -34,6 +43,11 @@ const parsers = {
   events: parseAsArrayOf(parseAsStringLiteral(EVENT_GROUPS)).withDefault([]),
   from: parseAsInteger,
   to: parseAsInteger,
+  color: parseAsStringLiteral(COLOR_MODES),
+  /** Whose four lines the branch colors are; the home person of the tree when empty. */
+  root: parseAsString,
+  /** Colors that stay, empty for all. */
+  only: parseAsArrayOf(parseAsString).withDefault([]),
 };
 
 /** A place whose name fits several spots, open in the list and drawn as numbers. */
@@ -42,7 +56,19 @@ export interface OpenChoice {
   candidates: PlaceCandidate[];
 }
 
+/** An area while it is drawn or changed. */
+interface Draft {
+  id: string | null;
+  name: string;
+  color: TreeGroupColor;
+  corners: Corner[];
+  place: { key: string; text: string } | null;
+  closed: boolean;
+}
+
 const NO_CANDIDATES: CandidatePin[] = [];
+const NO_GROUPS: never[] = [];
+const AREA_COLORS = ['moss', 'plum', 'sky', 'amber', 'teal', 'rose'] as const satisfies readonly TreeGroupColor[];
 
 export function MapPageClient() {
   const t = useTranslations('map');
@@ -52,31 +78,88 @@ export function MapPageClient() {
   const data = query.data;
 
   const [filters, setFilters] = useQueryStates(parsers, { history: 'replace' });
+  /** While a handle of the time strip is held; the address follows when it is let go. */
+  const [dragged, setDragged] = useState<{ from: number | null; to: number | null } | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedAreaId, setSelectedAreaId] = useState<string | null>(null);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [placing, setPlacing] = useState<MapPlace | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [corner, setCorner] = useState<number | null>(null);
   const [choice, setChoice] = useState<OpenChoice | null>(null);
+  const [homePerson] = useClientHydratedState<string | null>(null, readHomePerson);
 
   const refresh = useCallback(() => utils.map.data.invalidate(), [utils]);
   const onError = () => toast.error(t('panel.saveFailed'));
   const setPin = trpc.map.setPin.useMutation({ onSuccess: refresh, onError });
   const removePin = trpc.map.removePin.useMutation({ onSuccess: refresh, onError });
+  const saveArea = trpc.map.saveArea.useMutation({ onSuccess: refresh, onError });
+  const removeArea = trpc.map.removeArea.useMutation({ onSuccess: refresh, onError });
 
-  const bounds = useMemo(() => (data ? yearBounds(data.events) : null), [data]);
-  const { events: groups, from, to, person: personId } = filters;
-  const filtered = useMemo(() => (data ? filterEvents(data.events, { groups, from, to }) : []), [data, groups, from, to]);
+  const { events: groups, person: personId, color: colorMode, root, only } = filters;
+  const { from, to } = dragged ?? filters;
+  const treeGroups = trpc.treeGroups.list.useQuery(undefined, { enabled: colorMode === 'group', staleTime: 60_000 }).data ?? NO_GROUPS;
+
+  /** Events that can be drawn. */
+  const placed = useMemo(() => {
+    if (!data) return [];
+    const located = new Set(data.places.filter((p) => p.location).map((p) => p.key));
+    return data.events.filter((e) => located.has(e.placeKey));
+  }, [data]);
+  const knows = (id: string | null) => id !== null && data !== undefined && (id in data.people || id in data.parents);
+  const rootId = knows(root) ? root : knows(homePerson) ? homePerson : null;
+  const coloring = useMemo(
+    () => (data && colorMode ? buildColoring(colorMode, { ...data, events: placed }, { rootId, groups: treeGroups }) : null),
+    [data, placed, colorMode, rootId, treeGroups],
+  );
+  const inColor = useMemo(
+    () => (coloring && only.length > 0 ? placed.filter((e) => coloring.of(e).some((id) => only.includes(id))) : placed),
+    [placed, coloring, only],
+  );
+  const filtered = useMemo(() => filterEvents(inColor, { groups, from, to }), [inColor, groups, from, to]);
   // Someone who left the tree, or whom this viewer may not see, has no path.
-  const path = useMemo(() => (data && personId && data.people[personId] !== undefined ? buildPath(data, personId) : null), [data, personId]);
+  const path = useMemo(
+    () => (data && personId && data.events.some((e) => e.personIds.includes(personId)) ? buildPath(data, personId) : null),
+    [data, personId],
+  );
   const pins = useMemo(() => (data ? (path?.pins ?? buildPins(data.places, filtered)) : []), [data, path, filtered]);
+
+  const bounds = useMemo(() => yearBounds(placed), [placed]);
+  /** The bars of one life keep the years of the whole family, to show when it was. */
+  const pathEvents = useMemo(() => path?.pins.flatMap((p) => p.events) ?? null, [path]);
+  const all = useMemo(() => bounds && histogram(pathEvents ?? placed, bounds), [pathEvents, placed, bounds]);
+  const colors = useMemo(() => (coloring && !path ? paletteOf(coloring) : ['--primary']), [coloring, path]);
+  const shown = useMemo(() => {
+    if (!all) return [];
+    const bars: number[][] = all.counts.map(() => colors.map(() => 0));
+    for (const e of pathEvents ?? filtered) {
+      const year = eventYear(e);
+      const bar = year === null ? undefined : bars[Math.floor((year - all.start) / all.size)];
+      if (!bar) continue;
+      const parts = coloring && !path ? colorShares([e], coloring, only) : [1];
+      parts.forEach((n, i) => { bar[i]! += n; });
+    }
+    return bars;
+  }, [all, colors, coloring, only, path, pathEvents, filtered]);
+  const counts = useMemo(() => {
+    const out = Object.fromEntries(EVENT_GROUPS.map((g) => [g, 0])) as Record<EventGroup, number>;
+    for (const e of placed) out[eventGroup(e.type)]++;
+    return out;
+  }, [placed]);
   const undatedHidden = useMemo(
     () =>
-      data && (from !== null || to !== null)
-        ? filterEvents(data.events, { groups, from: null, to: null }).filter((e) => eventYear(e) === null).length
+      from !== null || to !== null
+        ? filterEvents(inColor, { groups, from: null, to: null }).filter((e) => eventYear(e) === null).length
         : 0,
-    [data, groups, from, to],
+    [inColor, groups, from, to],
   );
   const candidatePins = useMemo(
     () => choice?.candidates.map((c, i) => ({ lat: c.lat, lng: c.lng, label: String(i + 1) })) ?? NO_CANDIDATES,
     [choice],
+  );
+  const outline = useMemo(
+    () => draft && { areaId: draft.id, color: `--group-${draft.color}`, corners: draft.corners, closed: draft.closed },
+    [draft],
   );
 
   if (query.isPending) return <MapSkeleton />;
@@ -96,7 +179,21 @@ export function MapPageClient() {
   }
 
   const selected = pins.find((p) => p.id === selectedId) ?? null;
+  const area = selected ? null : (data.areas.find((a) => a.id === selectedAreaId) ?? null);
+  const textOf = (key: string | null) => (key && data.places.find((p) => p.key === key)?.text) || null;
+  const nameOf = (id: string) => data.people[id]?.name || t('panel.unnamed');
 
+  const selectPin = (id: string | null) => {
+    setSelectedId(id);
+    // Going back from a pin inside an open area leads to the area again.
+    if (id === null) setSelectedAreaId(null);
+  };
+  const selectArea = (id: string) => {
+    setSelectedId(null);
+    setSelectedAreaId(id);
+    setChoice(null);
+    if (path) void setFilters({ person: null });
+  };
   const savePin = (place: MapPlace, position: { lat: number; lng: number }, match?: PlaceCandidate) => {
     setPlacing(null);
     setChoice(null);
@@ -136,41 +233,163 @@ export function MapPageClient() {
   };
   const showPath = (id: string | null) => {
     setSelectedId(null);
+    setSelectedAreaId(null);
     setChoice(null);
     void setFilters({ person: id });
   };
 
+  const endDraft = () => {
+    setDraft(null);
+    setCorner(null);
+  };
+  const drawArea = (place: MapPlace | null) => {
+    setSelectedId(null);
+    setSelectedAreaId(null);
+    setChoice(null);
+    setPlacing(null);
+    setDraft({
+      id: null,
+      name: place ? splitPlaceText(place.text).name : '',
+      // The next color in turn, so that neighbors differ.
+      color: AREA_COLORS[data.areas.length % AREA_COLORS.length]!,
+      corners: [],
+      place: place && { key: place.key, text: place.text },
+      closed: false,
+    });
+  };
+  const editArea = (a: MapArea) => {
+    const text = textOf(a.placeKey);
+    setDraft({ id: a.id, name: a.name, color: a.color, corners: a.corners, place: a.placeKey && text ? { key: a.placeKey, text } : null, closed: true });
+  };
+  const storeDraft = (name: string) => {
+    if (!draft) return;
+    saveArea.mutate(
+      { id: draft.id ?? undefined, name, color: draft.color, corners: draft.corners, placeKey: draft.place?.key ?? null },
+      {
+        onSuccess: ({ id }) => {
+          endDraft();
+          setSelectedAreaId(id);
+        },
+      },
+    );
+  };
+  const dropArea = ({ id, ...rest }: MapArea) => {
+    setSelectedAreaId(null);
+    removeArea.mutate({ id }, {
+      onSuccess: () =>
+        toast(t('areas.removed', { name: rest.name }), {
+          action: { label: t('panel.undo'), onClick: () => saveArea.mutate(rest) },
+        }),
+    });
+  };
+  const setCorners = (corners: Corner[]) => setDraft((d) => d && { ...d, corners });
+
+  const active = groups.length > 0 || from !== null || to !== null || only.length > 0;
+  const eventsShown = pathEvents ? pathEvents.length : filtered.length;
+  const life = pathEvents && yearBounds(pathEvents);
+  const onMap = placing !== null || draft?.closed === false;
+
   return (
     <div className="flex h-full min-h-[60vh] flex-col contain-size">
       <h1 className="sr-only">{t('page.title')}</h1>
-      <MapFilters
-        groups={groups}
-        from={from}
-        to={to}
-        bounds={bounds}
-        undatedHidden={undatedHidden}
-        disabled={path !== null}
-        onChange={(next) => void setFilters(next)}
-      />
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden">
-          <MapCanvas
-            pins={pins}
-            path={path?.line ?? null}
-            candidates={candidatePins}
-            selectedId={selected?.id ?? null}
-            placing={placing !== null}
-            fitKey={choice ? `choice:${choice.place.key}` : `person:${personId ?? ''}:${pins.length > 0}`}
-            onSelect={setSelectedId}
-            onPickCandidate={pickCandidate}
-            onPlace={(position) => placing && savePin(placing, position)}
+      {path && personId ? (
+        <PathBar name={nameOf(personId)} onClose={() => showPath(null)} />
+      ) : (
+        <>
+          <MapFilters
+            groups={groups}
+            counts={counts}
+            colorMode={colorMode}
+            coloring={coloring}
+            active={active}
+            undatedHidden={undatedHidden}
+            onDrawArea={canEdit && !draft ? () => drawArea(null) : null}
+            onGroups={(events) => void setFilters({ events })}
+            onColorMode={(color: ColorMode | null) => void setFilters({ color, only: [] })}
+            onReset={() => void setFilters({ events: [], from: null, to: null, only: [] })}
           />
-          {placing && (
-            <PlacingBar
-              key={placing.key}
-              place={placing}
-              onPlace={(position) => saveTyped(placing, position)}
-              onCancel={() => setPlacing(null)}
+          {colorMode && colorMode !== 'events' && (
+            <MapLegend
+              mode={colorMode}
+              coloring={coloring}
+              only={only}
+              rootName={rootId && nameOf(rootId)}
+              onOnly={(ids) => void setFilters({ only: ids })}
+              onRoot={(id) => void setFilters({ root: id, only: [] })}
+            />
+          )}
+        </>
+      )}
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="relative min-h-0 flex-1 overflow-hidden">
+            <MapCanvas
+              pins={pins}
+              coloring={coloring}
+              only={only}
+              path={path?.line ?? null}
+              areas={data.areas}
+              candidates={candidatePins}
+              selectedId={selected?.id ?? null}
+              selectedAreaId={area?.id ?? null}
+              hoveredId={hoveredId}
+              placing={placing !== null}
+              outline={outline}
+              corner={corner}
+              fitKey={choice ? `choice:${choice.place.key}` : `person:${path ? personId : ''}:${pins.length > 0}`}
+              onHover={setHoveredId}
+              onSelect={selectPin}
+              onSelectArea={selectArea}
+              onPickCandidate={pickCandidate}
+              onPlace={(position) => placing && savePin(placing, position)}
+              onCorners={setCorners}
+              onCorner={setCorner}
+              onClose={() => setDraft((d) => d && { ...d, closed: true })}
+            />
+            {placing && (
+              <PlacingBar
+                key={placing.key}
+                place={placing}
+                onPlace={(position) => saveTyped(placing, position)}
+                onCancel={() => setPlacing(null)}
+              />
+            )}
+            {draft && (
+              <OutlineBar
+                corners={draft.corners.length}
+                closed={draft.closed}
+                canRemoveCorner={corner !== null && draft.corners.length > 3}
+                onUndo={() => setCorners(draft.corners.slice(0, -1))}
+                onFinish={() => setDraft({ ...draft, closed: true })}
+                onRemoveCorner={() => {
+                  if (corner !== null) setCorners(draft.corners.toSpliced(corner, 1));
+                  setCorner(null);
+                }}
+                onCancel={endDraft}
+              />
+            )}
+          </div>
+          {all && bounds && !placing && !draft && (
+            <TimeStrip
+              all={all}
+              shown={shown}
+              colors={colors}
+              bounds={bounds}
+              from={path ? (life?.min ?? null) : from}
+              to={path ? (life?.max ?? null) : to}
+              summary={
+                path || eventsShown === placed.length
+                  ? t('panel.events', { count: eventsShown })
+                  : t('years.shown', { count: eventsShown, total: placed.length })
+              }
+              onChange={
+                path
+                  ? undefined
+                  : (range, done) => {
+                      setDragged(done ? null : range);
+                      if (done) void setFilters(range);
+                    }
+              }
             />
           )}
         </div>
@@ -179,25 +398,55 @@ export function MapPageClient() {
           className={cn(
             'flex h-[45%] min-h-0 shrink-0 flex-col border-t bg-background md:h-auto md:w-80 md:border-l md:border-t-0 lg:w-96',
             // A phone needs the whole screen to find the spot.
-            placing && 'max-md:hidden',
+            onMap && 'max-md:hidden',
           )}
         >
-          {path && personId ? (
-            <PathPanel data={data} personId={personId} pins={pins} selectedId={selectedId} onSelect={setSelectedId} onClose={() => showPath(null)} />
+          {draft?.closed ? (
+            <AreaForm
+              key={draft.id ?? 'new'}
+              name={draft.name}
+              color={draft.color}
+              isNew={draft.id === null}
+              standsFor={draft.place?.text ?? null}
+              saving={saveArea.isPending}
+              onColor={(color) => setDraft({ ...draft, color })}
+              onSave={storeDraft}
+              onCancel={endDraft}
+            />
+          ) : path && personId ? (
+            <PathPanel data={data} personId={personId} path={path} selectedId={selectedId} hoveredId={hoveredId} onSelect={setSelectedId} onHover={setHoveredId} />
           ) : selected ? (
             <PinPanel
               key={selected.id}
               pin={selected}
               people={data.people}
+              coloring={coloring}
               canEdit={canEdit}
               onBack={() => setSelectedId(null)}
               onShowPath={showPath}
               onMove={setPlacing}
               onRemove={takeOff}
+              onShowArea={(place) => {
+                const own = data.areas.find((a) => a.placeKey === place.key);
+                if (own) selectArea(own.id);
+              }}
+            />
+          ) : area ? (
+            <AreaPanel
+              key={area.id}
+              area={area}
+              pins={pins}
+              standsFor={textOf(area.placeKey)}
+              canEdit={canEdit}
+              onBack={() => setSelectedAreaId(null)}
+              onSelectPin={setSelectedId}
+              onHover={setHoveredId}
+              onEdit={() => editArea(area)}
+              onRemove={() => dropArea(area)}
             />
           ) : null}
           {/* Hidden, not removed: a search over the whole list goes on, and the scroll position stays. */}
-          <div className={cn('flex min-h-0 flex-1 flex-col', (path || selected) && 'hidden')}>
+          <div className={cn('flex min-h-0 flex-1 flex-col', (draft?.closed || path || selected || area) && 'hidden')}>
             {personId && !path && (
               <div className="flex shrink-0 items-center gap-2 border-b px-4 py-2 text-sm text-muted-foreground">
                 <p className="flex-1">{t('path.empty')}</p>
@@ -207,12 +456,17 @@ export function MapPageClient() {
             <PlaceList
               pins={pins}
               places={data.places}
+              areas={data.areas}
+              hoveredId={hoveredId}
               canEdit={canEdit}
               lookupAvailable={data.lookupAvailable}
               choice={choice}
               onChoice={setChoice}
               onPick={pickCandidate}
               onSelect={setSelectedId}
+              onHover={setHoveredId}
+              onSelectArea={selectArea}
+              onDrawArea={drawArea}
               onPlaceByHand={(place) => {
                 setChoice(null);
                 setPlacing(place);

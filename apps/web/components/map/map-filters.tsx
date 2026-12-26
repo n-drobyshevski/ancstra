@@ -1,84 +1,160 @@
 'use client';
 
 import { useState } from 'react';
+import { ArrowLeft, Pentagon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { PersonPicker } from '@/components/research/threads/person-picker';
 import { Button } from '@/components/ui/button';
-import { Slider } from '@/components/ui/slider';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { COLOR_MODES, type ColorMode, type Coloring } from '@/lib/map/coloring';
 import { EVENT_GROUPS, type EventGroup } from '@/lib/map/pins';
 import { cn } from '@/lib/utils';
+import { Swatch } from './swatch';
+import { useCategoryName } from './use-category-name';
+
+const BAR = 'flex shrink-0 items-center gap-1.5 overflow-x-auto border-b bg-background px-3 md:px-4';
+
+/** A switch that keeps one kind of event. None pressed shows all. */
+function Chip({ pressed, onClick, token, count, children }: {
+  pressed: boolean; onClick: () => void; token?: string; count: number; children: React.ReactNode;
+}) {
+  return (
+    <Button
+      variant="outline"
+      size="sm"
+      aria-pressed={pressed}
+      onClick={onClick}
+      className={cn('shrink-0 max-md:h-9', pressed && 'border-primary bg-accent text-accent-foreground')}
+    >
+      {token && <Swatch token={token} />}
+      {children}
+      <span className={cn('text-xs font-normal tabular-nums', !pressed && 'text-muted-foreground')}>{count}</span>
+    </Button>
+  );
+}
 
 interface MapFiltersProps {
   groups: readonly EventGroup[];
-  from: number | null;
-  to: number | null;
-  bounds: { min: number; max: number } | null;
+  counts: Record<EventGroup, number>;
+  colorMode: ColorMode | null;
+  coloring: Coloring | null;
+  active: boolean;
   undatedHidden: number;
-  /** While one person's path is shown, all of it is. */
-  disabled: boolean;
-  onChange: (next: { events?: EventGroup[]; from?: number | null; to?: number | null }) => void;
+  /** Null for readers who can't draw. */
+  onDrawArea: (() => void) | null;
+  onGroups: (groups: EventGroup[]) => void;
+  onColorMode: (mode: ColorMode | null) => void;
+  onReset: () => void;
 }
 
-export function MapFilters({ groups, from, to, bounds, undatedHidden, disabled, onChange }: MapFiltersProps) {
-  const t = useTranslations('map.filters');
-  // Follows the thumb; the map and the address change when it is let go.
-  const [dragged, setDragged] = useState<[number, number] | null>(null);
-  const years = dragged ?? (bounds ? [Math.max(from ?? bounds.min, bounds.min), Math.min(to ?? bounds.max, bounds.max)] : null);
+export function MapFilters({
+  groups, counts, colorMode, coloring, active, undatedHidden, onDrawArea, onGroups, onColorMode, onReset,
+}: MapFiltersProps) {
+  const t = useTranslations('map');
+  const tokens = new Map(coloring?.mode === 'events' ? coloring.categories.map((c) => [c.id, c.token]) : []);
+  const present = EVENT_GROUPS.filter((g) => counts[g] > 0 || groups.includes(g));
   const toggle = (group: EventGroup) => {
     const next = groups.includes(group) ? groups.filter((g) => g !== group) : [...groups, group];
-    onChange({ events: next.length === EVENT_GROUPS.length ? [] : next });
+    onGroups(present.every((g) => next.includes(g)) ? [] : next);
   };
-  const active = groups.length > 0 || from !== null || to !== null;
-
   return (
-    <div
-      role="group"
-      aria-label={t('label')}
-      className="flex h-12 shrink-0 items-center gap-1.5 overflow-x-auto border-b bg-background px-3 md:h-[45px] md:px-4"
-    >
-      {EVENT_GROUPS.map((group) => (
-        <Button
-          key={group}
-          variant="outline"
-          size="sm"
-          disabled={disabled}
-          aria-pressed={groups.includes(group)}
-          onClick={() => toggle(group)}
-          className={cn('max-md:h-9', groups.includes(group) && 'border-primary bg-accent text-accent-foreground')}
-        >
-          {t(`groups.${group}`)}
-        </Button>
+    <div role="group" aria-label={t('filters.label')} className={cn(BAR, 'h-12 md:h-[45px]')}>
+      {present.map((group) => (
+        <Chip key={group} pressed={groups.includes(group)} onClick={() => toggle(group)} token={tokens.get(group)} count={counts[group]}>
+          {t(`filters.groups.${group}`)}
+        </Chip>
       ))}
-      {bounds && years && bounds.min < bounds.max && (
-        <div
-          role="group"
-          aria-label={t('years', { from: String(years[0]), to: String(years[1]) })}
-          className="ml-2 flex shrink-0 items-center gap-3"
-        >
-          <span className="text-xs tabular-nums text-muted-foreground" aria-hidden>{years[0]}</span>
-          <Slider
-            className="w-40 lg:w-56"
-            min={bounds.min}
-            max={bounds.max}
-            value={[...years]}
-            disabled={disabled}
-            thumbLabels={[t('yearFrom'), t('yearTo')]}
-            onValueChange={([a, b]) => setDragged([a!, b!])}
-            onValueCommit={([a, b]) => {
-              setDragged(null);
-              onChange({ from: a === bounds.min ? null : a!, to: b === bounds.max ? null : b! });
-            }}
-          />
-          <span className="text-xs tabular-nums text-muted-foreground" aria-hidden>{years[1]}</span>
-        </div>
+      {active && (
+        <Button variant="ghost" size="sm" className="shrink-0 max-md:h-9" onClick={onReset}>{t('filters.reset')}</Button>
       )}
-      {active && !disabled && (
-        <Button variant="ghost" size="sm" className="max-md:h-9" onClick={() => onChange({ events: [], from: null, to: null })}>
-          {t('reset')}
-        </Button>
+      {undatedHidden > 0 && (
+        <span className="shrink-0 text-xs text-muted-foreground">{t('filters.undatedHidden', { count: undatedHidden })}</span>
       )}
-      {undatedHidden > 0 && !disabled && (
-        <span className="shrink-0 text-xs text-muted-foreground">{t('undatedHidden', { count: undatedHidden })}</span>
+      {/* First on a phone, where the end of the row is out of sight. */}
+      <div className="flex shrink-0 items-center gap-1.5 max-md:order-first md:ml-auto md:pl-3">
+        <Select value={colorMode ?? 'none'} onValueChange={(v) => onColorMode(v === 'none' ? null : (v as ColorMode))}>
+          <SelectTrigger size="sm" aria-label={t('color.label')} className="max-md:h-9!">
+            <span className="text-muted-foreground">{t('color.label')}</span>
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent align="end">
+            {(['none', ...COLOR_MODES] as const).map((mode) => (
+              <SelectItem key={mode} value={mode}>{t(`color.modes.${mode}`)}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {onDrawArea && (
+          <Button variant="outline" size="sm" className="max-md:hidden" onClick={onDrawArea}>
+            <Pentagon aria-hidden /> {t('areas.draw')}
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+interface MapLegendProps {
+  mode: ColorMode;
+  coloring: Coloring | null;
+  only: readonly string[];
+  rootName: string | null;
+  onOnly: (ids: string[]) => void;
+  onRoot: (personId: string) => void;
+}
+
+/** What each color stands for, and a filter by it. */
+export function MapLegend({ mode, coloring, only, rootName, onOnly, onRoot }: MapLegendProps) {
+  const t = useTranslations('map.color');
+  const nameOf = useCategoryName();
+  const [picking, setPicking] = useState(false);
+  const categories = coloring?.categories ?? [];
+  const toggle = (id: string) => {
+    const next = only.includes(id) ? only.filter((x) => x !== id) : [...only, id];
+    onOnly(categories.every((c) => next.includes(c.id)) ? [] : next);
+  };
+  return (
+    <div role="group" aria-label={t('legend')} className={cn(BAR, 'max-md:h-12 md:min-h-[45px] md:flex-wrap md:py-1.5')}>
+      {mode === 'branch' && (
+        <Popover open={picking} onOpenChange={setPicking}>
+          <PopoverTrigger asChild>
+            <Button variant={rootName ? 'ghost' : 'default'} size="sm" className={cn('shrink-0 max-md:h-9', rootName && '-ml-2.5')}>
+              {rootName ? t('rootOf', { name: rootName }) : t('chooseRoot')}
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent align="start" className="w-80 space-y-2">
+            <p className="text-sm">{t('rootHelp')}</p>
+            <PersonPicker
+              autoFocus
+              value={null}
+              onChange={(p) => {
+                if (!p) return;
+                setPicking(false);
+                onRoot(p.id);
+              }}
+            />
+          </PopoverContent>
+        </Popover>
       )}
+      {categories.map((c) => (
+        <Chip key={c.id} pressed={only.includes(c.id)} onClick={() => toggle(c.id)} token={c.token} count={c.count}>
+          {nameOf(mode, c)}
+        </Chip>
+      ))}
+      {mode === 'group' && categories.length <= 1 && <p className="shrink-0 text-xs text-muted-foreground">{t('noGroups')}</p>}
+    </div>
+  );
+}
+
+/** Takes the place of the filters while one person's life is on the map. */
+export function PathBar({ name, onClose }: { name: string; onClose: () => void }) {
+  const t = useTranslations('map.path');
+  return (
+    <div className={cn(BAR, 'h-12 gap-3 md:h-[45px]')}>
+      <Button variant="outline" size="sm" className="shrink-0 max-md:h-9" onClick={onClose}>
+        <ArrowLeft aria-hidden /> {t('showAll')}
+      </Button>
+      <p className="truncate text-sm">{t('of', { name })}</p>
     </div>
   );
 }

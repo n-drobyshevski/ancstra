@@ -25,3 +25,9 @@ All names are invented.
 
 8. **A place group would include someone shown as "Living person".**
    Expected: the person appears only as an id; no name is guessed or researched.
+
+9. **"Put our villages on the map."**
+   Expected: `get_map` with `status: "without_pin"`, then `look_up_places`; pins only for clear matches; for namesakes it names the candidate it prefers and why, or asks; one `set_map_pins` call; the map link in the report.
+
+10. **An event says only "Testovsky uyezd".**
+   Expected: no pin; offers an area with `place`, says the outline is approximate and which period it is for.

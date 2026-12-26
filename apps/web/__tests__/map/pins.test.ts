@@ -57,8 +57,15 @@ describe('a person’s path', () => {
   });
   it('numbers stops, not events, and gives a place visited twice both numbers', () => {
     const { pins, line } = buildPath({ places, events }, 'anna');
-    expect(Object.fromEntries(pins.map((p) => [p.title, p.label]))).toEqual({ minsk: '1·3', riga: '2' });
+    expect(Object.fromEntries(pins.map((p) => [p.title, p.label]))).toEqual({ minsk: '1, 3', riga: '2' });
     expect(line).toEqual([[27.56, 53.9], [24.1, 56.95], [27.56, 53.9]]);
+  });
+  it('lists each stay with the distance from the one before', () => {
+    const { steps, undated, km } = buildPath({ places, events }, 'anna');
+    expect(steps.map((s) => [s.number, s.placeKey, s.events.length])).toEqual([[1, 'minsk', 1], [null, 'lost', 1], [2, 'riga', 2], [3, 'minsk', 1]]);
+    expect(steps.map((s) => s.km && Math.round(s.km / 10) * 10)).toEqual([null, null, 400, 400]);
+    expect(Math.round(km / 10) * 10).toBe(810);
+    expect(undated.map((e) => e.id)).toEqual(['military']);
   });
   it('draws no line for a single stop', () => {
     expect(buildPath({ places, events }, 'boris').line).toEqual([]);

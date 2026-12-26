@@ -3,33 +3,43 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
+import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import type { MapArea } from '@/lib/map/areas';
 import type { MapPlace } from '@/lib/map/map-data';
-import type { Pin } from '@/lib/map/pins';
+import { yearsLabel, type Pin } from '@/lib/map/pins';
 import { trpc } from '@/lib/trpc/client';
+import { cn } from '@/lib/utils';
 import type { LookUpAnswer } from '@/server/api/routers/map';
+import { AreaList } from './area-panels';
 import type { OpenChoice } from './map-page-client';
+import { PlaceText, ROW, ROW_BUTTON } from './place-row';
 
 interface PlaceListProps {
   pins: readonly Pin[];
   places: readonly MapPlace[];
+  areas: readonly MapArea[];
+  /** Pointed at on the map. */
+  hoveredId: string | null;
   canEdit: boolean;
   lookupAvailable: boolean;
   choice: OpenChoice | null;
   onChoice: (choice: OpenChoice | null) => void;
   onPick: (candidate: number) => void;
   onSelect: (pinId: string) => void;
+  onHover: (pinId: string | null) => void;
+  onSelectArea: (areaId: string) => void;
   onPlaceByHand: (place: MapPlace) => void;
+  /** Without a place, the area stands for nothing in the tree. */
+  onDrawArea: (place: MapPlace | null) => void;
   onPlaced: () => Promise<unknown>;
 }
 
 const bringIntoView = (el: HTMLElement | null) => el?.scrollIntoView({ block: 'nearest' });
 
-const ROW = 'px-4 py-2 [content-visibility:auto] [contain-intrinsic-height:auto_3.5rem]';
-
-/** The map as text: places with a pin, and places that still need one. */
+/** The map as text: places with a pin, places that still need one, and areas. */
 export function PlaceList(props: PlaceListProps) {
-  const { pins, places, canEdit, onSelect } = props;
+  const { pins, places, areas, hoveredId, canEdit, onSelect, onHover, onSelectArea, onDrawArea } = props;
   const t = useTranslations('map.panel');
   const unplaced = places.filter((p) => !p.location);
   const nothingPlaced = unplaced.length === places.length;
@@ -40,6 +50,7 @@ export function PlaceList(props: PlaceListProps) {
         <TabsList className="w-full max-md:h-11!">
           <TabsTrigger value="placed">{t('onMap', { count: pins.length })}</TabsTrigger>
           <TabsTrigger value="unplaced">{t('notOnMap', { count: unplaced.length })}</TabsTrigger>
+          {(canEdit || areas.length > 0) && <TabsTrigger value="areas">{t('areas', { count: areas.length })}</TabsTrigger>}
         </TabsList>
       </div>
       <TabsContent value="placed" className="min-h-0 overflow-y-auto">
@@ -54,10 +65,16 @@ export function PlaceList(props: PlaceListProps) {
                 <button
                   type="button"
                   onClick={() => onSelect(pin.id)}
-                  className={`${ROW} flex w-full items-baseline gap-3 text-left hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-md:min-h-11`}
+                  onMouseEnter={() => onHover(pin.id)}
+                  onMouseLeave={() => onHover(null)}
+                  onFocus={() => onHover(pin.id)}
+                  onBlur={() => onHover(null)}
+                  className={cn(ROW, ROW_BUTTON, pin.id === hoveredId && 'bg-accent')}
                 >
-                  <span className="min-w-0 flex-1 text-sm break-words">{pin.title}</span>
-                  <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{t('events', { count: pin.events.length })}</span>
+                  <PlaceText
+                    text={pin.title}
+                    aside={<>{t('events', { count: pin.events.length })}<span className="block">{yearsLabel(pin.events)}</span></>}
+                  />
                 </button>
               </li>
             ))}
@@ -68,15 +85,20 @@ export function PlaceList(props: PlaceListProps) {
       <TabsContent value="unplaced" forceMount className="min-h-0 overflow-y-auto data-[state=inactive]:hidden">
         <Unplaced {...props} unplaced={unplaced} />
       </TabsContent>
+      <TabsContent value="areas" className="min-h-0 overflow-y-auto">
+        <AreaList areas={areas} pins={pins} canEdit={canEdit} onSelect={onSelectArea} onDraw={() => onDrawArea(null)} />
+      </TabsContent>
     </Tabs>
   );
 }
+
+const ACTION = 'text-primary hover:text-primary max-md:h-11';
 
 /** Show new pins while a long search is still going. */
 const REFRESH_EVERY = 10;
 
 function Unplaced({
-  unplaced, canEdit, lookupAvailable, choice, onChoice, onPick, onPlaceByHand, onPlaced,
+  unplaced, canEdit, lookupAvailable, choice, onChoice, onPick, onPlaceByHand, onDrawArea, onPlaced,
 }: PlaceListProps & { unplaced: MapPlace[] }) {
   const t = useTranslations('map.unplaced');
   const tPanel = useTranslations('map.panel');
@@ -165,6 +187,7 @@ function Unplaced({
                   {run ? t('progress', run) : result && t('result', result)}
                 </p>
               </div>
+              {run && <Progress value={(run.done / run.total) * 100} className="h-1" aria-label={t('progress', run)} />}
               <p className="text-xs text-muted-foreground">{t('privacy')}</p>
               {failure && <p role="alert" className="text-xs text-destructive">{t(`failed.${failure}`)}</p>}
             </>
@@ -179,17 +202,14 @@ function Unplaced({
           const open = choice?.place.key === place.key;
           return (
             <li key={place.key} className={ROW}>
-              <div className="flex items-baseline gap-3">
-                <span className="min-w-0 flex-1 text-sm break-words">{place.text}</span>
-                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{tPanel('events', { count: place.events })}</span>
-              </div>
+              <PlaceText text={place.text} aside={tPanel('events', { count: place.events })} />
               {canEdit && (
                 <div className="-ml-2.5 flex flex-wrap items-center gap-1">
                   {lookupAvailable && answer?.status !== 'none' && (
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="max-md:h-11"
+                      className={ACTION}
                       disabled={busy}
                       aria-expanded={answer?.status === 'choose' ? open : undefined}
                       onClick={() => {
@@ -201,7 +221,8 @@ function Unplaced({
                       {t(searching === place.key ? 'finding' : answer?.status === 'choose' ? 'pick' : 'find')}
                     </Button>
                   )}
-                  <Button variant="ghost" size="sm" className="max-md:h-11" onClick={() => onPlaceByHand(place)}>{t('byHand')}</Button>
+                  <Button variant="ghost" size="sm" className={ACTION} onClick={() => onPlaceByHand(place)}>{t('byHand')}</Button>
+                  <Button variant="ghost" size="sm" className={ACTION} onClick={() => onDrawArea(place)}>{t('asArea')}</Button>
                 </div>
               )}
               {answer?.status === 'none' && <p className="text-xs text-muted-foreground">{t('none')}</p>}

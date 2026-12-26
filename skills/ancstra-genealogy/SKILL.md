@@ -63,6 +63,17 @@ Groups are tinted frames behind people on the tree, for example the branch that 
 - `colour` takes sky, moss, amber, rose, slate, teal, plum, sand or none. Tell the user what each colour stands for.
 - If the answer lists `overlapping` cards, move them apart.
 
+## The family map
+
+The map shows events by place. `get_map` lists the places, what has a pin and the outlined areas; with `person_id` it returns that person's path through life. Writes need the `tree:edit` scope and an editor role, and never change an event. Use them only when the user asked.
+
+- Start with `get_map` and `status: "without_pin"`. Pass place texts exactly as it returns them: one pin serves every event with that text, and a different spelling is a different place.
+- `look_up_places` asks GeoNames and saves nothing. Take `sure`. With several candidates, decide by the district and province in the text and by where the person's other places are. Say which one you chose and why, or ask.
+- GeoNames often lacks old names and vanished villages. Look for today's name (see Places below), or for coordinates in a gazetteer or on an old map. Do not guess a point: a wrong pin looks as certain as a right one.
+- Save with `set_map_pins`, in one call for many places. It returns the earlier position of each pin; keep it until the user has looked at the map.
+- A place text that is only a district or province gets an area, not a pin: `save_map_area` with `place`. Borders moved over time, so name the period ("Борисовский уезд, 1897"), and tell the user what the outline is based on and that it is approximate.
+- Report the link that the tool returns, so that the user can check the result.
+
 ## Names and spelling
 
 A name in a record may differ from the name in the tree. Search every plausible form before you conclude a record does not exist.

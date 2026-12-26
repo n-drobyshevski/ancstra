@@ -533,6 +533,18 @@ CREATE TABLE IF NOT EXISTS place_locations (
   created_by TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- ==================== MAP AREAS (districts, parishes, estates) ====================
+CREATE TABLE IF NOT EXISTS map_areas (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL,
+  corners TEXT NOT NULL,
+  place_key TEXT,
+  created_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_map_areas_place ON map_areas(place_key);
 `;
 
 /**

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { placeKey } from '@/lib/map/place-key';
-import { parsePlaceText } from '@/lib/map/place-text';
+import { parsePlaceText, splitPlaceText } from '@/lib/map/place-text';
 import { parseCoordinates } from '@/lib/map/coordinates';
 
 describe('placeKey', () => {
@@ -50,5 +50,16 @@ describe('parseCoordinates', () => {
   });
   it.each(['', '53.9', '91, 10', '10, 181', 'Minsk', '53,9023 27,5619'])('refuses "%s"', (text) => {
     expect(parseCoordinates(text)).toBeNull();
+  });
+});
+
+describe('splitPlaceText', () => {
+  it.each([
+    ['д. Осиновка, Борисовский уезд, Минская губерния', 'Осиновка', 'Борисовский уезд, Минская губерния'],
+    ['Minsk, Belarus', 'Minsk', 'Belarus'],
+    ['Минск', 'Минск', ''],
+  ])('splits %s', (text, name, rest) => expect(splitPlaceText(text)).toEqual({ name, rest }));
+  it('keeps a text whole when it names no settlement', () => {
+    expect(splitPlaceText('Минская губерния')).toEqual({ name: 'Минская губерния', rest: '' });
   });
 });

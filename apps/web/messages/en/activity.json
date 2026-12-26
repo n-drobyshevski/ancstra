@@ -136,6 +136,9 @@
     "tree_group_updated": "Updated the tree group “{name}”",
     "tree_group_deleted": "Deleted the tree group “{name}”",
     "tree_layout_updated": "Changed the tree layout “{name}”",
+    "map_pins_updated": "Moved pins on the map: {placed} set, {removed} removed",
+    "map_area_saved": "Outlined “{name}” on the map",
+    "map_area_deleted": "Removed the area “{name}” from the map",
     "redacted": "A family member had activity recorded"
   }
 }

@@ -785,6 +785,17 @@ CREATE TABLE place_locations (
   created_by TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- Areas that editors outline: a district, a parish, an estate.
+CREATE TABLE map_areas (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  color TEXT NOT NULL,          -- one of the tree group colors
+  corners TEXT NOT NULL,        -- JSON [[lng, lat], …], not closed
+  place_key TEXT,               -- the place text the area stands for, at most one area for each
+  created_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 ```
 
 ---

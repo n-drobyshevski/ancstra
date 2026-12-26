@@ -14,7 +14,8 @@
     "zoomOut": "Zoom out",
     "credits": "Show or hide map credits",
     "noWebgl": "This browser can't draw the map: it needs WebGL 2. The list of places still works.",
-    "noBasemap": "The background map didn't load. Check the connection and reload the page. The list of places still works."
+    "noBasemap": "The background map didn't load. Check the connection and reload the page. The list of places still works.",
+    "showOutside": "Show {count, plural, one {# more place} other {# more places}}"
   },
   "filters": {
     "label": "Filter events",
@@ -25,9 +26,6 @@
       "residence": "Residence and moves",
       "other": "Other"
     },
-    "years": "Years {from} to {to}",
-    "yearFrom": "First year",
-    "yearTo": "Last year",
     "undatedHidden": "{count, plural, one {# event without a year is hidden} other {# events without a year are hidden}}",
     "reset": "Reset"
   },
@@ -39,10 +37,8 @@
     "nothingMatches": "No places on the map match the filters.",
     "nothingPlaced": "No place has a pin yet. Open “No pin” to put the first one on the map.",
     "nothingPlacedViewer": "No place has a pin yet. An editor of this tree can add them.",
-    "back": "All places",
     "foundAs": "GeoNames: {name}",
     "setByHand": "Set by hand",
-    "alsoWritten": "Also written as",
     "movePin": "Move pin",
     "removePin": "Remove pin",
     "removed": "“{place}” is off the map",
@@ -50,16 +46,26 @@
     "saveFailed": "The change wasn't saved. Try again.",
     "showPath": "Show {name}'s path on the map",
     "noDate": "no date",
-    "unnamed": "No name"
+    "unnamed": "No name",
+    "areas": "Areas ({count})",
+    "back": "Back",
+    "eventsIn": "{count, plural, one {# event} other {# events}}, {years}",
+    "fromArea": "Shown in the middle of the area “{name}”",
+    "openArea": "Open the area",
+    "setPin": "Set an exact pin",
+    "pinActions": "Pin of {place}",
+    "pathHint": "Select a person to see their path."
   },
   "path": {
     "openPerson": "Open person",
-    "close": "Close path",
-    "stops": "{count, plural, one {# event with a place} other {# events with places}}",
     "noPin": "no pin yet",
     "undated": "Without a date",
     "empty": "No event of this person has a place.",
-    "showAll": "Show all"
+    "of": "{name}'s path",
+    "showAll": "Show everyone",
+    "stops": "{count, plural, one {# stop} other {# stops}}",
+    "summary": "{count, plural, one {# stop} other {# stops}}, {km} km in a straight line",
+    "km": "{km} km"
   },
   "unplaced": {
     "allDone": "Every place in the tree has a pin.",
@@ -79,7 +85,8 @@
       "not_configured": "GeoNames refused the server's account. Ask whoever runs the server to check it.",
       "unavailable": "GeoNames didn't answer. Try again later."
     },
-    "pick": "Choose"
+    "pick": "Choose",
+    "asArea": "As an area"
   },
   "placing": {
     "prompt": "Click the map where “{place}” is",
@@ -88,5 +95,71 @@
     "invalid": "Write latitude and longitude, for example 53.9023, 27.5619",
     "save": "Set pin",
     "cancel": "Cancel"
+  },
+  "years": {
+    "label": "Years",
+    "first": "First year",
+    "last": "Last year",
+    "shown": "{count} of {total, plural, one {# event} other {# events}}",
+    "bar": "{years}: {count, plural, one {# event} other {# events}}"
+  },
+  "tooltip": {
+    "places": "{count, plural, one {# place} other {# places}}",
+    "more": "and {count} more"
+  },
+  "color": {
+    "label": "Color",
+    "modes": {
+      "none": "One for all",
+      "events": "By event type",
+      "branch": "By branch",
+      "group": "By tree group",
+      "surname": "By surname"
+    },
+    "legend": "What the colors mean",
+    "lines": {
+      "ff": "Father's father",
+      "fm": "Father's mother",
+      "mf": "Mother's father",
+      "mm": "Mother's mother"
+    },
+    "lineNamed": "{line}, {surname}",
+    "self": "Self and descendants",
+    "rest": {
+      "branch": "Not in these lines",
+      "group": "In no group",
+      "surname": "Other surnames",
+      "events": "Other"
+    },
+    "rootOf": "Lines of {name}",
+    "chooseRoot": "Choose a person",
+    "rootHelp": "Colors follow this person's four grandparents. A parent without known parents stands for their whole side.",
+    "noGroups": "The tree has no groups with events on the map. Make groups on the tree page."
+  },
+  "areas": {
+    "draw": "Draw an area",
+    "empty": "Outline a district, a parish or an estate. The area then shows what happened inside it.",
+    "edit": "Edit area",
+    "remove": "Remove area",
+    "removed": "The area “{name}” is off the map",
+    "standsFor": "Stands for “{place}”",
+    "willStandFor": "Events in “{place}” will be shown in the middle of this area.",
+    "nothingInside": "No event on the map is inside this area. Filters also hide events here.",
+    "newTitle": "New area",
+    "editTitle": "Edit area",
+    "name": "Name",
+    "namePlaceholder": "Borisov district, 1897",
+    "color": "Color",
+    "save": "Save area",
+    "cancel": "Cancel",
+    "undo": "Undo corner",
+    "finish": "Finish",
+    "removeCorner": "Remove corner",
+    "steps": {
+      "first": "Click the first corner of the area",
+      "next": "Click the next corner",
+      "close": "Add corners, or click the first one to finish",
+      "shape": "Drag the corners and the points between them. Select a corner to remove it."
+    }
   }
 }
