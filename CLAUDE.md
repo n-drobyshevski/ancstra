@@ -87,7 +87,7 @@
   watch dev). Until main's branch ruleset is updated to forbid squash, the
   discipline is on you/Claude — pick "Create a merge commit" in the PR UI.
 - **The running version is exposed at**:
-  - `/api/health` (JSON: `{ version, commit, builtAt, env }`)
+  - `/api/health` (JSON: `{ status, version, commit, builtAt, env }`; public, no login)
   - Sidebar footer (`AppVersionBadge` component)
   - Sentry `release` tag (set in all three Sentry init files)
 - **Post-merge local cleanup**: the repo has `deleteBranchOnMerge` on, so GitHub

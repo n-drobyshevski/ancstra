@@ -19,5 +19,9 @@ export function GET() {
       process.env.VERCEL_ENV ??
       process.env.SENTRY_ENVIRONMENT ??
       process.env.NODE_ENV,
+  }, {
+    // The proxy lets anyone read this. A cached copy would still say "ok"
+    // while the server is down.
+    headers: { 'Cache-Control': 'no-store' },
   });
 }
