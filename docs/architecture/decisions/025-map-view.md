@@ -20,7 +20,9 @@ removing a pin never changes an event, so it isn't a tree edit: it doesn't go
 through `lib/live/changed.ts` and expires no caches.
 
 Two spellings of one town are two rows. Pins within about 100 m of each other
-are drawn as one.
+are drawn as one. When another pin is within a kilometre, the panel of a pin asks
+whether it is the same place and can move this pin there. It only asks: two
+churches of one town are that close too.
 
 Rejected: coordinates on `events`. The same village would be placed again for
 every event, and a GEDCOM import would add more to place.
@@ -52,6 +54,12 @@ ring with a share for each. The legend also filters.
   remembers another choice, and the person the branches are seen from; a link
   that names colors wins (`apps/web/lib/map/color-choice.ts`).
 - A color belongs to a category, so a filter never repaints what stays.
+- Events of unconfirmed people (ADR-024) are pale with an edge in the full color,
+  in pins and in the bars. An event counts as confirmed as soon as one of its
+  people is. A switch leaves only the unconfirmed ones.
+- Editors can join spellings of one surname (`surname_spellings`), which then
+  share a color. The app puts similar ones first but joins nothing by itself:
+  similar surnames are often different families. Names in the tree don't change.
 
 ### Years as bars
 
@@ -112,6 +120,10 @@ Claude can read the map (`get_map`), look places up (`look_up_places`), place
 pins (`set_map_pins`) and outline areas (`save_map_area`, `delete_map_area`).
 The tools that write need the `tree:edit` scope (ADR-021) and the family role.
 A pin isn't a tree edit, but everyone in the family sees it.
+
+`set_map_pins` doesn't move a pin that exists unless it gets `move_existing`.
+`get_map` leaves out places known only from people who may be living, so Claude
+can't see every pin, and once overwrote two of them.
 
 ## Consequences
 

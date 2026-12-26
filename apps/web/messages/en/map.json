@@ -27,7 +27,8 @@
       "other": "Other"
     },
     "undatedHidden": "{count, plural, one {# event without a year is hidden} other {# events without a year are hidden}}",
-    "reset": "Reset"
+    "reset": "Reset",
+    "unconfirmed": "Unconfirmed"
   },
   "panel": {
     "label": "Places",
@@ -54,7 +55,11 @@
     "openArea": "Open the area",
     "setPin": "Set an exact pin",
     "pinActions": "Pin of {place}",
-    "pathHint": "Select a person to see their path."
+    "pathHint": "Select a person to see their path.",
+    "unconfirmedType": "{type}, unconfirmed",
+    "nearby": "“{place}” has a pin {metres} m from here. Is it the same place?",
+    "useSpot": "Move this pin there",
+    "shared": "“{place}” now shares the pin of “{other}”"
   },
   "path": {
     "openPerson": "Open person",
@@ -105,7 +110,8 @@
   },
   "tooltip": {
     "places": "{count, plural, one {# place} other {# places}}",
-    "more": "and {count} more"
+    "more": "and {count} more",
+    "unconfirmed": "Unconfirmed: {count}"
   },
   "color": {
     "label": "Color",
@@ -161,5 +167,20 @@
       "close": "Add corners, or click the first one to finish",
       "shape": "Drag the corners and the points between them. Select a corner to remove it."
     }
+  },
+  "spellings": {
+    "open": "Spellings",
+    "title": "Spellings of one surname",
+    "help": "Choose a surname, then tick its other spellings. They share one color on the map. Names in the tree stay as they are written.",
+    "titleOf": "Other spellings of “{surname}”",
+    "helpOf": "Tick only names you know to be the same family. Untick one to give it its own color again.",
+    "search": "Search surnames",
+    "people": "{count, plural, one {# person} other {# people}}",
+    "joinedWith": "now with {names}",
+    "alike": "Similar",
+    "rest": "Other surnames",
+    "noMatches": "No surname matches “{query}”.",
+    "back": "Back",
+    "save": "Save"
   }
 }

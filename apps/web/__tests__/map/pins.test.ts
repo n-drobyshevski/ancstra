@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
 import type { MapEvent, MapPlace } from '@/lib/map/map-data';
-import { buildPath, buildPins, filterEvents, lifeEvents, yearBounds } from '@/lib/map/pins';
+import { buildPath, buildPins, filterEvents, lifeEvents, nearbySpots, yearBounds } from '@/lib/map/pins';
 
 const event = (id: string, type: string, dateSort: number | null, placeKey: string, personIds = ['anna']): MapEvent =>
-  ({ id, type, date: null, dateSort, placeKey, personIds });
+  ({ id, type, date: null, dateSort, placeKey, personIds, unconfirmed: false });
 const place = (key: string, at: [number, number] | null, events = 1): MapPlace => ({
   key, text: key, events,
   location: at && { lat: at[0], lng: at[1], source: 'manual', matchedName: null, externalId: null },
@@ -21,6 +21,20 @@ describe('buildPins', () => {
     expect(pins).toHaveLength(1);
     expect(pins[0]).toMatchObject({ title: 'minsk', label: '3' });
     expect(pins[0]!.places.map((p) => p.key)).toEqual(['minsk', 'mensk']);
+  });
+});
+
+describe('nearbySpots', () => {
+  const places = [
+    place('here', [54, 27]), place('same spot', [54.0001, 27]), place('far', [54.02, 27]),
+    place('close', [54.008, 27]), place('closer', [54.003, 27]), place('closer, other spelling', [54.003, 27]), place('no pin', null),
+  ];
+  it('names each spot within a kilometre once, the nearest first', () => {
+    expect(nearbySpots(places, { lat: 54, lng: 27 }, ['here']).map((s) => [s.place.key, s.metres])).toEqual([['closer', 330], ['close', 890]]);
+  });
+  it('leaves out the middle of an area, which is no pin', () => {
+    const area = { ...place('district', [54.003, 27]), location: { lat: 54.003, lng: 27, source: 'area' as const, matchedName: 'District', externalId: null } };
+    expect(nearbySpots([area], { lat: 54, lng: 27 }, [])).toEqual([]);
   });
 });
 

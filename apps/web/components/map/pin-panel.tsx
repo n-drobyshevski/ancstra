@@ -7,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import type { MapData, MapEvent, MapPlace } from '@/lib/map/map-data';
 import type { Coloring } from '@/lib/map/coloring';
 import { splitPlaceText } from '@/lib/map/place-text';
-import { yearsLabel, type Pin } from '@/lib/map/pins';
+import { yearsLabel, type NearbySpot, type Pin } from '@/lib/map/pins';
 import { useEventText } from './event-line';
 import { Swatch } from './swatch';
 
@@ -26,15 +26,21 @@ interface PinPanelProps {
   people: MapData['people'];
   coloring: Coloring | null;
   canEdit: boolean;
+  /** Pins so close that they may be this place too. */
+  nearby: readonly NearbySpot[];
   onBack: () => void;
   onShowPath: (personId: string) => void;
   onMove: (place: MapPlace) => void;
   onRemove: (place: MapPlace) => void;
   onShowArea: (place: MapPlace) => void;
+  /** Moves this pin to where that place is. */
+  onUseSpot: (place: MapPlace) => void;
 }
 
 /** One spot: how it was found, and everything that happened there. */
-export function PinPanel({ pin, people, coloring, canEdit, onBack, onShowPath, onMove, onRemove, onShowArea }: PinPanelProps) {
+export function PinPanel({
+  pin, people, coloring, canEdit, nearby, onBack, onShowPath, onMove, onRemove, onShowArea, onUseSpot,
+}: PinPanelProps) {
   const t = useTranslations('map.panel');
   const eventText = useEventText();
   const years = yearsLabel(pin.events);
@@ -47,8 +53,8 @@ export function PinPanel({ pin, people, coloring, canEdit, onBack, onShowPath, o
         <span className="pt-0.5 text-xs text-muted-foreground tabular-nums">{date}</span>
         <div className="min-w-0">
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            {coloring?.of(event).map((id) => <Swatch key={id} token={tokens.get(id)!} />)}
-            {type}
+            {coloring?.of(event).map((id) => <Swatch key={id} token={tokens.get(id)!} pale={event.unconfirmed} />)}
+            {event.unconfirmed ? t('unconfirmedType', { type }) : type}
           </p>
           {event.personIds.map((id) => {
             const name = people[id]?.name || t('unnamed');
@@ -116,6 +122,12 @@ export function PinPanel({ pin, people, coloring, canEdit, onBack, onShowPath, o
               </li>
             ))}
           </ul>
+          {canEdit && nearby.map(({ place, metres }) => (
+            <div key={place.key} className="mt-3 border-t pt-3 text-sm">
+              <p className="break-words">{t('nearby', { place: place.text, metres })}</p>
+              <Button variant="outline" size="sm" className="mt-2 max-md:h-11" onClick={() => onUseSpot(place)}>{t('useSpot')}</Button>
+            </div>
+          ))}
         </div>
         <p className="px-4 pt-3 pb-1 text-xs text-muted-foreground">{t('pathHint')}</p>
         <ul className="pb-3">{pin.events.map(row)}</ul>

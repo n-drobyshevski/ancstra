@@ -18,7 +18,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import { areaCenter, areaSize, MAX_CORNERS, MIN_CORNERS, type Corner, type MapArea } from '@/lib/map/areas';
 import { BASEMAP_STYLE, EXTRA_ATTRIBUTION, LABEL_FONT, MAP_COLORS, RESTYLE_BASEMAP, ROADS_FROM_ZOOM } from '@/lib/map/basemap';
-import { colorShares, paletteOf, type Coloring } from '@/lib/map/coloring';
+import { partShares, partsOf, type Coloring } from '@/lib/map/coloring';
 import { curve, mainPart, type Position } from '@/lib/map/geo';
 import { drawArrow, drawPin, pinImageId, pinRadius, PIN_PREFIX, type PinKind, type PinState } from '@/lib/map/pin-image';
 import { spotId, type Pin } from '@/lib/map/pins';
@@ -49,6 +49,8 @@ export interface MapCanvasProps {
   coloring: Coloring | null;
   /** The categories shown, empty for all. */
   only: readonly string[];
+  /** Pins say more than one thing, so they are rings even when they all have one color. */
+  rings: boolean;
   /** Set while one person's life is shown: pins stand alone, joined by a line. */
   path: readonly [number, number][] | null;
   areas: readonly MapArea[];
@@ -95,8 +97,8 @@ const polygon = (corners: readonly Corner[], properties: Properties = {}) => ({
 const collection = <T,>(features: T[]) => ({ type: 'FeatureCollection' as const, features });
 
 const FULL_CLUSTER = { clusterRadius: 44, clusterMaxZoom: 13 };
-/** Eight group colors and one for everyone else are the most a coloring uses. */
-const SLOTS = Array.from({ length: 9 }, (_, i) => `c${i}`);
+/** Eight group colors and one for everyone else are the most a coloring uses, each solid and pale. */
+const SLOTS = Array.from({ length: 18 }, (_, i) => `c${i}`);
 /** How far off a tap may be, in pixels. */
 const REACH = { mouse: 9, touch: 22 };
 const SMALL_MAP = 640;
@@ -255,7 +257,7 @@ function addLayers(map: MapLibre) {
 
 /** Everything under the pins is a picture, so the page also lists the same places as text. */
 export default function MapCanvas({
-  pins, coloring, only, path, areas, candidates, selectedId, selectedAreaId, hoveredId, placing, outline, corner, fitKey,
+  pins, coloring, only, rings, path, areas, candidates, selectedId, selectedAreaId, hoveredId, placing, outline, corner, fitKey,
   onHover, onSelect, onSelectArea, onPickCandidate, onPlace, onCorners, onCorner, onClose,
 }: MapCanvasProps) {
   const t = useTranslations('map.canvas');
@@ -500,11 +502,11 @@ export default function MapCanvas({
     const map = mapRef.current;
     const pinSource = map?.getSource<GeoJSONSource>('pins');
     if (!map || !pinSource) return;
-    const tokens = coloring && !alone ? paletteOf(coloring) : ['--primary'];
-    const palette = tokens.map((token) => tokenColor(map, token));
-    const look: PinKind = coloring && !alone ? 'ring' : 'disc';
+    const colors = alone ? null : coloring;
+    const palette = partsOf(colors).map(({ token, pale }) => (pale ? '~' : '') + tokenColor(map, token));
+    const look: PinKind = rings && !alone ? 'ring' : 'disc';
     const feature = (p: Pin, state: PinState) => {
-      const parts = coloring && !alone ? colorShares(p.events, coloring, only) : [1];
+      const parts = alone ? [1, 0] : partShares(p.events, colors, only);
       // On a path the number is an order, not a count. A single event is a dot without a number.
       const label = alone ? p.label : p.events.length > 1 ? String(p.events.length) : '';
       const radius = pinRadius(look, label, Number(label) || 1) + (state ? 6 : 2);
@@ -532,7 +534,7 @@ export default function MapCanvas({
     const marked = pins.filter((p) => p.id === selectedId || p.id === hoveredId).map((p) => feature(p, p.id === selectedId ? 'selected' : 'hover'));
     map.getSource<GeoJSONSource>('marked')?.setData(collection(marked));
     map.setFilter('pin-names', ['all', ['!', ['has', 'point_count']], ['!', ['in', ['get', 'id'], ['literal', marked.map((m) => m.properties.id as string)]]]]);
-  }, [pins, coloring, only, alone, selectedId, hoveredId, ready]);
+  }, [pins, coloring, only, rings, alone, selectedId, hoveredId, ready]);
 
   useEffect(() => {
     const legs = path?.slice(1).map((to, i) => curve(path[i]!, to)) ?? [];

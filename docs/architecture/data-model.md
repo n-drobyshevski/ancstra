@@ -796,6 +796,14 @@ CREATE TABLE map_areas (
   created_by TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
+
+-- Spellings that editors joined as one surname, for the colors of the map.
+CREATE TABLE surname_spellings (
+  surname_key TEXT PRIMARY KEY, -- normalized surname (apps/web/lib/map/surnames.ts)
+  set_id TEXT NOT NULL,         -- the same for all spellings of one surname
+  created_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 ```
 
 ---

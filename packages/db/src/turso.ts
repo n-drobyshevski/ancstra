@@ -545,6 +545,14 @@ CREATE TABLE IF NOT EXISTS map_areas (
   updated_at TEXT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_map_areas_place ON map_areas(place_key);
+
+-- ==================== SURNAME SPELLINGS (one surname, one color on the map) ====================
+CREATE TABLE IF NOT EXISTS surname_spellings (
+  surname_key TEXT PRIMARY KEY,
+  set_id TEXT NOT NULL,
+  created_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
 `;
 
 /**

@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import type { MapData, MapEvent } from '@/lib/map/map-data';
-import { branchLines, buildColoring, shares, surnameKey } from '@/lib/map/coloring';
+import { branchLines, buildColoring, partShares, partsOf, shares } from '@/lib/map/coloring';
+import { surnameKey } from '@/lib/map/surnames';
 import { histogram } from '@/lib/map/histogram';
 
 const event = (id: string, personIds: string[], type = 'birth', dateSort: number | null = 19000000): MapEvent =>
-  ({ id, type, date: null, dateSort, placeKey: 'x', personIds });
+  ({ id, type, date: null, dateSort, placeKey: 'x', personIds, unconfirmed: false });
 
 const parents: MapData['parents'] = {
   me: ['dad', 'mom'],
@@ -48,7 +49,7 @@ describe('buildColoring', () => {
     'aunt-by-marriage': { name: 'A Зима', surname: 'Зима' },
   };
   const events = [event('1', ['dad']), event('2', ['sister']), event('3', ['granddad', 'grandma'], 'marriage'), event('4', ['aunt-by-marriage'], 'death')];
-  const data = { people, parents, events };
+  const data = { people, parents, events, surnameSets: {} };
   const none = { rootId: null, groups: [] };
 
   it('names lines by surname and leaves out the ones without events', () => {
@@ -99,5 +100,20 @@ describe('histogram', () => {
   });
   it('manages with a single year', () => {
     expect(histogram([event('a', ['x'])], { min: 1900, max: 1900 })).toMatchObject({ size: 1, start: 1900, end: 1901, counts: [1] });
+  });
+});
+
+describe('unconfirmed people', () => {
+  const people: MapData['people'] = { a: { name: 'A Орлов', surname: 'Орлов' }, b: { name: 'B Лис', surname: 'Лис' } };
+  const events = [event('1', ['a']), { ...event('2', ['a']), unconfirmed: true }, { ...event('3', ['a']), unconfirmed: true }, event('4', ['b'])];
+  it('have a pale share of the same color', () => {
+    const c = buildColoring('surname', { people, parents: {}, events, surnameSets: {} }, { rootId: null, groups: [] })!;
+    expect(partsOf(c).map((p) => p.pale)).toEqual([false, true, false, true]);
+    expect(partShares(events, c)).toEqual([1, 2, 1, 0]);
+    expect(partShares(events, c, ['лис'])).toEqual([0, 0, 1, 0]);
+  });
+  it('have one without colors too', () => {
+    expect(partsOf(null)).toHaveLength(2);
+    expect(partShares(events, null)).toEqual([2, 2]);
   });
 });

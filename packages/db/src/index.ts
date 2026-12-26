@@ -610,7 +610,7 @@ async function ensureFamilySchemaInner(db: FamilyDatabase, dbKey?: string): Prom
   await db.run(sql`CREATE INDEX IF NOT EXISTS idx_media_persons_person ON media_persons(person_id)`);
   await db.run(sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_media_persons_portrait ON media_persons(person_id) WHERE is_portrait = 1`);
 
-  // Pins and areas on the map — mirror of FAMILY_SCHEMA_DDL.
+  // Pins, areas and joined surnames of the map — mirror of FAMILY_SCHEMA_DDL.
   await db.run(sql`
     CREATE TABLE IF NOT EXISTS place_locations (
       place_key TEXT PRIMARY KEY,
@@ -636,6 +636,14 @@ async function ensureFamilySchemaInner(db: FamilyDatabase, dbKey?: string): Prom
     )
   `);
   await db.run(sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_map_areas_place ON map_areas(place_key)`);
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS surname_spellings (
+      surname_key TEXT PRIMARY KEY,
+      set_id TEXT NOT NULL,
+      created_by TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
 
   // Change batches — mirror of the change_batches migration.
   await db.run(sql`
