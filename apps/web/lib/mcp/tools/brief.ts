@@ -18,21 +18,16 @@ import { runTool } from '../tool-kit';
 import { assertPersons } from './research';
 import { gapsForClaude } from './tree';
 import { READ_ONLY, familyArg } from './shared';
-import { searchLogView } from './views';
+import { familyBrief, threadBrief } from './overview';
+import { clip, searchLogView } from './views';
 
 /** The brief's whole JSON stays at or under this many characters. */
 export const BRIEF_MAX_CHARS = 12_000;
 const NOT_SEARCHED_CAP = 15;
 const SEARCH_LOG_FETCH = 200;
-const TEXT_CAP = 200;
 const SOURCES_PER_EVENT = 5;
 const FACTS_FETCH = 100;
 const PLACE_FACT_TYPES = new Set(['birth_place', 'death_place', 'marriage_place', 'residence']);
-
-function clip(text: string | null | undefined, cap = TEXT_CAP): string | null {
-  if (!text) return null;
-  return text.length > cap ? `${text.slice(0, cap)}…` : text;
-}
 
 function join(...parts: Array<string | null | undefined>): string | null {
   const text = parts.filter(Boolean).join(', ');
@@ -263,9 +258,11 @@ const CUT_ORDER: Array<[string, number]> = [
   ['known.facts', 0],
   ['searched', 0],
   ['gaps', 0],
+  ['open_work.hints', 0],
   ['open_work.factsheets', 0],
   ['open_work.threads', 0],
   ['open_work.conflicts', 0],
+  ['open_work.proposals', 0],
   ['relatives', 0],
   ['known.events', 0],
   ['known.links', 0],
@@ -324,7 +321,7 @@ export function registerBriefTool(server: McpServer) {
     {
       title: 'Research brief',
       description:
-        `Call this at the start of any research question about a person. One call replaces separate get_person, list_research, find_research_gaps and get_research_links calls for orientation. Give exactly one of person_id, thread_id (resolves to the thread's seed person and lists the thread as open work) or factsheet_id (resolves to the promoted person; an unpromoted factsheet gets a brief of its own facts, links and conflicts, without the person sections). Returns data only, in priority order: subject; known (name, sex and events, each with the sources cited for it or unsourced: true, plus research facts not yet promoted); relatives (living ones as an id and relationship only); gaps; open_work (open threads, unpromoted factsheets, unresolved conflicts); searched (the search log, newest first); not_searched (catalogue sources for the person's region and period with no matching search or saved page; at most ${NOT_SEARCHED_CAP}; get URLs with get_research_links). The JSON is capped at about ${BRIEF_MAX_CHARS.toLocaleString('en')} characters: when longer, the lowest-priority lists are cut first (not_searched, older searched entries, unpromoted facts, …), "counts" keeps the totals and "truncated" lists each cut section with kept and total; use get_person, get_source or list_research for the rest. A person who may be living is refused.`,
+        `Where the research stands, in one call. Start here. Without an id: the family's open work (threads, relationship proposals, conflicts, factsheets not in the tree, record hints), gaps and latest searches, for "what is open?" and "what next?". With one of person_id, thread_id or factsheet_id: the subject; known facts with their sources (or unsourced: true); relatives; gaps; open_work; searched (the search log); not_searched (up to ${NOT_SEARCHED_CAP} catalogue sources for the region and period that nobody tried; get_research_links has the URLs). A thread or promoted factsheet stands for its person; others get a shorter brief of their own. Capped at about ${BRIEF_MAX_CHARS.toLocaleString('en')} characters: the least important lists are cut first, "counts" keeps the totals and "truncated" names what was cut. Living people are left out or shown as an id, and a brief about one is refused.`,
       inputSchema: z.object({
         family: familyArg,
         person_id: z.string().min(1).optional(),
@@ -336,8 +333,9 @@ export function registerBriefTool(server: McpServer) {
     runTool('get_research_brief', async (input, { centralDb, caller }) => {
       const fam = await openFamily(centralDb, caller, input.family, 'ai:research');
       const given = [input.person_id, input.thread_id, input.factsheet_id].filter(Boolean);
-      if (given.length !== 1) throw new McpToolError('Give exactly one of person_id, thread_id or factsheet_id.');
+      if (given.length > 1) throw new McpToolError('Give at most one of person_id, thread_id or factsheet_id.');
       const db = fam.db;
+      if (given.length === 0) return fitBrief(await familyBrief(db, fam.familyName));
 
       let personId = input.person_id;
       let threadId: string | undefined;
@@ -348,9 +346,7 @@ export function registerBriefTool(server: McpServer) {
         threadId = thread.id;
         personId = thread.seedPersonId ?? undefined;
         if (!personId && thread.seedFactsheetId) factsheetId = thread.seedFactsheetId;
-        if (!personId && !factsheetId) {
-          throw new McpToolError(`Thread ${thread.id} has no seed person or factsheet; pass person_id or factsheet_id instead.`);
-        }
+        if (!personId && !factsheetId) return fitBrief(await threadBrief(db, thread));
       }
       if (factsheetId && !personId) {
         const sheet = await db.select({ id: factsheets.id, promotedPersonId: factsheets.promotedPersonId }).from(factsheets).where(eq(factsheets.id, factsheetId)).get();

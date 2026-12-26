@@ -337,6 +337,7 @@ const SCENARIOS: Record<string, Scenario> = {
     await call('get_research_brief', { thread_id: threadId });
     // A living person's own factsheet, thread and tag never reach the brief.
     await mcp.familyDb.run(sql`INSERT INTO research_threads (id, title, status, seed_person_id, created_by, created_at, updated_at) VALUES ('t-live-brief', 'Seeded live', 'active', ${LIVING}, 'u-alice', ${NOW}, ${NOW})`);
+    await call('get_research_brief', {});
     for (const args of [{ person_id: LIVING }, { person_id: LIVING_STALE }, { thread_id: 't-live-brief' }]) {
       const res = await call('get_research_brief', args);
       expect(res.isError).toBe(true);

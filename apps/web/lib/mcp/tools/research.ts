@@ -256,14 +256,15 @@ export function registerResearchTools(server: McpServer) {
         }),
         input.thread_id
           ? getThread(fam.db, input.thread_id).then((t) => (t ? [t] : []))
-          : input.person_id ? getThreadsForPerson(fam.db, input.person_id) : listThreads(fam.db, { status: 'active' }),
+          : input.person_id ? getThreadsForPerson(fam.db, input.person_id) : listThreads(fam.db),
         input.person_id || input.thread_id
           ? listSearchAttempts(fam.db, { personId: input.person_id, threadId: input.thread_id, limit: SEARCH_LOG_CAP })
           : null,
       ]);
+      // Threads of the whole family: the open ones, or any that match the text.
       const threads = needle
         ? allThreads.filter((t) => `${t.title} ${'summary' in t ? t.summary ?? '' : ''}`.toLowerCase().includes(needle))
-        : allThreads;
+        : input.person_id || input.thread_id ? allThreads : allThreads.filter((t) => t.status === 'active' || t.status === 'paused');
       const hasMore = items.length > limit || sheets.length > limit || threads.length > offset + limit;
       return {
         sources: items.slice(0, limit).map((i) => ({

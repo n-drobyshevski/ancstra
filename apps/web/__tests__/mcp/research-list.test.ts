@@ -124,4 +124,19 @@ describe('list_research', () => {
     expect(dismissed.data.factsheets).toEqual([]);
     expect((await callTool(token, 'list_research', { status: 'bogus' })).isError).toBe(true);
   });
+
+  it('lists paused threads with the active ones, and closed ones only when the text matches', async () => {
+    const token = await seedToken();
+    const start = async (title: string, status?: string) => {
+      const res = await callTool(token, 'start_thread', { title });
+      if (status) await callTool(token, 'update_thread', { thread_id: res.data.threadId, status, summary: 'Done.', reason: 'For the list.' });
+      return res.data.threadId as string;
+    };
+    const [active, paused, resolved] = [await start('Mill lease one'), await start('Mill lease two', 'paused'), await start('Mill lease three', 'resolved')];
+    const ids = async (args: Record<string, unknown>) => (await callTool(token, 'list_research', args)).data.threads.map((t: { id: string }) => t.id);
+    const open = await ids({});
+    expect(open).toEqual(expect.arrayContaining([active, paused]));
+    expect(open).not.toContain(resolved);
+    expect((await ids({ q: 'mill lease' })).sort()).toEqual([active, paused, resolved].sort());
+  });
 });
