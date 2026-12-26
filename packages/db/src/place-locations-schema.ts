@@ -1,5 +1,5 @@
-import { real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
-import { PLACE_LOCATION_SOURCES } from './vocab';
+import { real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
+import { PLACE_LOCATION_SOURCES, TREE_GROUP_COLORS } from './vocab';
 
 // ==================== PLACE LOCATIONS (pins on the map) ====================
 // Where a place text is on the map. `place_key` is the folded place text (see
@@ -19,3 +19,18 @@ export const placeLocations = sqliteTable('place_locations', {
   createdBy: text('created_by').notNull(),
   updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
 });
+
+// ==================== MAP AREAS (districts, parishes, estates) ====================
+// A named shape drawn on the map. With `place_key` it stands for a place text
+// that is a region rather than a point ("Борисовский уезд"): events there are
+// shown in the middle of the area unless the place has a pin of its own.
+export const mapAreas = sqliteTable('map_areas', {
+  id: text('id').primaryKey().$defaultFn(() => crypto.randomUUID()),
+  name: text('name').notNull(),
+  color: text('color', { enum: TREE_GROUP_COLORS }).notNull(),
+  /** JSON: [[lng, lat], …] in drawing order, without repeating the first corner. */
+  corners: text('corners').notNull(),
+  placeKey: text('place_key'),
+  createdBy: text('created_by').notNull(),
+  updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
+}, (t) => [uniqueIndex('idx_map_areas_place').on(t.placeKey)]);

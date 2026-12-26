@@ -6,7 +6,7 @@ import { sql } from 'drizzle-orm';
 import { createFamilyDb, ensureFamilySchema } from '../index';
 import { runFamilySchemaDDL } from '../turso';
 
-/** place_locations: new DBs get it from FAMILY_SCHEMA_DDL, older ones from ensureFamilySchema. */
+/** place_locations and map_areas: new DBs get them from FAMILY_SCHEMA_DDL, older ones from ensureFamilySchema. */
 vi.setConfig({ testTimeout: 30_000 });
 
 let tmpDir: string | null = null;
@@ -47,5 +47,28 @@ describe('place_locations', () => {
     await expect(add('northvale', 53.9, 'manual')).rejects.toThrow();
     await expect(add('too far north', 91, 'manual')).rejects.toThrow();
     await expect(add('unknown source', 53.9, 'bogus')).rejects.toThrow();
+  });
+});
+
+describe('map_areas', () => {
+  const areaCols = async (db: Db) =>
+    (await db.all<{ name: string }>(sql`SELECT name FROM pragma_table_info('map_areas') ORDER BY cid`)).map((c) => c.name);
+  const COLUMNS = ['id', 'name', 'color', 'corners', 'place_key', 'created_by', 'updated_at'];
+
+  it('exists in new databases and is added to older ones, with one area for each place', async () => {
+    const { db, url } = await freshDb();
+    expect(await areaCols(db)).toEqual(COLUMNS);
+    await db.run(sql`DROP TABLE map_areas`);
+    await ensureFamilySchema(db, url);
+    await ensureFamilySchema(db);
+    expect(await areaCols(db)).toEqual(COLUMNS);
+
+    const add = (id: string, place: string | null) =>
+      db.run(sql`INSERT INTO map_areas (id, name, color, corners, place_key, created_by, updated_at)
+        VALUES (${id}, ${id}, 'moss', '[]', ${place}, 'u1', '2026-01-01')`);
+    await add('a', 'northvale district');
+    await add('b', null);
+    await add('c', null);
+    await expect(add('d', 'northvale district')).rejects.toThrow();
   });
 });
