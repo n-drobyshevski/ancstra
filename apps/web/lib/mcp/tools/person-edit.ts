@@ -77,10 +77,13 @@ export function registerPersonEditTools(server: McpServer) {
       };
       if (Object.values(fields).every((v) => v === undefined)) throw new McpToolError('Nothing to change: give at least one field.');
 
-      const target = (await db.all<{ id: string; is_living: number }>(sql`SELECT id, is_living FROM persons WHERE id = ${input.person_id} AND deleted_at IS NULL`))[0];
+      const target = (await db.all<{ id: string; is_living: number; ruled_out_at: string | null }>(sql`SELECT id, is_living, ruled_out_at FROM persons WHERE id = ${input.person_id} AND deleted_at IS NULL`))[0];
       if (!target) throw new McpToolError(`No person ${input.person_id} in ${fam.familyName}.`);
       const living = Boolean(target.is_living);
       if (living && !input.user_named_person) throw new McpToolError(LIVING_EDIT_REFUSAL);
+      if (target.ruled_out_at && input.unconfirmed === false) {
+        throw new McpToolError('This person is marked as not ours, so they cannot be confirmed. If they belong to the family after all, the user brings them back in the app first (tree, Unconfirmed tab).');
+      }
 
       let item: { id: string; title: string; url: string | null; promotedSourceId: string | null } | undefined;
       if (input.source_id) {

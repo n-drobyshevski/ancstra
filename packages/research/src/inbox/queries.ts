@@ -133,7 +133,7 @@ async function queryConflicts(db: Database, scope: Scope): Promise<ConflictItem[
            ri.title AS sourceTitle, ri.url AS sourceUrl,
            pn.given_name AS given, pn.surname, f.created_at AS createdAt, f.updated_at AS updatedAt
     FROM research_facts f
-    JOIN persons p ON p.id = f.person_id AND p.deleted_at IS NULL
+    JOIN persons p ON p.id = f.person_id AND p.deleted_at IS NULL AND p.ruled_out_at IS NULL
     LEFT JOIN person_names pn ON pn.id = (SELECT id FROM person_names WHERE person_id = p.id AND is_primary = 1 LIMIT 1)
     LEFT JOIN research_items ri ON ri.id = f.research_item_id
     WHERE ${IS_PERSON_FACT}
@@ -181,7 +181,7 @@ async function queryHints(db: Database, scope: Scope): Promise<HintItem[]> {
     SELECT mc.id, mc.person_id, mc.source_system, mc.external_id, mc.external_data, mc.match_score,
            pn.given_name AS given, pn.surname, mc.created_at
     FROM match_candidates mc
-    JOIN persons p ON p.id = mc.person_id AND p.deleted_at IS NULL
+    JOIN persons p ON p.id = mc.person_id AND p.deleted_at IS NULL AND p.ruled_out_at IS NULL
     LEFT JOIN person_names pn ON pn.id = (SELECT id FROM person_names WHERE person_id = p.id AND is_primary = 1 LIMIT 1)
     WHERE mc.match_status = 'pending' ${scope.personId ? sql`AND mc.person_id = ${scope.personId}` : sql``}
   `);

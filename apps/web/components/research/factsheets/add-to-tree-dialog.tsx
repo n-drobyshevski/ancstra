@@ -166,6 +166,9 @@ function MatchNote({ match }: { match: DuplicateMatch }) {
         agrees && t('agrees', { fields: agrees }),
         differs && t('differs', { fields: differs }),
       ].filter(Boolean).join(' · ')}
+      {match.notOurs && (
+        <span className="block text-foreground">{t('notOurs', { reason: match.notOurs.reason ?? 'none' })}</span>
+      )}
     </span>
   );
 }

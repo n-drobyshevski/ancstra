@@ -56,7 +56,7 @@ export async function syncUnconfirmedGroups(db: FamilyDatabase, personIds: reado
 
 /**
  * Sets or clears the mark. Returns the ids that really changed; people who
- * are deleted, unknown or already as asked are left alone. Several writes: run
+ * are deleted, unknown, not ours or already as asked are left alone. Several writes: run
  * it in a transaction.
  */
 export async function setUnconfirmed(
@@ -67,7 +67,8 @@ export async function setUnconfirmed(
 ): Promise<string[]> {
   const value = unconfirmed ? 1 : 0;
   const rows = await db.all<{ id: string }>(sql`
-    SELECT id FROM persons WHERE deleted_at IS NULL AND unconfirmed <> ${value} AND id IN ${inJson(personIds)}`);
+    SELECT id FROM persons
+    WHERE deleted_at IS NULL AND ruled_out_at IS NULL AND unconfirmed <> ${value} AND id IN ${inJson(personIds)}`);
   const changed = rows.map((r) => r.id);
   if (changed.length === 0) return changed;
   await db.run(sql`
@@ -77,8 +78,9 @@ export async function setUnconfirmed(
   return changed;
 }
 
+/** The family as it is shown: without people who are not ours. */
 async function loadPeople(db: FamilyDatabase): Promise<{ id: string; unconfirmed: boolean }[]> {
-  const rows = await db.all<{ id: string; unconfirmed: number }>(sql`SELECT id, unconfirmed FROM persons WHERE deleted_at IS NULL`);
+  const rows = await db.all<{ id: string; unconfirmed: number }>(sql`SELECT id, unconfirmed FROM persons WHERE deleted_at IS NULL AND ruled_out_at IS NULL`);
   return rows.map((p) => ({ id: p.id, unconfirmed: Boolean(p.unconfirmed) }));
 }
 

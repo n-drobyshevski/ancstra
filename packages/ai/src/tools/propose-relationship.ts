@@ -13,14 +13,14 @@ interface FactsheetResult {
 }
 
 async function loadPerson(db: Database, id: string) {
-  const rows = await db.all<{ id: string; given_name: string | null; surname: string | null; is_living: number }>(sql`
-    SELECT p.id, pn.given_name, pn.surname, p.is_living
+  const rows = await db.all<{ id: string; given_name: string | null; surname: string | null; is_living: number; ruled_out_at: string | null }>(sql`
+    SELECT p.id, pn.given_name, pn.surname, p.is_living, p.ruled_out_at
     FROM persons p
     LEFT JOIN person_names pn ON pn.person_id = p.id AND pn.is_primary = 1
     WHERE p.id = ${id} AND p.deleted_at IS NULL
   `);
   const row = rows[0];
-  return row ? { id: row.id, givenName: row.given_name, surname: row.surname, isLiving: Boolean(row.is_living) } : null;
+  return row ? { id: row.id, givenName: row.given_name, surname: row.surname, isLiving: Boolean(row.is_living), notOurs: Boolean(row.ruled_out_at) } : null;
 }
 
 /**
@@ -51,6 +51,8 @@ export async function executeProposeRelationship(
   const [p1, p2] = await Promise.all([loadPerson(db, person1Id), loadPerson(db, person2Id)]);
   if (!p1) return { factsheetId: '', status: 'draft', message: `Person ${person1Id} not found` };
   if (!p2) return { factsheetId: '', status: 'draft', message: `Person ${person2Id} not found` };
+  const out = [p1, p2].find((p) => p.notOurs);
+  if (out) return { factsheetId: '', status: 'draft', message: `The user marked person ${out.id} as not ours: they belong to another family. Do not propose them again.` };
 
   // Titles and thread reasons are stored and read back through list_research,
   // get_factsheet and the thread timeline, so a living person appears as an id.
@@ -76,6 +78,22 @@ export async function executeProposeRelationship(
       factsheetId: existing[0].factsheet_id,
       status: 'draft',
       message: 'A draft factsheet for this relationship already exists',
+    };
+  }
+
+  // An answer the user already gave: asking again would undo their decision.
+  const [declined] = await db.all<{ factsheet_id: string }>(sql`
+    SELECT f.factsheet_id FROM research_facts f JOIN factsheets fs ON fs.id = f.factsheet_id
+    WHERE fs.status = 'dismissed' AND fs.entity_type = 'family_unit' AND f.fact_type = ${factType}
+      AND ((f.person_id = ${person1Id} AND f.fact_value = ${factValue})
+        ${relationshipType === 'parent_child' ? sql`` : sql`OR (f.person_id = ${person2Id} AND f.fact_value = ${person1Id})`})
+    LIMIT 1
+  `);
+  if (declined) {
+    return {
+      factsheetId: '',
+      status: 'draft',
+      message: `This relationship was already declined (factsheet ${declined.factsheet_id}). With new evidence, tell the user what it is: they can reopen that proposal in the app.`,
     };
   }
 

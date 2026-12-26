@@ -344,7 +344,7 @@ export function DetailVitalInfo({
           </div>
         )}
       </dl>
-      {edit && (
+      {edit && !fullPerson.ruledOut && (
         <UnconfirmedSwitch
           className="mt-3"
           checked={Boolean(fullPerson.unconfirmed)}

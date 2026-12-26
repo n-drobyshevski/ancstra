@@ -44,7 +44,7 @@ import {
 } from './tree-view-switch';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import { useQueryStates } from 'nuqs';
-import type { PersonListItem, TreeData } from '@ancstra/shared';
+import type { PersonListItem, RuledOutPerson, TreeData } from '@ancstra/shared';
 // Note: buildRelationships is no longer needed — table view receives
 // server-precomputed relationships, and the canvas does not consume them.
 import { PersonPalette } from './person-palette';
@@ -163,6 +163,8 @@ export type TreeViewData =
       /** Pending proposed relationships rendered as a toggleable overlay
        *  when `prefs.showProposals` is true. */
       proposedRelationships: ProposedRelationshipForCanvas[];
+      /** People marked as not ours. They are left out of `treeData`. */
+      ruledOut: RuledOutPerson[];
       /** Phones only: canvas positions computed on the server, streamed
        *  after the tree data. null when the server didn't compute one. */
       phoneLayout?: Promise<PhoneTreeLayout | null> | null;
@@ -853,6 +855,8 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             {emptyGraph ? <UnconfirmedGraphEmpty treeData={viewData.treeData} /> : isDesktop ? (
               <TreeUnconfirmed
                 treeData={viewData.treeData}
+                proposals={viewData.proposedRelationships}
+                ruledOut={viewData.ruledOut}
                 selectedId={selectedPerson?.id ?? null}
                 onSelect={handleSelectPersonById}
                 onSeeOnTree={handleSeeOnTree}
@@ -1025,6 +1029,8 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             {emptyGraph ? <UnconfirmedGraphEmpty treeData={viewData.treeData} /> : isDesktop === false ? (
               <TreeUnconfirmed
                 treeData={viewData.treeData}
+                proposals={viewData.proposedRelationships}
+                ruledOut={viewData.ruledOut}
                 selectedId={selectedPerson?.id ?? null}
                 onSelect={handleSelectPersonById}
                 onSeeOnTree={handleSeeOnTree}

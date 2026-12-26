@@ -61,9 +61,9 @@ export async function queryTreeTableRows(
   }
 
   const whereConds = buildTreeTableWhere(filters, restrictedIds);
-  // Always exclude soft-deleted persons (mirrors getTreeData).
+  // Always exclude soft-deleted persons and those who are not ours (mirrors getTreeData).
   whereConds.push(sql`NOT EXISTS (
-    SELECT 1 FROM persons p WHERE p.id = ps.person_id AND p.deleted_at IS NOT NULL
+    SELECT 1 FROM persons p WHERE p.id = ps.person_id AND (p.deleted_at IS NOT NULL OR p.ruled_out_at IS NOT NULL)
   )`);
 
   // The same people the tree hides. A search looks at everyone: not finding

@@ -4,7 +4,7 @@ import { eq } from 'drizzle-orm';
 import { treeLayouts } from '@ancstra/db';
 import { getFamilyDb } from '../db';
 import type { TreeData } from '@ancstra/shared';
-import { getTreeData, getProposedRelationshipsForTree } from '../queries';
+import { getRuledOutPeople, getTreeData, getProposedRelationshipsForTree } from '../queries';
 import {
   computePhoneTreeLayout,
   PHONE_LAYOUT_MIN_PERSONS,
@@ -70,6 +70,19 @@ export async function getCachedProposedRelationships(dbFilename: string) {
 
   const db = await getFamilyDb(dbFilename);
   return getProposedRelationshipsForTree(db);
+}
+
+// ---------------------------------------------------------------------------
+// Cached: people marked as not ours. They are not in the tree data; the
+// Unconfirmed tab lists them so that the decision can be taken back.
+// ---------------------------------------------------------------------------
+export async function getCachedRuledOutPeople(dbFilename: string) {
+  'use cache: remote';
+  cacheLife('tree');
+  cacheTag('tree-data', 'persons');
+
+  const db = await getFamilyDb(dbFilename);
+  return getRuledOutPeople(db);
 }
 
 // ---------------------------------------------------------------------------

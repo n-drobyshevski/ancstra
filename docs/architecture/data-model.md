@@ -25,6 +25,8 @@ CREATE TABLE persons (
   is_living INTEGER NOT NULL DEFAULT 1,   -- 0: deceased, 1: living or unknown (ADR-026)
   living_source TEXT,                     -- 'stated' | 'dates' | 'relatives' | 'none' (unknown); NULL: not worked out yet
   unconfirmed INTEGER NOT NULL DEFAULT 0, -- 1: not yet shown to belong to the family (ADR-024)
+  ruled_out_at TEXT, -- set: "not ours", left out of every list of the family (ADR-024)
+  ruled_out_reason TEXT,
   privacy_level TEXT CHECK (privacy_level IN ('public', 'private', 'restricted')) DEFAULT 'private',
   notes TEXT,
 

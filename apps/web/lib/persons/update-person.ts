@@ -109,6 +109,8 @@ export async function applyPersonUpdate(
 
   const [person] = await tx.all<PersonRow>(sql`SELECT * FROM persons WHERE id = ${id} AND deleted_at IS NULL`);
   if (!person) return { status: 'not_found' };
+  // Someone who is not ours can't be confirmed; they are brought back first (lib/persons/rule-out.ts).
+  if (person.ruled_out_at) data = { ...data, unconfirmed: undefined };
   const [name] = await tx.all<PersonRow>(sql`SELECT * FROM person_names WHERE person_id = ${id} AND is_primary = 1 LIMIT 1`);
   // The event the person's page shows (see assemblePersonDetail): the earliest dated one.
   const rowsOf = (type: 'birth' | 'death') =>

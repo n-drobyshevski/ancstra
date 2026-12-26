@@ -66,7 +66,7 @@ keep everyone.
 ### How the mark changes
 
 - **Unconfirmed tab** (`?chart=unconfirmed`): lists them by separate family,
-  with Link, Confirm and Remove. Linking puts someone on the tree and doesn't
+  with Link, Confirm, Not ours and Remove. Linking puts someone on the tree and doesn't
   confirm them.
   `?chart=unconfirmed-graph` draws the unlinked ones as a tree instead. It is
   the same canvas and the same saved layout as the Tree tab with everyone else
@@ -89,8 +89,41 @@ keep everyone.
   nobody, for the same reason as promotion.
 - **`update_person`** sets or clears it, with a reason, and can be undone.
 
+### Suggested links come first
+
+Open relationship proposals about someone unconfirmed are listed at the top of
+the tab, under the person the family knows better (confirmed before linked,
+linked before unlinked), with the evidence from the proposal. Accept and Reject
+are the same decisions as on the research page. Accepting adds the link and
+doesn't confirm anyone. A proposal the tree already agrees with is left out.
+
+### "Not ours" is a decision that is kept
+
+Removing someone who turned out to belong to another family loses why, and the
+next search finds them again. "Not ours" keeps the person and the reason
+(`persons.ruled_out_at`, `ruled_out_reason`) and takes them out of the family:
+
+- Every list of the family leaves them out: the tree, the People page, search,
+  exports, the map, tree groups, the dashboard and the assistant's summary. They
+  stay `unconfirmed = 1`, so gaps and totals skip them as before. Their own page
+  still opens and says why. New queries that list the family need `notRuledOut`.
+- Links to people who stay are cut, because a hidden spouse would block adding
+  the real one. Links among people ruled out together stay. Open proposals about
+  them are declined.
+- What was cut or declined is in a change batch of kind `rule_out`. Bringing
+  someone back, from the tab, their page or the toast, restores it, except where
+  someone else has taken the place since; the toast says how many links are lost.
+- Only unconfirmed people can be ruled out, and nobody ruled out can be
+  confirmed or merged with someone who isn't.
+- The connector sees them marked `notOurs`, with the reason unless they may be
+  living: in `search_people`, `get_person` and wherever look-alikes are listed.
+  It can't propose them as relatives, confirm them, add a strong look-alike as a
+  new person, or merge research into them, and only the user brings them back.
+- `propose_relationship` also refuses a link the user has already declined.
+
 ## Consequences
 
 - Dashboard totals can be lower than the number of rows on the People page.
+- Someone "not ours" is not in an export, so a GEDCOM backup loses them.
 - GEDCOM has no field for the mark, so an export and an import in the app
   confirms everyone.

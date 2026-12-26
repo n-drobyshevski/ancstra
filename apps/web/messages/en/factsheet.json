@@ -57,6 +57,7 @@
     "match": "{percent}% match",
     "agrees": "same {fields}",
     "differs": "different {fields}",
+    "notOurs": "marked as not ours{reason, select, none {} other {: {reason}}}",
     "someone": "Someone else in the tree",
     "mergeNote": "The facts are added to that person.",
     "linked": "{count, plural, one {Also add the linked factsheet, with its relationship} other {Also add the # linked factsheets, with their relationships}}",

@@ -22,6 +22,11 @@ export const persons = sqliteTable('persons', {
   // living-status.ts); write 'stated' when a person said so, and leave it
   // NULL or 'none' otherwise.
   livingSource: text('living_source', { enum: LIVING_SOURCES }),
+  // "Not ours": somebody looked and this person belongs to another family.
+  // Only unconfirmed people have it. They are kept, but left out wherever the
+  // family is shown or counted (see ruled-out.ts).
+  ruledOutAt: text('ruled_out_at'),
+  ruledOutReason: text('ruled_out_reason'),
 }, (table) => [
   index('idx_persons_sex').on(table.sex),
   index('idx_persons_updated_at').on(table.updatedAt),

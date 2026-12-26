@@ -196,7 +196,7 @@ async function getRecentActivity(db: Database): Promise<string[]> {
     SELECT pn.given_name, pn.surname, p.updated_at
     FROM persons p
     JOIN person_names pn ON pn.person_id = p.id AND pn.is_primary = 1
-    WHERE p.deleted_at IS NULL
+    WHERE p.deleted_at IS NULL AND p.ruled_out_at IS NULL
     ORDER BY p.updated_at DESC
     LIMIT 5
   `);

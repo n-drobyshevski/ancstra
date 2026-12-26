@@ -14,7 +14,10 @@ const mutateAsync = vi.fn(async ({ personIds }: { personIds: string[] }) => ({ c
 vi.mock('@/lib/trpc/client', () => ({
   trpc: {
     useUtils: () => ({ treeGroups: { list: { invalidate: vi.fn() } } }),
-    person: { setUnconfirmed: { useMutation: () => ({ mutateAsync: (input: { personIds: string[] }) => mutateAsync(input) }) } },
+    person: {
+      setUnconfirmed: { useMutation: () => ({ mutateAsync: (input: { personIds: string[] }) => mutateAsync(input) }) },
+      setRuledOut: { useMutation: () => ({ mutateAsync: vi.fn() }) },
+    },
   },
 }));
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));

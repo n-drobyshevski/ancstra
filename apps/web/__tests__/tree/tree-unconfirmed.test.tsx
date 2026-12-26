@@ -4,20 +4,27 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { NextIntlClientProvider } from 'next-intl';
 import React from 'react';
 import treeMessages from '@/messages/en/tree.json';
-import type { TreeData } from '@ancstra/shared';
+import type { RuledOutPerson, TreeData } from '@ancstra/shared';
+import type { ProposedRelationshipForCanvas } from '@/lib/queries';
 
-const { mutateAsync, refresh, permissions } = vi.hoisted(() => ({
+const { mutateAsync, setRuledOut, refresh, permissions, toast } = vi.hoisted(() => ({
   mutateAsync: vi.fn(async ({ personIds }: { personIds: string[] }) => ({ changed: personIds })),
+  setRuledOut: vi.fn(async ({ personIds }: { personIds: string[]; ruledOut: boolean }) => ({ changed: personIds, lost: 0 })),
   refresh: vi.fn(),
+  toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }),
   permissions: { value: true },
 }));
 vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh, push: vi.fn() }) }));
 vi.mock('@/lib/trpc/client', () => ({
   trpc: {
     useUtils: () => ({ treeGroups: { list: { invalidate: vi.fn() } } }),
-    person: { setUnconfirmed: { useMutation: () => ({ mutateAsync }) } },
+    person: {
+      setUnconfirmed: { useMutation: () => ({ mutateAsync }) },
+      setRuledOut: { useMutation: () => ({ mutateAsync: setRuledOut }) },
+    },
   },
 }));
+vi.mock('sonner', () => ({ toast }));
 vi.mock('@/components/person-link-dialog', () => ({ PersonLinkDialog: () => null }));
 vi.mock('@/lib/auth/use-has-permission', () => ({ useHasPermission: () => permissions.value }));
 
@@ -34,10 +41,13 @@ const data = {
   childLinks: [{ familyId: 'r', personId: 'Dora', validationStatus: 'confirmed' }],
 } as unknown as TreeData;
 
-const show = (treeData = data) =>
+const suggestion = { id: 'fs1', person1Id: 'Ada', person2Id: 'Fred', relationshipType: 'parent_child', reason: 'Same house in 1897.' } as ProposedRelationshipForCanvas;
+const notOurs = ['Gil', 'Hal'].map((id) => ({ ...person(id, 'Pine', true), ruledOutAt: '2026-01-01', reason: 'Another village' })) as unknown as RuledOutPerson[];
+
+const show = (treeData = data, { proposals = [], ruledOut = [] }: { proposals?: ProposedRelationshipForCanvas[]; ruledOut?: RuledOutPerson[] } = {}) =>
   render(
     <NextIntlClientProvider locale="en" messages={{ tree: treeMessages }}>
-      <TreeUnconfirmed treeData={treeData} selectedId={null} onSelect={vi.fn()} onSeeOnTree={vi.fn()} />
+      <TreeUnconfirmed treeData={treeData} proposals={proposals} ruledOut={ruledOut} selectedId={null} onSelect={vi.fn()} onSeeOnTree={vi.fn()} />
     </NextIntlClientProvider>,
   );
 
@@ -67,7 +77,8 @@ describe('TreeUnconfirmed', () => {
 
   it('asks before removing a family', async () => {
     show();
-    fireEvent.click(screen.getByRole('button', { name: /Remove all of Ross/ }));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'More actions for all of Ross' }), { key: 'Enter' });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Remove all' }));
     expect(globalThis.fetch).not.toHaveBeenCalled();
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Remove' }));
     await waitFor(() => expect(refresh).toHaveBeenCalled());
@@ -78,9 +89,78 @@ describe('TreeUnconfirmed', () => {
 
   it('offers viewers no changes', () => {
     permissions.value = false;
-    show();
-    expect(screen.queryByRole('button', { name: /Confirm|Remove|Link/ })).toBeNull();
+    show(data, { proposals: [suggestion], ruledOut: notOurs });
+    expect(screen.queryByRole('button', { name: /Confirm|Remove|Link|Accept|Reject|ours|Bring/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'More actions for Fred Moss' })).toBeTruthy();
+  });
+
+  it('puts suggested links first, with the reason', () => {
+    show(data, { proposals: [suggestion] });
+    expect(screen.getAllByRole('region')[0]).toBe(screen.getByRole('region', { name: /Suggested links/ }));
+    const suggested = within(screen.getByRole('region', { name: /Suggested links/ }));
+    expect(suggested.getByRole('heading', { level: 3 }).textContent).toBe('Ada Holt');
+    expect(suggested.getByText('Possible child')).toBeTruthy();
+    expect(suggested.getByText('Same house in 1897.')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: /Without relatives/ })).toBeNull();
+  });
+
+  it('accepts a link, and undoes a rejected one', async () => {
+    show(data, { proposals: [suggestion] });
+    fireEvent.click(screen.getByRole('button', { name: 'Accept the link for Fred Moss' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Fred Moss is linked to the tree', expect.anything()));
+    const sent = () => vi.mocked(globalThis.fetch).mock.calls.map(([url, init]) => [url, JSON.parse(String(init!.body))]);
+    const url = '/api/research/factsheets/fs1/relationship';
+    expect(sent()).toEqual([[url, { decision: 'accept' }]]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reject the link for Fred Moss' }));
+    await waitFor(() => expect(toast.success).toHaveBeenLastCalledWith('Suggestion rejected', expect.anything()));
+    toast.success.mock.lastCall![1].action.onClick();
+    await waitFor(() => expect(sent().slice(1)).toEqual([[url, { decision: 'decline' }], [url, { decision: 'reopen' }]]));
+  });
+
+  it('says why a link was refused, and reloads what has changed', async () => {
+    globalThis.fetch = vi.fn(async () => new Response(JSON.stringify({ code: 'too_many_parents' }), { status: 409 })) as never;
+    show(data, { proposals: [suggestion] });
+    fireEvent.click(screen.getByRole('button', { name: 'Accept the link for Fred Moss' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('already has two parents')));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it('asks why a family is not ours, and offers to undo', async () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'All of Ross, 2 people: not ours' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Mark 2 people as not ours?' }));
+    fireEvent.change(dialog.getByLabelText('Why? (optional)'), { target: { value: 'Another village' } });
+    fireEvent.click(dialog.getByRole('button', { name: 'Mark as not ours' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(setRuledOut).toHaveBeenCalledWith({ personIds: ['Carl', 'Dora'], ruledOut: true, reason: 'Another village' });
+    toast.success.mock.lastCall![1].action.onClick();
+    await waitFor(() => expect(setRuledOut).toHaveBeenLastCalledWith({ personIds: ['Carl', 'Dora'], ruledOut: false }));
+  });
+
+  it('keeps the dialog and the reason when saving fails', async () => {
+    setRuledOut.mockRejectedValueOnce(new Error('offline'));
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Fred Moss: not ours' }));
+    fireEvent.change(screen.getByLabelText('Why? (optional)'), { target: { value: 'A namesake' } });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Mark as not ours' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
+    expect((screen.getByLabelText('Why? (optional)') as HTMLTextAreaElement).value).toBe('A namesake');
+  });
+
+  it('lists who is not ours and brings them back, together or one by one', async () => {
+    // Also when nobody else is left to decide about.
+    show({ ...data, persons: data.persons.slice(0, 1) }, { ruledOut: notOurs });
+    const section = within(screen.getByRole('region', { name: /Not ours/ }));
+    expect(section.getAllByText('Another village')).toHaveLength(1);
+    fireEvent.click(section.getByRole('button', { name: 'Bring back Hal Pine' }));
+    await waitFor(() => expect(setRuledOut).toHaveBeenCalledWith({ personIds: ['Hal'], ruledOut: false }));
+    fireEvent.click(section.getByRole('button', { name: 'Bring back all 2 people' }));
+    await waitFor(() => expect(setRuledOut).toHaveBeenLastCalledWith({ personIds: ['Gil', 'Hal'], ruledOut: false }));
+    fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'gil' } });
+    await waitFor(() => expect(screen.queryByText('Hal Pine')).toBeNull());
+    expect(screen.getByText('Gil Pine')).toBeTruthy();
   });
 
   it('says so when everyone is confirmed', () => {

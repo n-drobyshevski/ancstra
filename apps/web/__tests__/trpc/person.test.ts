@@ -3,7 +3,12 @@ import { appRouter } from '@/server/api/routers/_app';
 import { createCallerFactory } from '@/server/api/trpc';
 import type { BaseContext } from '@/server/api/init';
 
-const { setUnconfirmed } = vi.hoisted(() => ({ setUnconfirmed: vi.fn(async (_db: unknown, ids: string[]) => ids) }));
+const { setUnconfirmed, ruleOutPeople, bringBackPeople } = vi.hoisted(() => ({
+  setUnconfirmed: vi.fn(async (_db: unknown, ids: string[]) => ids),
+  ruleOutPeople: vi.fn(async (_db: unknown, i: { personIds: string[] }) => ({ changed: i.personIds, proposals: ['fs1'] })),
+  bringBackPeople: vi.fn(async (_db: unknown, i: { personIds: string[] }) => ({ changed: i.personIds, proposals: [], lost: 2 })),
+}));
+vi.mock('@/lib/persons/rule-out', () => ({ ruleOutPeople, bringBackPeople }));
 vi.mock('@ancstra/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@ancstra/auth')>()),
   logActivity: vi.fn(async () => undefined),
@@ -216,5 +221,26 @@ describe('person.setUnconfirmed', () => {
     expect(expired()).toEqual([]);
     expect(await as('editor').person.setUnconfirmed({ personIds: ['p1', 'p2'], unconfirmed: false })).toEqual({ changed: ['p1', 'p2'] });
     expect(expired()).toEqual(expect.arrayContaining(['tree-data', 'persons', 'quality']));
+  });
+});
+
+describe('person.setRuledOut', () => {
+  beforeEach(() => vi.clearAllMocks());
+  const as = (role: 'viewer' | 'editor') =>
+    createCaller(makeCtx({
+      session: { user: { id: 'u1' } } as never, userId: 'u1', familyId: 'f1', role, dbFilename: 'fake.db', familyDb: {} as never,
+    }));
+
+  it('is for people who may edit', async () => {
+    await expect(as('viewer').person.setRuledOut({ personIds: ['p1'], ruledOut: true })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    expect(ruleOutPeople).not.toHaveBeenCalled();
+  });
+
+  it('passes the reason on, expires the tree, and answers with the links that were lost', async () => {
+    const { revalidateTag } = await import('next/cache');
+    expect(await as('editor').person.setRuledOut({ personIds: ['p1'], ruledOut: true, reason: ' Namesake ' })).toEqual({ changed: ['p1'], lost: 0 });
+    expect(ruleOutPeople).toHaveBeenCalledWith(expect.anything(), { personIds: ['p1'], actorId: 'u1', reason: 'Namesake' });
+    expect(vi.mocked(revalidateTag).mock.calls.map(([tag]) => tag)).toEqual(expect.arrayContaining(['tree-data', 'persons', 'quality']));
+    expect(await as('editor').person.setRuledOut({ personIds: ['p1'], ruledOut: false })).toEqual({ changed: ['p1'], lost: 2 });
   });
 });

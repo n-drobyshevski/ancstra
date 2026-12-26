@@ -677,6 +677,12 @@ async function ensureFamilySchemaInner(db: FamilyDatabase, dbKey?: string): Prom
   try {
     await db.run(sql`ALTER TABLE persons ADD COLUMN living_source TEXT`);
   } catch { /* column already exists */ }
+  try {
+    await db.run(sql`ALTER TABLE persons ADD COLUMN ruled_out_at TEXT`);
+  } catch { /* column already exists */ }
+  try {
+    await db.run(sql`ALTER TABLE persons ADD COLUMN ruled_out_reason TEXT`);
+  } catch { /* column already exists */ }
 
   await db.run(sql`
     CREATE TABLE IF NOT EXISTS person_summary (
@@ -1071,6 +1077,7 @@ export * from './family-schema';
 export * as centralSchema from './central-schema';
 export * from './quality-queries';
 export * from './unconfirmed';
+export * from './ruled-out';
 export { rebuildClosureTable, addChildToFamily, removeChildFromFamily } from './closure-table';
 export { rebuildAllSummaries, refreshSummary, refreshSummaries, refreshRelatedSummaries } from './person-summary';
 export { refreshLiving, setLivingLimit } from './living-status';

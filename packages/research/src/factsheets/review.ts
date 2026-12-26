@@ -291,7 +291,7 @@ export async function reviewFactsheet(db: Database, factsheetId: string): Promis
 
   // Look-alikes in the tree (names stay out: the id is enough to look them up).
   for (const d of (await checkDuplicates(db, factsheetId)).filter((m) => m.score >= LIKELY_DUPLICATE_SCORE).slice(0, 3)) {
-    add({ code: 'likely_duplicate', severity: 'warning', personId: d.personId, message: `Looks like person ${d.personId} already in the tree (score ${d.score.toFixed(2)}; agrees on ${d.matched.join(', ') || 'little'}${d.contradicts.length ? `; differs on ${d.contradicts.join(', ')}` : ''}).` });
+    add({ code: 'likely_duplicate', severity: 'warning', personId: d.personId, message: `Looks like person ${d.personId} ${d.notOurs ? 'whom the user marked as not ours' : 'already in the tree'} (score ${d.score.toFixed(2)}; agrees on ${d.matched.join(', ') || 'little'}${d.contradicts.length ? `; differs on ${d.contradicts.join(', ')}` : ''}).` });
   }
 
   // Confidence above what the sources allow.

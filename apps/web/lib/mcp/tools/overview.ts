@@ -18,7 +18,11 @@ export async function familyBrief(db: FamilyDatabase, familyName: string) {
     listThreadsWithCounts(db),
     gapsForClaude(db, undefined, 1),
     listSearchAttempts(db, { limit: CAP.searches * 3 }),
-    db.select({ n: sql<number>`COUNT(*)`, unconfirmed: sql<number>`SUM(${persons.unconfirmed})` })
+    db.select({
+      n: sql<number>`SUM(${persons.ruledOutAt} IS NULL)`,
+      unconfirmed: sql<number>`SUM(${persons.unconfirmed} AND ${persons.ruledOutAt} IS NULL)`,
+      notOurs: sql<number>`SUM(${persons.ruledOutAt} IS NOT NULL)`,
+    })
       .from(persons).where(isNull(persons.deletedAt)).get(),
   ]);
   const of = <T extends (typeof inbox.items)[number]['type']>(type: T) =>
@@ -51,11 +55,14 @@ export async function familyBrief(db: FamilyDatabase, familyName: string) {
   ])).map((p) => [p.id, p]));
 
   const unconfirmed = Number(people?.unconfirmed ?? 0);
+  const notOurs = Number(people?.notOurs ?? 0);
   return {
     subject: {
       kind: 'family' as const, name: familyName, people: Number(people?.n ?? 0),
       // Marked as not yet shown to belong to the family; `gaps` leaves them out.
       ...(unconfirmed > 0 ? { unconfirmed } : {}),
+      // Checked and found to belong to another family; not counted in `people`.
+      ...(notOurs > 0 ? { notOurs } : {}),
     },
     open_work: {
       threads: threads.slice(0, CAP.threads).map((t) => ({

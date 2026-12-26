@@ -174,7 +174,7 @@ export async function getCachedWhatsNewMilestones(
     db
       .select({ count: sql<number>`count(*)` })
       .from(persons)
-      .where(and(isNull(persons.deletedAt), gte(persons.createdAt, cutoff)))
+      .where(and(isNull(persons.deletedAt), isNull(persons.ruledOutAt), gte(persons.createdAt, cutoff)))
       .all(),
     db
       .select({ count: sql<number>`count(*)` })

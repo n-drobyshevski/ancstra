@@ -43,7 +43,7 @@ import { POST as detachPOST } from '@/app/api/research/factsheets/[id]/detach/ro
 const DDL = `
   CREATE TABLE persons (
     id TEXT PRIMARY KEY,
-    unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT,
+    unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT, ruled_out_at TEXT, ruled_out_reason TEXT,
     sex TEXT NOT NULL DEFAULT 'U',
     is_living INTEGER NOT NULL DEFAULT 1,
     privacy_level TEXT NOT NULL DEFAULT 'private',

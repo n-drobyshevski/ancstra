@@ -204,6 +204,13 @@
       "when": 1798292350232,
       "tag": "0028_surname_spellings",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "6",
+      "when": 1798293771484,
+      "tag": "0029_ruled_out_people",
+      "breakpoints": true
     }
   ]
 }

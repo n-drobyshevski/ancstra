@@ -142,6 +142,7 @@ export {
   declineRelationshipProposal,
   reopenRelationshipProposal,
   ProposalClosedError,
+  proposalEvidence,
   _promoteSingleFactsheetInTransaction,
   batchDismissFactsheets,
   unmergeFactsheet,

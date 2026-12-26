@@ -39,6 +39,8 @@ interface MaskedExplanation {
   matched: string[];
   contradicts: string[];
   missing: string[];
+  /** Checked before and found to belong to another family: why, or true when no reason was given. */
+  notOurs?: string | true;
 }
 
 export type MaskedDuplicate =
@@ -51,13 +53,20 @@ export type MaskedDuplicate =
  * (`details` quotes values, so it is dropped).
  */
 export function maskDuplicate(d: DuplicateMatch): MaskedDuplicate {
-  const explanation = { matched: d.matched, contradicts: d.contradicts, missing: d.missing };
+  const explanation = {
+    matched: d.matched, contradicts: d.contradicts, missing: d.missing,
+    ...(d.notOurs ? { notOurs: notOursForClaude(d, d.living) } : {}),
+  };
   if (d.living) return { personId: d.personId, living: true, score: d.score, matchedFields: d.matchedFields, ...explanation };
   return {
     personId: d.personId, givenName: d.givenName, surname: d.surname, score: d.score, matchedFields: d.matchedFields, ...explanation,
     ...(d.details ? { details: d.details } : {}),
   };
 }
+
+/** Why somebody is not ours. The reason may name them, so for a living person it is only `true`. */
+export const notOursForClaude = (p: { notOurs?: { reason: string | null } }, living: boolean): string | true =>
+  (!living && p.notOurs?.reason) || true;
 
 /** How a duplicate candidate reads inside a sentence. */
 export function describeDuplicate(d: DuplicateMatch): string {

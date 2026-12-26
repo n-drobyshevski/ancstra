@@ -49,6 +49,7 @@ export {
   declineRelationshipProposal,
   reopenRelationshipProposal,
   ProposalClosedError,
+  proposalEvidence,
 } from './relationship-proposals';
 export type { RelationshipProposal, ProposedRelation, ProposalPerson } from './relationship-proposals';
 

@@ -744,6 +744,30 @@
     "summary": "{total, plural, one {# person isn't confirmed} other {# people aren't confirmed}} yet. {hidden, plural, =0 {All of them are linked to the family.} one {# has no link to the family and stays off the tree.} other {# have no link to the family and stay off the tree.}}",
     "searchPlaceholder": "Search by name",
     "noMatches": "Nobody unconfirmed matches “{query}”.",
+    "suggested": {
+      "title": "Suggested links",
+      "hint": "Proposed from your research. Accepting one puts the person on the tree; they stay unconfirmed until you confirm them.",
+      "relation": {
+        "parent": "{sex, select, M {Possible father} F {Possible mother} other {Possible parent}}",
+        "partner": "{sex, select, M {Possible husband} F {Possible wife} other {Possible spouse}}",
+        "sibling": "{sex, select, M {Possible brother} F {Possible sister} other {Possible sibling}}",
+        "child": "{sex, select, M {Possible son} F {Possible daughter} other {Possible child}}"
+      },
+      "accept": "Accept",
+      "acceptAria": "Accept the link for {name}",
+      "reject": "Reject",
+      "rejectAria": "Reject the link for {name}",
+      "more": "Show more",
+      "less": "Show less",
+      "accepted": "{name} is linked to the tree",
+      "rejected": "Suggestion rejected",
+      "errors": {
+        "closed": "Someone has already decided this.",
+        "person_missing": "One of these people is no longer in the tree.",
+        "cycle": "This would make someone their own ancestor.",
+        "too_many_parents": "The child already has two parents in the tree. Change them there first."
+      }
+    },
     "linkedTitle": "Already on the tree",
     "linkedHint": "Linked to the family, so the tree shows them with a dashed outline.",
     "familiesTitle": "Separate families",
@@ -767,6 +791,28 @@
     "confirmAria": "Confirm {name}",
     "confirmAll": "Confirm all",
     "confirmFamilyAria": "Confirm all of {name}, {count, plural, one {# person} other {# people}}",
+    "notOurs": {
+      "action": "Not ours",
+      "actionAria": "{name}: not ours",
+      "familyAria": "All of {name}, {count, plural, one {# person} other {# people}}: not ours",
+      "titleOne": "Mark {name} as not ours?",
+      "title": "Mark {count, plural, one {# person} other {# people}} as not ours?",
+      "description": "{count, plural, one {They leave} other {They all leave}} the tree, the lists and the research, and their links to your family are cut. Claude is told to skip them. You can bring them back in the Unconfirmed tab.",
+      "reason": "Why? (optional)",
+      "reasonPlaceholder": "For example: a namesake from another village",
+      "reasonHint": "Kept with them, so that nobody checks them again.",
+      "submit": "Mark as not ours",
+      "saving": "Saving…",
+      "badge": "Not ours",
+      "sectionTitle": "Not ours",
+      "sectionHint": "They belong to another family, so the tree, the lists and the research leave them out.",
+      "personHint": "They belong to another family, so the tree, the lists and the research leave them out.",
+      "noReason": "No reason given",
+      "bringBack": "Bring back",
+      "bringBackAria": "Bring back {name}",
+      "bringBackAll": "Bring back all",
+      "bringBackAllAria": "Bring back all {count} people"
+    },
     "remove": "Remove",
     "removeAll": "Remove all",
     "removeFamilyAria": "Remove all of {name}, {count, plural, one {# person} other {# people}}",
@@ -775,6 +821,7 @@
     "removeDescription": "{count, plural, one {The person} other {The people}} and their family links will be deleted. This can't be undone.",
     "cancel": "Cancel",
     "moreAria": "More actions for {name}",
+    "moreFamilyAria": "More actions for all of {name}",
     "seeOnTree": "See on tree",
     "openPage": "Open page",
     "emptyTitle": "Everyone is confirmed",
@@ -784,6 +831,9 @@
       "confirmed": "{count, plural, one {# person confirmed} other {# people confirmed}}",
       "marked": "{count, plural, one {# person marked as unconfirmed} other {# people marked as unconfirmed}}",
       "removed": "{count, plural, one {# person removed} other {# people removed}}",
+      "ruledOut": "{count, plural, one {# person marked as not ours} other {# people marked as not ours}}",
+      "broughtBack": "{count, plural, one {# person is unconfirmed again} other {# people are unconfirmed again}}",
+      "linksLost": "{count, plural, one {# family link couldn't be restored, because the tree has changed since.} other {# family links couldn't be restored, because the tree has changed since.}}",
       "undo": "Undo",
       "failed": "That didn't work. Try again."
     },
@@ -793,7 +843,8 @@
     },
     "menu": {
       "confirm": "{count, plural, one {Confirm person} other {Confirm # people}}",
-      "mark": "{count, plural, one {Mark as unconfirmed} other {Mark # people as unconfirmed}}"
+      "mark": "{count, plural, one {Mark as unconfirmed} other {Mark # people as unconfirmed}}",
+      "ruleOut": "{count, plural, one {Not ours…} other {# people are not ours…}}"
     }
   }
 }
