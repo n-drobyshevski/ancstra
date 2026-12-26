@@ -117,6 +117,7 @@ import {
 } from '@/lib/tree/node-style-storage';
 import { readShowDates, readShowLivingIndicator, readShowCitations } from '@/lib/tree/view-prefs-storage';
 import type { DefaultTreeLayout } from '@/lib/cache/tree';
+import type { LayoutMemory } from '@/lib/tree/layout-memory';
 import { applyPhoneTreeLayout, type PhoneTreeLayout } from '@/lib/tree/phone-layout';
 import type { ProposedRelationshipForCanvas } from '@/lib/queries';
 import { useTreeViewPrefs } from '@/lib/tree/use-tree-view-prefs';
@@ -163,6 +164,8 @@ interface TreeCanvasProps {
    *  its saved positions instead of fresh dagre — eliminates the post-mount
    *  flash that would otherwise reorder all nodes ~300ms after mount. */
   defaultLayout?: DefaultTreeLayout | null;
+  /** The layout as an earlier canvas on this page left it; newer than `defaultLayout`. */
+  layoutMemory?: LayoutMemory;
   /** Phones only: positions computed on the server for this exact tree.
    *  Replaces the first auto-layout run, which costs a slow phone a few
    *  hundred ms on a large tree. Ignored when it doesn't fit the current nodes or options. */
@@ -231,7 +234,7 @@ interface TreeCanvasProps {
   onHighlightStyleChange?: (s: SurnameHighlightStyle) => void;
 }
 
-function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelationships, focusPersonId, focusKey, paletteOpen, onTogglePalette, onSelectPerson, view, onSetView, onSetChart, isMobile, detailSnap, showGaps: externalShowGaps, onShowGapsChange: _onShowGapsChange, mobileToolbarSlot, onFocusPerson, onSetTopologyAnchor, shownIds, activeHighlightSurname = null, onHighlightSurnameChange, highlightStyle = 'overlay', onHighlightStyleChange, unconfirmed }: TreeCanvasProps) {
+function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutMemory, phoneLayout, proposedRelationships, focusPersonId, focusKey, paletteOpen, onTogglePalette, onSelectPerson, view, onSetView, onSetChart, isMobile, detailSnap, showGaps: externalShowGaps, onShowGapsChange: _onShowGapsChange, mobileToolbarSlot, onFocusPerson, onSetTopologyAnchor, shownIds, activeHighlightSurname = null, onHighlightSurnameChange, highlightStyle = 'overlay', onHighlightStyleChange, unconfirmed }: TreeCanvasProps) {
   void _onShowGapsChange;
   const reactFlow = useReactFlow();
   const { fitView, screenToFlowPosition, getNode, getNodes } = reactFlow;
@@ -259,6 +262,9 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     () => treeDataToFlow(treeData, { genealogicalOrdering }),
     [treeData, genealogicalOrdering],
   );
+
+  // The canvas opens with this layout and keeps its own state from then on.
+  const [defaultLayout] = useState(() => (layoutMemory ? layoutMemory.latest(loadedLayout) : loadedLayout));
 
   // Card size on the first render. The layout decides, because its positions
   // are spaced for one size and everyone in the family opens the same one.
@@ -461,6 +467,25 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     putBack: (positions) => applyLayoutUpdate({ positions }),
   });
   const [, startTransition] = useTransition();
+
+  // What the next canvas on this page should open with. Phones place the
+  // cards themselves, so from them only the colours count.
+  const readLayout = useLatest((): DefaultTreeLayout | null => {
+    if (!activeLayoutId) return null;
+    const saved = defaultLayout ? parseLayoutData(defaultLayout.layoutData) : { positions: {} };
+    const now = isMobile
+      ? saved
+      : { positions: extractPositions(nodes.filter((n) => n.type === 'person')), fan: fanHub, nodeStyle };
+    return {
+      id: activeLayoutId,
+      name: activeLayoutName ?? '',
+      layoutData: serializeLayoutData(now.positions, now.fan, now.nodeStyle, cardColors),
+    };
+  });
+  useEffect(
+    () => layoutMemory?.attach(loadedLayout, () => readLayout()()),
+    [layoutMemory, loadedLayout, readLayout],
+  );
 
   // Where dropped draft cards were, for the people they become.
   const { pin: pinPendingPosition, take: takePendingPositions } = usePendingPositions();

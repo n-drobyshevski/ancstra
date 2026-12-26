@@ -83,6 +83,7 @@ import type { TreePersonRow } from './tree-table-columns';
 import type { TreeTableRelationships } from '@/lib/persons/query-tree-table-rows';
 import type { TreeYearBounds } from '@/lib/persons/year-bounds';
 import type { DefaultTreeLayout } from '@/lib/cache/tree';
+import { LayoutMemory } from '@/lib/tree/layout-memory';
 import type { ProposedRelationshipForCanvas } from '@/lib/queries';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { useClientHydratedState } from '@/hooks/use-client-hydrated-state';
@@ -250,6 +251,8 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     if (selectedPerson) setDetailSnap(0.35);
   }
   const [focusKey, setFocusKey] = useState(0);
+  // Every switch of view opens a new canvas; the cards should stand as they were left.
+  const [layoutMemory] = useState(() => new LayoutMemory());
   const [runtimeFocusId, setRuntimeFocusId] = useState<string | undefined>(undefined);
 
   // Preload the URL-focused person so the panel opens instantly when the tree settles.
@@ -859,6 +862,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
           isDesktop ? (<TreeCanvas
             treeData={viewData.treeData}
             defaultLayout={viewData.defaultLayout}
+            layoutMemory={layoutMemory}
             proposedRelationships={viewData.proposedRelationships}
             focusPersonId={runtimeFocusId ?? focusPersonId}
             focusKey={focusKey}
@@ -1037,6 +1041,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
                   <TreeCanvas
                     treeData={viewData.treeData}
                     defaultLayout={viewData.defaultLayout}
+                    layoutMemory={layoutMemory}
                     phoneLayout={phoneLayout}
                     proposedRelationships={viewData.proposedRelationships}
                     focusPersonId={runtimeFocusId ?? focusPersonId}
