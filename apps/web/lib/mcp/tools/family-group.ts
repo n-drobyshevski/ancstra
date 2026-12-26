@@ -1,3 +1,4 @@
+import { researchChanged } from '@/lib/cache/research-changed';
 import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { eq } from 'drizzle-orm';
@@ -20,7 +21,7 @@ import { runTool } from '../tool-kit';
 import { McpToolError } from '../auth';
 import {
   CONFIDENCE, DATE_FACT_TYPES, FACT_TYPE_HELP, NAME_FORMAT_HELP, familyArg, isSexValue, logThreadEvent,
-  revalidateResearch, threadArg,
+  threadArg,
 } from './shared';
 
 const MAX_PEOPLE = 50;
@@ -406,7 +407,7 @@ export function registerFamilyGroupTool(server: McpServer) {
           reason: `save_family_group: ${result.people.length} people, ${result.links.length} links`,
           payload: { via: 'mcp', tool: 'save_family_group', factsheetIds: result.people.map((p) => p.factsheetId) },
         });
-        revalidateResearch();
+        researchChanged();
       }
       return result;
     }),

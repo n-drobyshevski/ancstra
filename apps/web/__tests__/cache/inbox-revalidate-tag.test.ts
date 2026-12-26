@@ -6,7 +6,7 @@ import { describe, it, expect } from 'vitest';
  * Static AST guard — Bundle B §3.3
  *
  * Every route that CHANGES inbox membership (forward OR reverse) must call
- *   revalidateTag('inbox-count', 'max')
+ *   researchChanged(...)   or   revalidateTag('inbox-count', 'max')
  * so the sidebar badge never goes stale.
  *
  * Reverse routes were wired in T7-T13. Forward routes (which pre-date Bundle B
@@ -22,7 +22,9 @@ const APP_API_ROOT = join(__dirname, '..', '..', 'app', 'api');
 // whitespace around the comma:
 //   revalidateTag('inbox-count', 'max')
 //   revalidateTag("inbox-count", "max")
-const INBOX_REVALIDATE_RE = /revalidateTag\(['"]inbox-count['"],\s*['"]max['"]\)/;
+//   researchChanged(...)                     (lib/cache/research-changed.ts, which includes inbox-count)
+//   disputeFamilyRow(...)                    (lib/research/dispute-family-row.ts, which calls researchChanged)
+const INBOX_REVALIDATE_RE = /revalidateTag\(['"]inbox-count['"],\s*['"]max['"]\)|\b(?:researchChanged|disputeFamilyRow)\(/;
 
 // ── Reverse-transition routes (T7-T13) ─────────────────────────────────────
 // These routes RETURN items to the inbox (unmerge, restore, dispute, reset).
@@ -70,7 +72,7 @@ describe('inbox-count revalidation discipline (Bundle B §3.3)', () => {
       const src = readFileSync(path, 'utf8');
       expect(
         src,
-        `Expected revalidateTag('inbox-count', 'max') in ${rel}`,
+        `Expected researchChanged() or revalidateTag('inbox-count', 'max') in ${rel}`,
       ).toMatch(INBOX_REVALIDATE_RE);
     },
   );
@@ -82,7 +84,7 @@ describe('inbox-count revalidation discipline (Bundle B §3.3)', () => {
       const src = readFileSync(path, 'utf8');
       expect(
         src,
-        `Expected revalidateTag('inbox-count', 'max') in ${rel}`,
+        `Expected researchChanged() or revalidateTag('inbox-count', 'max') in ${rel}`,
       ).toMatch(INBOX_REVALIDATE_RE);
     },
   );

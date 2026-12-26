@@ -32,6 +32,7 @@ import {
 } from '@ancstra/research';
 import { parseDateToSort } from '@ancstra/shared';
 import { CATEGORY_LABELS, REGION_LABELS, RESEARCH_LINKS, buildLinkUrl, type LinkContext } from '@ancstra/research/links';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { assemblePersonDetail } from '@/lib/queries';
 import { parseYear, personLinkContext } from '@/lib/research/link-context';
 import type { FamilyDatabase } from '@ancstra/db';
@@ -42,7 +43,7 @@ import { insertSearchAttempt, listSearchAttempts } from '@/lib/research/search-a
 import { assertNotLiving, maskDuplicate } from '../privacy';
 import {
   ADDITIVE, CONFIDENCE, DATE_FACT_TYPES, FACT_TYPE_HELP, NAME_FORMAT_HELP, READ_ONLY, assertThread, familyArg,
-  decodeCursor, encodeCursor, isSexValue, logThreadEvent, revalidateResearch, threadArg,
+  decodeCursor, encodeCursor, isSexValue, logThreadEvent, threadArg,
 } from './shared';
 import { searchLogView } from './views';
 import { reviewView } from './review';
@@ -429,7 +430,7 @@ export function registerResearchTools(server: McpServer) {
         personId: input.person_id,
         payload: { via: 'mcp' },
       });
-      revalidateTag('threads-list', 'max');
+      researchChanged();
       return { threadId: thread.id, title: thread.title };
     }),
   );
@@ -573,7 +574,7 @@ export function registerResearchTools(server: McpServer) {
           payload: { via: 'mcp' },
         });
       }
-      revalidateResearch();
+      researchChanged();
       // `facts` is in input order; `factIds` stays for older callers.
       return {
         factIds: created.map((f) => f.id),
@@ -659,7 +660,7 @@ export function registerResearchTools(server: McpServer) {
         // The check applies when a factsheet is being set to ready, not to ones that already are.
         const { blocking } = await reviewFactsheet(fam.db, factsheetId);
         if (blocking.length > 0) {
-          revalidateResearch();
+          researchChanged();
           revalidateTag(`factsheet-${factsheetId}`, 'max');
           throw new McpToolError(
             `Factsheet ${factsheetId} was saved as a draft but not marked ready: ${blocking.length} blocking issue${blocking.length === 1 ? '' : 's'}.\n${describeBlocking(blocking)}\nFix them (update_facts, resolve_conflict, …) and call build_factsheet with ready=true again; build_factsheet with check_only=true shows the review without writing.`,
@@ -667,7 +668,7 @@ export function registerResearchTools(server: McpServer) {
         }
         await updateFactsheet(fam.db, factsheetId, { status: 'ready' });
       }
-      revalidateResearch();
+      researchChanged();
       revalidateTag(`factsheet-${factsheetId}`, 'max');
 
       const [conflicts, duplicates] = await Promise.all([
@@ -727,7 +728,7 @@ export function registerResearchTools(server: McpServer) {
         linkId: link.id,
         payload: { via: 'mcp', to: input.to_factsheet_id, relationship: input.relationship },
       });
-      revalidateResearch();
+      researchChanged();
       return { linkId: link.id };
     }),
   );
@@ -764,7 +765,7 @@ export function registerResearchTools(server: McpServer) {
         actorId: caller.userId,
       });
       if (!result.factsheetId) throw new McpToolError(result.message);
-      revalidateResearch();
+      researchChanged();
       return { factsheetId: result.factsheetId, status: result.status, message: result.message };
     }),
   );

@@ -1,5 +1,5 @@
+import { researchChanged } from '@/lib/cache/research-changed';
 import type { McpServer } from '@modelcontextprotocol/server';
-import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm';
 import {
@@ -23,7 +23,7 @@ import { parseDateToSort } from '@ancstra/shared';
 import { McpToolError, openFamily } from '../auth';
 import { LIVING_REFUSAL, livingPersonIds } from '../privacy';
 import { runTool } from '../tool-kit';
-import { DATE_FACT_TYPES, assertThread, familyArg, isSexValue, revalidateResearch, threadArg } from './shared';
+import { DATE_FACT_TYPES, assertThread, familyArg, isSexValue, threadArg } from './shared';
 import { factViews } from './research-read';
 import { loadSources, quoteArg, quoteProblems } from './evidence';
 
@@ -65,8 +65,7 @@ function fail(errors: string[]): never {
 }
 
 function afterWrite(sheetIds: Array<string | null | undefined>) {
-  revalidateResearch();
-  for (const id of new Set(sheetIds)) if (id) revalidateTag(`factsheet-${id}`, 'max');
+  researchChanged({ factsheets: sheetIds });
 }
 
 // What the tool advertises. Loose on purpose: every problem is reported with
@@ -387,7 +386,6 @@ export function registerResearchCorrectTools(server: McpServer) {
         });
       });
       afterWrite([found.fromFactsheetId, found.toFactsheetId]);
-      revalidateTag('factsheet-links', 'max');
       return { removed: { linkId: found.id, from: found.fromFactsheetId, to: found.toFactsheetId, relationship: found.relationshipType } };
     }),
   );
@@ -430,7 +428,6 @@ export function registerResearchCorrectTools(server: McpServer) {
         });
       });
       afterWrite([sheet.id]);
-      revalidateTag('inbox-count', 'max');
       return { factsheetId: sheet.id, status: 'dismissed' };
     }),
   );

@@ -1,5 +1,6 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { revalidateTag } from 'next/cache';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { treeChanged } from '@/lib/live/changed';
 import { z } from 'zod';
 import { and, eq, isNull } from 'drizzle-orm';
@@ -138,10 +139,9 @@ export function registerPromoteTools(server: McpServer) {
       });
 
       treeChanged(fam.familyId);
-      for (const tag of ['dashboard-stats', 'factsheets', 'factsheets-list', 'factsheet-count', 'inbox-count', 'activity']) {
-        revalidateTag(tag, 'max');
-      }
-      for (const id of sheetIds) revalidateTag(`factsheet-${id}`, 'max');
+      researchChanged({ factsheets: [...sheetIds] });
+      revalidateTag('dashboard-stats', 'max');
+      revalidateTag('activity', 'max');
 
       return { mode: input.mode, personIds, batchId };
     }),

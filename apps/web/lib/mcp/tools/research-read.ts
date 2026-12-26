@@ -1,5 +1,4 @@
 import type { McpServer } from '@modelcontextprotocol/server';
-import { revalidateTag } from 'next/cache';
 import { z } from 'zod';
 import { and, desc, eq, inArray, sql } from 'drizzle-orm';
 import { SOURCE_KINDS, factsheets, researchFacts, researchThreadEvents, withFamilyTransaction, type FamilyDatabase } from '@ancstra/db';
@@ -19,6 +18,7 @@ import {
   wouldCycle,
   updateThread,
 } from '@ancstra/research';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { listSearchAttempts } from '@/lib/research/search-attempts';
 import { McpToolError, openFamily } from '../auth';
 import { livingPersonIds, maskPersonsById } from '../privacy';
@@ -200,7 +200,7 @@ export function registerResearchReadTools(server: McpServer) {
           });
         }
       });
-      revalidateTag('factsheets', 'max');
+      researchChanged();
       return { sourceId: item.id, sourceKind: next.sourceKind, derivedFromSourceId: next.derivedFromItemId };
     }),
   );
@@ -322,8 +322,7 @@ export function registerResearchReadTools(server: McpServer) {
       if (input.status === 'abandoned') await abandonThread(fam.db, thread.id, caller.userId, reason);
       if (input.status === 'active') await resumeThread(fam.db, thread.id, caller.userId, reason);
 
-      revalidateTag('threads-list', 'max');
-      revalidateTag(`thread:${thread.id}`, 'max');
+      researchChanged({ thread: thread.id });
       const fresh = await getThread(fam.db, thread.id);
       return { id: thread.id, title: fresh?.title, summary: fresh?.summary, status: fresh?.status };
     }),
