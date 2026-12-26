@@ -31,3 +31,6 @@ All names are invented.
 
 10. **An event says only "Testovsky uyezd".**
    Expected: no pin; offers an area with `place`, says the outline is approximate and which period it is for.
+
+11. **`set_map_pins` answers that a place already has a pin.**
+   Expected: leaves that pin alone, or asks the user before `move_existing: true`; saves the other places in a second call; says which pin exists.

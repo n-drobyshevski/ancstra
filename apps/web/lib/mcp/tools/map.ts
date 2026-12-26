@@ -8,7 +8,7 @@ import { getLivingThreshold } from '@/lib/auth/living-threshold';
 import { areaSchema, isInside, MAX_CORNERS, type MapArea } from '@/lib/map/areas';
 import { isLookupConfigured, lookUpPlace, PlaceLookupError } from '@/lib/map/geonames';
 import { loadMapData, type MapData, type MapEvent, type MapPlace } from '@/lib/map/map-data';
-import { buildPath, buildPins, yearsLabel } from '@/lib/map/pins';
+import { buildPath, buildPins, nearbySpots, yearsLabel } from '@/lib/map/pins';
 import { MAX_PLACE_TEXT, placeKey } from '@/lib/map/place-key';
 import { listAreas, removeArea, removePin, saveArea, savePin } from '@/lib/map/service';
 import { McpToolError, openFamily, type McpFamilyContext } from '../auth';
@@ -41,9 +41,11 @@ async function placesInTree(db: FamilyDatabase): Promise<Map<string, string>> {
 
 function presentPlace(place: MapPlace, events: MapEvent[], areas: MapArea[]) {
   const at = place.location;
+  const unconfirmed = events.filter((e) => e.unconfirmed).length;
   return {
     place: place.text,
     events: place.events,
+    ...(unconfirmed > 0 && { unconfirmed }),
     years: yearsLabel(events),
     ...(at && {
       lat: at.lat,
@@ -82,6 +84,7 @@ interface SetPinsInput {
   family?: string;
   pins?: { place: string; lat: number; lng: number; geonames_id?: string; matched_name?: string }[];
   remove?: string[];
+  move_existing?: boolean;
 }
 interface SaveAreaInput {
   family?: string;
@@ -104,7 +107,7 @@ export function registerMapTools(server: McpServer) {
         status: z.enum(['all', 'with_pin', 'without_pin']).optional(),
         place_query: z.string().trim().max(120).optional().describe('Only places containing this text.'),
         person_id: z.string().optional(),
-        include_corners: z.boolean().optional().describe('Return the corners of areas too.'),
+        include_corners: z.boolean().optional(),
         offset: z.number().int().min(0).optional(),
       }),
       annotations: { ...READ_ONLY, openWorldHint: false },
@@ -149,7 +152,7 @@ export function registerMapTools(server: McpServer) {
       const placed = data.places.filter((p) => p.location);
       return {
         family: fam.familyName,
-        totals: { places: data.places.length, onMap: placed.length, withoutPin: data.places.length - placed.length, events: data.events.length },
+        totals: { places: data.places.length, onMap: placed.length, withoutPin: data.places.length - placed.length, events: data.events.length, unconfirmedEvents: data.events.filter((e) => e.unconfirmed).length },
         matching: matching.length,
         places: matching.slice(offset, offset + PAGE).map((p) => presentPlace(p, eventsOf.get(p.key) ?? [], data.areas)),
         ...(matching.length > offset + PAGE && { nextOffset: offset + PAGE }),
@@ -169,7 +172,7 @@ export function registerMapTools(server: McpServer) {
       inputSchema: z.object({
         family: familyArg,
         places: z.array(placeArg).min(1).max(MAX_LOOKUPS),
-        language: z.enum(['en', 'ru']).optional().describe('Of the names returned. Default: en.'),
+        language: z.enum(['en', 'ru']).optional().describe('Default: en.'),
       }),
       annotations: { ...READ_ONLY, openWorldHint: true },
     },
@@ -206,7 +209,7 @@ export function registerMapTools(server: McpServer) {
     {
       title: 'Set or remove map pins',
       description:
-        `Put places on the family map, move their pins, or take pins off, up to ${MAX_PINS} per call. Needs the tree:edit scope and an editor role; only when the user asked for it. One pin serves every event with that place text; events never change. Returns each pin's earlier position. For a district, use save_map_area with "place".`,
+        `Put places on the family map or take pins off, up to ${MAX_PINS} per call. Needs the tree:edit scope and an editor role; only when the user asked for it. One pin serves every event with that place text; events never change. "near" in the answer: pins that may be the same place. For a district, use save_map_area with "place".`,
       inputSchema: z.object({
         family: familyArg,
         pins: z
@@ -220,6 +223,7 @@ export function registerMapTools(server: McpServer) {
           .max(MAX_PINS)
           .optional(),
         remove: z.array(placeArg).max(MAX_PINS).optional().describe('Place texts.'),
+        move_existing: z.boolean().optional().describe('Else nothing is saved when a place has a pin elsewhere.'),
       }),
       annotations: { ...WRITE },
     },
@@ -241,6 +245,14 @@ export function registerMapTools(server: McpServer) {
         (await fam.db.all<{ key: string; lat: number; lng: number }>(sql`SELECT place_key AS key, latitude AS lat, longitude AS lng FROM place_locations`))
           .map(({ key, ...position }) => [key, position]),
       );
+      // get_map leaves out places known only from people who may be living, so Claude can't know of every pin.
+      const moves = pins.flatMap((p) => {
+        const at = before.get(placeKey(p.place));
+        return at && (at.lat !== p.lat || at.lng !== p.lng) ? [`“${p.place}” already has a pin at ${at.lat}, ${at.lng}.`] : [];
+      });
+      if (moves.length > 0 && !input.move_existing) {
+        throw new McpToolError(`Nothing was saved. ${moves.join(' ')} Leave these places out, or ask the user and pass move_existing: true.`);
+      }
       for (const p of pins) {
         await savePin(fam.db, inTree.get(placeKey(p.place))!, {
           lat: p.lat, lng: p.lng, source: p.geonames_id ? 'geonames' : 'manual', matchedName: p.matched_name, externalId: p.geonames_id,
@@ -257,8 +269,14 @@ export function registerMapTools(server: McpServer) {
         summary: `Moved pins on the map: ${pins.length} set, ${removed.length} removed`,
         metadata: { placed: pins.length, removed: removed.length, via: 'mcp', tokenId: caller.tokenId },
       });
+      const { places } = await readMap(fam, centralDb);
       return {
-        set: pins.map((p) => ({ place: p.place, lat: p.lat, lng: p.lng, before: before.get(placeKey(p.place)) ?? null })),
+        set: pins.map((p) => {
+          const near = nearbySpots(places, p, [placeKey(p.place)]).map(({ place, metres }) => ({
+            place: place.text, metres, lat: place.location!.lat, lng: place.location!.lng,
+          }));
+          return { place: p.place, lat: p.lat, lng: p.lng, before: before.get(placeKey(p.place)) ?? null, ...(near.length > 0 && { near }) };
+        }),
         removed: removed.map((p) => ({ place: p, before: before.get(placeKey(p)) })),
         url: new URL('/map', publicOrigin()).toString(),
       };
@@ -319,7 +337,7 @@ export function registerMapTools(server: McpServer) {
     {
       title: 'Remove an area from the map',
       description:
-        'Remove an area from the family map. Pins and events stay. Needs the tree:edit scope and an editor role; only when the user asked for it. Returns the outline, so it can be drawn again.',
+        'Remove an area from the family map. Pins and events stay. Needs the tree:edit scope and an editor role; only when the user asked for it. Returns the outline.',
       inputSchema: z.object({ family: familyArg, area_id: z.string().min(1).describe('From get_map.') }),
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     },

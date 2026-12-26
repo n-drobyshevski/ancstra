@@ -29,11 +29,19 @@ afterEach(async () => {
 });
 
 describe('pins', () => {
-  it('are set, reported with their earlier position, and removed', async () => {
+  it('are set, moved only when told to, reported with their earlier position, and removed', async () => {
     const ed = await editor();
     const pin = { place: 'northvale,  eastland', lat: 55, lng: 25 };
     expect((await callTool(ed, 'set_map_pins', { pins: [pin] })).data.set).toEqual([{ ...pin, before: null }]);
-    expect((await callTool(ed, 'set_map_pins', { pins: [{ ...pin, lat: 56 }] })).data.set[0].before).toEqual({ lat: 55, lng: 25 });
+    // The same position again is no move.
+    expect((await callTool(ed, 'set_map_pins', { pins: [pin] })).isError).toBe(false);
+    const other = { place: 'Eastland district', lat: 50, lng: 20 };
+    const refused = await callTool(ed, 'set_map_pins', { pins: [other, { ...pin, lat: 56 }] });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('already has a pin at 55, 25');
+    expect((await callTool(ed, 'get_map', { status: 'with_pin' })).data.places).toEqual([expect.objectContaining({ lat: 55 })]);
+    const moved = await callTool(ed, 'set_map_pins', { pins: [{ ...pin, lat: 56 }], move_existing: true });
+    expect(moved.data.set[0].before).toEqual({ lat: 55, lng: 25 });
 
     const map = await callTool(await reader(), 'get_map', { status: 'with_pin' });
     expect(map.data.places).toEqual([{ place: 'Northvale, Eastland', events: 1, years: '1900', lat: 56, lng: 25, pin: 'manual' }]);
@@ -41,6 +49,24 @@ describe('pins', () => {
 
     const gone = await callTool(ed, 'set_map_pins', { remove: ['Northvale, Eastland'] });
     expect(gone.data.removed).toEqual([{ place: 'Northvale, Eastland', before: { lat: 56, lng: 25 } }]);
+  });
+
+  it('are not moved behind the back of get_map, which can’t list every place', async () => {
+    await mcp.familyDb.run(sql`INSERT INTO place_locations (place_key, place_text, latitude, longitude, source, created_by, updated_at)
+      VALUES ('secretville', 'Secretville', 1, 2, 'manual', 'u', '2026-01-01')`);
+    const ed = await editor();
+    expect((await callTool(ed, 'get_map', { status: 'with_pin' })).data.places).toEqual([]);
+    expect((await callTool(ed, 'set_map_pins', { pins: [{ place: 'Secretville', lat: 3, lng: 4 }] })).isError).toBe(true);
+    const beside = await callTool(ed, 'set_map_pins', { pins: [{ place: 'Northvale, Eastland', lat: 1.003, lng: 2 }] });
+    expect(beside.data.set[0].near).toBeUndefined();
+    expect(beside.text).not.toContain('Secretville');
+  });
+
+  it('name pins so close that they may be the same place', async () => {
+    const ed = await editor();
+    await callTool(ed, 'set_map_pins', { pins: [{ place: 'Northvale, Eastland', lat: 55, lng: 25 }] });
+    const r = await callTool(ed, 'set_map_pins', { pins: [{ place: 'Eastland district', lat: 55.004, lng: 25 }] });
+    expect(r.data.set[0].near).toEqual([{ place: 'Northvale, Eastland', metres: 440, lat: 55, lng: 25 }]);
   });
 
   it('save nothing when one place is not in the tree', async () => {
