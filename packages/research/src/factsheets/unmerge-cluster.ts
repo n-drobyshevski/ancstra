@@ -195,8 +195,8 @@ export async function unmergeFactsheetCluster(
     `);
 
     // 3e. Per-member audit event. `clusterUnmergeId` is shared across all
-    //     events so a downstream reader can re-group. `personId` is the
-    //     pre-delete person id captured at step 2.
+    //     events so a downstream reader can re-group. The person is gone, so
+    //     the id captured at step 2 goes in the payload.
     for (const memberId of memberIds) {
       await logReverseEvent({
         db,
@@ -205,8 +205,8 @@ export async function unmergeFactsheetCluster(
         actorId: input.actorId,
         threadId: input.threadId ?? null,
         factsheetId: memberId,
-        personId: personIdByFactsheet.get(memberId) ?? null,
         payload: {
+          previousPersonId: personIdByFactsheet.get(memberId) ?? null,
           clusterUnmergeId,
           clusterPromotionId,
           clusterSize: memberCount,

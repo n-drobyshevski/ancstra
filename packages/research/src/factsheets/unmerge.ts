@@ -148,42 +148,30 @@ export async function _unmergeFactsheetInTransaction(
   const now = new Date().toISOString();
   const deleted = { persons: 0, events: 0, names: 0, sources: 0, citations: 0 };
 
-  // 1. Find sources to delete via the citations that will be removed. We
-  //    capture source IDs BEFORE deleting citations because the citation
-  //    row is our only link back to the source.
-  //
-  //    Inclusive >= is intentional: citations CREATED at promotion are
-  //    artifacts of promotion and must be removed. Contrast with the dirty
-  //    check above, which uses strict > to allow rows that were created
-  //    AT promotion time to count as "not edited since".
+  // 1. Sources behind the citations that promotion wrote. Updating a person
+  //    from their factsheet moves `promoted_at` forward, so older citations are
+  //    recognised by the facts that point at them.
   const citationSourceIds = await db.all<{ source_id: string }>(sql`
     SELECT DISTINCT source_id FROM source_citations
-    WHERE person_id = ${personId} AND created_at >= ${promotedAt}
+    WHERE person_id = ${personId} AND (
+      created_at >= ${promotedAt}
+      OR id IN (SELECT source_citation_id FROM research_facts WHERE source_citation_id IS NOT NULL)
+    )
   `);
 
-  // 2. Delete citations first (FK dependency: citations → sources).
-  const citDel = await db.run(sql`
-    DELETE FROM source_citations
-    WHERE person_id = ${personId} AND created_at >= ${promotedAt}
-  `);
+  // 2. Let go of everything the schema will not delete along with the person.
+  await releasePerson(db, personId, now);
+
+  // 3. Citations go before sources, and a source goes only when nothing else
+  //    uses it: another person's citation, or a saved research item.
+  const citDel = await db.run(sql`DELETE FROM source_citations WHERE person_id = ${personId}`);
   deleted.citations = readChanges(citDel);
-
-  // 3. Delete the sources that backed those citations — but ONLY if no other
-  //    citation still references them. Production schema has ON DELETE CASCADE
-  //    from source_citations to sources, so an unguarded DELETE would cascade
-  //    and destroy citations belonging to other persons (e.g. a shared census
-  //    record cited on two different promoted factsheets). The NOT EXISTS
-  //    check is sufficient because step 2 already removed THIS person's
-  //    citations — any remaining citations belong to other persons (or
-  //    no person at all, person_id IS NULL).
   for (const { source_id } of citationSourceIds) {
     const srcDel = await db.run(sql`
       DELETE FROM sources
       WHERE id = ${source_id}
-        AND NOT EXISTS (
-          SELECT 1 FROM source_citations
-          WHERE source_id = ${source_id}
-        )
+        AND NOT EXISTS (SELECT 1 FROM source_citations WHERE source_id = ${source_id})
+        AND NOT EXISTS (SELECT 1 FROM research_items WHERE promoted_source_id = ${source_id})
     `);
     deleted.sources += readChanges(srcDel);
   }
@@ -202,26 +190,26 @@ export async function _unmergeFactsheetInTransaction(
   const personDel = await db.run(sql`DELETE FROM persons WHERE id = ${personId}`);
   deleted.persons = readChanges(personDel);
 
-  // 7. Unlink research_facts from the now-deleted citations so they revert
-  //    to "unsourced" state inside the factsheet.
-  await db.run(sql`
-    UPDATE research_facts
-    SET source_citation_id = NULL, updated_at = ${now}
-    WHERE factsheet_id = ${input.factsheetId}
-      AND source_citation_id IS NOT NULL
-  `);
-
-  // 8. Revert factsheet status back to 'ready' for re-promotion.
-  await db.run(sql`
-    UPDATE factsheets
-    SET status = 'ready',
-        promoted_person_id = NULL,
-        promoted_at = NULL,
-        updated_at = ${now}
-    WHERE id = ${input.factsheetId}
-  `);
-
   return { deleted, personId, promotedAt };
+}
+
+/**
+ * Drop every reference that would stop a person from being deleted (foreign
+ * keys without ON DELETE). Factsheets that point at them, including ones whose
+ * facts were added to the same person later, can be added to the tree again.
+ */
+export async function releasePerson(db: Database, personId: string, now: string): Promise<void> {
+  const citations = sql`SELECT id FROM source_citations WHERE person_id = ${personId}`;
+  await db.run(sql`
+    UPDATE research_facts SET source_citation_id = NULL, updated_at = ${now} WHERE source_citation_id IN (${citations})
+  `);
+  await db.run(sql`
+    UPDATE relationship_justifications SET source_citation_id = NULL WHERE source_citation_id IN (${citations})
+  `);
+  await db.run(sql`
+    UPDATE factsheets SET status = 'ready', promoted_person_id = NULL, promoted_at = NULL, updated_at = ${now}
+    WHERE promoted_person_id = ${personId}
+  `);
 }
 
 /**
@@ -257,7 +245,8 @@ export async function unmergeFactsheet(
       actorId: input.actorId,
       threadId: input.threadId ?? null,
       factsheetId: input.factsheetId,
-      personId: result.personId,
+      // The person is gone, so the event can only name them in its payload.
+      payload: { previousPersonId: result.personId },
     });
 
     await db.run(sql`COMMIT`);

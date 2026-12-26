@@ -125,6 +125,13 @@ const DDL = `
     updated_at TEXT NOT NULL,
     version INTEGER NOT NULL DEFAULT 1
   );
+  CREATE TABLE ancestor_paths (
+    ancestor_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+    descendant_id TEXT NOT NULL REFERENCES persons(id) ON DELETE CASCADE,
+    depth INTEGER NOT NULL,
+    PRIMARY KEY (ancestor_id, descendant_id)
+  );
+  CREATE TABLE relationship_justifications (id TEXT PRIMARY KEY, source_citation_id TEXT);
   CREATE TABLE source_citations (
     id TEXT PRIMARY KEY,
     source_id TEXT NOT NULL,

@@ -71,6 +71,8 @@ const NORMAL_DDL = `
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
+  CREATE TABLE relationship_justifications (id TEXT PRIMARY KEY, source_citation_id TEXT);
+  CREATE TABLE research_items (id TEXT PRIMARY KEY, promoted_source_id TEXT);
   CREATE TABLE source_citations (
     id TEXT PRIMARY KEY,
     source_id TEXT NOT NULL REFERENCES sources(id),
@@ -414,9 +416,9 @@ describe('unmergeFactsheetCluster (Bundle D)', () => {
       expect(ev.thread_id).toBe('thread-1');
       expect(ev.reason).toBe('rebuild cluster from scratch');
       expect(ev.factsheet_id).not.toBeNull();
-      expect(ev.person_id).not.toBeNull();
+      // The person row is deleted, so the event names them in the payload.
+      expect(ev.person_id).toBeNull();
       seenFactsheetIds.add(ev.factsheet_id);
-      seenPersonIds.add(ev.person_id!);
 
       // Payload shape — every event shares clusterUnmergeId + clusterPromotionId
       // + clusterSize = 3.
@@ -424,7 +426,9 @@ describe('unmergeFactsheetCluster (Bundle D)', () => {
         clusterUnmergeId: string;
         clusterPromotionId: string;
         clusterSize: number;
+        previousPersonId: string;
       };
+      seenPersonIds.add(payload.previousPersonId);
       expect(payload.clusterUnmergeId).toBe(result.clusterUnmergeId);
       expect(payload.clusterPromotionId).toBe(CLUSTER_ID);
       expect(payload.clusterSize).toBe(3);
