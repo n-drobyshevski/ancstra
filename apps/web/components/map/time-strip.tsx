@@ -57,7 +57,7 @@ export function TimeStrip({ all, shown, colors, bounds, from, to, summary, onCha
     <div
       role="group"
       aria-label={t('label')}
-      className="light flex h-14 shrink-0 items-stretch gap-2 border-t bg-card pr-2 pl-3 text-foreground md:h-[4.5rem] md:pl-4"
+      className="always-light flex h-14 shrink-0 items-stretch gap-2 border-t bg-card pr-2 pl-3 text-foreground md:h-[4.5rem] md:pl-4"
     >
       <div className="flex w-[5.5rem] shrink-0 flex-col justify-center md:w-28">
         <p className="text-sm font-semibold tabular-nums">{years[0] === years[1] ? years[0] : `${years[0]}–${years[1]}`}</p>

@@ -631,14 +631,14 @@ export default function MapCanvas({
   return (
     <div
       className={cn(
-        'group/map light absolute inset-0 text-foreground',
+        'group/map always-light absolute inset-0 text-foreground',
         placing && '[&_.maplibregl-canvas-container]:cursor-crosshair!',
       )}
       data-ready={ready || undefined}
     >
       {/* MapLibre adds its own class here, so this className must never change.
-          `light` because the background map is light in both themes. */}
-      <div ref={container} className="map-canvas light size-full bg-muted pointer-coarse:[&_.maplibregl-ctrl-group_button]:size-11!" />
+          `always-light` because the background map is light in both themes. */}
+      <div ref={container} className="map-canvas always-light size-full bg-muted pointer-coarse:[&_.maplibregl-ctrl-group_button]:size-11!" />
       {(placing || outline?.closed === false) && (
         // Marks where Enter puts the pin or the corner.
         <div
