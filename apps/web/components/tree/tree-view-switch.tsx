@@ -2,8 +2,11 @@
 
 import { createContext, use, type ComponentProps } from 'react';
 
-/** The three views the tree page switches between. */
-export type TreeTab = 'tree' | 'fan' | 'list';
+/** The views drawn from the whole tree, so switching between them needs no new data. */
+export type TreeChart = 'tree' | 'fan' | 'unconfirmed';
+
+/** The views the tree page switches between. */
+export type TreeTab = TreeChart | 'list';
 
 /**
  * Transition type added to every view switch. The panes only animate

@@ -854,6 +854,7 @@ export async function assemblePersonDetail(
     createdAt: person.createdAt,
     updatedAt: person.updatedAt,
     version: person.version,
+    unconfirmed: person.unconfirmed,
     givenName: primaryName?.givenName ?? '',
     surname: primaryName?.surname ?? '',
     prefix: primaryName?.prefix ?? null,
@@ -896,18 +897,18 @@ export async function getTreeData(db: Database): Promise<TreeData> {
       has_source: number;
       validation: 'confirmed' | 'proposed';
       sources_count: number;
+      unconfirmed: number | null;
     }>(sql`
       SELECT
         ps.person_id, ps.given_name, ps.surname, ps.sex, ps.is_living,
         ps.birth_date, ps.death_date, ps.birth_place,
         ps.completeness, ps.validation, ps.sources_count,
         ps.has_name, ps.has_birth_event, ps.has_birth_place,
-        ps.has_death_event, ps.has_source
+        ps.has_death_event, ps.has_source,
+        p.unconfirmed
       FROM person_summary ps
-      WHERE NOT EXISTS (
-        SELECT 1 FROM persons p
-        WHERE p.id = ps.person_id AND p.deleted_at IS NOT NULL
-      )
+      LEFT JOIN persons p ON p.id = ps.person_id
+      WHERE p.deleted_at IS NULL
     `),
     db
       .select({
@@ -948,6 +949,7 @@ export async function getTreeData(db: Database): Promise<TreeData> {
     hasBirthPlace: Boolean(r.has_birth_place),
     hasDeathEvent: Boolean(r.has_death_event),
     hasSource: Boolean(r.has_source),
+    ...(r.unconfirmed ? { unconfirmed: true } : {}),
   }));
 
   return {

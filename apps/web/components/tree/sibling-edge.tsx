@@ -5,7 +5,7 @@ import { useFanHub } from '@/lib/tree/fan-context';
 import { fanPolar, getFanEdgePath } from '@/lib/tree/fan-layout';
 import { UNKNOWN_PARENTS_GAP } from './tree-utils';
 
-type SiblingEdgeType = Edge<{ familyId: string; pathStyle?: EdgeStyle }, 'sibling'>;
+type SiblingEdgeType = Edge<{ familyId: string; pathStyle?: EdgeStyle; flat?: boolean }, 'sibling'>;
 
 const middleOf = ({ internals, measured }: InternalNode) => ({
   x: internals.positionAbsolute.x + (measured.width ?? 0) / 2,
@@ -16,7 +16,7 @@ const middleOf = ({ internals, measured }: InternalNode) => ({
  *  turns at the same height, so together they read as one bar even when the
  *  siblings are not on one row. */
 function SiblingEdgeComponent({ id, source, target, sourceX, sourceY, targetX, targetY, data }: EdgeProps<SiblingEdgeType>) {
-  const hub = useFanHub();
+  const hub = useFanHub(data?.flat);
   const marker = useInternalNode(source);
   const card = useInternalNode(target);
   const ends = { sourceX, sourceY, targetX, targetY };

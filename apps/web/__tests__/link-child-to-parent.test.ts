@@ -19,7 +19,8 @@ beforeEach(async () => {
   sqlite = new Database(':memory:');
   db = drizzle({ client: sqlite, schema });
   await db.run(sql`CREATE TABLE persons (
-    id TEXT PRIMARY KEY, sex TEXT NOT NULL DEFAULT 'U',
+    id TEXT PRIMARY KEY,
+    unconfirmed INTEGER NOT NULL DEFAULT 0, sex TEXT NOT NULL DEFAULT 'U',
     is_living INTEGER NOT NULL DEFAULT 1,
     privacy_level TEXT NOT NULL DEFAULT 'private',
     notes TEXT, created_by TEXT,

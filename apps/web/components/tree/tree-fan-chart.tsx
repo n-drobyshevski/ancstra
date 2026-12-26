@@ -87,6 +87,7 @@ function truncate(s: string, max: number) {
 
 export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSelect, canEdit, desktop = false }: TreeFanChartProps) {
   const t = useTranslations('tree.fan');
+  const tUnconfirmed = useTranslations('tree.unconfirmed');
   const router = useRouter();
   // An empty slot that was tapped: which child is missing which parent. The
   // chooser asks how to fill it, then the matching dialog opens.
@@ -374,7 +375,7 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
                   key={key}
                   role="button"
                   tabIndex={0}
-                  aria-label={label(slot)}
+                  aria-label={p.unconfirmed ? `${label(slot)}. ${tUnconfirmed('badge')}` : label(slot)}
                   aria-pressed={selected}
                   onPointerDown={onPointerDown(p.id)}
                   onClick={onClickSlot(slot)}
@@ -388,8 +389,12 @@ export function TreeFanChart({ treeData, rootId, onRootChange, selectedId, onSel
                 >
                   <path
                     d={wedgePath(r1 + 0.5, r2 - 0.5, start + 0.25, end - 0.25)}
-                    className={cn(selected ? 'fill-primary/15 stroke-primary' : 'fill-card stroke-border')}
-                    strokeWidth={selected ? 2 : 1}
+                    className={cn(
+                      selected ? 'fill-primary/15 stroke-primary' : 'fill-card',
+                      !selected && (p.unconfirmed ? 'stroke-muted-foreground' : 'stroke-border'),
+                    )}
+                    strokeWidth={selected ? 2 : p.unconfirmed ? 1.5 : 1}
+                    strokeDasharray={p.unconfirmed ? '4 3' : undefined}
                   />
                   {/* Sex mark: a thin band on the inner edge, as the stripe on tree cards. */}
                   <path d={wedgePath(r1 + 0.5, r1 + 3.5, start + 0.25, end - 0.25)} style={{ fill: sexVar(p.sex) }} aria-hidden />

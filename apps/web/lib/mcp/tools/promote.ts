@@ -4,7 +4,7 @@ import { researchChanged } from '@/lib/cache/research-changed';
 import { treeChanged } from '@/lib/live/changed';
 import { z } from 'zod';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
-import { factsheets, persons, withFamilyTransaction } from '@ancstra/db';
+import { factsheets, markNewWithoutConfirmedLink, persons, withFamilyTransaction } from '@ancstra/db';
 import { logActivity } from '@ancstra/auth';
 import {
   STRONG_DUPLICATE_SCORE,
@@ -83,7 +83,7 @@ export function registerPromoteTools(server: McpServer) {
     {
       title: 'Promote a factsheet into the tree',
       description:
-        'Turn a ready factsheet into a person in the tree, with events and sources from its facts. Only call this when the user has asked you to add the person to the tree in this conversation. Needs a token with the promote scope. mode "create" adds a new person and is refused when a strong duplicate exists; "merge" adds the facts to merge_into_person_id; "cluster" adds every linked factsheet that is not in the tree yet as one family. create and cluster link the new people to relatives whose factsheets are in the tree already. Link each child to both parents when both are known: a child linked to one parent is also added to that parent\'s spouse if the group has exactly one. create and cluster return a batchId that undo_batch (tree:edit scope) can take back.',
+        'Turn a ready factsheet into a person in the tree, with events and sources from its facts. Only call this when the user has asked you to add the person to the tree in this conversation. Needs a token with the promote scope. mode "create" adds a new person and is refused when a strong duplicate exists; "merge" adds the facts to merge_into_person_id; "cluster" adds every linked factsheet that is not in the tree yet as one family. create and cluster link the new people to relatives whose factsheets are in the tree already. Link each child to both parents when both are known: a child linked to one parent is also added to that parent\'s spouse if the group has exactly one. New people not linked to anyone confirmed are listed in unconfirmedPersonIds and hidden on the tree: tell the user. create and cluster return a batchId that undo_batch (tree:edit scope) can take back.',
       inputSchema: z.object({
         family: familyArg,
         factsheet_id: z.string().min(1),
@@ -127,7 +127,7 @@ export function registerPromoteTools(server: McpServer) {
       const threadId = input.thread_id ?? null;
       // One transaction: the promotion and, for new people, the change batch that lets undo_batch take it back.
       // The promotion functions open their own transaction on the handle they get; inside this one that is a savepoint.
-      const { personIds, linkedTo, summary, batchId } = await withFamilyTransaction(fam.db, async (tx) => {
+      const { personIds, linkedTo, unconfirmed, summary, batchId } = await withFamilyTransaction(fam.db, async (tx) => {
         const before = input.mode === 'merge' ? null : await snapshotBeforePromotion(tx, groupIds);
         const ids: string[] = [];
         let text: string;
@@ -152,11 +152,12 @@ export function registerPromoteTools(server: McpServer) {
             ? 'Claude connector added a person from research'
             : 'Claude connector merged research into a person';
         }
+        const marked = before ? await markNewWithoutConfirmedLink(tx, ids) : [];
         // A merge adds facts to an existing person and creates no one; it is not batched.
         const id = before
           ? await recordPromotionBatch(tx, { userId: caller.userId, tokenId: caller.tokenId, personIds: ids, before, summary: text })
           : null;
-        return { personIds: ids, linkedTo: before?.relatives ?? [], summary: text, batchId: id };
+        return { personIds: ids, linkedTo: before?.relatives ?? [], unconfirmed: marked, summary: text, batchId: id };
       });
 
       await logThreadEvent(fam.db, input.thread_id, {
@@ -181,7 +182,12 @@ export function registerPromoteTools(server: McpServer) {
       revalidateTag('dashboard-stats', 'max');
       revalidateTag('activity', 'max');
 
-      return { mode: input.mode, personIds, ...(linkedTo.length > 0 ? { relativesInTree: linkedTo } : {}), batchId };
+      return {
+        mode: input.mode, personIds,
+        ...(linkedTo.length > 0 ? { relativesInTree: linkedTo } : {}),
+        ...(unconfirmed.length > 0 ? { unconfirmedPersonIds: unconfirmed } : {}),
+        batchId,
+      };
     }),
   );
 }

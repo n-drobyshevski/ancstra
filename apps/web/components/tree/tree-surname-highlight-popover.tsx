@@ -71,7 +71,7 @@ export function TreeSurnameHighlightPopover({
           {activeOption ? (
             <span className="font-medium">{activeOption.label}</span>
           ) : (
-            <span>{t('triggerEmpty')}</span>
+            <span className="@max-5xl/toolbar:hidden">{t('triggerEmpty')}</span>
           )}
         </Button>
       </PopoverTrigger>

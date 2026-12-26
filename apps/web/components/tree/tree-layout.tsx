@@ -2,6 +2,7 @@
 
 import { TreeListSearch } from './tree-list-search';
 import { TreeFanChart } from './tree-fan-chart';
+import { TreeUnconfirmed } from './tree-unconfirmed';
 import { TreeJumpSearch } from './tree-jump-search';
 import { TreeViewToggle } from './tree-view-toggle';
 import { defaultFanRoot } from '@/lib/tree/fan';
@@ -35,6 +36,7 @@ import {
   TREE_VIEW_TRANSITION,
   TreePendingTabContext,
   preloadTreeView,
+  type TreeChart,
   type TreeTab,
 } from './tree-view-switch';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
@@ -61,6 +63,7 @@ import {
 import { LayoutGrid, Download, Layers } from 'lucide-react';
 import { deriveLegacyFilterState } from './tree-utils';
 import { computeAncestors, computeDescendants } from '@/lib/tree/topology';
+import { unlinkedUnconfirmed } from '@ancstra/shared/unconfirmed';
 import {
   treeTableParsers,
   type TreeDensity,
@@ -83,6 +86,8 @@ import type { DefaultTreeLayout } from '@/lib/cache/tree';
 import type { ProposedRelationshipForCanvas } from '@/lib/queries';
 import { personDetailCache } from '@/lib/tree/person-detail-cache';
 import { useClientHydratedState } from '@/hooks/use-client-hydrated-state';
+
+const NOBODY: ReadonlySet<string> = new Set();
 
 const DENSITY_STORAGE_KEY = 'tree-table-density';
 
@@ -163,6 +168,8 @@ export type TreeViewData =
       relationships: TreeTableRelationships;
       hasMore: boolean;
       yearBounds: TreeYearBounds;
+      /** Unconfirmed people without a link to the family, shown or not. */
+      unlinkedCount: number;
     };
 
 interface TreeLayoutProps {
@@ -361,6 +368,44 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     return result;
   }, [topologyMode, topologyReferenceId, viewData]);
 
+  // Unconfirmed people without a link to the family stay off the tree until
+  // asked for. A lineage filter shows whoever it finds: its anchor may be one
+  // of them.
+  const unlinked = useMemo(
+    () => (viewData.kind === 'canvas' ? unlinkedUnconfirmed(viewData.treeData) : NOBODY),
+    [viewData],
+  );
+  const showUnlinked = filters.unconfirmed;
+  const setShowUnlinked = useCallback(
+    (shown: boolean) => {
+      // The canvas already has everyone; only the list asks the server again.
+      void setFilters({ unconfirmed: shown, page: 1 }, { shallow: viewData.kind === 'canvas' });
+    },
+    [setFilters, viewData.kind],
+  );
+  const shownIds = useMemo<Set<string> | null>(() => {
+    if (topologyVisibleIds || viewData.kind !== 'canvas') return topologyVisibleIds;
+    if (showUnlinked || unlinked.size === 0) return null;
+    return new Set(viewData.treeData.persons.filter((p) => !unlinked.has(p.id)).map((p) => p.id));
+  }, [topologyVisibleIds, viewData, showUnlinked, unlinked]);
+  const unconfirmedToggle = {
+    count: viewData.kind === 'canvas' ? unlinked.size : viewData.unlinkedCount,
+    shown: showUnlinked,
+    onChange: setShowUnlinked,
+  };
+  // A link to someone hidden (/tree?focus=...) brings them back. Once per
+  // link, so that they can be hidden again.
+  const revealedFocus = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (viewData.kind !== 'canvas') {
+      revealedFocus.current = undefined;
+      return;
+    }
+    if (!focusPersonId || revealedFocus.current === focusPersonId) return;
+    revealedFocus.current = focusPersonId;
+    if (unlinked.has(focusPersonId)) setShowUnlinked(true);
+  }, [viewData.kind, focusPersonId, unlinked, setShowUnlinked]);
+
   const topologyReferenceName = useMemo(() => {
     if (!topologyReferenceId) return null;
     if (viewData.kind === 'canvas') {
@@ -392,10 +437,12 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     }
   }, [viewData, topologyMode, topologyReferenceId, setFilters]);
 
-  // The canvas view can draw the tree or a circular ancestor fan. The server
-  // sends the same data for both, so the chart is client state mirrored into
-  // the URL; it follows the URL again on back/forward.
-  const urlChart: 'tree' | 'fan' = searchParams.get('chart') === 'fan' ? 'fan' : 'tree';
+  // The canvas view can draw the tree, a circular ancestor fan or the list of
+  // unconfirmed people. The server sends the same data for all, so the chart
+  // is client state mirrored into the URL; it follows the URL again on
+  // back/forward.
+  const chartParam = searchParams.get('chart');
+  const urlChart: TreeChart = chartParam === 'fan' || chartParam === 'unconfirmed' ? chartParam : 'tree';
   const [chart, setChartState] = useState(urlChart);
   const [prevUrlChart, setPrevUrlChart] = useState(urlChart);
   if (urlChart !== prevUrlChart) {
@@ -403,7 +450,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     setChartState(urlChart);
   }
 
-  // Switching views. Tree ↔ Fan swaps on the client; List ↔ either chart
+  // Switching views. The charts swap on the client; List ↔ any chart
   // needs the other view's data, so it navigates. Both run as one transition
   // tagged TREE_VIEW_TRANSITION, which the panes below crossfade on.
   // `shownTab` moves to the picked tab at once and falls back to the real
@@ -419,17 +466,20 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     if (!isViewPending) requestedTab.current = null;
   }, [isViewPending, currentTab]);
   const switchTab = useCallback(
-    (tab: TreeTab) => {
+    (tab: TreeTab, opts?: { showUnlinked?: boolean }) => {
       if (tab === (requestedTab.current ?? shownTab)) return;
       requestedTab.current = tab;
       const params = new URLSearchParams(searchParams.toString());
       if (tab === 'list') {
         params.set('view', 'table');
+        // The fan is a way to look at the tree, to come back to. This isn't.
+        if (params.get('chart') === 'unconfirmed') params.delete('chart');
       } else {
         params.set('view', 'canvas');
-        if (tab === 'fan') params.set('chart', 'fan');
-        else params.delete('chart');
+        if (tab === 'tree') params.delete('chart');
+        else params.set('chart', tab);
       }
+      if (opts?.showUnlinked) params.set('unconfirmed', 'true');
       const url = `${pathname}?${params.toString()}`;
       startViewSwitch(() => {
         setShownTab(tab);
@@ -450,7 +500,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     (v: 'canvas' | 'table') => switchTab(v === 'table' ? 'list' : chart),
     [switchTab, chart],
   );
-  const setChart = useCallback((c: 'tree' | 'fan') => switchTab(c), [switchTab]);
+  const setChart = useCallback((c: TreeChart) => switchTab(c), [switchTab]);
   const pendingTab = shownTab !== currentTab ? shownTab : null;
 
   // Fetch the other view's code while the browser is idle, so the first
@@ -477,10 +527,11 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     for (const id of [fanRootId, selectedPerson?.id, readHomePerson()]) {
       if (id && ids.has(id)) return id;
     }
-    return defaultFanRoot(viewData.treeData)?.id ?? null;
+    const { treeData } = viewData;
+    return defaultFanRoot({ ...treeData, persons: treeData.persons.filter((p) => !unlinked.has(p.id)) })?.id ?? null;
     // Selection only seeds the first root; later taps must not recentre.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [viewData, fanRootId, chart]);
+  }, [viewData, fanRootId, chart, unlinked]);
 
   const seeOnTree = useSeeOnTree();
 
@@ -589,9 +640,10 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
         setSelectedPerson(person);
         setRuntimeFocusId(personId);
         setFocusKey((k) => k + 1);
+        if (chart === 'tree' && !showUnlinked && unlinked.has(personId)) setShowUnlinked(true);
       }
     },
-    [viewData],
+    [viewData, chart, showUnlinked, unlinked, setShowUnlinked],
   );
 
   // "View on tree" dispatcher. On canvas → runtime in-place focus (no URL push).
@@ -599,18 +651,18 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
   // topology anchor so the focused person is guaranteed visible.
   const handleSeeOnTree = useCallback(
     (personId: string) => {
-      if (viewData.kind === 'canvas' && chart === 'fan') {
-        // From the fan: switch to the tree, opened on this person.
+      if (viewData.kind === 'canvas' && chart !== 'tree') {
+        // From another chart: switch to the tree, opened on this person.
         setRuntimeFocusId(personId);
         setFocusKey((k) => k + 1);
-        setChart('tree');
+        switchTab('tree', { showUnlinked: unlinked.has(personId) });
       } else if (viewData.kind === 'canvas') {
         handleFocusNode(personId);
       } else {
         seeOnTree(personId);
       }
     },
-    [viewData.kind, handleFocusNode, seeOnTree, chart, setChart],
+    [viewData.kind, handleFocusNode, seeOnTree, chart, switchTab, unlinked],
   );
 
   const clearSelection = useCallback(() => {
@@ -647,6 +699,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
       citations: filters.citations,
       hasProposals: filters.hasProposals,
       complGte: filters.complGte,
+      unconfirmed: filters.unconfirmed,
     });
   }, [
     filters.q,
@@ -666,6 +719,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
     filters.citations,
     filters.hasProposals,
     filters.complGte,
+    filters.unconfirmed,
     viewData.kind,
   ]);
 
@@ -733,7 +787,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
   }, [viewData, accumulatedRows]);
 
   // Hide palette in table view
-  const showPalette = paletteOpen && view === 'canvas' && viewData.kind === 'canvas';
+  const showPalette = paletteOpen && view === 'canvas' && viewData.kind === 'canvas' && chart !== 'unconfirmed';
 
   return (
     // contain-size: the page's height comes from the layout (viewport minus
@@ -754,7 +808,22 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
         {showPalette && <PersonPalette onClose={() => setPaletteOpen(false)} />}
 
         <ViewTransition key={currentTab} enter={PANE_ENTER} exit={PANE_EXIT} default="none">
-        {viewData.kind === 'canvas' && chart === 'fan' ? (
+        {viewData.kind === 'canvas' && chart === 'unconfirmed' ? (
+          <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+            <div className="flex h-[45px] shrink-0 items-center justify-between gap-2 border-b border-border bg-background px-4">
+              <TreeViewToggle view={view} onSetView={setView} chart={chart} onSetChart={setChart} />
+              <PeopleOnline persons={viewData.treeData.persons} onJump={handleSelectPersonById} />
+            </div>
+            {isDesktop ? (
+              <TreeUnconfirmed
+                treeData={viewData.treeData}
+                selectedId={selectedPerson?.id ?? null}
+                onSelect={handleSelectPersonById}
+                onSeeOnTree={handleSeeOnTree}
+              />
+            ) : isDesktop === null ? <TreeTableBodySkeleton /> : null}
+          </div>
+        ) : viewData.kind === 'canvas' && chart === 'fan' ? (
           isDesktop ? (
             <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
               {/* Same 45px strip as the tree toolbar, so switching charts
@@ -804,7 +873,8 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
             onShowGapsChange={setShowGaps}
             onFocusPerson={handleFocusNode}
             onSetTopologyAnchor={handleSetTopologyAnchor}
-            topologyVisibleIds={topologyVisibleIds}
+            shownIds={shownIds}
+            unconfirmed={unconfirmedToggle}
             activeHighlightSurname={activeHighlightSurname}
             onHighlightSurnameChange={handleHighlightSurnameChange}
             highlightStyle={surnameHighlightStyle}
@@ -826,6 +896,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
               onDensityChange={handleDensityChange}
               hiddenColumns={filters.hide}
               onHiddenColumnsChange={handleHiddenColumnsChange}
+              unconfirmed={unconfirmedToggle}
             />
             <div className="flex flex-1 min-h-0 min-w-0">
               <TreeSidebarClient yearBounds={viewData.yearBounds} />
@@ -895,7 +966,32 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
       {/* Mobile layout */}
       <div className="flex h-full flex-col md:hidden">
         <ViewTransition key={currentTab} enter={PANE_ENTER} exit={PANE_EXIT} default="none">
-        {viewData.kind === 'canvas' ? (
+        {viewData.kind === 'canvas' && chart === 'unconfirmed' ? (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <MobileViewBar
+              people={<PeopleOnline variant="mobile" persons={viewData.treeData.persons} onJump={handleSelectPersonById} />}
+              view={view}
+              onSetView={setView}
+              chart={chart}
+              onSetChart={setChart}
+              filterState={filterState}
+              onToggleFilter={handleToggleFilter}
+              showGaps={showGaps}
+              onToggleGaps={handleToggleGaps}
+              topologyMode={topologyMode}
+              onTopologyModeChange={setTopologyMode}
+              topologyReferenceName={topologyReferenceName}
+            />
+            {isDesktop === false ? (
+              <TreeUnconfirmed
+                treeData={viewData.treeData}
+                selectedId={selectedPerson?.id ?? null}
+                onSelect={handleSelectPersonById}
+                onSeeOnTree={handleSeeOnTree}
+              />
+            ) : isDesktop === null ? <TreeTableBodySkeleton /> : null}
+          </div>
+        ) : viewData.kind === 'canvas' ? (
           chart === 'fan' && isDesktop === null ? <TreeFanSkeleton /> : isDesktop === false && chart === 'fan' ? (
             <div className="flex min-h-0 flex-1 flex-col">
               <MobileViewBar
@@ -956,7 +1052,8 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
                     onShowGapsChange={setShowGaps}
                     onFocusPerson={handleFocusNode}
                     onSetTopologyAnchor={handleSetTopologyAnchor}
-                    topologyVisibleIds={topologyVisibleIds}
+                    shownIds={shownIds}
+                    unconfirmed={unconfirmedToggle}
                     activeHighlightSurname={activeHighlightSurname}
                     onHighlightSurnameChange={handleHighlightSurnameChange}
                     highlightStyle={surnameHighlightStyle}
@@ -978,6 +1075,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
                         topologyReferenceName={topologyReferenceName}
                         density={density}
                         onDensityChange={handleDensityChange}
+                        unconfirmed={canvasActions.unconfirmed}
                         extraMenuItems={
                           <>
                             <DropdownMenuSeparator />
@@ -1030,6 +1128,7 @@ export function TreeLayout({ viewData, focusPersonId }: TreeLayoutProps) {
               density={density}
               onDensityChange={handleDensityChange}
               yearBounds={viewData.yearBounds}
+              unconfirmed={unconfirmedToggle}
             />
             <div
               className={`flex-1 flex flex-col min-h-0 p-3 gap-2 ${

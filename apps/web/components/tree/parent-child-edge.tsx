@@ -20,6 +20,8 @@ type ParentChildEdgeType = Edge<{
   coParentId?: string;
   pending?: boolean;
   pathStyle?: EdgeStyle;
+  /** See `useFanHub`. */
+  flat?: boolean;
 }, 'parentChild'>;
 
 const statusStyles = {
@@ -119,7 +121,7 @@ function ParentChildEdgeComponent({
   const child = useInternalNode(target);
   const busOffset = useBusOffset(data?.familyId, child?.internals.positionAbsolute.y);
 
-  const fan = useFanHub();
+  const fan = useFanHub(data?.flat);
 
   let edgePath: string | null = null;
   const a = nodeBox(primary);

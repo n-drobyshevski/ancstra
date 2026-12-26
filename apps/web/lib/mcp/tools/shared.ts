@@ -7,7 +7,7 @@ import { McpToolError } from '../auth';
 export const familyArg = z
   .string()
   .optional()
-  .describe('Family id or exact name from list_families. Optional when the account has one family.');
+  .describe('Family id or exact name (list_families). Optional if there is only one family.');
 
 export const threadArg = z
   .string()

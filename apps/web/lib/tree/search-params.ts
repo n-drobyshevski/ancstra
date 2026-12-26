@@ -65,6 +65,9 @@ export const treeTableParsers = {
   citations: parseAsStringLiteral(TREE_CITATIONS_VALUES).withDefault('any'),
   hasProposals: parseAsBoolean.withDefault(false),
   complGte: parseAsInteger,
+  // Unconfirmed people with no link to anyone confirmed are hidden until this
+  // is on (see @ancstra/shared/unconfirmed).
+  unconfirmed: parseAsBoolean.withDefault(false),
   // Surname-branch highlight. Lowercase normalized surname (or empty for off).
   // The canvas resolves the patrilineal-component membership locally; the
   // server doesn't act on this filter, but lifting it to the URL keeps the

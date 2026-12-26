@@ -1,4 +1,5 @@
 import type { z } from 'zod/v3';
+import { eq } from 'drizzle-orm';
 import type { FamilyDatabase } from '@ancstra/db';
 import { persons, personNames, events, families, refreshRelatedSummaries, refreshSummary, type Database } from '@ancstra/db';
 import type { createPersonSchema } from '@/lib/validation';
@@ -31,6 +32,13 @@ export async function insertRelatedPerson(
   const pending: { parentLinks?: { parentId: string; links: ParentLink[] } } = {};
 
   await db.transaction(async (tx) => {
+    // A relative of someone unconfirmed is no more certain than they are.
+    // Without this, adding a father to a hidden family would bring all of it
+    // back onto the tree.
+    const of = ctx.relation && ctx.ofPersonId
+      ? await tx.select({ unconfirmed: persons.unconfirmed }).from(persons).where(eq(persons.id, ctx.ofPersonId)).get()
+      : undefined;
+
     // Insert 1: person record
     await tx.insert(persons)
       .values({
@@ -38,6 +46,7 @@ export async function insertRelatedPerson(
         sex: input.sex,
         isLiving: input.isLiving,
         privacyLevel,
+        unconfirmed: of?.unconfirmed ?? false,
         notes: input.notes ?? null,
         createdBy,
       })

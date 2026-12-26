@@ -29,6 +29,7 @@ import {
   Layers,
   Check,
   Palette,
+  CircleDashed,
   Plus,
 } from 'lucide-react';
 import { ReverseActionDialog } from '@/components/inbox/reverse-action-dialog';
@@ -129,6 +130,8 @@ interface TreeContextMenuProps {
   homePersonId?: string | null;
   /** Set or clear the home person. When omitted, the item is not rendered. */
   onSetHomePerson?: (personId: string | null) => void;
+  /** Mark people as unconfirmed, or confirm them. */
+  onSetUnconfirmed: (personIds: string[], unconfirmed: boolean) => void;
   /** Tree groups: omitted for viewers, so the items are not rendered. */
   groupMenu?: {
     groups: TreeGroup[];
@@ -265,6 +268,45 @@ function GroupItems({
           </DropdownMenuSubContent>
         </DropdownMenuSub>
       )}
+    </RoleGate>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Confirm / mark as unconfirmed (single person and selection)
+// ---------------------------------------------------------------------------
+
+function UnconfirmedItems({
+  people,
+  onSetUnconfirmed,
+  onClose,
+}: {
+  people: PersonListItem[];
+  onSetUnconfirmed: TreeContextMenuProps['onSetUnconfirmed'];
+  onClose: () => void;
+}) {
+  const t = useTranslations('tree.unconfirmed.menu');
+  // A mixed selection offers both, each for the people it would change.
+  const item = (unconfirmed: boolean) => {
+    const ids = people.filter((p) => Boolean(p.unconfirmed) !== unconfirmed).map((p) => p.id);
+    if (ids.length === 0) return null;
+    const Icon = unconfirmed ? CircleDashed : Check;
+    return (
+      <DropdownMenuItem
+        onSelect={() => {
+          onSetUnconfirmed(ids, unconfirmed);
+          onClose();
+        }}
+      >
+        <Icon />
+        <span>{t(unconfirmed ? 'mark' : 'confirm', { count: ids.length })}</span>
+      </DropdownMenuItem>
+    );
+  };
+  return (
+    <RoleGate permission="person:edit">
+      {item(false)}
+      {item(true)}
     </RoleGate>
   );
 }
@@ -421,6 +463,7 @@ function NodeItems({
   onStartResearchThread,
   homePersonId,
   onSetHomePerson,
+  onSetUnconfirmed,
   groupMenu,
   colorMenu,
 }: TreeContextMenuProps & { surface: { kind: 'node'; nodeId: string } }) {
@@ -610,6 +653,7 @@ function NodeItems({
 
       {groupMenu && <GroupItems personIds={[person.id]} groupMenu={groupMenu} onClose={onClose} selection={false} />}
       {colorMenu && <ColorItems personIds={[person.id]} colorMenu={colorMenu} onClose={onClose} />}
+      <UnconfirmedItems people={[person]} onSetUnconfirmed={onSetUnconfirmed} onClose={onClose} />
 
       <DropdownMenuSeparator />
 
@@ -714,13 +758,15 @@ function MultiSelectItems({
   onClose,
   onRequestBulkDelete,
   onExportSelection,
+  onSetUnconfirmed,
   groupMenu,
   colorMenu,
   persons,
 }: TreeContextMenuProps & { trigger: ContextMenuTrigger }) {
   const t = useTranslations('tree.contextMenu');
   const ids = trigger.selectionIds;
-  const personIds = ids.filter((id) => persons.some((p) => p.id === id));
+  const people = persons.filter((p) => ids.includes(p.id));
+  const personIds = people.map((p) => p.id);
   return (
     <>
       <DropdownMenuLabel className="px-2 py-1.5">
@@ -733,6 +779,7 @@ function MultiSelectItems({
         <GroupItems personIds={personIds} groupMenu={groupMenu} onClose={onClose} selection />
       )}
       {colorMenu && personIds.length > 0 && <ColorItems personIds={personIds} colorMenu={colorMenu} onClose={onClose} />}
+      <UnconfirmedItems people={people} onSetUnconfirmed={onSetUnconfirmed} onClose={onClose} />
       <RoleGate permission="tree:export">
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>

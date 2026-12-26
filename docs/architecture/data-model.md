@@ -23,6 +23,7 @@ CREATE TABLE persons (
   id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
   sex TEXT CHECK (sex IN ('M', 'F', 'U')) DEFAULT 'U',
   is_living INTEGER NOT NULL DEFAULT 1,
+  unconfirmed INTEGER NOT NULL DEFAULT 0, -- 1: not yet shown to belong to the family (ADR-024)
   privacy_level TEXT CHECK (privacy_level IN ('public', 'private', 'restricted')) DEFAULT 'private',
   notes TEXT,
 

@@ -81,6 +81,8 @@ import {
   applyFilters,
   applyEdgeFilters,
   groupFrameOptions,
+  placeBelow,
+  type PersonNodeData,
 } from './tree-utils';
 import { HeldCards } from '@/lib/live/held-cards';
 import type { Point } from '@/lib/tree/tween-positions';
@@ -128,6 +130,9 @@ import { useTreeNavigation } from '@/lib/tree/use-tree-navigation';
 import { computeGenerations } from '@/lib/tree/generations';
 import { TreeGenerationRail } from './tree-generation-rail';
 import { TreeTrail } from './tree-trail';
+import type { TreeChart } from './tree-view-switch';
+import type { UnconfirmedToggleProps } from './unconfirmed-toggle';
+import { useUnconfirmedActions } from './use-unconfirmed-actions';
 
 const nodeTypes = { person: PersonNode, unknownParents: UnknownParentsNode, draftPerson: DraftPersonNode, draftFactsheet: DraftFactsheetNode, groupFrame: GroupFrameNode, groupChip: GroupChipNode };
 const edgeTypes = { partner: PartnerEdge, parentChild: ParentChildEdge, sibling: SiblingEdge, proposed: ProposedEdge };
@@ -173,7 +178,9 @@ interface TreeCanvasProps {
   view: 'canvas' | 'table';
   onSetView: (v: 'canvas' | 'table') => void;
   /** Desktop toolbar: switch between the tree and the ancestor fan. */
-  onSetChart?: (c: 'tree' | 'fan') => void;
+  onSetChart?: (c: TreeChart) => void;
+  /** Shows or hides unconfirmed people without a link to the family. */
+  unconfirmed?: UnconfirmedToggleProps;
   isMobile?: boolean;
   /** Active Vaul snap of the mobile detail sheet, or undefined when the
    *  sheet is closed. Drives the React Flow Controls offset so the zoom +
@@ -193,6 +200,7 @@ interface TreeCanvasProps {
     search: React.ReactNode;
     /** Open the tree-groups sheet. */
     onOpenGroups: () => void;
+    unconfirmed?: UnconfirmedToggleProps;
   }) => React.ReactNode;
   /** Imperative focus callback — used by the context menu's "Switch to person" toast action. */
   onFocusPerson?: (personId: string) => void;
@@ -203,12 +211,13 @@ interface TreeCanvasProps {
     person: PersonListItem,
     mode: 'ancestors' | 'descendants',
   ) => void;
-  /** Person ids visible under the active topology filter (anchor + mode).
-   *  When `null` (or omitted), no topology filter applies — every person
-   *  renders. When a Set is provided, person nodes whose id is not in the
-   *  Set are hidden via xyflow's native `hidden` flag, along with any
-   *  edge that touches a hidden endpoint. Drafts are unaffected. */
-  topologyVisibleIds?: Set<string> | null;
+  /** Who to show: the people of the active topology filter (anchor + mode),
+   *  or everyone but the unconfirmed people without a link to the family.
+   *  When `null` (or omitted), every person renders. When a Set is provided,
+   *  person nodes whose id is not in the Set are hidden via xyflow's native
+   *  `hidden` flag, along with any edge that touches a hidden endpoint.
+   *  Drafts are unaffected. */
+  shownIds?: Set<string> | null;
   /** Currently active surname for the patrilineal-branch highlight feature
    *  (lowercase, normalized). `null` = feature off. Members of the active
    *  branch render with a spotlight tone (replace mode) or accent ring
@@ -222,7 +231,7 @@ interface TreeCanvasProps {
   onHighlightStyleChange?: (s: SurnameHighlightStyle) => void;
 }
 
-function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelationships, focusPersonId, focusKey, paletteOpen, onTogglePalette, onSelectPerson, view, onSetView, onSetChart, isMobile, detailSnap, showGaps: externalShowGaps, onShowGapsChange: _onShowGapsChange, mobileToolbarSlot, onFocusPerson, onSetTopologyAnchor, topologyVisibleIds, activeHighlightSurname = null, onHighlightSurnameChange, highlightStyle = 'overlay', onHighlightStyleChange }: TreeCanvasProps) {
+function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelationships, focusPersonId, focusKey, paletteOpen, onTogglePalette, onSelectPerson, view, onSetView, onSetChart, isMobile, detailSnap, showGaps: externalShowGaps, onShowGapsChange: _onShowGapsChange, mobileToolbarSlot, onFocusPerson, onSetTopologyAnchor, shownIds, activeHighlightSurname = null, onHighlightSurnameChange, highlightStyle = 'overlay', onHighlightStyleChange, unconfirmed }: TreeCanvasProps) {
   void _onShowGapsChange;
   const reactFlow = useReactFlow();
   const { fitView, screenToFlowPosition, getNode, getNodes } = reactFlow;
@@ -749,8 +758,12 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     );
     let hub: FanHub | null = null;
     if (shape === 'fan') {
-      const bent = bendIntoFan(laid, cardSpacing(style));
-      laid = bent.nodes;
+      // Unlinked people are not part of the fan: they stay in rows below it.
+      const isAside = (n: Node) => (n.data as Partial<PersonNodeData>).unlinked === true;
+      const aside = laid.filter(isAside);
+      const inFan = aside.length < laid.length ? laid.filter((n) => !isAside(n)) : laid;
+      const bent = bendIntoFan(inFan, cardSpacing(style));
+      laid = inFan === laid ? bent.nodes : [...bent.nodes, ...placeBelow(bent.nodes, aside, style)];
       hub = bent.hub;
     }
     const target = new Map(laid.map((n) => [n.id, n.position] as const));
@@ -1445,8 +1458,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   const isSurnameHighlightActive = !!activeHighlightSurname;
 
   // Render-phase decoration: inject coloring fields onto every person node,
-  // and apply the topology filter (Show ancestors only / Show descendants
-  // only) by setting xyflow's native `hidden` on persons outside the visible
+  // and leave out people who aren't in `shownIds` (Show ancestors only / Show
+  // descendants only, or unconfirmed without a link) by setting xyflow's native `hidden` on persons outside the visible
   // set. Drafts are intentionally never hidden — they're transient and
   // shouldn't disappear when the user pins a topology anchor. This keeps
   // tones + style stable across auto-layout, drag, and other state
@@ -1461,8 +1474,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
   const decoratedNodes = useMemo(
     () => nodes.map((n) => {
       if (n.type !== 'person') return n;
-      const hiddenByTopology =
-        topologyVisibleIds != null && !topologyVisibleIds.has(n.id);
+      const hidden = shownIds != null && !shownIds.has(n.id);
       // Surname highlight axis. Three modes diverge here:
       // - overlay: matches get the accent ring (rendered in person-node);
       //   non-matches dim hard (opacity 0.3, click-blocked).
@@ -1523,7 +1535,10 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       return {
         ...n,
         ...personGeometry,
-        hidden: hiddenByTopology,
+        hidden,
+        // Deleting, dragging and exporting a selection must not reach people
+        // nobody can see.
+        selected: n.selected && !hidden,
         data: {
           ...n.data,
           coloringTone,
@@ -1541,7 +1556,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       coloringMap,
       cardColors,
       prefs.coloringStyle,
-      topologyVisibleIds,
+      shownIds,
       surnameHighlightSet,
       isSurnameHighlightActive,
       highlightStyle,
@@ -1629,12 +1644,11 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
 
   // Compute filtered edges (dimmed based on node dimmed status), inject the
   // user's edge-path preference into parent-child edges, hide edges that
-  // touch a topology-hidden endpoint, and append synthetic ghost edges for
+  // touch a hidden endpoint, and append synthetic ghost edges for
   // pending proposals when the toggle is on.
   const filteredEdges = useMemo(() => {
     const dimmed = applyEdgeFilters(shownEdges, nodes);
-    const isTopologyHidden = (id: string) =>
-      topologyVisibleIds != null && !topologyVisibleIds.has(id);
+    const isHidden = (id: string) => shownIds != null && !shownIds.has(id);
     const markerIds = new Set(unknownParents.map((n) => n.id));
     const styled: Edge[] = dimmed.map((edge) => {
       const base =
@@ -1643,9 +1657,9 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           : edge;
       if (edge.type === 'sibling') {
         // Fewer than two siblings in view: no marker, so no bar either.
-        return { ...base, hidden: !markerIds.has(edge.source) || isTopologyHidden(edge.target) };
+        return { ...base, hidden: !markerIds.has(edge.source) || isHidden(edge.target) };
       }
-      if (isTopologyHidden(edge.source) || isTopologyHidden(edge.target)) {
+      if (isHidden(edge.source) || isHidden(edge.target)) {
         return { ...base, hidden: true };
       }
       return base;
@@ -1655,7 +1669,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     for (const p of proposedRelationships) {
       if (!nodeIds.has(p.person1Id) || !nodeIds.has(p.person2Id)) continue;
       const hidden =
-        isTopologyHidden(p.person1Id) || isTopologyHidden(p.person2Id);
+        isHidden(p.person1Id) || isHidden(p.person2Id);
       styled.push({
         id: `proposed-${p.id}`,
         type: 'proposed',
@@ -1670,7 +1684,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
       });
     }
     return styled;
-  }, [shownEdges, nodes, unknownParents, prefs.edges, prefs.showProposals, proposedRelationships, topologyVisibleIds]);
+  }, [shownEdges, nodes, unknownParents, prefs.edges, prefs.showProposals, proposedRelationships, shownIds]);
   // Families side by side on one row get their child lines at different
   // heights, so nobody's children seem to hang from the wrong parents.
   // The fan bends its lines along the rings instead.
@@ -1799,6 +1813,8 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     [reactFlow, exportPng, exportSvg, exportPdf],
   );
 
+  const { mark: setUnconfirmed } = useUnconfirmedActions();
+
   const handleSetTopologyAnchorFromMenu = useCallback(
     (person: PersonListItem, mode: 'ancestors' | 'descendants') => {
       onSetTopologyAnchor?.(person, mode);
@@ -1836,6 +1852,32 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     reactFlow.fitView({ padding: 0.2, duration: 250 });
   }, [reactFlow]);
 
+  // Hidden people stand below the tree, usually out of view. After switching
+  // them on, zoom out to show them; after switching them off, only when that
+  // leaves nothing in view.
+  const refit = useRef(false);
+  const showUnconfirmed = unconfirmed?.onChange;
+  const unconfirmedToggle = unconfirmed && {
+    ...unconfirmed,
+    onChange: (shown: boolean) => {
+      refit.current = true;
+      showUnconfirmed?.(shown);
+    },
+  };
+  const unconfirmedShown = unconfirmed?.shown;
+  useEffect(() => {
+    if (!refit.current) return;
+    refit.current = false;
+    const box = canvasBoxRef.current?.getBoundingClientRect();
+    if (!unconfirmedShown && box) {
+      const from = reactFlow.screenToFlowPosition({ x: box.left, y: box.top });
+      const to = reactFlow.screenToFlowPosition({ x: box.right, y: box.bottom });
+      const view = { ...from, width: to.x - from.x, height: to.y - from.y };
+      if (reactFlow.getNodes().some((n) => n.type === 'person' && !n.hidden && reactFlow.isNodeIntersecting(n, view))) return;
+    }
+    handleFitToScreen();
+  }, [unconfirmedShown, reactFlow, handleFitToScreen]);
+
   const handleCenterOnSelected = useCallback(() => {
     const selected = reactFlow.getNodes().find((n) => n.selected);
     if (!selected) return;
@@ -1871,13 +1913,13 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         e.preventDefault();
         setNodes((nds) =>
           nds.map((n) => {
-            const hiddenByTopology =
-              topologyVisibleIds != null &&
+            const hidden =
+              shownIds != null &&
               n.type === 'person' &&
-              !topologyVisibleIds.has(n.id);
+              !shownIds.has(n.id);
             return {
               ...n,
-              selected: !n.data?.dimmed && !hiddenByTopology,
+              selected: !n.data?.dimmed && !hidden,
             };
           }),
         );
@@ -2017,7 +2059,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
     handleFitToScreen,
     handleCenterOnSelected,
     handleResetZoom,
-    topologyVisibleIds,
+    shownIds,
     reactFlow,
     treeData,
     setDeleteDialog,
@@ -2103,6 +2145,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         onExportSvg: exportSvg,
         onExportPdf: exportPdf,
         onOpenGroups: () => groupsUi.setPanelOpen(true),
+        unconfirmed: unconfirmedToggle,
         search: (
           <TreeJumpSearch
             variant="mobile"
@@ -2134,6 +2177,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
         surnameHighlightStyle={highlightStyle}
         onSurnameHighlightStyleChange={onHighlightStyleChange ?? (() => {})}
         groupsEntry={<TreeGroupsEntry {...groupsEntryProps} />}
+        unconfirmed={unconfirmedToggle}
         treeExport={treeExport}
         layouts={layouts}
         activeLayoutId={activeLayoutId}
@@ -2350,6 +2394,7 @@ function TreeCanvasInner({ treeData, defaultLayout, phoneLayout, proposedRelatio
           onFocusOnPerson={handleJumpTo}
           homePersonId={homePersonId}
           onSetHomePerson={setHomePerson}
+          onSetUnconfirmed={(ids, value) => void setUnconfirmed(ids, value)}
           onSetTopologyAnchor={handleSetTopologyAnchorFromMenu}
           onFitView={handleFitToScreen}
           onResetZoom={handleResetZoom}

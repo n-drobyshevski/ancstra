@@ -197,6 +197,8 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
   // - threadOverlay 'dimmed' / 'highlighted': research-thread overlay.
   const cardBase = cn(
     'relative overflow-hidden rounded-md border border-border bg-card text-left transition-[box-shadow,opacity,border-color] duration-150',
+    // Not yet shown to belong to the family.
+    data.unconfirmed && 'border-[1.5px] border-dashed border-muted-foreground',
     'hover:border-foreground/25',
     selected && 'ring-2 ring-primary',
     dimmed && 'pointer-events-none opacity-30',

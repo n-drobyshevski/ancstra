@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { Database } from '@ancstra/db';
+import { unlinkedUnconfirmedIds, type Database } from '@ancstra/db';
 import type { PersonListItem } from '@ancstra/shared';
 import type { TreeTableFilters } from '../tree/search-params';
 import { buildTreeTableWhere } from './tree-filters-to-where';
@@ -21,6 +21,9 @@ export interface TreeTableResult {
   items: TreeTableRow[];
   relationships: TreeTableRelationships;
   total: number;
+  /** Unconfirmed people without a link to the family. Left out of `items`
+   *  unless `filters.unconfirmed` is on or a name is searched for. */
+  unlinkedCount: number;
 }
 
 const SORT_COLUMN: Record<TreeTableFilters['sort'], string> = {
@@ -62,6 +65,14 @@ export async function queryTreeTableRows(
     SELECT 1 FROM persons p WHERE p.id = ps.person_id AND p.deleted_at IS NOT NULL
   )`);
 
+  // The same people the tree hides. A search looks at everyone: not finding
+  // somebody who is in the tree invites adding them twice. So does a lineage
+  // filter, which the user anchored on one of them.
+  const unlinked = await unlinkedUnconfirmedIds(db);
+  if (unlinked.size > 0 && !filters.unconfirmed && !filters.q.trim() && restrictedIds === undefined) {
+    whereConds.push(sql`ps.person_id NOT IN (SELECT value FROM json_each(${JSON.stringify([...unlinked])}))`);
+  }
+
   const whereSql = sql.join(
     [sql`WHERE `, sql.join(whereConds, sql` AND `)],
     sql``,
@@ -94,6 +105,7 @@ export async function queryTreeTableRows(
     has_source: number;
     validation: 'confirmed' | 'proposed';
     child_count: number;
+    unconfirmed: number | null;
     total: number;
   }>(sql`
     SELECT
@@ -105,6 +117,7 @@ export async function queryTreeTableRows(
       ps.has_death_event, ps.has_source,
       ps.validation,
       ps.child_count,
+      (SELECT p.unconfirmed FROM persons p WHERE p.id = ps.person_id) AS unconfirmed,
       count(*) OVER () AS total
     FROM person_summary ps
     ${whereSql}
@@ -130,6 +143,7 @@ export async function queryTreeTableRows(
     hasSource: Boolean(r.has_source),
     validation: r.validation,
     childCount: r.child_count,
+    ...(r.unconfirmed ? { unconfirmed: true } : {}),
   }));
 
   const total = rows.length > 0 ? rows[0].total : 0;
@@ -144,7 +158,7 @@ export async function queryTreeTableRows(
       ? await fetchPageRelationships(db, items.map((i) => i.id))
       : { parents: {}, spouses: {} };
 
-  return { items, relationships, total };
+  return { items, relationships, total, unlinkedCount: unlinked.size };
 }
 
 // Fetches parent + spouse names for the page IDs in two indexed lookups.

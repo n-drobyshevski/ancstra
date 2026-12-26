@@ -297,4 +297,28 @@ describe('promotion batches', () => {
     expect(merged.isError).toBe(false);
     expect(merged.data.batchId).toBeNull();
   });
+
+  it('marks new people without a link to anyone confirmed, says so, and undo still works', async () => {
+    const t = await token();
+    const unconfirmed = async (id: string) => n(`SELECT unconfirmed FROM persons WHERE id = '${id}'`);
+    await insertPerson(mcp.familyDb, { id: 'p-known', given: 'Olaf', surname: 'Known', birth: '1840', death: '1900' });
+
+    const alone = (await callTool(t, 'promote_factsheet', {
+      factsheet_id: await readySheet(t, 'Jorun Falk', '1870'), mode: 'create', reason: 'The user asked to add Jorun to the tree.',
+    })).data;
+    expect(alone.unconfirmedPersonIds).toEqual(alone.personIds);
+    expect(await unconfirmed(alone.personIds[0])).toBe(1);
+
+    // Linked to someone confirmed: nothing to report.
+    const [son, father] = [await readySheet(t, 'Knut Berg', '1880'), await readySheet(t, 'Lars Berg', '1850')];
+    await link(t, father, 'parent_child', son);
+    const knut = (await promote(t, son, 'create')).personIds[0];
+    await mcp.familyDb.run(sql`UPDATE persons SET unconfirmed = 0 WHERE id = ${knut}`);
+    const lars = await promote(t, father, 'create');
+    expect(lars).not.toHaveProperty('unconfirmedPersonIds');
+    expect(await unconfirmed(lars.personIds[0])).toBe(0);
+
+    expect((await callTool(t, 'undo_batch', { batch_id: alone.batchId })).isError).toBe(false);
+    expect(await n(`SELECT COUNT(*) FROM persons WHERE id = '${alone.personIds[0]}' AND deleted_at IS NULL`)).toBe(0);
+  });
 });

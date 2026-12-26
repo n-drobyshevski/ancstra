@@ -47,7 +47,7 @@ async function ViewFallback({
 }) {
   const sp = await searchParams;
   const view = sp.view === 'table' ? 'table' : 'canvas';
-  if (view === 'table') return <TreeTableSkeleton />;
+  if (view === 'table' || sp.chart === 'unconfirmed') return <TreeTableSkeleton />;
   return sp.chart === 'fan' ? <TreeFanSkeleton /> : <TreeCanvasSkeleton />;
 }
 
@@ -106,6 +106,7 @@ async function TreePageContent({
           relationships: data.relationships,
           hasMore,
           yearBounds,
+          unlinkedCount: data.unlinkedCount,
         }}
         liveCursor={liveCursor}
         focusPersonId={focus}
