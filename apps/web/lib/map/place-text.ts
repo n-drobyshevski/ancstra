@@ -147,3 +147,12 @@ export function parsePlaceText(text: string): PlaceQuery {
     regions: [...new Set(regions)],
   };
 }
+
+/** The settlement and what is written around it: "Осиновка" and "Борисовский уезд, Минская губерния". */
+export function splitPlaceText(text: string): { name: string; rest: string } {
+  const { settlement } = parsePlaceText(text);
+  if (!settlement) return { name: text, rest: '' };
+  const parts = text.split(/[,;]/).map((p) => p.trim()).filter(Boolean);
+  const at = parts.findIndex((p) => p.includes(settlement));
+  return { name: settlement, rest: parts.filter((_, i) => i !== at).join(', ') };
+}

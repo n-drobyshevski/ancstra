@@ -38,7 +38,8 @@ export type ActivityAction =
   | 'family_editor_defaults_updated'
   | 'family_created'
   | 'tree_group_created' | 'tree_group_updated' | 'tree_group_deleted'
-  | 'tree_layout_updated';
+  | 'tree_layout_updated'
+  | 'map_pins_updated' | 'map_area_saved' | 'map_area_deleted';
 
 export type ContributionOperation = 'create' | 'update' | 'delete';
 export type ContributionStatus = 'pending' | 'approved' | 'rejected' | 'revision_requested';

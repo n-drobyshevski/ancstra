@@ -1,11 +1,13 @@
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
-import { placeLocations, type FamilyDatabase, type PlaceLocationSource } from '@ancstra/db';
+import { TRPCError } from '@trpc/server';
+import { logActivity } from '@ancstra/auth';
 import { createTRPCRouter, protectedProcedure } from '../trpc';
 import { getLivingThreshold } from '@/lib/auth/living-threshold';
 import { isLookupConfigured, lookUpPlace, PlaceLookupError, type PlaceCandidate } from '@/lib/map/geonames';
+import { areaSchema } from '@/lib/map/areas';
 import { loadMapData } from '@/lib/map/map-data';
 import { MAX_PLACE_TEXT, placeKey } from '@/lib/map/place-key';
+import { removeArea, removePin, saveArea, savePin } from '@/lib/map/service';
 
 const placeText = z
   .string()
@@ -13,32 +15,10 @@ const placeText = z
   .max(MAX_PLACE_TEXT)
   .refine((text) => placeKey(text) !== '', 'Place text is required');
 
-async function savePin(
-  db: FamilyDatabase,
-  text: string,
-  pin: { lat: number; lng: number; source: PlaceLocationSource; matchedName?: string; externalId?: string },
-  userId: string,
-) {
-  const row = {
-    placeText: text,
-    latitude: pin.lat,
-    longitude: pin.lng,
-    source: pin.source,
-    matchedName: pin.matchedName ?? null,
-    externalId: pin.externalId ?? null,
-    createdBy: userId,
-    updatedAt: new Date().toISOString(),
-  };
-  await db
-    .insert(placeLocations)
-    .values({ placeKey: placeKey(text), ...row })
-    .onConflictDoUpdate({ target: placeLocations.placeKey, set: row });
-}
-
 /**
  * The map: events by place, and where each place is. Everyone who sees the tree
- * sees the map; editors and up place pins. Pins are a layer of their own and
- * never change an event, so there is no tree cache to invalidate.
+ * sees the map; editors and up place pins and outline areas. Both are a layer of
+ * their own and never change an event, so there is no tree cache to invalidate.
  */
 export const mapRouter = createTRPCRouter({
   data: protectedProcedure
@@ -81,8 +61,41 @@ export const mapRouter = createTRPCRouter({
     .meta({ permission: 'event:edit' })
     .input(z.object({ placeKey: z.string().min(1).max(MAX_PLACE_TEXT) }))
     .mutation(async ({ ctx, input }) => {
-      await ctx.familyDb.delete(placeLocations).where(eq(placeLocations.placeKey, input.placeKey));
+      await removePin(ctx.familyDb, input.placeKey);
       return { placeKey: input.placeKey };
+    }),
+
+  saveArea: protectedProcedure
+    .meta({ permission: 'event:edit' })
+    .input(
+      areaSchema.extend({
+        /** Set to change an area that exists. */
+        id: z.string().min(1).optional(),
+        placeKey: z.string().min(1).max(MAX_PLACE_TEXT).nullable(),
+      }),
+    )
+    .mutation(async ({ ctx, input }) => {
+      const area = await saveArea(ctx.familyDb, input, ctx.userId!);
+      if (!area) throw new TRPCError({ code: 'NOT_FOUND', message: 'This area no longer exists' });
+      await logActivity(ctx.centralDb, {
+        familyId: ctx.familyId, userId: ctx.userId!, action: 'map_area_saved', entityType: 'map_area', entityId: area.id,
+        summary: `Outlined “${area.name}” on the map`, metadata: { name: area.name },
+      });
+      return area;
+    }),
+
+  removeArea: protectedProcedure
+    .meta({ permission: 'event:edit' })
+    .input(z.object({ id: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      const area = await removeArea(ctx.familyDb, input.id);
+      if (area) {
+        await logActivity(ctx.centralDb, {
+          familyId: ctx.familyId, userId: ctx.userId!, action: 'map_area_deleted', entityType: 'map_area', entityId: area.id,
+          summary: `Removed the area “${area.name}” from the map`, metadata: { name: area.name },
+        });
+      }
+      return { id: input.id };
     }),
 
   /**

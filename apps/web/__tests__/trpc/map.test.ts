@@ -126,6 +126,56 @@ describe('map pins', () => {
   });
 });
 
+describe('map areas', () => {
+  const square: [number, number][] = [[20, 50], [30, 50], [30, 60], [20, 60]];
+  const area = { name: 'Минский уезд', color: 'moss' as const, corners: square, placeKey: 'минск' };
+  const minsk = async () => (await as('editor').map.data()).places.find((p) => p.key === 'минск')!.location;
+
+  it('stands for a place until the place gets a pin of its own', async () => {
+    const c = as('editor');
+    const { id } = await c.map.saveArea(area);
+    expect((await c.map.data()).areas).toEqual([{ id, ...area }]);
+    expect(await minsk()).toEqual({ lat: 55, lng: 25, source: 'area', matchedName: 'Минский уезд', externalId: null });
+    await c.map.setPin({ placeText: 'Минск', lat: 53.9, lng: 27.56 });
+    expect(await minsk()).toMatchObject({ source: 'manual' });
+    await c.map.removePin({ placeKey: 'минск' });
+    await c.map.removeArea({ id });
+    expect(await minsk()).toBeNull();
+  });
+
+  it('changes an area, and gives a place to the latest one', async () => {
+    const c = as('editor');
+    const { id } = await c.map.saveArea(area);
+    await c.map.saveArea({ ...area, id, name: 'Уезд', color: 'rose' });
+    const second = await c.map.saveArea(area);
+    const areas = (await c.map.data()).areas;
+    expect(areas.find((a) => a.id === id)).toMatchObject({ name: 'Уезд', color: 'rose', placeKey: null });
+    expect(areas.find((a) => a.id === second.id)!.placeKey).toBe('минск');
+    await expect(c.map.saveArea({ ...area, id: 'gone' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('is read-only for viewers, and names no place they can’t see', async () => {
+    const { id } = await as('editor').map.saveArea({ ...area, placeKey: 'рига' });
+    const c = as('viewer');
+    expect((await c.map.data()).areas).toEqual([{ id, ...area, placeKey: null }]);
+    await expect(c.map.saveArea(area)).rejects.toMatchObject({ code: 'FORBIDDEN' });
+    await expect(c.map.removeArea({ id })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+});
+
+describe('who is whose child', () => {
+  it('puts the father first, however the couple was entered, and names nobody who may be living to a viewer', async () => {
+    await person('mother');
+    await family.run(sql`UPDATE persons SET sex = 'F' WHERE id = 'mother'`);
+    await family.run(sql`UPDATE persons SET sex = 'M' WHERE id = 'anna'`);
+    await family.run(sql`INSERT INTO families (id, partner1_id, partner2_id, created_at, updated_at) VALUES ('fam2', 'mother', 'anna', ${NOW}, ${NOW})`);
+    await family.run(sql`INSERT INTO children (id, family_id, person_id, created_at) VALUES ('c1', 'fam2', 'boris', ${NOW})`);
+    const data = await as('viewer').map.data();
+    expect(data.parents).toEqual({ boris: ['anna', 'mother'] });
+    expect(data.people.boris).toBeUndefined();
+  });
+});
+
 describe('map.lookUp', () => {
   const geonames = (...hits: Array<[number, number, number]>) =>
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({

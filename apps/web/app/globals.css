@@ -471,11 +471,23 @@ body {
   }
 }
 
+/* Pins on the map. The map is light in both themes, so there are no dark values.
+   1–4 stay apart for every pair, with normal and colorblind vision, and have
+   3:1 on the map's land color. Check them again before changing one. */
+:root {
+  --map-1: #3b5eb2;
+  --map-2: #359b75;
+  --map-3: #a33460;
+  --map-4: #cc7200;
+  --map-self: oklch(0.32 0.03 265);
+  --map-rest: oklch(0.62 0.01 250);
+}
+
 /* Tree group frames: eight named hues behind people on the canvas. The frame
    is the hue at ~10% over the canvas with a 1.5px border of the hue; the label
    chip is the hue at 20% (12% in dark) over the card with normal foreground text, so text
    contrast stays that of body text in both themes. */
-:root {
+:root, .light {
   --group-sky: oklch(0.60 0.13 235);
   --group-moss: oklch(0.58 0.12 140);
   --group-amber: oklch(0.68 0.14 75);

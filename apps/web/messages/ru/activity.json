@@ -136,6 +136,9 @@
     "tree_group_updated": "Изменена группа на дереве «{name}»",
     "tree_group_deleted": "Удалена группа на дереве «{name}»",
     "tree_layout_updated": "Изменён макет дерева «{name}»",
+    "map_pins_updated": "Изменены метки на карте: поставлено {placed}, снято {removed}",
+    "map_area_saved": "На карте обведена область «{name}»",
+    "map_area_deleted": "С карты убрана область «{name}»",
     "redacted": "Зафиксирована активность одного из участников семьи"
   }
 }

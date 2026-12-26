@@ -2,7 +2,9 @@
 import { sql } from 'drizzle-orm';
 import { isPresumablyLiving } from '@ancstra/auth';
 import { unlinkedUnconfirmedIds, type FamilyDatabase, type PlaceLocationSource } from '@ancstra/db';
+import { areaCenter, type MapArea } from './areas';
 import { placeKey } from './place-key';
+import { listAreas } from './service';
 
 export interface MapEvent {
   id: string;
@@ -27,17 +29,27 @@ export interface MapPlace {
 export interface PlaceLocation {
   lat: number;
   lng: number;
-  source: PlaceLocationSource;
+  /** `area`: no pin of its own, shown in the middle of the area that stands for it. */
+  source: PlaceLocationSource | 'area';
+  /** The gazetteer's name, or the area's. */
   matchedName: string | null;
   externalId: string | null;
+}
+
+export interface MapPerson {
+  name: string;
+  surname: string;
 }
 
 export interface MapData {
   events: MapEvent[];
   /** Places on the map and places still without a pin, most events first. */
   places: MapPlace[];
-  /** Name by person id, for everyone in `events`. */
-  people: Record<string, string>;
+  /** By person id: everyone the reader may see by name, with or without events. */
+  people: Record<string, MapPerson>;
+  /** By child: father (or first parent) and mother (or second parent). */
+  parents: Record<string, [string | null, string | null]>;
+  areas: MapArea[];
 }
 
 interface EventRow {
@@ -55,6 +67,7 @@ interface PersonRow {
   id: string;
   given: string | null;
   surname: string | null;
+  sex: string;
   isLiving: number;
   birth: number | null;
   death: number | null;
@@ -69,7 +82,7 @@ interface PersonRow {
  * everyone, as on the tree (ADR-024).
  */
 export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfterYears: number | null }): Promise<MapData> {
-  const [events, persons, locations, unlinked] = await Promise.all([
+  const [events, persons, locations, unlinked, areas, births] = await Promise.all([
     db.all<EventRow>(sql`
       SELECT e.id AS id, e.event_type AS type, e.date_original AS date, e.date_sort AS dateSort, e.place_text AS place,
              e.person_id AS personId, f.partner1_id AS partner1, f.partner2_id AS partner2
@@ -77,7 +90,7 @@ export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfter
        WHERE e.place_text IS NOT NULL AND TRIM(e.place_text) <> ''
        ORDER BY e.date_sort, e.id`),
     db.all<PersonRow>(sql`
-      SELECT p.id AS id, n.given_name AS given, n.surname AS surname, p.is_living AS isLiving,
+      SELECT p.id AS id, n.given_name AS given, n.surname AS surname, p.sex AS sex, p.is_living AS isLiving,
              (SELECT MAX(e.date_sort) FROM events e WHERE e.person_id = p.id AND e.event_type = 'birth') AS birth,
              (SELECT MAX(e.date_sort) FROM events e WHERE e.person_id = p.id AND e.event_type = 'death') AS death
         FROM persons p LEFT JOIN person_names n ON n.person_id = p.id AND n.is_primary = 1
@@ -86,6 +99,11 @@ export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfter
       SELECT place_key AS key, latitude AS lat, longitude AS lng, source, matched_name AS matchedName, external_id AS externalId
         FROM place_locations`),
     unlinkedUnconfirmedIds(db),
+    listAreas(db),
+    db.all<{ child: string; partner1: string | null; partner2: string | null }>(sql`
+      SELECT c.person_id AS child, f.partner1_id AS partner1, f.partner2_id AS partner2
+        FROM children c JOIN families f ON f.id = c.family_id AND f.deleted_at IS NULL
+       ORDER BY c.created_at, c.id`),
   ]);
 
   const shown = new Map(persons.filter((p) => !unlinked.has(p.id)).map((p) => [p.id, p]));
@@ -97,7 +115,6 @@ export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfter
     );
 
   const spellings = new Map<string, Map<string, number>>();
-  const people: Record<string, string> = {};
   const out: MapEvent[] = [];
   for (const e of events) {
     const key = placeKey(e.place);
@@ -107,7 +124,6 @@ export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfter
       return person ? [person] : [];
     });
     if (involved.length === 0 || involved.some(hidden)) continue;
-    for (const p of involved) people[p.id] = [p.given, p.surname].filter(Boolean).join(' ');
     const text = e.place.replace(/\s+/g, ' ').trim();
     const counts = spellings.get(key) ?? new Map<string, number>();
     counts.set(text, (counts.get(text) ?? 0) + 1);
@@ -115,11 +131,38 @@ export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfter
     out.push({ id: e.id, type: e.type, date: e.date, dateSort: e.dateSort, placeKey: key, personIds: involved.map((p) => p.id) });
   }
 
-  const located = new Map(locations.map(({ key, ...location }) => [key, location]));
+  const people: Record<string, MapPerson> = {};
+  for (const p of shown.values()) {
+    if (!hidden(p)) people[p.id] = { name: [p.given, p.surname].filter(Boolean).join(' '), surname: p.surname?.trim() ?? '' };
+  }
+  const parents: MapData['parents'] = {};
+  for (const { child, partner1, partner2 } of births) {
+    // Someone with two sets of parents: the set that was entered first.
+    if (!shown.has(child) || parents[child]) continue;
+    const a = shown.get(partner1 ?? '');
+    const b = shown.get(partner2 ?? '');
+    const swapped = (a?.sex === 'F' && b?.sex !== 'F') || (b?.sex === 'M' && a?.sex !== 'M');
+    const [father, mother] = swapped ? [b, a] : [a, b];
+    if (father || mother) parents[child] = [father?.id ?? null, mother?.id ?? null];
+  }
+
+  const located = new Map<string, PlaceLocation>(
+    areas.flatMap((a) =>
+      a.placeKey ? [[a.placeKey, { ...areaCenter(a.corners), source: 'area', matchedName: a.name, externalId: null }] as const] : [],
+    ),
+  );
+  for (const { key, ...location } of locations) located.set(key, location);
   const places = [...spellings].map(([key, counts]): MapPlace => {
     const byCount = [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
     return { key, text: byCount[0]![0], events: byCount.reduce((n, [, c]) => n + c, 0), location: located.get(key) ?? null };
   });
   places.sort((a, b) => b.events - a.events || a.text.localeCompare(b.text));
-  return { events: out, places, people };
+  return {
+    events: out,
+    places,
+    people,
+    parents,
+    // A place this reader doesn't get is left unnamed.
+    areas: areas.map((a) => ({ ...a, placeKey: a.placeKey && spellings.has(a.placeKey) ? a.placeKey : null })),
+  };
 }

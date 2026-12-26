@@ -1,6 +1,6 @@
 import { Skeleton } from '@/components/ui/skeleton';
 
-/** Same frame as the page: filter bar, map, and the list beside it (under it on phones). */
+/** Same frame as the page: filter bar, map with its years, and the list beside it (under it on phones). */
 export function MapSkeleton() {
   return (
     <div className="flex h-full min-h-[60vh] flex-col contain-size" aria-busy="true">
@@ -10,7 +10,9 @@ export function MapSkeleton() {
         ))}
       </div>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <div className="light min-h-0 flex-1 bg-muted" />
+        <div className="light flex min-h-0 flex-1 flex-col bg-muted">
+          <div className="mt-auto h-14 border-t bg-card md:h-[4.5rem]" />
+        </div>
         <div className="h-[45%] space-y-3 border-t p-4 md:h-auto md:w-80 md:border-l md:border-t-0">
           <Skeleton className="h-8 w-full rounded-lg" />
           {Array.from({ length: 6 }, (_, i) => (

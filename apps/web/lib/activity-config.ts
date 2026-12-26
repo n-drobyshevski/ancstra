@@ -7,6 +7,8 @@ import {
   ImageMinus,
   ImagePlus,
   Layers,
+  MapPin,
+  Pentagon,
   LayoutGrid,
   Link2,
   Mail,
@@ -137,6 +139,9 @@ export const ACTIVITY_ACTION_CONFIG: Record<string, ActivityActionConfig> = {
   tree_layout_updated: { icon: LayoutGrid, color: 'text-status-neutral-text', badgeBgClass: 'bg-status-neutral-bg' },
   tree_group_updated: { icon: Layers, color: 'text-status-neutral-text', badgeBgClass: 'bg-status-neutral-bg' },
   tree_group_deleted: { icon: Layers, color: 'text-status-warning-text', badgeBgClass: 'bg-status-warning-bg' },
+  map_pins_updated: { icon: MapPin, color: 'text-status-neutral-text', badgeBgClass: 'bg-status-neutral-bg' },
+  map_area_saved: { icon: Pentagon, color: 'text-status-neutral-text', badgeBgClass: 'bg-status-neutral-bg' },
+  map_area_deleted: { icon: Pentagon, color: 'text-status-warning-text', badgeBgClass: 'bg-status-warning-bg' },
 };
 
 export type ActivityCategoryKey =
@@ -169,7 +174,10 @@ export const ACTIVITY_CATEGORIES: ActivityCategory[] = [
   },
   {
     key: 'settings',
-    actions: ['family_settings_updated', 'tree_group_created', 'tree_group_updated', 'tree_group_deleted', 'tree_layout_updated'],
+    actions: [
+      'family_settings_updated', 'tree_group_created', 'tree_group_updated', 'tree_group_deleted', 'tree_layout_updated',
+      'map_pins_updated', 'map_area_saved', 'map_area_deleted',
+    ],
   },
   {
     key: 'import',
