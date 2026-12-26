@@ -15,7 +15,7 @@ import { LIVING_LABEL, LIVING_REFUSAL } from '../privacy';
 import { McpToolError, openFamily } from '../auth';
 import { runTool } from '../tool-kit';
 import { READ_ONLY, familyArg } from './shared';
-import { promotionBlockers } from './promote';
+import { familyBlockers, promotionBlockers } from './promote';
 
 const SUGGESTIONS_CAP = 15;
 
@@ -109,9 +109,10 @@ export function registerReviewTools(server: McpServer) {
       const clusterBlockers: string[] = [];
       const members = [];
       for (const s of sheets.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))) {
+        const inTree = s.status === 'promoted' || s.status === 'merged';
         if (living.has(s.id)) {
           members.push({ factsheetId: s.id, title: LIVING_LABEL, living: true, status: s.status, personId: living.get(s.id)![0] });
-          clusterBlockers.push(`Factsheet ${s.id} is tied to a person who may be living (${living.get(s.id)![0]}); it cannot be promoted through the connector.`);
+          if (!inTree) clusterBlockers.push(`Factsheet ${s.id} is tied to a person who may be living (${living.get(s.id)![0]}); it cannot be promoted through the connector.`);
           continue;
         }
         const own = facts.filter((f) => f.factsheetId === s.id && f.accepted !== false);
@@ -124,6 +125,7 @@ export function registerReviewTools(server: McpServer) {
           factsheetId: s.id,
           title: s.title,
           status: s.status,
+          ...(inTree ? { personId: s.promotedPersonId } : {}),
           facts: {
             count: own.length,
             byType,
@@ -134,11 +136,15 @@ export function registerReviewTools(server: McpServer) {
           },
           review: reviewView(review),
         });
+        // Someone in the tree is linked to, not promoted again.
+        if (inTree || s.status === 'dismissed') continue;
         for (const b of await promotionBlockers(fam.db, s.id, 'create')) clusterBlockers.push(`"${s.title}" (${s.id}): ${b}`);
         if (review.blocking.length > 0) {
           clusterBlockers.push(`"${s.title}" (${s.id}): ${review.blocking.length} blocking review issue${review.blocking.length === 1 ? '' : 's'}: ${[...new Set(review.blocking.map((i) => i.code))].join(', ')}.`);
         }
       }
+      clusterBlockers.push(...(await familyBlockers(fam.db, ids)));
+      if (!sheets.some((s) => s.status === 'draft' || s.status === 'ready')) clusterBlockers.push('Everyone in this group is in the tree already.');
       return {
         rootFactsheetId: root.id,
         members,

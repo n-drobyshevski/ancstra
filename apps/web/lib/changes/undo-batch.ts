@@ -11,9 +11,10 @@
  * What keeps it reversible: before anything is touched, the full prior row of
  * every person, family and child link it will change is written to a new
  * `undo` batch (`change_batch_items.before_json`), pointing at the undone
- * batch. 'updated' items (rows a promotion changed, e.g. a factsheet) are
- * restored to their recorded prior state, and the state they had before the
- * restore is kept the same way.
+ * batch. 'updated' items (rows a promotion changed, e.g. a factsheet, or the
+ * family of a relative that a new person joined) are restored to their
+ * recorded prior state, and the state they had before the restore is kept the
+ * same way.
  *
  * When it refuses (and changes nothing): the batch is already undone, is
  * itself an undo, or was not made through the connector; a row it created was
@@ -93,8 +94,14 @@ export const BATCH_REFERENCES = [
 /** Tables whose foreign keys to the batch parents are derived data, rebuilt after an undo. */
 export const DERIVED_REFERENCE_TABLES = ['ancestor_paths', 'person_summary'] as const;
 
-/** 'updated' items of these tables are restored from `before_json`. */
-const RESTORABLE_TABLES = ['factsheets', 'research_facts'] as const;
+/**
+ * 'updated' items of these tables are restored from `before_json`. Family
+ * links come back before the persons go: deleting a person dissolves the
+ * families it leaves empty, with the child links still in them.
+ */
+const RESTORED_FIRST = ['families', 'children'] as const;
+const RESTORED_LAST = ['factsheets', 'research_facts'] as const;
+const RESTORABLE_TABLES = [...RESTORED_FIRST, ...RESTORED_LAST] as const;
 
 const SAMPLE = 3;
 const MAX_BLOCKERS = 20;
@@ -172,7 +179,7 @@ async function findBlockers(tx: FamilyDatabase, batch: StoredBatch, items: reado
   const byTable = new Map<string, string[]>();
   for (const i of items) byTable.set(i.tableName, [...(byTable.get(i.tableName) ?? []), i.rowId]);
   for (const ref of BATCH_REFERENCES) {
-    const parents = (byTable.get(ref.parent) ?? []);
+    const parents = idsOf(items, ref.parent, 'created');
     if (parents.length === 0) continue;
     const own = byTable.get(ref.table) ?? [];
     const idExpr = sql.raw(await rowIdExpr(tx, ref.table));
@@ -212,6 +219,22 @@ async function findBlockers(tx: FamilyDatabase, batch: StoredBatch, items: reado
     if (changed.length > 0) blockers.push(`${changed.length} factsheet(s) were changed after the promotion (e.g. ${sample(changed.map((r) => r.id))}).`);
   }
 
+  const familiesNow = await tx.all<{ id: string; version: number; updated_at: string }>(sql`
+    SELECT id, version, updated_at FROM families WHERE id IN ${inSet(idsOf(items, 'families', 'updated'))}`);
+  const linksNow = await tx.all<{ id: string; version: number; family_id: string }>(sql`
+    SELECT id, version, family_id FROM children WHERE id IN ${inSet(idsOf(items, 'children', 'updated'))}`);
+  const batchFamilies = new Set(byTable.get('families'));
+  const asLeft = new Map<string, number>([
+    ...familiesNow.filter((f) => f.updated_at <= createdAt).map((f) => [f.id, f.version] as const),
+    ...linksNow.filter((c) => batchFamilies.has(c.family_id)).map((c) => [c.id, c.version] as const),
+  ]);
+  const edited = items.filter((i) =>
+    i.action === 'updated' && (RESTORED_FIRST as readonly string[]).includes(i.tableName)
+    && asLeft.get(i.rowId) !== (JSON.parse(i.beforeJson!) as { version: number }).version);
+  if (edited.length > 0) {
+    blockers.push(`${edited.length} family link(s) of people who were in the tree before were changed after the promotion (e.g. ${sample(edited.map((i) => i.rowId))}).`);
+  }
+
   return blockers.length > MAX_BLOCKERS
     ? [...blockers.slice(0, MAX_BLOCKERS), `…and ${blockers.length - MAX_BLOCKERS} more.`]
     : blockers;
@@ -228,6 +251,7 @@ export async function undoBatch(db: FamilyDatabase, batchId: string, actor: Undo
   if (kind === 'merge') return (await import('./undo-merge')).undoMerge(db, batchId, actor);
   let unlinked: UnlinkedRelatives | null = null;
   let removedPersonIds: string[] = [];
+  let relinked: Pick<UnlinkedRelatives, 'childIds' | 'personIds'> = { childIds: [], personIds: [] };
 
   const outcome = await withFamilyTransaction(db, async (tx): Promise<UndoSuccess | UndoBlocked> => {
     const batch = await loadUndoableBatch(tx, batchId);
@@ -261,6 +285,30 @@ export async function undoBatch(db: FamilyDatabase, batchId: string, actor: Undo
     }
     await recordItems(tx, undo.id, record);
 
+    const restore = async (tables: readonly string[]) => {
+      for (const item of updated) {
+        if (!item.beforeJson || !tables.includes(item.tableName)) continue;
+        const before = JSON.parse(item.beforeJson) as Record<string, unknown>;
+        const cols = Object.keys(before).filter((c) => c !== 'id' && /^[a-z_][a-z0-9_]*$/.test(c));
+        if (cols.length === 0) continue;
+        const assignments = sql.join(cols.map((c) => sql`${sql.raw(c)} = ${before[c] as string | number | null}`), sql`, `);
+        await tx.run(sql`UPDATE ${sql.raw(item.tableName)} SET ${assignments} WHERE id = ${item.rowId}`);
+      }
+    };
+
+    // Whoever the batch linked, before the links go.
+    const linkIds = [...childIds, ...idsOf(items, 'children', 'updated')];
+    const linkedFamilies = [...familyIds, ...idsOf(items, 'families', 'updated')];
+    relinked = {
+      childIds: (await tx.all<{ id: string }>(sql`SELECT DISTINCT person_id AS id FROM children WHERE id IN ${inSet(linkIds)}`)).map((r) => r.id),
+      personIds: (await tx.all<{ id: string }>(sql`
+        SELECT partner1_id AS id FROM families WHERE id IN ${inSet(linkedFamilies)} AND partner1_id IS NOT NULL
+        UNION SELECT partner2_id FROM families WHERE id IN ${inSet(linkedFamilies)} AND partner2_id IS NOT NULL
+        UNION SELECT person_id FROM children WHERE family_id IN ${inSet(linkedFamilies)}`)).map((r) => r.id),
+    };
+    await restore(RESTORED_FIRST);
+    await tx.run(sql`DELETE FROM children WHERE id IN ${inSet(childIds)}`);
+
     // Remove: persons through the shared soft delete (it unlinks their families), then the batch's families.
     let affected = 0;
     for (let i = 0; i < personIds.length; i += ID_CHUNK) {
@@ -273,15 +321,7 @@ export async function undoBatch(db: FamilyDatabase, batchId: string, actor: Undo
       await tx.run(sql`UPDATE families SET deleted_at = ${now}, updated_at = ${now} WHERE id IN ${inSet(familyIds.slice(i, i + ID_CHUNK))} AND deleted_at IS NULL`);
     }
 
-    // Restore rows the batch updated.
-    for (const item of updated) {
-      if (!item.beforeJson) continue;
-      const before = JSON.parse(item.beforeJson) as Record<string, unknown>;
-      const cols = Object.keys(before).filter((c) => c !== 'id' && /^[a-z_][a-z0-9_]*$/.test(c));
-      if (cols.length === 0) continue;
-      const assignments = sql.join(cols.map((c) => sql`${sql.raw(c)} = ${before[c] as string | number | null}`), sql`, `);
-      await tx.run(sql`UPDATE ${sql.raw(item.tableName)} SET ${assignments} WHERE id = ${item.rowId}`);
-    }
+    await restore(RESTORED_LAST);
 
     await tx.run(sql`UPDATE change_batches SET undone_at = ${now} WHERE id = ${batchId}`);
     return {
@@ -297,8 +337,8 @@ export async function undoBatch(db: FamilyDatabase, batchId: string, actor: Undo
     const gone = new Set(removedPersonIds);
     const rest = unlinked ?? { childIds: [], personIds: [] };
     await repairAfterUnlink(db, {
-      childIds: rest.childIds.filter((id) => !gone.has(id)),
-      personIds: rest.personIds.filter((id) => !gone.has(id)),
+      childIds: [...new Set([...rest.childIds, ...relinked.childIds])].filter((id) => !gone.has(id)),
+      personIds: [...new Set([...rest.personIds, ...relinked.personIds])].filter((id) => !gone.has(id)),
     });
   }
   return outcome;

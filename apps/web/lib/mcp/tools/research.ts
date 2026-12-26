@@ -60,7 +60,8 @@ export async function assertPersons(db: FamilyDatabase, ids: string[]) {
   await assertNotLiving(db, unique);
 }
 
-async function assertFactsheets(db: FamilyDatabase, ids: string[]) {
+/** `linking`: relatives in the tree may be one side of a link, but not both. */
+async function assertFactsheets(db: FamilyDatabase, ids: string[], { linking = false } = {}) {
   const unique = [...new Set(ids)];
   if (unique.length === 0) return;
   const found = await db
@@ -70,7 +71,11 @@ async function assertFactsheets(db: FamilyDatabase, ids: string[]) {
     .all();
   const missing = unique.filter((id) => !found.some((r) => r.id === id));
   if (missing.length > 0) throw new McpToolError(`Unknown factsheet id(s): ${missing.join(', ')}.`);
-  const closed = found.filter((r) => r.status === 'promoted' || r.status === 'merged' || r.status === 'dismissed');
+  const inTree = found.filter((r) => r.status === 'promoted' || r.status === 'merged');
+  if (linking && inTree.length === found.length) {
+    throw new McpToolError('Both factsheets are in the tree already. Use propose_relationship with their person ids.');
+  }
+  const closed = [...found.filter((r) => r.status === 'dismissed'), ...(linking ? [] : inTree)];
   if (closed.length > 0) {
     throw new McpToolError(`Factsheet ${closed[0].id} is ${closed[0].status} and can no longer change.`);
   }
@@ -624,7 +629,7 @@ export function registerResearchTools(server: McpServer) {
     {
       title: 'Link two factsheets',
       description:
-        'Record a family relationship between two factsheets. For parent_child, from is the parent and to is the child. Linked factsheets can later be promoted together as a family unit.',
+        'Record a family relationship between two factsheets. For parent_child, from is the parent and to is the child. One of the two may be in the tree already (promoted or merged): promoting the other then links it to that person.',
       inputSchema: z.object({
         family: familyArg,
         from_factsheet_id: z.string().min(1),
@@ -642,7 +647,7 @@ export function registerResearchTools(server: McpServer) {
         throw new McpToolError('A factsheet cannot be linked to itself.');
       }
       await assertThread(fam.db, input.thread_id);
-      await assertFactsheets(fam.db, [input.from_factsheet_id, input.to_factsheet_id]);
+      await assertFactsheets(fam.db, [input.from_factsheet_id, input.to_factsheet_id], { linking: true });
       let link;
       try {
         link = await createFactsheetLink(fam.db, {
