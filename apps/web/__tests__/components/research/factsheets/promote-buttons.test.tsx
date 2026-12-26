@@ -122,9 +122,9 @@ describe('add to tree dialog', () => {
       linkProblems: { alone: [], together: [{ kind: 'parents', child: 'Bo Holm', parents: ['Di', 'Ed', 'Flo'], inTree: 0 }] },
     });
     fireEvent.click(screen.getByRole('radio', { name: 'A new person' }));
-    expect(screen.getByText('The new person is linked to Cy Holm, who is already in the tree.')).toBeTruthy();
+    expect(screen.getByText('The new person is linked to “Cy Holm”, who is already in the tree.')).toBeTruthy();
     fireEvent.click(screen.getByRole('checkbox'));
-    expect(screen.getByRole('alert').textContent).toBe('Bo Holm is linked to too many parents: Di, Ed, and Flo. Two at most can stay.');
+    expect(screen.getByRole('alert').textContent).toBe('“Bo Holm” is linked to too many parents: “Di”, “Ed”, and “Flo”. Two at most can stay.');
     expect(submit().disabled).toBe(true);
   });
 });

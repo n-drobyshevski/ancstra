@@ -116,7 +116,7 @@ function AddToTreeForm({ sheet, onDone }: { sheet: AddToTreeDialogProps['sheet']
       )}
 
       {choice === NEW && problems.length === 0 && sheet.relatives.length > 0 && (
-        <p>{t('relatives', { count: sheet.relatives.length, names: list.format(sheet.relatives.map((r) => r.title)) })}</p>
+        <p>{t('relatives', { count: sheet.relatives.length, names: list.format(sheet.relatives.map((r) => t('quoted', { title: r.title }))) })}</p>
       )}
       {problems.length > 0 && (
         <ul role="alert" className="space-y-1 text-destructive">
@@ -133,9 +133,11 @@ function AddToTreeForm({ sheet, onDone }: { sheet: AddToTreeDialogProps['sheet']
 
 function Problem({ problem, list }: { problem: LinkProblem; list: Intl.ListFormat }) {
   const t = useTranslations('factsheet.add');
+  // Titles have commas of their own, so each is quoted.
+  const names = (titles: string[]) => list.format(titles.map((title) => t('quoted', { title })));
   return problem.kind === 'circle'
-    ? t('circle', { people: list.format(problem.people) })
-    : t('tooManyParents', { child: problem.child, parents: list.format(problem.parents), inTree: problem.inTree });
+    ? t('circle', { people: names(problem.people) })
+    : t('tooManyParents', { child: names([problem.child]), parents: names(problem.parents), inTree: problem.inTree });
 }
 
 function Option({ value, id, note, children }: { value: string; id: string; note?: React.ReactNode; children: React.ReactNode }) {

@@ -69,7 +69,8 @@
     "blocked": "This factsheet can’t be added yet. Check its facts and links.",
     "relatives": "{count, plural, one {The new person is linked to {names}, who is already in the tree.} other {The new person is linked to {names}, who are already in the tree.}}",
     "tooManyParents": "{inTree, plural, =0 {{child} is linked to too many parents: {parents}. Two at most can stay.} one {{child} has one parent in the tree, and the links add {parents}. Remove a wrong link.} other {{child} has two parents in the tree already, and the links add {parents}. Remove the wrong link.}}",
-    "circle": "The parent links between {people} go in a circle: someone would be their own ancestor. Remove the wrong link."
+    "circle": "The parent links between {people} go in a circle: someone would be their own ancestor. Remove the wrong link.",
+    "quoted": "“{title}”"
   },
   "field": {
     "name": "name",
