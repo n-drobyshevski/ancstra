@@ -610,6 +610,21 @@ async function ensureFamilySchemaInner(db: FamilyDatabase): Promise<void> {
   await db.run(sql`CREATE INDEX IF NOT EXISTS idx_media_persons_person ON media_persons(person_id)`);
   await db.run(sql`CREATE UNIQUE INDEX IF NOT EXISTS idx_media_persons_portrait ON media_persons(person_id) WHERE is_portrait = 1`);
 
+  // Pins on the map — mirror of FAMILY_SCHEMA_DDL.
+  await db.run(sql`
+    CREATE TABLE IF NOT EXISTS place_locations (
+      place_key TEXT PRIMARY KEY,
+      place_text TEXT NOT NULL,
+      latitude REAL NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+      longitude REAL NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+      source TEXT NOT NULL CHECK (source IN ('manual', 'geonames')),
+      matched_name TEXT,
+      external_id TEXT,
+      created_by TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `);
+
   // Change batches — mirror of the change_batches migration.
   await db.run(sql`
     CREATE TABLE IF NOT EXISTS change_batches (

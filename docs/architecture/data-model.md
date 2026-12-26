@@ -760,6 +760,24 @@ CREATE INDEX idx_tree_layouts_name ON tree_layouts(layout_name);
 
 **Usage:** Auto-layout via dagre provides initial positions. Manual drag-to-reposition saves to this table. Multiple layouts supported ("default", "pedigree_view", "research_workspace", "presentation").
 
+### Place Locations (Map)
+
+Where a place text is on the map. See [ADR-025](decisions/025-map-view.md).
+
+```sql
+CREATE TABLE place_locations (
+  place_key TEXT PRIMARY KEY,   -- normalized events.place_text (apps/web/lib/map/place-key.ts)
+  place_text TEXT NOT NULL,
+  latitude REAL NOT NULL,
+  longitude REAL NOT NULL,
+  source TEXT NOT NULL,         -- 'manual' or 'geonames'
+  matched_name TEXT,            -- the gazetteer's name, for source = 'geonames'
+  external_id TEXT,             -- GeoNames id
+  created_by TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+```
+
 ---
 
 ## ~~Proposed Persons (AI Discovery Staging)~~ — SUPERSEDED
