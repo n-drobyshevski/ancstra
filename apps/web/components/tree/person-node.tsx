@@ -296,13 +296,14 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
           {hasPhoto && <PersonPortrait personId={id} className="absolute inset-y-0 right-0 h-full w-14 rounded-none" />}
           <div
             className={cn(
-              'flex h-full flex-col justify-center gap-0.5 py-2 pl-[13px]',
+              'flex h-full flex-col justify-center pl-[13px]',
+              longName ? 'py-1' : 'gap-0.5 py-2',
               !hasPhoto ? 'pr-6' : renderCitationBadge ? 'pr-20' : 'pr-[62px]',
             )}
           >
             {/* The node height is fixed by the layout (NODE_HEIGHT in tree-utils).
-                Long names wrap to two lines one size smaller and the place
-                line drops so everything stays inside it. */}
+                Long names wrap to two lines one size smaller, and the lines
+                move closer together so dates and place still fit inside it. */}
             <div
               title={fullName}
               className={cn(
@@ -319,7 +320,7 @@ function PersonNodeComponent({ id, data, selected }: NodeProps<PersonNodeType>) 
                 {lifespan}
               </div>
             )}
-            {!longName && data.birthPlace && (
+            {data.birthPlace && (
               <div className={cn('truncate text-[11px] leading-tight', filled ? quiet : 'text-muted-foreground/80')} title={data.birthPlace}>
                 {data.birthPlace}
               </div>
