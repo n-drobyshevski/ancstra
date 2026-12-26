@@ -8,15 +8,13 @@ export type ExperimentalFeatureKey =
   | 'biography'
   | 'researchChat'
   | 'historicalContext'
-  | 'claudeConnector'
-  | 'liveEditing';
+  | 'claudeConnector';
 
 export const EXPERIMENTAL_FEATURE_KEYS = [
   'biography',
   'researchChat',
   'historicalContext',
   'claudeConnector',
-  'liveEditing',
 ] as const satisfies readonly ExperimentalFeatureKey[];
 
 /**

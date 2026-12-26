@@ -8,7 +8,6 @@ import { STILL, type EditableFieldName, type Motion, type OnlinePerson, type Tab
 import en from '@/messages/en/tree.json';
 import ru from '@/messages/ru/tree.json';
 
-vi.mock('@/hooks/use-experimental-features', () => ({ useExperimentalFeatures: () => ({ isEnabled: () => true }) }));
 let events: LiveEvents;
 vi.mock('@/lib/live/connection', () => ({
   LiveConnection: class {
@@ -24,7 +23,7 @@ const { PeopleOnline } = await import('@/components/tree/people-online');
 
 const page = (ui: ReactNode, locale: 'en' | 'ru' = 'en') => (
   <NextIntlClientProvider locale={locale} messages={{ tree: locale === 'en' ? en : ru }}>
-    <LiveUpdatesProvider cursor="x">{ui}</LiveUpdatesProvider>
+    <LiveUpdatesProvider enabled cursor="x">{ui}</LiveUpdatesProvider>
   </NextIntlClientProvider>
 );
 const someone = (name: string, color: number, personId: string | null = null, field: EditableFieldName | null = null): OnlinePerson =>

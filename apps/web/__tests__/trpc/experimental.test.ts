@@ -84,7 +84,6 @@ describe('experimental.getMyState', () => {
       researchChat: true,
       historicalContext: true,
       claudeConnector: true,
-      liveEditing: true,
     });
   });
 

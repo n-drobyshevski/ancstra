@@ -83,7 +83,10 @@ function shutDown(): void {
 }
 
 export function closeAllStreams(): void {
-  for (const { subscribers } of bus().families.values()) {
-    for (const subscriber of [...subscribers]) subscriber.close();
-  }
+  for (const familyId of bus().families.keys()) closeStreams(familyId);
+}
+
+/** Ends a family's open streams. Each browser comes back at once, and its access is checked again. */
+export function closeStreams(familyId: string): void {
+  for (const subscriber of [...family(familyId).subscribers]) subscriber.close();
 }

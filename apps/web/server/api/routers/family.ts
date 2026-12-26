@@ -22,6 +22,7 @@ import {
   protectedProcedure,
 } from '../trpc';
 import { invalidateTags } from '../cache';
+import { closeStreams } from '@/lib/live/bus';
 import { treeChanged } from '@/lib/live/changed';
 
 const rootSelfSeed = z.object({
@@ -199,6 +200,29 @@ export const familyRouter = createTRPCRouter({
       }
 
       return { row, changed };
+    }),
+
+  /**
+   * Live editing for everyone in the family (ADR-022). Admins may switch it
+   * too: it is about the members, not the family's limits or budget.
+   */
+  setLiveEditing: protectedProcedure
+    .meta({ permission: 'members:manage' })
+    .input(z.object({ on: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      const { changed } = await updateFamilySettings(ctx.centralDb, ctx.familyId, { liveEditing: input.on });
+      if (changed.length > 0) {
+        // Otherwise pages that are open now would stay live for up to 5 minutes.
+        if (!input.on) closeStreams(ctx.familyId);
+        await logActivity(ctx.centralDb, {
+          familyId: ctx.familyId,
+          userId: ctx.userId!,
+          action: 'family_settings_updated',
+          summary: `Turned live editing ${input.on ? 'on' : 'off'}`,
+          metadata: { changed },
+        });
+      }
+      return { on: input.on };
     }),
 
   /**
