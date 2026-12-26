@@ -7,12 +7,12 @@ import { McpToolError } from '../auth';
 export const familyArg = z
   .string()
   .optional()
-  .describe('Family id or exact name (list_families). Optional if there is only one family.');
+  .describe('Family id or exact name; optional if there is only one.');
 
 export const threadArg = z
   .string()
   .optional()
-  .describe('Research thread to log this step in (from start_thread or list_research).');
+  .describe('Research thread to log this step in (start_thread, list_research).');
 
 export const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true } as const;
 export const ADDITIVE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false } as const;

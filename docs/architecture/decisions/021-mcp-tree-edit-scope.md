@@ -28,6 +28,7 @@ Only connector tools that call `openFamily(..., 'tree:edit')` can use it:
 - import a GEDCOM file;
 - edit a person (`update_person`);
 - merge two people (`merge_people`);
+- accept a proposed relationship (`accept_relationship`);
 - add a photo to a person from an image link (`add_photo`);
 - arrange, reorder, move and colour the cards on the canvas (`update_tree_layout`);
 - set and remove pins on the family map, and outline areas (`set_map_pins`,
@@ -148,6 +149,26 @@ stores every changed row and every dropped duplicate; `undo_batch` puts the
 persons back exactly, re-inserts dropped rows from `before_json` and restores
 repointed rows, refusing after any later change. Living people: a preview shows
 field names only unless `user_named_person: true`, which a commit also needs.
+
+### accept_relationship
+
+Does what "Add to tree" in the inbox does, for one proposal and through the same
+`acceptRelationshipProposal`: links the two people and closes the proposal. The
+decision stays with the user: the tool is for when they say in the conversation
+which proposals to add, and it stores their request as `reason`. Needs
+`family:create`, like the inbox, so an editor. There is no hash: the proposal is
+one link that the user has seen, and undo takes it back.
+
+A link can bring others with it: a new sibling gets the parents of the other
+one. `newParents` lists every parent somebody got. When one of these people, or
+one of the two, may be living, the call is refused and nothing changes; the
+inbox still accepts such a link. Nobody's `unconfirmed` mark changes (ADR-024).
+
+One `relationship` batch records what differs in the families around the two
+people: families and child links as they were, and justifications that went with
+a moved child link. `undo_batch` restores them and opens the proposal again. It
+refuses when one of these families was edited, or somebody or an event was added
+to it, since.
 
 ### add_photo
 
