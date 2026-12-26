@@ -52,6 +52,11 @@ keep everyone.
 - **Unconfirmed tab** (`?chart=unconfirmed`): lists them by separate family,
   with Link, Confirm and Remove. Linking puts someone on the tree and doesn't
   confirm them.
+  `?chart=unconfirmed-graph` draws the unlinked ones as a tree instead. It is
+  the same canvas and the same saved layout as the Tree tab with everyone else
+  hidden, so a card moved here is moved there too. Auto Layout moves only the
+  unlinked people in it, and nobody can be added without a relative: a new
+  person is confirmed and would not show up.
 - **Card menu on the tree, and the details panel.**
 - **A new relative** of an unconfirmed person is unconfirmed too. Otherwise
   adding a father to a hidden family would bring all of it onto the tree.

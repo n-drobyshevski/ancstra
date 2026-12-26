@@ -730,6 +730,14 @@
     "show": "Show {count, plural, one {# unconfirmed person} other {# unconfirmed people}} without a link to the family",
     "hide": "Hide {count, plural, one {# unconfirmed person} other {# unconfirmed people}} without a link to the family",
     "menuShow": "Show unconfirmed ({count})",
+    "view": {
+      "label": "Show unconfirmed people",
+      "asList": "As list",
+      "asGraph": "As graph",
+      "onTree": "{count, plural, one {# more is linked to the family. See the Tree tab.} other {# more are linked to the family. See the Tree tab.}}",
+      "emptyTitle": "Nobody to draw here",
+      "emptyHint": "Everyone unconfirmed is linked to the family, so the Tree tab shows them with a dashed outline."
+    },
     "summary": "{total, plural, one {# person isn't confirmed} other {# people aren't confirmed}} yet. {hidden, plural, =0 {All of them are linked to the family.} one {# has no link to the family and stays off the tree.} other {# have no link to the family and stay off the tree.}}",
     "searchPlaceholder": "Search by name",
     "noMatches": "Nobody unconfirmed matches “{query}”.",

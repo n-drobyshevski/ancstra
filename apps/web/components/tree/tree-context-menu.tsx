@@ -111,7 +111,8 @@ interface TreeContextMenuProps {
   onFitView: () => void;
   onResetZoom: () => void;
   onToggleMinimap: () => void;
-  onAddPerson: () => void;
+  /** Left out where a new person would not show up. */
+  onAddPerson?: () => void;
   onExportSelection: (format: 'png' | 'svg' | 'pdf') => void;
   /** Currently active surname-branch highlight (lowercase). Used to label
    *  and disable/enable the "Highlight branch" / "Clear highlight" items. */
@@ -924,18 +925,20 @@ function PaneItems({
   const t = useTranslations('tree.contextMenu');
   return (
     <>
-      <RoleGate permission="person:create">
-        <DropdownMenuItem
-          onSelect={() => {
-            onAddPerson();
-            onClose();
-          }}
-        >
-          <UserPlus />
-          <span>{t('addPerson')}</span>
-        </DropdownMenuItem>
-      </RoleGate>
-      <DropdownMenuSeparator />
+      {onAddPerson && (
+        <RoleGate permission="person:create">
+          <DropdownMenuItem
+            onSelect={() => {
+              onAddPerson();
+              onClose();
+            }}
+          >
+            <UserPlus />
+            <span>{t('addPerson')}</span>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+        </RoleGate>
+      )}
       <DropdownMenuItem
         onSelect={() => {
           onFitView();

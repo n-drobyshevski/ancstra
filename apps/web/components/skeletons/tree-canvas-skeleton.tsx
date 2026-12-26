@@ -31,7 +31,7 @@ export function TreeToolbarSkeleton() {
 
 function DesktopToolbarSkeleton() {
   return (
-    <div className="hidden h-[45px] shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 md:flex">
+    <div className="hidden h-[49px] shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 md:flex">
       <div className="flex items-center gap-1.5">
         <Skeleton className="h-7 w-[7.5rem] rounded-md" />
         <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />

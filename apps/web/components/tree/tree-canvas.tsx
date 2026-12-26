@@ -81,8 +81,9 @@ import {
   applyFilters,
   applyEdgeFilters,
   groupFrameOptions,
+  arrangeUnlinked,
+  isUnlinkedNode,
   placeBelow,
-  type PersonNodeData,
 } from './tree-utils';
 import { HeldCards } from '@/lib/live/held-cards';
 import type { Point } from '@/lib/tree/tween-positions';
@@ -132,6 +133,7 @@ import { computeGenerations } from '@/lib/tree/generations';
 import { TreeGenerationRail } from './tree-generation-rail';
 import { TreeTrail } from './tree-trail';
 import type { TreeChart } from './tree-view-switch';
+import { UnconfirmedViewSwitch } from './unconfirmed-view-switch';
 import type { UnconfirmedToggleProps } from './unconfirmed-toggle';
 import { useUnconfirmedActions } from './use-unconfirmed-actions';
 
@@ -182,6 +184,12 @@ interface TreeCanvasProps {
   onSetView: (v: 'canvas' | 'table') => void;
   /** Desktop toolbar: switch between the tree and the ancestor fan. */
   onSetChart?: (c: TreeChart) => void;
+  /** `unconfirmed-graph`: `shownIds` are the unconfirmed people without a link
+   *  to the family. Everyone else is on the Tree tab, so what would act on
+   *  them (search, home person, Auto Layout, new people) leaves them out. */
+  chart?: TreeChart;
+  /** A line of text over the canvas. */
+  note?: string | null;
   /** Shows or hides unconfirmed people without a link to the family. */
   unconfirmed?: UnconfirmedToggleProps;
   isMobile?: boolean;
@@ -220,7 +228,7 @@ interface TreeCanvasProps {
    *  person nodes whose id is not in the Set are hidden via xyflow's native
    *  `hidden` flag, along with any edge that touches a hidden endpoint.
    *  Drafts are unaffected. */
-  shownIds?: Set<string> | null;
+  shownIds?: ReadonlySet<string> | null;
   /** Currently active surname for the patrilineal-branch highlight feature
    *  (lowercase, normalized). `null` = feature off. Members of the active
    *  branch render with a spotlight tone (replace mode) or accent ring
@@ -234,7 +242,7 @@ interface TreeCanvasProps {
   onHighlightStyleChange?: (s: SurnameHighlightStyle) => void;
 }
 
-function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutMemory, phoneLayout, proposedRelationships, focusPersonId, focusKey, paletteOpen, onTogglePalette, onSelectPerson, view, onSetView, onSetChart, isMobile, detailSnap, showGaps: externalShowGaps, onShowGapsChange: _onShowGapsChange, mobileToolbarSlot, onFocusPerson, onSetTopologyAnchor, shownIds, activeHighlightSurname = null, onHighlightSurnameChange, highlightStyle = 'overlay', onHighlightStyleChange, unconfirmed }: TreeCanvasProps) {
+function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutMemory, phoneLayout, proposedRelationships, focusPersonId, focusKey, paletteOpen, onTogglePalette, onSelectPerson, view, onSetView, onSetChart, chart = 'tree', note, isMobile, detailSnap, showGaps: externalShowGaps, onShowGapsChange: _onShowGapsChange, mobileToolbarSlot, onFocusPerson, onSetTopologyAnchor, shownIds, activeHighlightSurname = null, onHighlightSurnameChange, highlightStyle = 'overlay', onHighlightStyleChange, unconfirmed }: TreeCanvasProps) {
   void _onShowGapsChange;
   const reactFlow = useReactFlow();
   const { fitView, screenToFlowPosition, getNode, getNodes } = reactFlow;
@@ -257,6 +265,7 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
     staleTime: 60_000,
   });
   const genealogicalOrdering = userPrefs?.treeGenealogicalOrdering ?? true;
+  const unlinkedOnly = chart === 'unconfirmed-graph';
 
   const { nodes: rawNodes, edges: rawEdges } = useMemo(
     () => treeDataToFlow(treeData, { genealogicalOrdering }),
@@ -756,7 +765,14 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
         const res = await fetch('/api/layouts', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...ownWriteHeaders() },
-          body: JSON.stringify({ name: 'Default', layoutData: serializeLayoutData(positions, fan, style, cardColors), isDefault: true }),
+          body: JSON.stringify({
+            name: 'Default',
+            // `positions` may be some of the cards; a new layout has them all.
+            layoutData: serializeLayoutData(
+              { ...extractPositions(getNodes().filter((n) => n.type === 'person')), ...positions }, fan, style, cardColors,
+            ),
+            isDefault: true,
+          }),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const layout = (await res.json()) as { id: string };
@@ -767,7 +783,7 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
         toast.error(tAutoLayout('saveFailed'));
       }
     },
-    [canSaveLayout, getActiveLayoutId, layoutSaver, refreshLayouts, tAutoLayout, cardColors],
+    [canSaveLayout, getActiveLayoutId, layoutSaver, refreshLayouts, tAutoLayout, cardColors, getNodes],
   );
 
   // Rows (the family layout) or the same rows bent into a fan. Both glide
@@ -782,11 +798,13 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
       { genealogicalOrdering },
     );
     let hub: FanHub | null = null;
-    if (shape === 'fan') {
+    if (shape === 'rows' && unlinkedOnly) {
+      laid = arrangeUnlinked(laid, getNodes(), style);
+      hub = getFanHub();
+    } else if (shape === 'fan') {
       // Unlinked people are not part of the fan: they stay in rows below it.
-      const isAside = (n: Node) => (n.data as Partial<PersonNodeData>).unlinked === true;
-      const aside = laid.filter(isAside);
-      const inFan = aside.length < laid.length ? laid.filter((n) => !isAside(n)) : laid;
+      const aside = laid.filter(isUnlinkedNode);
+      const inFan = aside.length < laid.length ? laid.filter((n) => !isUnlinkedNode(n)) : laid;
       const bent = bendIntoFan(inFan, cardSpacing(style));
       laid = inFan === laid ? bent.nodes : [...bent.nodes, ...placeBelow(bent.nodes, aside, style)];
       hub = bent.hub;
@@ -813,7 +831,7 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
         },
       },
     });
-  }, [rawNodes, rawEdges, showGaps, effectiveNodeStyle, genealogicalOrdering, getNodes, getFanHub, fitView, isMobile, moveNodesTo, saveLayoutPositions, tAutoLayout]);
+  }, [rawNodes, rawEdges, showGaps, effectiveNodeStyle, genealogicalOrdering, getNodes, getFanHub, fitView, isMobile, moveNodesTo, saveLayoutPositions, tAutoLayout, unlinkedOnly]);
 
   const handleAutoLayout = useCallback(() => arrange('rows'), [arrange]);
   const handleFanLayout = useCallback(() => arrange('fan'), [arrange]);
@@ -1362,10 +1380,13 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
   }, []);
 
   // "Where am I": persisted home person + session trail of jumped-to people.
-  const personIdSet = useMemo(
-    () => new Set(treeData.persons.map((p) => p.id)),
-    [treeData],
+  // Whom search, the trail and the home button can jump to. People hidden on
+  // the tree are among them: jumping there brings them back.
+  const reachable = useMemo(
+    () => (unlinkedOnly && shownIds ? treeData.persons.filter((p) => shownIds.has(p.id)) : treeData.persons),
+    [treeData, unlinkedOnly, shownIds],
   );
+  const personIdSet = useMemo(() => new Set(reachable.map((p) => p.id)), [reachable]);
   const personsById = useMemo(
     () => new Map(treeData.persons.map((p) => [p.id, p] as const)),
     [treeData],
@@ -1625,7 +1646,11 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
   );
   const withFrames = useMemo(() => {
     if (!prefs.showGroupFrames) return decoratedNodes;
-    const shown = groupsApi.groups.filter((g) => g.visible && g.memberIds.length > 0);
+    // Among the unconfirmed, a group for being unconfirmed is a frame around
+    // everything, which sets nobody apart.
+    const framesAll = (g: { memberIds: string[] }) =>
+      unlinkedOnly && g.memberIds.filter((id) => visiblePersonIds.has(id)).length >= visiblePersonIds.size * 0.9;
+    const shown = groupsApi.groups.filter((g) => g.visible && g.memberIds.length > 0 && !framesAll(g));
     if (shown.length === 0) return decoratedNodes;
     const rects = decoratedNodes
       .filter((n) => n.type === 'person' && !n.hidden)
@@ -1643,7 +1668,7 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
     );
     if (frames.length === 0) return decoratedNodes;
     return [...frameNodes(frames, groupsById, groupsUi.openGroup), ...decoratedNodes];
-  }, [decoratedNodes, groupsApi.groups, groupsById, prefs.showGroupFrames, frameStyleOptions, groupsUi.openGroup]);
+  }, [decoratedNodes, groupsApi.groups, groupsById, prefs.showGroupFrames, frameStyleOptions, groupsUi.openGroup, unlinkedOnly, visiblePersonIds]);
   const flowNodes = useMemo(
     () => (unknownParents.length > 0 ? [...withFrames, ...unknownParents] : withFrames),
     [withFrames, unknownParents],
@@ -2134,9 +2159,9 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
   const topologyReferenceName = useMemo(() => {
     const id = filters.topologyAnchor;
     if (!id) return null;
-    const person = treeData.persons.find((p) => p.id === id);
+    const person = reachable.find((p) => p.id === id);
     return person ? `${person.givenName} ${person.surname}` : null;
-  }, [filters.topologyAnchor, treeData]);
+  }, [filters.topologyAnchor, reachable]);
 
   // Year bounds for the canvas filter panel's born/died range sliders. The
   // canvas doesn't receive server-precomputed bounds (those are a table-mode
@@ -2153,12 +2178,12 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
       minYear = minYear === null ? y : Math.min(minYear, y);
       maxYear = maxYear === null ? y : Math.max(maxYear, y);
     };
-    for (const p of treeData.persons) {
+    for (const p of reachable) {
       consume(p.birthDate);
       consume(p.deathDate);
     }
     return { minYear, maxYear };
-  }, [treeData]);
+  }, [reachable]);
 
   // (Bridge effect removed — `showGaps` now reads directly from `prefs.showDataQuality`.)
 
@@ -2174,7 +2199,7 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
         search: (
           <TreeJumpSearch
             variant="mobile"
-            persons={treeData.persons}
+            persons={reachable}
             open={jumpOpen}
             onOpenChange={setJumpOpen}
             onJump={handleJumpTo}
@@ -2188,7 +2213,9 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
         view={view}
         onSetView={onSetView}
         onSetChart={onSetChart}
-        persons={treeData.persons}
+        chart={chart}
+        modeSwitch={unlinkedOnly && onSetChart && <UnconfirmedViewSwitch chart={chart} onSetChart={onSetChart} />}
+        persons={reachable}
         jumpOpen={jumpOpen}
         onJumpOpenChange={setJumpOpen}
         onJump={handleJumpTo}
@@ -2214,7 +2241,7 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
         onDeleteLayout={handleDeleteLayout}
         onRenameLayout={handleRenameLayout}
         onAutoLayout={handleAutoLayout}
-        onFanLayout={handleFanLayout}
+        onFanLayout={unlinkedOnly ? undefined : handleFanLayout}
         nodeStyle={nodeStyle}
         onNodeStyleChange={handleNodeStyleChange}
         showDates={prefs.showDates}
@@ -2364,6 +2391,11 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
         </BusLanesContext>
         </FanHubContext>
 
+        {note && !filtersOpen && (
+          <p className="pointer-events-none absolute left-3 top-3 z-[5] max-w-md rounded-md border border-border bg-card/95 px-2 py-1 text-xs text-muted-foreground shadow-sm">
+            {note}
+          </p>
+        )}
         {!isMobile && !filtersOpen && (
           <TreeTrail
             personsById={personsById}
@@ -2424,7 +2456,7 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
           onFitView={handleFitToScreen}
           onResetZoom={handleResetZoom}
           onToggleMinimap={handleToggleMinimapFromMenu}
-          onAddPerson={handleAddPersonFromMenu}
+          onAddPerson={unlinkedOnly ? undefined : handleAddPersonFromMenu}
           onExportSelection={handleBulkExport}
           activeHighlightSurname={activeHighlightSurname}
           onHighlightSurnameChange={onHighlightSurnameChange}

@@ -101,7 +101,7 @@ describe('buildSeeOnTreeSearch', () => {
   });
 
   it('leaves the fan and the unconfirmed list for the tree', () => {
-    for (const chart of ['fan', 'unconfirmed']) {
+    for (const chart of ['fan', 'unconfirmed', 'unconfirmed-graph']) {
       expect(parse(buildSeeOnTreeSearch(new URLSearchParams({ chart }), PERSON_ID)).has('chart')).toBe(false);
     }
   });

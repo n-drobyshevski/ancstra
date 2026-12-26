@@ -3,7 +3,11 @@
 import { createContext, use, type ComponentProps } from 'react';
 
 /** The views drawn from the whole tree, so switching between them needs no new data. */
-export type TreeChart = 'tree' | 'fan' | 'unconfirmed';
+export const TREE_CHARTS = ['tree', 'fan', 'unconfirmed', 'unconfirmed-graph'] as const;
+export type TreeChart = (typeof TREE_CHARTS)[number];
+
+/** Unconfirmed people as a list and as a graph share one tab. */
+export const isUnconfirmedChart = (tab: string | null) => tab === 'unconfirmed' || tab === 'unconfirmed-graph';
 
 /** The views the tree page switches between. */
 export type TreeTab = TreeChart | 'list';
@@ -71,7 +75,7 @@ function loadTreeTable() {
 /** Loads a view's code ahead of the first switch to it. */
 export function preloadTreeView(tab: TreeTab) {
   if (tab === 'list') void loadTreeTable().catch(() => {});
-  else if (tab === 'tree') void loadTreeCanvas().catch(() => {});
+  else if (tab === 'tree' || tab === 'unconfirmed-graph') void loadTreeCanvas().catch(() => {});
 }
 
 /** Client-only: render inside a Suspense boundary with a skeleton. */

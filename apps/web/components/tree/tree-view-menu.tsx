@@ -73,8 +73,8 @@ export interface TreeViewMenuProps {
 
   // Auto Layout
   onAutoLayout: () => void;
-  /** Same arrangement as Auto Layout, bent into half-rings around a hub. */
-  onFanLayout: () => void;
+  /** Same arrangement as Auto Layout, bent into half-rings around a hub. Not offered without this. */
+  onFanLayout?: () => void;
 }
 
 export function TreeViewMenu(props: TreeViewMenuProps) {
@@ -295,7 +295,7 @@ export function TreeViewMenu(props: TreeViewMenuProps) {
           {t('autoLayout')}
           <MenubarShortcut>{formatShortcut('Mod Shift L')}</MenubarShortcut>
         </MenubarItem>
-        <MenubarItem onSelect={onFanLayout}>{t('autoLayoutFan')}</MenubarItem>
+        {onFanLayout && <MenubarItem onSelect={onFanLayout}>{t('autoLayoutFan')}</MenubarItem>}
       </MenubarContent>
     </MenubarMenu>
   );
