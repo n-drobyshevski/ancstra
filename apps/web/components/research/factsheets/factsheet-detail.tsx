@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { MoreHorizontal, Undo2, RotateCcw } from 'lucide-react';
@@ -31,7 +31,13 @@ interface FactsheetDetailProps {
   onSelectFactsheet: (id: string) => void;
 }
 
-export function FactsheetDetail({
+/** Starts fresh for every factsheet, so that unsaved notes or a person chosen to
+ *  merge into never carry over to the next one. */
+export function FactsheetDetail(props: FactsheetDetailProps) {
+  return <FactsheetDetailView key={props.detail.id} {...props} />;
+}
+
+function FactsheetDetailView({
   detail, allFactsheets, researchItemTitles, personId, onDataChanged, onSelectFactsheet,
 }: FactsheetDetailProps) {
   const router = useRouter();
@@ -42,6 +48,8 @@ export function FactsheetDetail({
   const [unmergeOpen, setUnmergeOpen] = useState(false);
   const [unmergeClusterOpen, setUnmergeClusterOpen] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
+  const [promoteOpen, setPromoteOpen] = useState(false);
+  const promoteRef = useRef<HTMLDivElement>(null);
   const { conflicts, refetch: refetchConflicts } = useFactsheetConflicts(detail.id);
   const {
     membership,
@@ -68,6 +76,15 @@ export function FactsheetDetail({
     },
     [detail.id, notesTimer],
   );
+
+  const openPromote = useCallback(() => {
+    setPromoteOpen(true);
+    // After the section has opened, so that it is scrolled to at full height.
+    requestAnimationFrame(() => {
+      promoteRef.current?.scrollIntoView({ block: 'start' });
+      promoteRef.current?.querySelector('button')?.focus({ preventScroll: true });
+    });
+  }, []);
 
   const handleDataChanged = useCallback(() => {
     onDataChanged();
@@ -143,7 +160,12 @@ export function FactsheetDetail({
         </div>
         <div className="flex items-center gap-2">
           {!isTerminal && (
-            <Button variant="outline" size="sm" className="h-7 text-xs text-green-600 border-green-600/30 hover:bg-green-600/10">
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-7 text-xs text-green-600 border-green-600/30 hover:bg-green-600/10"
+              onClick={openPromote}
+            >
               Promote to Tree
             </Button>
           )}
@@ -235,14 +257,18 @@ export function FactsheetDetail({
 
       {/* Promote */}
       {!isTerminal && (
-        <FactsheetPromote
-          factsheetId={detail.id}
-          factCount={detail.facts.length}
-          unresolvedConflicts={unresolvedConflicts}
-          hasLinks={detail.links.length > 0}
-          onPromoted={onDataChanged}
-          onRequestClusterUnmerge={() => setUnmergeClusterOpen(true)}
-        />
+        <div ref={promoteRef} className="scroll-mt-4">
+          <FactsheetPromote
+            factsheetId={detail.id}
+            factCount={detail.facts.length}
+            unresolvedConflicts={unresolvedConflicts}
+            hasLinks={detail.links.length > 0}
+            expanded={promoteOpen}
+            onExpandedChange={setPromoteOpen}
+            onPromoted={onDataChanged}
+            onRequestClusterUnmerge={() => setUnmergeClusterOpen(true)}
+          />
+        </div>
       )}
 
       <FactsheetLinkDialog
