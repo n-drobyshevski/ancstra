@@ -1,8 +1,9 @@
-/** Writes to the map: pins and areas. Used by the page and by the connector. Events never change. */
-import { eq, and, ne, sql } from 'drizzle-orm';
-import { mapAreas, placeLocations, type FamilyDatabase, type PlaceLocationSource } from '@ancstra/db';
+/** Writes to the map: pins, areas and joined surnames. Used by the page and by the connector. Events never change. */
+import { eq, and, inArray, ne, sql } from 'drizzle-orm';
+import { mapAreas, placeLocations, surnameSpellings, type FamilyDatabase, type PlaceLocationSource } from '@ancstra/db';
 import type { Corner, MapArea } from './areas';
 import { placeKey } from './place-key';
+import { surnameKey, withSet, type SurnameSets } from './surnames';
 
 export interface PinInput {
   lat: number;
@@ -76,4 +77,21 @@ export async function removeArea(db: FamilyDatabase, id: string): Promise<MapAre
   const area = (await listAreas(db)).find((a) => a.id === id) ?? null;
   if (area) await db.delete(mapAreas).where(eq(mapAreas.id, id));
   return area;
+}
+
+export async function listSurnameSets(db: FamilyDatabase): Promise<SurnameSets> {
+  const rows = await db.select({ key: surnameSpellings.surnameKey, set: surnameSpellings.setId }).from(surnameSpellings).all();
+  return Object.fromEntries(rows.map(({ key, set }) => [key, set]));
+}
+
+/** Makes `others` the only surnames that count as one with `surname`. None leaves it on its own. */
+export async function setSurnameSpellings(db: FamilyDatabase, surname: string, others: readonly string[], userId: string): Promise<void> {
+  const keys = [...new Set([surname, ...others].map(surnameKey))];
+  const before = await listSurnameSets(db);
+  const after = withSet(before, keys, crypto.randomUUID());
+  const changed = [...new Set([...Object.keys(before), ...keys])].filter((key) => before[key] !== after[key]);
+  if (changed.length === 0) return;
+  await db.delete(surnameSpellings).where(inArray(surnameSpellings.surnameKey, changed));
+  const rows = changed.flatMap((key) => (after[key] ? [{ surnameKey: key, setId: after[key], createdBy: userId }] : []));
+  if (rows.length > 0) await db.insert(surnameSpellings).values(rows);
 }

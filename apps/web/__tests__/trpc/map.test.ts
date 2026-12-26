@@ -97,6 +97,12 @@ describe('map.data', () => {
     expect(JSON.stringify(await as('owner').map.data())).not.toMatch(/stranger|Гродно/);
   });
 
+  it('marks an event as unconfirmed only when none of its people is confirmed', async () => {
+    await family.run(sql`UPDATE persons SET unconfirmed = 1 WHERE id = 'anna'`);
+    const data = await as('editor').map.data();
+    expect(Object.fromEntries(data.events.map((e) => [e.id, e.unconfirmed]))).toEqual({ 'anna-birth': true, 'anna-death': true, 'boris-birth': false, wedding: false });
+  });
+
   it('leaves out deleted people', async () => {
     await family.run(sql`UPDATE persons SET deleted_at = ${NOW} WHERE id = 'anna'`);
     const data = await as('owner').map.data();
@@ -168,6 +174,27 @@ describe('map areas', () => {
     expect((await c.map.data()).areas).toEqual([{ id, ...area, placeKey: null }]);
     await expect(c.map.saveArea(area)).rejects.toMatchObject({ code: 'FORBIDDEN' });
     await expect(c.map.removeArea({ id })).rejects.toMatchObject({ code: 'FORBIDDEN' });
+  });
+});
+
+describe('spellings of one surname', () => {
+  const surname = (id: string, name: string) => family.run(sql`UPDATE person_names SET surname = ${name} WHERE person_id = ${id}`);
+  it('an editor joins and separates them; the names stay as written', async () => {
+    await surname('anna', 'Выдумова');
+    await surname('boris', 'Wydumow');
+    const c = as('editor');
+    await c.map.setSpellings({ surname: 'Выдумов', others: ['Wydumow'] });
+    const sets = (await c.map.data()).surnameSets;
+    expect(Object.keys(sets).sort()).toEqual(['wydumow', 'выдумов']);
+    expect(new Set(Object.values(sets)).size).toBe(1);
+    // Boris may be living, so a viewer doesn't get his name in any form.
+    expect(Object.keys((await as('viewer').map.data()).surnameSets)).toEqual(['выдумов']);
+    expect((await c.map.data()).people.anna!.surname).toBe('Выдумова');
+    await c.map.setSpellings({ surname: 'Wydumow', others: [] });
+    expect((await c.map.data()).surnameSets).toEqual({});
+  });
+  it('a viewer can’t', async () => {
+    await expect(as('viewer').map.setSpellings({ surname: 'Test', others: ['Tést'] })).rejects.toMatchObject({ code: 'FORBIDDEN' });
   });
 });
 

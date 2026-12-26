@@ -4,7 +4,8 @@ import { isPresumablyLiving } from '@ancstra/auth';
 import { unlinkedUnconfirmedIds, type FamilyDatabase, type PlaceLocationSource } from '@ancstra/db';
 import { areaCenter, type MapArea } from './areas';
 import { placeKey } from './place-key';
-import { listAreas } from './service';
+import { listAreas, listSurnameSets } from './service';
+import { surnameKey, type SurnameSets } from './surnames';
 
 export interface MapEvent {
   id: string;
@@ -16,6 +17,8 @@ export interface MapEvent {
   placeKey: string;
   /** One person, or the couple for a marriage or divorce. */
   personIds: string[];
+  /** None of its people is shown to belong to the family yet (ADR-024). */
+  unconfirmed: boolean;
 }
 
 export interface MapPlace {
@@ -50,6 +53,8 @@ export interface MapData {
   /** By child: father (or first parent) and mother (or second parent). */
   parents: Record<string, [string | null, string | null]>;
   areas: MapArea[];
+  /** Spellings joined as one surname, for the people above. */
+  surnameSets: SurnameSets;
 }
 
 interface EventRow {
@@ -70,6 +75,7 @@ interface PersonRow {
   sex: string;
   isLiving: number;
   livingSource: string | null;
+  unconfirmed: number;
   birth: number | null;
   death: number | null;
 }
@@ -83,7 +89,7 @@ interface PersonRow {
  * everyone, as on the tree (ADR-024).
  */
 export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfterYears: number | null }): Promise<MapData> {
-  const [events, persons, locations, unlinked, areas, births] = await Promise.all([
+  const [events, persons, locations, unlinked, areas, births, joined] = await Promise.all([
     db.all<EventRow>(sql`
       SELECT e.id AS id, e.event_type AS type, e.date_original AS date, e.date_sort AS dateSort, e.place_text AS place,
              e.person_id AS personId, f.partner1_id AS partner1, f.partner2_id AS partner2
@@ -92,7 +98,7 @@ export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfter
        ORDER BY e.date_sort, e.id`),
     db.all<PersonRow>(sql`
       SELECT p.id AS id, n.given_name AS given, n.surname AS surname, p.sex AS sex,
-             p.is_living AS isLiving, p.living_source AS livingSource,
+             p.is_living AS isLiving, p.living_source AS livingSource, p.unconfirmed AS unconfirmed,
              (SELECT MAX(e.date_sort) FROM events e WHERE e.person_id = p.id AND e.event_type = 'birth') AS birth,
              (SELECT MAX(e.date_sort) FROM events e WHERE e.person_id = p.id AND e.event_type = 'death') AS death
         FROM persons p LEFT JOIN person_names n ON n.person_id = p.id AND n.is_primary = 1
@@ -106,6 +112,7 @@ export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfter
       SELECT c.person_id AS child, f.partner1_id AS partner1, f.partner2_id AS partner2
         FROM children c JOIN families f ON f.id = c.family_id AND f.deleted_at IS NULL
        ORDER BY c.created_at, c.id`),
+    listSurnameSets(db),
   ]);
 
   const shown = new Map(persons.filter((p) => !unlinked.has(p.id)).map((p) => [p.id, p]));
@@ -130,7 +137,11 @@ export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfter
     const counts = spellings.get(key) ?? new Map<string, number>();
     counts.set(text, (counts.get(text) ?? 0) + 1);
     spellings.set(key, counts);
-    out.push({ id: e.id, type: e.type, date: e.date, dateSort: e.dateSort, placeKey: key, personIds: involved.map((p) => p.id) });
+    out.push({
+      id: e.id, type: e.type, date: e.date, dateSort: e.dateSort, placeKey: key,
+      personIds: involved.map((p) => p.id),
+      unconfirmed: involved.every((p) => p.unconfirmed),
+    });
   }
 
   const people: Record<string, MapPerson> = {};
@@ -147,6 +158,8 @@ export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfter
     const [father, mother] = swapped ? [b, a] : [a, b];
     if (father || mother) parents[child] = [father?.id ?? null, mother?.id ?? null];
   }
+
+  const seen = new Set(Object.values(people).map((p) => surnameKey(p.surname)));
 
   const located = new Map<string, PlaceLocation>(
     areas.flatMap((a) =>
@@ -166,5 +179,6 @@ export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfter
     parents,
     // A place this reader doesn't get is left unnamed.
     areas: areas.map((a) => ({ ...a, placeKey: a.placeKey && spellings.has(a.placeKey) ? a.placeKey : null })),
+    surnameSets: Object.fromEntries(Object.entries(joined).filter(([key]) => seen.has(key))),
   };
 }

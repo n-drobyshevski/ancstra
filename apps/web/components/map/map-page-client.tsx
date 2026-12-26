@@ -4,7 +4,7 @@ import dynamic from 'next/dynamic';
 import { useCallback, useMemo, useState } from 'react';
 import { MapPin } from 'lucide-react';
 import { useTranslations } from 'next-intl';
-import { parseAsArrayOf, parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
+import { parseAsArrayOf, parseAsBoolean, parseAsInteger, parseAsString, parseAsStringLiteral, useQueryStates } from 'nuqs';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Link } from '@/i18n/navigation';
@@ -15,11 +15,12 @@ import type { Corner, MapArea } from '@/lib/map/areas';
 import {
   COLOR_CHOICES, colorModeOf, readRememberedColor, rememberColor, type ColorChoice, type RememberedColor,
 } from '@/lib/map/color-choice';
-import { buildColoring, colorShares, paletteOf } from '@/lib/map/coloring';
+import { MAP_THEME_CLASS } from '@/lib/map/basemap';
+import { buildColoring, partShares, partsOf } from '@/lib/map/coloring';
 import type { PlaceCandidate } from '@/lib/map/geonames';
 import { histogram } from '@/lib/map/histogram';
-import type { MapPlace } from '@/lib/map/map-data';
-import { buildPath, buildPins, EVENT_GROUPS, eventGroup, eventYear, filterEvents, spotId, yearBounds, type EventGroup } from '@/lib/map/pins';
+import type { MapPlace, PlaceLocation } from '@/lib/map/map-data';
+import { buildPath, buildPins, EVENT_GROUPS, eventGroup, eventYear, filterEvents, nearbySpots, spotId, yearBounds, type EventGroup, type Pin } from '@/lib/map/pins';
 import { splitPlaceText } from '@/lib/map/place-text';
 import { readHomePerson } from '@/lib/tree/view-prefs-storage';
 import { trpc } from '@/lib/trpc/client';
@@ -31,13 +32,14 @@ import { PathPanel } from './path-panel';
 import { PinPanel } from './pin-panel';
 import { PlaceList } from './place-list';
 import { PlacingBar } from './placing-bar';
+import { SpellingsDialog } from './spellings-dialog';
 import { TimeStrip } from './time-strip';
 import type { CandidatePin } from './map-canvas';
 
 // MapLibre is about 1 MB and draws with WebGL, so it loads in the browser only.
 const MapCanvas = dynamic(() => import('./map-canvas'), {
   ssr: false,
-  loading: () => <div className="always-light absolute inset-0 bg-muted" />,
+  loading: () => <div className={cn(MAP_THEME_CLASS, 'absolute inset-0 bg-muted')} />,
 });
 
 const parsers = {
@@ -52,6 +54,8 @@ const parsers = {
   root: parseAsString,
   /** Colors that stay, empty for all. */
   only: parseAsArrayOf(parseAsString).withDefault([]),
+  /** Only events of people not yet shown to belong to the family. */
+  unconfirmed: parseAsBoolean.withDefault(false),
 };
 
 /** A place whose name fits several spots, open in the list and drawn as numbers. */
@@ -102,8 +106,9 @@ export function MapPageClient() {
   const removePin = trpc.map.removePin.useMutation({ onSuccess: refresh, onError });
   const saveArea = trpc.map.saveArea.useMutation({ onSuccess: refresh, onError });
   const removeArea = trpc.map.removeArea.useMutation({ onSuccess: refresh, onError });
+  const setSpellings = trpc.map.setSpellings.useMutation({ onSuccess: refresh, onError });
 
-  const { events: groups, person: personId, root, only } = filters;
+  const { events: groups, person: personId, root, unconfirmed: onlyUnconfirmed } = filters;
   const { from, to } = dragged ?? filters;
 
   /** Events that can be drawn. */
@@ -120,10 +125,16 @@ export function MapPageClient() {
     () => (data && colorMode ? buildColoring(colorMode, { ...data, events: placed }, { rootId, groups: treeGroups }) : null),
     [data, placed, colorMode, rootId, treeGroups],
   );
-  const inColor = useMemo(
-    () => (coloring && only.length > 0 ? placed.filter((e) => coloring.of(e).some((id) => only.includes(id))) : placed),
-    [placed, coloring, only],
+  // An old link can name a color that is gone, such as a deleted group.
+  const only = useMemo(
+    () => (coloring ? filters.only.filter((id) => coloring.categories.some((c) => c.id === id)) : []),
+    [coloring, filters.only],
   );
+  const unconfirmed = useMemo(() => placed.filter((e) => e.unconfirmed), [placed]);
+  const inColor = useMemo(() => {
+    const some = onlyUnconfirmed ? unconfirmed : placed;
+    return coloring && only.length > 0 ? some.filter((e) => coloring.of(e).some((id) => only.includes(id))) : some;
+  }, [placed, unconfirmed, onlyUnconfirmed, coloring, only]);
   const filtered = useMemo(() => filterEvents(inColor, { groups, from, to }), [inColor, groups, from, to]);
   // Someone who left the tree, or whom this viewer may not see, has no path.
   const path = useMemo(
@@ -136,19 +147,19 @@ export function MapPageClient() {
   /** The bars of one life keep the years of the whole family, to show when it was. */
   const pathEvents = useMemo(() => path?.pins.flatMap((p) => p.events) ?? null, [path]);
   const all = useMemo(() => bounds && histogram(pathEvents ?? placed, bounds), [pathEvents, placed, bounds]);
-  const colors = useMemo(() => (coloring && !path ? paletteOf(coloring) : ['--primary']), [coloring, path]);
+  const barColors = path ? null : coloring;
+  const parts = useMemo(() => partsOf(barColors), [barColors]);
   const shown = useMemo(() => {
     if (!all) return [];
-    const bars: number[][] = all.counts.map(() => colors.map(() => 0));
+    const bars: number[][] = all.counts.map(() => parts.map(() => 0));
     for (const e of pathEvents ?? filtered) {
       const year = eventYear(e);
       const bar = year === null ? undefined : bars[Math.floor((year - all.start) / all.size)];
       if (!bar) continue;
-      const parts = coloring && !path ? colorShares([e], coloring, only) : [1];
-      parts.forEach((n, i) => { bar[i]! += n; });
+      partShares([e], barColors, only).forEach((n, i) => { bar[i]! += n; });
     }
     return bars;
-  }, [all, colors, coloring, only, path, pathEvents, filtered]);
+  }, [all, parts, barColors, only, pathEvents, filtered]);
   const counts = useMemo(() => {
     const out = Object.fromEntries(EVENT_GROUPS.map((g) => [g, 0])) as Record<EventGroup, number>;
     for (const e of placed) out[eventGroup(e.type)]++;
@@ -187,6 +198,10 @@ export function MapPageClient() {
   }
 
   const selected = pins.find((p) => p.id === selectedId) ?? null;
+  const nearby =
+    selected && selected.places.some((p) => p.location?.source !== 'area')
+      ? nearbySpots(data.places, selected, selected.places.map((p) => p.key)).slice(0, 2)
+      : [];
   const area = selected ? null : (data.areas.find((a) => a.id === selectedAreaId) ?? null);
   const textOf = (key: string | null) => (key && data.places.find((p) => p.key === key)?.text) || null;
   const nameOf = (id: string) => data.people[id]?.name || t('panel.unnamed');
@@ -205,7 +220,12 @@ export function MapPageClient() {
   const savePin = (place: MapPlace, position: { lat: number; lng: number }, match?: PlaceCandidate) => {
     setPlacing(null);
     setChoice(null);
-    setPin.mutate({ placeText: place.text, ...position, match: match && { externalId: match.externalId, name: match.name } });
+    // Beside another pin, the panel of the new one asks whether they are the same place.
+    const beside = nearbySpots(data.places, position, [place.key]).length > 0;
+    setPin.mutate(
+      { placeText: place.text, ...position, match: match && { externalId: match.externalId, name: match.name } },
+      { onSuccess: () => { if (beside) setSelectedId(spotId(position)); } },
+    );
   };
   /** Typed coordinates can be anywhere, so the map goes there. */
   const saveTyped = (place: MapPlace, position: { lat: number; lng: number }) => {
@@ -216,6 +236,24 @@ export function MapPageClient() {
     const candidate = choice?.candidates[index];
     if (choice && candidate) savePin(choice.place, { lat: candidate.lat, lng: candidate.lng }, candidate);
   };
+  /** Puts a place where another one is, or back where it was. */
+  const putAt = (place: MapPlace, { lat, lng, externalId, matchedName }: PlaceLocation) =>
+    setPin.mutateAsync({ placeText: place.text, lat, lng, match: externalId && matchedName ? { externalId, name: matchedName } : undefined });
+  const shareSpot = async (pin: Pin, target: MapPlace) => {
+    const moved = pin.places.filter((p) => p.location && p.location.source !== 'area');
+    try {
+      for (const place of moved) await putAt(place, target.location!);
+    } catch {
+      return; // The mutation has said so.
+    }
+    setSelectedId(spotId(target.location!));
+    toast(t('panel.shared', { place: moved[0]!.text, other: target.text }), {
+      action: {
+        label: t('panel.undo'),
+        onClick: () => void Promise.all(moved.map((place) => putAt(place, place.location!))).catch(() => undefined),
+      },
+    });
+  };
   const takeOff = (place: MapPlace) => {
     const { location } = place;
     if (!location) return;
@@ -225,16 +263,7 @@ export function MapPageClient() {
         toast(t('panel.removed', { place: place.text }), {
           action: {
             label: t('panel.undo'),
-            onClick: () =>
-              setPin.mutate({
-                placeText: place.text,
-                lat: location.lat,
-                lng: location.lng,
-                match:
-                  location.externalId && location.matchedName
-                    ? { externalId: location.externalId, name: location.matchedName }
-                    : undefined,
-              }),
+            onClick: () => void putAt(place, location).catch(() => undefined),
           },
         }),
     });
@@ -303,7 +332,7 @@ export function MapPageClient() {
   };
   const setCorners = (corners: Corner[]) => setDraft((d) => d && { ...d, corners });
 
-  const active = groups.length > 0 || from !== null || to !== null || only.length > 0;
+  const active = groups.length > 0 || from !== null || to !== null || only.length > 0 || onlyUnconfirmed;
   const eventsShown = pathEvents ? pathEvents.length : filtered.length;
   const life = pathEvents && yearBounds(pathEvents);
   const onMap = placing !== null || draft?.closed === false;
@@ -321,12 +350,15 @@ export function MapPageClient() {
             colorMode={colorMode}
             coloring={coloring}
             hasRoot={rootId !== null}
+            unconfirmed={unconfirmed.length}
+            onlyUnconfirmed={onlyUnconfirmed}
             active={active}
             undatedHidden={undatedHidden}
             onDrawArea={canEdit && !draft ? () => drawArea(null) : null}
             onGroups={(events) => void setFilters({ events })}
             onColorMode={chooseColor}
-            onReset={() => void setFilters({ events: [], from: null, to: null, only: [] })}
+            onOnlyUnconfirmed={(on) => void setFilters({ unconfirmed: on })}
+            onReset={() => void setFilters({ events: [], from: null, to: null, only: [], unconfirmed: false })}
           />
           {colorMode && colorMode !== 'events' && (
             <MapLegend
@@ -342,6 +374,17 @@ export function MapPageClient() {
                 remember({ root: id });
                 void setFilters({ root: id, color: 'branch', only: [] });
               }}
+              spellings={canEdit && (
+                <SpellingsDialog
+                  people={data.people}
+                  sets={data.surnameSets}
+                  onSave={async (surname, others) => {
+                    await setSpellings.mutateAsync({ surname, others });
+                    // The colors stand for other surnames now.
+                    void setFilters({ only: [] });
+                  }}
+                />
+              )}
             />
           )}
         </>
@@ -353,6 +396,7 @@ export function MapPageClient() {
               pins={pins}
               coloring={coloring}
               only={only}
+              rings={coloring !== null || unconfirmed.length > 0}
               path={path?.line ?? null}
               areas={data.areas}
               candidates={candidatePins}
@@ -399,7 +443,7 @@ export function MapPageClient() {
             <TimeStrip
               all={all}
               shown={shown}
-              colors={colors}
+              parts={parts}
               bounds={bounds}
               from={path ? (life?.min ?? null) : from}
               to={path ? (life?.max ?? null) : to}
@@ -448,6 +492,7 @@ export function MapPageClient() {
               people={data.people}
               coloring={coloring}
               canEdit={canEdit}
+              nearby={nearby}
               onBack={() => setSelectedId(null)}
               onShowPath={showPath}
               onMove={setPlacing}
@@ -456,6 +501,7 @@ export function MapPageClient() {
                 const own = data.areas.find((a) => a.placeKey === place.key);
                 if (own) selectArea(own.id);
               }}
+              onUseSpot={(place) => void shareSpot(selected, place)}
             />
           ) : area ? (
             <AreaPanel

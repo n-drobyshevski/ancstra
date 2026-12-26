@@ -19,6 +19,7 @@ export function MapTooltip({ x, y, pins, coloring, only }: { x: number; y: numbe
   const years = yearsLabel(events);
   const parts = coloring ? shares(events, coloring, only) : [];
   const alone = pins.length === 1;
+  const unconfirmed = events.filter((e) => e.unconfirmed).length;
   return (
     <div
       aria-hidden
@@ -36,6 +37,7 @@ export function MapTooltip({ x, y, pins, coloring, only }: { x: number; y: numbe
       <p className="text-xs text-muted-foreground tabular-nums">
         {years ? t('panel.eventsIn', { count: events.length, years }) : t('panel.events', { count: events.length })}
       </p>
+      {unconfirmed > 0 && <p className="text-xs text-muted-foreground tabular-nums">{t('tooltip.unconfirmed', { count: unconfirmed })}</p>}
       {coloring && (
         <ul className="mt-1 space-y-0.5">
           {coloring.categories.map((c, i) =>

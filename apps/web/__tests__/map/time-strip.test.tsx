@@ -11,7 +11,7 @@ const strip = (from: number | null, to: number | null) => {
   render(
     <NextIntlClientProvider locale="en" messages={{ map }}>
       <TimeStrip
-        all={all} shown={[[2], [0], [1]]} colors={['--primary']} bounds={{ min: 1826, max: 1843 }}
+        all={all} shown={[[2], [0], [1]]} parts={[{ token: '--primary', pale: false }]} bounds={{ min: 1826, max: 1843 }}
         from={from} to={to} summary="3 events" onChange={onChange}
       />
     </NextIntlClientProvider>,

@@ -80,7 +80,7 @@ Shared across both (Production has them; dev got copies of the same values via t
 Optional, for the map page (ADR-025):
 
 - `GEONAMES_USERNAME` turns on the place lookup. It is the name of a free account from https://www.geonames.org/login, with web services enabled on its account page. Don't use GeoNames' shared `demo` account.
-- `NEXT_PUBLIC_MAP_STYLE` replaces the background map with another MapLibre style URL. It is read at build time.
+- `NEXT_PUBLIC_MAP_STYLE` replaces the background map with another MapLibre style URL. The style must be light: the map then stays light in the dark theme too. It is read at build time.
 
 ## Turso provisioning (initial dev setup)
 

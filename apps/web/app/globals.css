@@ -6,8 +6,9 @@
 @custom-variant dark (&:is(.dark *));
 
 /* Indigo Heritage palette — Ancstra design system.
-   `.always-light` keeps one part of the page light in the dark theme (the map).
-   Never call it `.light`: React Flow puts that class on every canvas. */
+   `.always-light` keeps one part of the page light in the dark theme: a map
+   whose style we don't recolor. Never call it `.light`: React Flow puts that
+   class on every canvas. */
 :root,
 .always-light {
   --background: oklch(0.98 0.005 250);
@@ -472,16 +473,49 @@ body {
   }
 }
 
-/* Pins on the map. The map is light in both themes, so there are no dark values.
-   1–4 stay apart for every pair, with normal and colorblind vision, and have
-   3:1 on the map's land color. Check them again before changing one. */
-:root {
+/* Pins on the map. In each theme 1–4 stay apart for every pair, with normal and
+   colorblind vision, and have 3:1 on the map's land color (lib/map/basemap.ts).
+   Check them again before changing one. */
+:root, .always-light {
   --map-1: #3b5eb2;
   --map-2: #359b75;
   --map-3: #a33460;
   --map-4: #cc7200;
   --map-self: oklch(0.32 0.03 265);
   --map-rest: oklch(0.62 0.01 250);
+}
+.dark {
+  --map-1: #6481c2;
+  --map-2: #57b38e;
+  --map-3: #bb5174;
+  --map-4: #bc8726;
+  --map-self: oklch(0.90 0.03 265);
+  --map-rest: oklch(0.60 0.01 250);
+}
+
+/* MapLibre's own buttons and credits, which come white with black pictures. */
+.dark .map-canvas:not(.always-light *) {
+  .maplibregl-ctrl-group {
+    background: var(--card);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+  .maplibregl-ctrl-group button + button {
+    border-top-color: var(--border);
+  }
+  .maplibregl-ctrl-group button:not(:disabled):is(:hover, :active) {
+    background-color: var(--accent);
+  }
+  .maplibregl-ctrl-icon,
+  .maplibregl-ctrl-attrib-button {
+    filter: invert(0.87);
+  }
+  .maplibregl-ctrl-attrib.maplibregl-ctrl {
+    background-color: var(--card);
+    color: var(--muted-foreground);
+  }
+  .maplibregl-ctrl-attrib a {
+    color: inherit;
+  }
 }
 
 /* Tree group frames: eight named hues behind people on the canvas. The frame

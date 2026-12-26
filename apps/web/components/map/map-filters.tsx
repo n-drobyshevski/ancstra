@@ -17,8 +17,8 @@ import { useCategoryName } from './use-category-name';
 const BAR = 'flex shrink-0 items-center gap-1.5 overflow-x-auto border-b bg-background px-3 md:px-4';
 
 /** A switch that keeps one kind of event. None pressed shows all. */
-function Chip({ pressed, onClick, token, count, children }: {
-  pressed: boolean; onClick: () => void; token?: string; count: number; children: React.ReactNode;
+function Chip({ pressed, onClick, token, pale, count, children }: {
+  pressed: boolean; onClick: () => void; token?: string; pale?: boolean; count: number; children: React.ReactNode;
 }) {
   return (
     <Button
@@ -28,7 +28,7 @@ function Chip({ pressed, onClick, token, count, children }: {
       onClick={onClick}
       className={cn('shrink-0 max-md:h-9', pressed && 'border-primary bg-accent text-accent-foreground')}
     >
-      {token && <Swatch token={token} />}
+      {token && <Swatch token={token} pale={pale} />}
       {children}
       <span className={cn('text-xs font-normal tabular-nums', !pressed && 'text-muted-foreground')}>{count}</span>
     </Button>
@@ -42,17 +42,22 @@ interface MapFiltersProps {
   coloring: Coloring | null;
   /** Whether there is a person to see the branches from. */
   hasRoot: boolean;
+  /** Events of people not yet shown to belong to the family, which are pale on the map. */
+  unconfirmed: number;
+  onlyUnconfirmed: boolean;
   active: boolean;
   undatedHidden: number;
   /** Null for readers who can't draw. */
   onDrawArea: (() => void) | null;
   onGroups: (groups: EventGroup[]) => void;
   onColorMode: (choice: ColorChoice) => void;
+  onOnlyUnconfirmed: (only: boolean) => void;
   onReset: () => void;
 }
 
 export function MapFilters({
-  groups, counts, colorMode, coloring, hasRoot, active, undatedHidden, onDrawArea, onGroups, onColorMode, onReset,
+  groups, counts, colorMode, coloring, hasRoot, unconfirmed, onlyUnconfirmed, active, undatedHidden,
+  onDrawArea, onGroups, onColorMode, onOnlyUnconfirmed, onReset,
 }: MapFiltersProps) {
   const t = useTranslations('map');
   /** The list of people opens next and has the focus, which would close it by leaving. */
@@ -101,6 +106,11 @@ export function MapFilters({
             ))}
           </SelectContent>
         </Select>
+        {(unconfirmed > 0 || onlyUnconfirmed) && (
+          <Chip pressed={onlyUnconfirmed} onClick={() => onOnlyUnconfirmed(!onlyUnconfirmed)} token="--foreground" pale count={unconfirmed}>
+            {t('filters.unconfirmed')}
+          </Chip>
+        )}
         {onDrawArea && (
           <Button variant="outline" size="sm" className="max-md:hidden" onClick={onDrawArea}>
             <Pentagon aria-hidden /> {t('areas.draw')}
@@ -121,10 +131,12 @@ interface MapLegendProps {
   onPicking: (open: boolean) => void;
   onOnly: (ids: string[]) => void;
   onRoot: (personId: string) => void;
+  /** The button that joins spellings, for those who may. */
+  spellings: React.ReactNode;
 }
 
 /** What each color stands for, and a filter by it. */
-export function MapLegend({ mode, coloring, only, rootName, picking, onPicking, onOnly, onRoot }: MapLegendProps) {
+export function MapLegend({ mode, coloring, only, rootName, picking, onPicking, onOnly, onRoot, spellings }: MapLegendProps) {
   const t = useTranslations('map.color');
   const nameOf = useCategoryName();
   const categories = coloring?.categories ?? [];
@@ -155,6 +167,7 @@ export function MapLegend({ mode, coloring, only, rootName, picking, onPicking, 
           </PopoverContent>
         </Popover>
       )}
+      {mode === 'surname' && spellings}
       {categories.map((c) => (
         <Chip key={c.id} pressed={only.includes(c.id)} onClick={() => toggle(c.id)} token={c.token} count={c.count}>
           {nameOf(mode, c)}

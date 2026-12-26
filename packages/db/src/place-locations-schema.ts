@@ -34,3 +34,15 @@ export const mapAreas = sqliteTable('map_areas', {
   createdBy: text('created_by').notNull(),
   updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
 }, (t) => [uniqueIndex('idx_map_areas_place').on(t.placeKey)]);
+
+// ==================== SURNAME SPELLINGS ====================
+// Spellings that editors joined because they are one surname ("Выдумов",
+// "Выдумко", "Wydumow"). Rows with the same `set_id` belong together. Only
+// the map's colors use it: people keep the surname as it is written.
+export const surnameSpellings = sqliteTable('surname_spellings', {
+  /** See surnameKey in apps/web/lib/map/surnames.ts. */
+  surnameKey: text('surname_key').primaryKey(),
+  setId: text('set_id').notNull(),
+  createdBy: text('created_by').notNull(),
+  updatedAt: text('updated_at').notNull().$defaultFn(() => new Date().toISOString()),
+});

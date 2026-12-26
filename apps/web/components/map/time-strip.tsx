@@ -3,14 +3,18 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Slider } from 'radix-ui';
+import type { Part } from '@/lib/map/coloring';
 import type { Histogram } from '@/lib/map/histogram';
+import { MAP_THEME_CLASS } from '@/lib/map/basemap';
+import { cn } from '@/lib/utils';
+import { barColor } from './swatch';
 
 interface TimeStripProps {
   /** Every event the bars are about, whatever the filters say. */
   all: Histogram;
-  /** For each bar, the events shown now, by color. */
+  /** For each bar, the events shown now, by part. */
   shown: readonly (readonly number[])[];
-  colors: readonly string[];
+  parts: readonly Part[];
   bounds: { min: number; max: number };
   from: number | null;
   to: number | null;
@@ -36,7 +40,7 @@ function ticks({ start, end }: Histogram): number[] {
 }
 
 /** When things happened. The bars are the filter: drag an edge to leave years out. */
-export function TimeStrip({ all, shown, colors, bounds, from, to, summary, onChange }: TimeStripProps) {
+export function TimeStrip({ all, shown, parts, bounds, from, to, summary, onChange }: TimeStripProps) {
   const t = useTranslations('map.years');
   /** The bar under the pointer. */
   const [bar, setBar] = useState<number | null>(null);
@@ -57,7 +61,7 @@ export function TimeStrip({ all, shown, colors, bounds, from, to, summary, onCha
     <div
       role="group"
       aria-label={t('label')}
-      className="always-light flex h-14 shrink-0 items-stretch gap-2 border-t bg-card pr-2 pl-3 text-foreground md:h-[4.5rem] md:pl-4"
+      className={cn(MAP_THEME_CLASS, 'flex h-14 shrink-0 items-stretch gap-2 border-t bg-card pr-2 pl-3 text-foreground md:h-[4.5rem] md:pl-4')}
     >
       <div className="flex w-[5.5rem] shrink-0 flex-col justify-center md:w-28">
         <p className="text-sm font-semibold tabular-nums">{years[0] === years[1] ? years[0] : `${years[0]}–${years[1]}`}</p>
@@ -94,7 +98,7 @@ export function TimeStrip({ all, shown, colors, bounds, from, to, summary, onCha
               />
               <div className="absolute inset-x-px bottom-0 flex h-full flex-col justify-end overflow-hidden rounded-t-[2px]">
                 {shown[i]?.map((n, c) =>
-                  n > 0 ? <div key={c} style={{ height: `${(n / tallest) * 100}%`, backgroundColor: `var(${colors[c]})` }} /> : null,
+                  n > 0 ? <div key={c} style={{ height: `${(n / tallest) * 100}%`, backgroundColor: barColor(parts[c]!) }} /> : null,
                 )}
               </div>
             </div>
