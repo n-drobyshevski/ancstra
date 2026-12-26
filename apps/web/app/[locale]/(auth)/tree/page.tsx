@@ -8,6 +8,7 @@ import {
   getCachedDefaultLayout,
   getCachedProposedRelationships,
   getCachedPhoneTreeLayout,
+  getCachedRuledOutPeople,
   treeLayoutFingerprint,
 } from '@/lib/cache/tree';
 import { PHONE_LAYOUT_MIN_PERSONS, type PhoneTreeLayout } from '@/lib/tree/phone-layout';
@@ -119,11 +120,12 @@ async function TreePageContent({
     );
   }
 
-  const [treeData, defaultLayout, proposedRelationships, liveEditing] = await withSpan('page.tree.load', async () => {
+  const [treeData, defaultLayout, proposedRelationships, ruledOut, liveEditing] = await withSpan('page.tree.load', async () => {
     return Promise.all([
       getCachedTreeData(authContext.dbFilename),
       getCachedDefaultLayout(authContext.dbFilename),
       getCachedProposedRelationships(authContext.dbFilename),
+      getCachedRuledOutPeople(authContext.dbFilename),
       readLiveEditing(),
     ]);
   }, { view: 'canvas' });
@@ -169,6 +171,7 @@ async function TreePageContent({
         treeData,
         defaultLayout,
         proposedRelationships,
+        ruledOut,
         phoneLayout,
       }}
       liveEditing={liveEditing}

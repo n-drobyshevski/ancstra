@@ -17,7 +17,7 @@ export interface ProposalPerson {
   name: string | null;
   birthYear: number | null;
   deathYear: number | null;
-  /** False when the person has been deleted or merged away since. */
+  /** False when the person has been deleted, merged away or marked as not ours since. */
   inTree: boolean;
 }
 
@@ -87,7 +87,7 @@ const fullName = (given: string | null, surname: string | null) =>
   [given, surname].map((s) => s?.trim()).filter(Boolean).join(' ') || null;
 
 /** The tool appends the source id to the evidence; the source is shown on its own. */
-function evidenceOf(notes: string | null): string {
+export function proposalEvidence(notes: string | null): string {
   return (notes ?? '').replace(/\s*\(source: [^()\s]+\)\s*$/, '').trim();
 }
 
@@ -97,9 +97,9 @@ export async function listRelationshipProposals(
 ): Promise<RelationshipProposal[]> {
   const rows = await db.all<ProposalRow>(sql`
     SELECT fs.id AS factsheet_id, fs.status, fs.notes, f.fact_type, f.confidence,
-           p1.id AS p1_id, n1.given_name AS p1_given, n1.surname AS p1_surname, p1.deleted_at AS p1_deleted,
+           p1.id AS p1_id, n1.given_name AS p1_given, n1.surname AS p1_surname, COALESCE(p1.deleted_at, p1.ruled_out_at) AS p1_deleted,
            s1.birth_date_sort AS p1_birth, s1.death_date_sort AS p1_death,
-           p2.id AS p2_id, n2.given_name AS p2_given, n2.surname AS p2_surname, p2.deleted_at AS p2_deleted,
+           p2.id AS p2_id, n2.given_name AS p2_given, n2.surname AS p2_surname, COALESCE(p2.deleted_at, p2.ruled_out_at) AS p2_deleted,
            s2.birth_date_sort AS p2_birth, s2.death_date_sort AS p2_death,
            ri.id AS item_id, ri.title AS item_title, ri.url AS item_url,
            fs.created_thread_id AS thread_id, t.title AS thread_title,
@@ -131,7 +131,7 @@ export async function listRelationshipProposals(
     relation: RELATION_BY_FACT[r.fact_type],
     person1: { id: r.p1_id, name: fullName(r.p1_given, r.p1_surname), birthYear: yearOf(r.p1_birth), deathYear: yearOf(r.p1_death), inTree: !r.p1_deleted },
     person2: { id: r.p2_id, name: fullName(r.p2_given, r.p2_surname), birthYear: yearOf(r.p2_birth), deathYear: yearOf(r.p2_death), inTree: !r.p2_deleted },
-    evidence: evidenceOf(r.notes),
+    evidence: proposalEvidence(r.notes),
     confidence: r.confidence,
     sourceItemId: r.item_id,
     sourceTitle: r.item_title,

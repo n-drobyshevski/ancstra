@@ -258,6 +258,10 @@ export async function planMerge(tx: FamilyDatabase, keepId: string, mergeId: str
   const merge = await loadSide(tx, mergeId);
   if (!keep) throw new MergeInputError(`No person ${keepId}.`);
   if (!merge) throw new MergeInputError(`No person ${mergeId}.`);
+  // Merging would tie the family to someone it was told to leave out.
+  if (Boolean(keep.person.ruled_out_at) !== Boolean(merge.person.ruled_out_at)) {
+    throw new MergeInputError(`${keep.person.ruled_out_at ? keepId : mergeId} is marked as not ours. If they are the same person after all, the user first brings them back in the app: tree, Unconfirmed tab, "Not ours".`);
+  }
 
   const plan = new MergePlan();
   const warnings: string[] = [];

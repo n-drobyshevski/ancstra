@@ -14,6 +14,8 @@ interface LocalTreeResult {
   birthPlace: string | null;
   deathDate: string | null;
   deathPlace: string | null;
+  /** Checked before and found to belong to another family. */
+  notOurs?: { reason: string | null };
 }
 
 /**
@@ -48,6 +50,8 @@ export async function executeSearchLocalTree(
     birth_place: string | null;
     death_date: string | null;
     death_place: string | null;
+    ruled_out_at: string | null;
+    ruled_out_reason: string | null;
   }>;
 
   if (ftsTerms.length > 0) {
@@ -61,6 +65,8 @@ export async function executeSearchLocalTree(
         pn.surname,
         p.sex,
         p.is_living,
+        p.ruled_out_at,
+        p.ruled_out_reason,
         birth_ev.date_original as birth_date,
         birth_ev.place_text as birth_place,
         death_ev.date_original as death_date,
@@ -72,6 +78,7 @@ export async function executeSearchLocalTree(
       LEFT JOIN events death_ev ON death_ev.person_id = p.id AND death_ev.event_type = 'death'
       WHERE persons_fts MATCH ${ftsQuery}
         AND p.deleted_at IS NULL
+      ORDER BY p.ruled_out_at IS NOT NULL
       LIMIT 10
     `);
   } else if (birthYear || birthPlace) {
@@ -93,6 +100,8 @@ export async function executeSearchLocalTree(
         pn.surname,
         p.sex,
         p.is_living,
+        p.ruled_out_at,
+        p.ruled_out_reason,
         birth_ev.date_original as birth_date,
         birth_ev.place_text as birth_place,
         death_ev.date_original as death_date,
@@ -102,6 +111,7 @@ export async function executeSearchLocalTree(
       LEFT JOIN events birth_ev ON birth_ev.person_id = p.id AND birth_ev.event_type = 'birth'
       LEFT JOIN events death_ev ON death_ev.person_id = p.id AND death_ev.event_type = 'death'
       WHERE ${conditions.join(' AND ')}
+      ORDER BY p.ruled_out_at IS NOT NULL
       LIMIT 10
     `));
   } else {
@@ -119,6 +129,7 @@ export async function executeSearchLocalTree(
     birthPlace: row.is_living ? null : row.birth_place,
     deathDate: row.is_living ? null : row.death_date,
     deathPlace: row.is_living ? null : row.death_place,
+    ...(row.ruled_out_at ? { notOurs: { reason: row.is_living ? null : row.ruled_out_reason } } : {}),
   }));
 }
 
@@ -127,7 +138,7 @@ export async function executeSearchLocalTree(
  */
 export function createSearchLocalTreeTool(db: Database) {
   return tool({
-    description: 'Search the local family tree database for persons matching a query',
+    description: 'Search the local family tree database for persons matching a query. notOurs: the user found that this person belongs to another family; leave them out of the research.',
     inputSchema: z.object({
       givenName: z.string().optional().describe('Given/first name to search'),
       surname: z.string().optional().describe('Family/last name to search'),

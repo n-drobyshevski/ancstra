@@ -40,7 +40,9 @@ People can be in the tree before anyone has shown that they belong to the family
 
 - The tree hides them until a family link leads to someone confirmed; the app lists them under Unconfirmed. Research gaps and totals leave them out; `find_research_gaps` with their `person_id` still answers.
 - `promote_factsheet` marks new people without a link to anyone confirmed and lists them in `unconfirmedPersonIds`. Tell the user, and say which link is missing.
-- When research shows the link, use `propose_relationship`. Clear the mark only when the user asked for it.
+- When research shows the link, use `propose_relationship`, with the evidence in words the user can judge: the app shows it under Unconfirmed, next to Accept and Reject. Clear the mark only when the user asked for it.
+- `notOurs` on a person (`search_people`, `get_person`, look-alikes) means that the user checked them and found another family; it holds the reason, or `true`. Don't research them, propose them as relatives or add them again under a new factsheet. If a new source shows that they do belong, tell the user: only they can bring the person back, under Unconfirmed in the app.
+- `propose_relationship` refuses a link that the user already declined. Tell the user about new evidence instead.
 - A manual group called “Unconfirmed” or “Не подтверждено” says the same as the mark: joining it marks people (`markedUnconfirmed` lists them), and confirming someone takes them out. Taking them out of the group confirms nobody. Prefer the mark to a new group.
 - `merge_people` confirms the merged person when either of the two was confirmed; the preview warns about it. Tell the user.
 

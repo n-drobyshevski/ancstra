@@ -55,7 +55,9 @@ export async function promotionBlockers(
     const strong = (await checkDuplicates(db, factsheetId)).filter((d) => d.score >= STRONG_DUPLICATE_SCORE);
     for (const d of strong) {
       blockers.push(
-        `"${sheet.title}" looks like ${describeDuplicate(d)} already in the tree, score ${d.score.toFixed(2)}; use mode "merge" with that person or leave it to the user.`,
+        d.notOurs
+          ? `"${sheet.title}" looks like ${describeDuplicate(d)}, whom the user marked as not ours, score ${d.score.toFixed(2)}. Tell the user; if they do belong to the family, the user brings them back in the app (tree, Unconfirmed tab).`
+          : `"${sheet.title}" looks like ${describeDuplicate(d)} already in the tree, score ${d.score.toFixed(2)}; use mode "merge" with that person or leave it to the user.`,
       );
     }
   }
@@ -101,11 +103,12 @@ export function registerPromoteTools(server: McpServer) {
       if (input.mode === 'merge') {
         if (!input.merge_into_person_id) throw new McpToolError('merge_into_person_id is required for mode "merge".');
         const target = await fam.db
-          .select({ id: persons.id })
+          .select({ id: persons.id, ruledOutAt: persons.ruledOutAt })
           .from(persons)
           .where(and(eq(persons.id, input.merge_into_person_id), isNull(persons.deletedAt)))
           .get();
         if (!target) throw new McpToolError(`No person ${input.merge_into_person_id} in the tree.`);
+        if (target.ruledOutAt) throw new McpToolError(`Person ${target.id} is marked as not ours. If they belong to the family after all, the user brings them back in the app first (tree, Unconfirmed tab).`);
         await assertNotLiving(fam.db, [target.id]);
       }
 

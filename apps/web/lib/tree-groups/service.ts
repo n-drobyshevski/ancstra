@@ -110,25 +110,25 @@ interface GroupRow {
 export async function loadPlacesByPerson(db: FamilyDatabase): Promise<Map<string, string[]>> {
   const rows = await db.all<{ person_id: string; place: string }>(sql`
     SELECT e.person_id AS person_id, e.place_text AS place
-      FROM events e JOIN persons p ON p.id = e.person_id AND p.deleted_at IS NULL
+      FROM events e JOIN persons p ON p.id = e.person_id AND p.deleted_at IS NULL AND p.ruled_out_at IS NULL
      WHERE e.place_text IS NOT NULL AND TRIM(e.place_text) <> ''
     UNION
     SELECT f.partner1_id, e.place_text
       FROM events e JOIN families f ON f.id = e.family_id AND f.deleted_at IS NULL
-      JOIN persons p ON p.id = f.partner1_id AND p.deleted_at IS NULL
+      JOIN persons p ON p.id = f.partner1_id AND p.deleted_at IS NULL AND p.ruled_out_at IS NULL
      WHERE e.place_text IS NOT NULL AND TRIM(e.place_text) <> ''
     UNION
     SELECT f.partner2_id, e.place_text
       FROM events e JOIN families f ON f.id = e.family_id AND f.deleted_at IS NULL
-      JOIN persons p ON p.id = f.partner2_id AND p.deleted_at IS NULL
+      JOIN persons p ON p.id = f.partner2_id AND p.deleted_at IS NULL AND p.ruled_out_at IS NULL
      WHERE e.place_text IS NOT NULL AND TRIM(e.place_text) <> ''
     UNION
     SELECT s.person_id, s.birth_place
-      FROM person_summary s JOIN persons p ON p.id = s.person_id AND p.deleted_at IS NULL
+      FROM person_summary s JOIN persons p ON p.id = s.person_id AND p.deleted_at IS NULL AND p.ruled_out_at IS NULL
      WHERE s.birth_place IS NOT NULL AND TRIM(s.birth_place) <> ''
     UNION
     SELECT s.person_id, s.death_place
-      FROM person_summary s JOIN persons p ON p.id = s.person_id AND p.deleted_at IS NULL
+      FROM person_summary s JOIN persons p ON p.id = s.person_id AND p.deleted_at IS NULL AND p.ruled_out_at IS NULL
      WHERE s.death_place IS NOT NULL AND TRIM(s.death_place) <> ''`);
   const out = new Map<string, string[]>();
   for (const r of rows) {
@@ -151,7 +151,7 @@ export async function listGroups(db: FamilyDatabase): Promise<TreeGroupRecord[]>
   if (groups.length === 0) return [];
   const members = await db.all<{ group_id: string; person_id: string; mode: 'include' | 'exclude' }>(sql`
     SELECT m.group_id, m.person_id, m.mode FROM tree_group_members m
-      JOIN persons p ON p.id = m.person_id AND p.deleted_at IS NULL`);
+      JOIN persons p ON p.id = m.person_id AND p.deleted_at IS NULL AND p.ruled_out_at IS NULL`);
   const needsPlaces = groups.some((g) => g.kind === 'place' && g.place_query);
   const places: PlacesByPerson = needsPlaces ? await loadPlacesByPerson(db) : new Map();
   const resolved = resolveGroupMembers(

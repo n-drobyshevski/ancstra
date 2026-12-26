@@ -3,8 +3,8 @@
 import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 
-/** The word for the dashed outline that unconfirmed people have on the tree. */
-export function UnconfirmedBadge({ className }: { className?: string }) {
+/** The word for the dashed outline that unconfirmed people have on the tree, or for someone who is not ours. */
+export function UnconfirmedBadge({ ruledOut = false, className }: { ruledOut?: boolean; className?: string }) {
   const t = useTranslations('tree.unconfirmed');
   return (
     <span
@@ -13,7 +13,7 @@ export function UnconfirmedBadge({ className }: { className?: string }) {
         className,
       )}
     >
-      {t('badge')}
+      {t(ruledOut ? 'notOurs.badge' : 'badge')}
     </span>
   );
 }

@@ -13,6 +13,7 @@ beforeEach(() => {
       id TEXT PRIMARY KEY, fact_type TEXT NOT NULL, fact_value TEXT NOT NULL,
       factsheet_id TEXT, accepted INTEGER, confidence TEXT NOT NULL DEFAULT 'medium'
     );
+    CREATE TABLE persons (id TEXT PRIMARY KEY, ruled_out_at TEXT, ruled_out_reason TEXT);
     CREATE TABLE person_summary (
       person_id TEXT PRIMARY KEY, given_name TEXT NOT NULL DEFAULT '', surname TEXT NOT NULL DEFAULT '',
       sex TEXT NOT NULL DEFAULT 'U', is_living INTEGER NOT NULL DEFAULT 0, birth_date TEXT, death_date TEXT, birth_place TEXT

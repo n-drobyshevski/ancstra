@@ -135,6 +135,7 @@ import { TreeTrail } from './tree-trail';
 import type { TreeChart } from './tree-view-switch';
 import { UnconfirmedViewSwitch } from './unconfirmed-view-switch';
 import type { UnconfirmedToggleProps } from './unconfirmed-toggle';
+import { RuleOutDialog, ruleOutSubject, type RuleOutSubject } from './rule-out-dialog';
 import { useUnconfirmedActions } from './use-unconfirmed-actions';
 
 const nodeTypes = { person: PersonNode, unknownParents: UnknownParentsNode, draftPerson: DraftPersonNode, draftFactsheet: DraftFactsheetNode, groupFrame: GroupFrameNode, groupChip: GroupChipNode };
@@ -1864,6 +1865,7 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
   );
 
   const { mark: setUnconfirmed } = useUnconfirmedActions();
+  const [rulingOut, setRulingOut] = useState<RuleOutSubject | null>(null);
 
   const handleSetTopologyAnchorFromMenu = useCallback(
     (person: PersonListItem, mode: 'ancestors' | 'descendants') => {
@@ -2453,6 +2455,7 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
           homePersonId={homePersonId}
           onSetHomePerson={setHomePerson}
           onSetUnconfirmed={(ids, value) => void setUnconfirmed(ids, value)}
+          onRuleOut={(people) => setRulingOut(ruleOutSubject(people))}
           onSetTopologyAnchor={handleSetTopologyAnchorFromMenu}
           onFitView={handleFitToScreen}
           onResetZoom={handleResetZoom}
@@ -2497,6 +2500,7 @@ function TreeCanvasInner({ treeData, defaultLayout: loadedLayout = null, layoutM
           onOpenChange={(o) => { if (!o) setPersonThreadsModalId(null); }}
         />
 
+        <RuleOutDialog subject={rulingOut} onClose={() => setRulingOut(null)} />
         <AlertDialog
           open={deleteDialog !== null}
           onOpenChange={(o) => {

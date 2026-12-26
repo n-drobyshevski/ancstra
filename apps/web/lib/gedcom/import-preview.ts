@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
-import type { FamilyDatabase } from '@ancstra/db';
+import { RULED_OUT_COLUMNS, notOursOf, type RuledOutColumns, type FamilyDatabase } from '@ancstra/db';
 import { LIKELY_DUPLICATE_SCORE, scoreFactsheetAgainstPerson, type DuplicateMatch } from '@ancstra/research';
 import { normalizeName } from '@ancstra/shared/name-normalize';
 import { parseGedcomString } from './parse';
@@ -55,7 +55,7 @@ const MAX_LISTED = 25;
 
 const surnameKey = (surname: string) => normalizeName(surname).replace(/[^\p{L}\p{N}]/gu, '').slice(0, 3);
 
-interface Candidate {
+interface Candidate extends RuledOutColumns {
   personId: string;
   givenName: string;
   surname: string;
@@ -78,7 +78,7 @@ export async function findImportDuplicates(
 ): Promise<{ duplicates: ImportDuplicate[]; total: number; truncated: boolean }> {
   const candidates = await db.all<Candidate>(sql`
     SELECT person_id AS personId, given_name AS givenName, surname, sex, is_living AS isLiving,
-           birth_date AS birthDate, death_date AS deathDate, birth_place AS birthPlace
+           birth_date AS birthDate, death_date AS deathDate, birth_place AS birthPlace, ${RULED_OUT_COLUMNS}
     FROM person_summary
   `);
   if (candidates.length === 0 || data.persons.length === 0) return { duplicates: [], total: 0, truncated: false };
@@ -132,6 +132,7 @@ export async function findImportDuplicates(
         personId: c.personId, givenName: c.givenName, surname: c.surname, living: Boolean(c.isLiving),
         score: r.score, matchedFields: r.matchedFields, matched: r.matched, contradicts: r.contradicts, missing: r.missing,
         ...(c.isLiving ? {} : { details: r.details }),
+        ...notOursOf(c),
       };
     }
     if (best) found.push({ xref: p.xref, fileName: `${name.givenName} ${name.surname}`.trim(), match: best });
@@ -141,8 +142,8 @@ export async function findImportDuplicates(
   return { duplicates: found.slice(0, MAX_LISTED), total: found.length, truncated };
 }
 
-/** Non-deleted people in the tree. */
+/** People in the tree, without those who are not ours. */
 export async function countTreePersons(db: FamilyDatabase): Promise<number> {
-  const rows = await db.all<{ n: number }>(sql`SELECT COUNT(*) AS n FROM persons WHERE deleted_at IS NULL`);
+  const rows = await db.all<{ n: number }>(sql`SELECT COUNT(*) AS n FROM persons WHERE deleted_at IS NULL AND ruled_out_at IS NULL`);
   return Number(rows[0]?.n ?? 0);
 }

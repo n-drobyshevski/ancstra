@@ -15,7 +15,7 @@ vi.mock('sonner', () => ({ toast: { error: (...a: unknown[]) => toastError(...a)
 vi.mock('@/lib/trpc/client', () => ({
   trpc: {
     useUtils: () => ({ treeGroups: { list: { invalidate: vi.fn() } } }),
-    person: { setUnconfirmed: { useMutation: () => ({ mutateAsync: vi.fn() }) } },
+    person: { setUnconfirmed: { useMutation: () => ({ mutateAsync: vi.fn() }) }, setRuledOut: { useMutation: () => ({ mutateAsync: vi.fn() }) } },
   },
 }));
 vi.mock('@/components/photos/person-photos', () => ({ PersonPhotosCard: () => null }));

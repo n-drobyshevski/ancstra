@@ -4,7 +4,9 @@ import { centralSchema, setUnconfirmed, withFamilyTransaction } from '@ancstra/d
 import { logActivity } from '@ancstra/auth';
 import { createTRPCRouter, protectedProcedure } from '../trpc';
 import { invalidateTags } from '../cache';
+import { researchChanged } from '@/lib/cache/research-changed';
 import { treeChanged } from '@/lib/live/changed';
+import { bringBackPeople, ruleOutPeople } from '@/lib/persons/rule-out';
 import { getCachedPersonDetail, getCachedCitationCount } from '@/lib/cache/person';
 import { insertRelatedPerson } from './person/_logic';
 import { PERSON_MUTATION_TAGS, createRelatedPersonSchema } from './person/_shared';
@@ -69,5 +71,37 @@ export const personRouter = createTRPCRouter({
         metadata: { count: changed.length, sampleIds: changed.slice(0, 5) },
       });
       return { changed };
+    }),
+
+  /** Decides that unconfirmed people belong to another family ("not ours"), or
+   *  brings them back. `lost` counts family links that could not be restored. */
+  setRuledOut: protectedProcedure
+    .meta({ permission: 'person:edit' })
+    .input(z.object({
+      personIds: z.array(z.string().min(1)).min(1).max(5000),
+      ruledOut: z.boolean(),
+      reason: z.string().trim().max(500).optional(),
+    }))
+    .mutation(async ({ ctx, input }) => {
+      const who = { personIds: input.personIds, actorId: ctx.userId! };
+      const { changed, proposals, lost } = input.ruledOut
+        ? { ...(await ruleOutPeople(ctx.familyDb!, { ...who, reason: input.reason })), lost: 0 }
+        : await bringBackPeople(ctx.familyDb!, who);
+      if (changed.length === 0) return { changed, lost };
+      // Relatives who stay may have lost a parent or a spouse, which the score counts.
+      invalidateTags([...PERSON_MUTATION_TAGS, 'quality']);
+      researchChanged({ factsheets: proposals });
+      treeChanged(ctx.familyId!);
+      const people = `${changed.length} ${changed.length === 1 ? 'person' : 'people'}`;
+      await logActivity(ctx.centralDb, {
+        familyId: ctx.familyId!,
+        userId: ctx.userId!,
+        action: 'person_edited',
+        entityType: 'person',
+        entityId: changed.length === 1 ? changed[0] : undefined,
+        summary: input.ruledOut ? `Marked ${people} as not ours` : `Brought back ${people} marked as not ours`,
+        metadata: { count: changed.length, sampleIds: changed.slice(0, 5) },
+      });
+      return { changed, lost };
     }),
 });

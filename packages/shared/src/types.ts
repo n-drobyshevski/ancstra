@@ -16,6 +16,8 @@ export interface Person {
   version?: number;
   /** Not proven to belong to this family yet. */
   unconfirmed?: boolean;
+  /** Set when somebody decided that they belong to another family. */
+  ruledOut?: { at: string; reason: string | null } | null;
   // Assembled from person_names (primary name)
   givenName: string;
   surname: string;
@@ -68,6 +70,12 @@ export interface PersonListItem {
   hasBirthPlace?: boolean;
   hasDeathEvent?: boolean;
   hasSource?: boolean;
+}
+
+/** Someone unconfirmed who turned out to belong to another family. */
+export interface RuledOutPerson extends PersonListItem {
+  ruledOutAt: string;
+  reason: string | null;
 }
 
 // Paginated response

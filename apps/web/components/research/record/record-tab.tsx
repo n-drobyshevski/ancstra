@@ -42,7 +42,7 @@ import { personLinkContext } from '@/lib/research/link-context';
 import { LivingControl } from '@/components/persons/living-control';
 import { SexControl } from '@/components/persons/sex-control';
 import { UnconfirmedSwitch } from '@/components/tree/unconfirmed-switch';
-import { UnconfirmedBadge } from '@/components/tree/unconfirmed-badge';
+import { UnconfirmedNotice } from '@/components/tree/unconfirmed-notice';
 import { PersonPhotosCard } from '@/components/photos/person-photos';
 
 interface RecordTabProps {
@@ -118,136 +118,146 @@ export function RecordTab({ person }: RecordTabProps) {
     // puts family and research links in one right-hand column next to vitals,
     // photos and delete. The last row takes the spare height, so a long column
     // on one side leaves no gaps between the cards on the other.
-    <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr] lg:items-start">
-      <Card className="gap-4 py-4 md:gap-6 md:py-6">
-        <CardHeader className="flex flex-row items-center justify-between px-4 md:px-6">
-          <CardTitle className="text-base">{t('vitals')}</CardTitle>
-          {!editing && (
-            <Button variant="ghost" size="sm" className="-mr-2 h-9" onClick={() => setEditing(true)}>
-              <Pencil className="mr-1.5 size-3.5" aria-hidden />
-              {tDetail('edit')}
-            </Button>
-          )}
-        </CardHeader>
-        <CardContent className="px-4 md:px-6">
-          {editing ? (
-            <VitalsForm person={person} onClose={() => setEditing(false)} />
-          ) : (
-            <VitalsView person={person} />
-          )}
-        </CardContent>
-      </Card>
-
-      <PersonPhotosCard personId={person.id} personName={fullName} />
-
-      <div className="grid min-w-0 gap-4 md:gap-6 lg:col-start-2 lg:row-span-3 lg:row-start-1">
+    <div className="space-y-4 md:space-y-6">
+      {person.ruledOut && (
+        <UnconfirmedNotice
+          className="rounded-lg border bg-muted/40 px-4 py-3"
+          personId={person.id}
+          name={fullName}
+          ruledOut={person.ruledOut}
+        />
+      )}
+      <div className="grid gap-4 md:gap-6 lg:grid-cols-2 lg:grid-rows-[auto_auto_1fr] lg:items-start">
         <Card className="gap-4 py-4 md:gap-6 md:py-6">
-          <CardHeader className="px-4 md:px-6">
-            <CardTitle className="text-base">{t('family')}</CardTitle>
+          <CardHeader className="flex flex-row items-center justify-between px-4 md:px-6">
+            <CardTitle className="text-base">{t('vitals')}</CardTitle>
+            {!editing && (
+              <Button variant="ghost" size="sm" className="-mr-2 h-9" onClick={() => setEditing(true)}>
+                <Pencil className="mr-1.5 size-3.5" aria-hidden />
+                {tDetail('edit')}
+              </Button>
+            )}
           </CardHeader>
-          <CardContent className="space-y-5 px-4 md:px-6">
-            <FamilySection
-              section="spouses"
-              icon={Heart}
-              people={person.spouses}
-              onPersonClick={setPreviewPersonId}
-              addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('spouse') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('spouse') }] }]}
-            />
-            <FamilySection
-              section="parents"
-              icon={Users}
-              people={person.parents}
-              onPersonClick={setPreviewPersonId}
-              addGroups={[
-                ...(!hasFather ? [{ label: t('relation.father'), items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('father') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('father') }] }] : []),
-                ...(!hasMother ? [{ label: t('relation.mother'), items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('mother') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('mother') }] }] : []),
-              ]}
-            />
-            <FamilySection
-              section="children"
-              icon={Users}
-              people={person.children}
-              onPersonClick={setPreviewPersonId}
-              addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('child') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('child') }] }]}
-            />
-            <FamilySection
-              section="siblings"
-              icon={Users}
-              people={person.siblings}
-              onPersonClick={setPreviewPersonId}
-              addGroups={[{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('sibling') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('sibling') }] }]}
-            />
+          <CardContent className="px-4 md:px-6">
+            {editing ? (
+              <VitalsForm person={person} onClose={() => setEditing(false)} />
+            ) : (
+              <VitalsView person={person} />
+            )}
           </CardContent>
         </Card>
 
-        <Card className="gap-4 py-4 md:gap-6 md:py-6">
-          <CardContent className="min-w-0 px-4 md:px-6">
-            <ResearchLinksPanel context={personLinkContext(person)} isLiving={person.isLiving} />
-          </CardContent>
-        </Card>
-      </div>
+        <PersonPhotosCard personId={person.id} personName={fullName} />
 
-      {/* Delete: last on phones, under vitals and photos on desktop. */}
-      <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-destructive/20 px-4 py-3 lg:col-start-1">
-        <p className="text-xs text-muted-foreground">{t('deleteHint')}</p>
-        <AlertDialog>
-          <AlertDialogTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-9 shrink-0 text-destructive hover:text-destructive"
-              disabled={deleting}
-            >
-              <Trash2 className="mr-1 size-3.5" aria-hidden />
-              {deleting ? t('deleting') : t('delete')}
-            </Button>
-          </AlertDialogTrigger>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>{t('deleteTitle', { name: fullName })}</AlertDialogTitle>
-              <AlertDialogDescription>{t('deleteBody')}</AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={handleDelete}
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+        <div className="grid min-w-0 gap-4 md:gap-6 lg:col-start-2 lg:row-span-3 lg:row-start-1">
+          <Card className="gap-4 py-4 md:gap-6 md:py-6">
+            <CardHeader className="px-4 md:px-6">
+              <CardTitle className="text-base">{t('family')}</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-5 px-4 md:px-6">
+              <FamilySection
+                section="spouses"
+                icon={Heart}
+                people={person.spouses}
+                onPersonClick={setPreviewPersonId}
+                addGroups={person.ruledOut ? [] : [{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('spouse') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('spouse') }] }]}
+              />
+              <FamilySection
+                section="parents"
+                icon={Users}
+                people={person.parents}
+                onPersonClick={setPreviewPersonId}
+                addGroups={person.ruledOut ? [] : [
+                  ...(!hasFather ? [{ label: t('relation.father'), items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('father') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('father') }] }] : []),
+                  ...(!hasMother ? [{ label: t('relation.mother'), items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('mother') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('mother') }] }] : []),
+                ]}
+              />
+              <FamilySection
+                section="children"
+                icon={Users}
+                people={person.children}
+                onPersonClick={setPreviewPersonId}
+                addGroups={person.ruledOut ? [] : [{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('child') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('child') }] }]}
+              />
+              <FamilySection
+                section="siblings"
+                icon={Users}
+                people={person.siblings}
+                onPersonClick={setPreviewPersonId}
+                addGroups={person.ruledOut ? [] : [{ items: [{ label: t('linkExisting'), hint: t('addSheet.linkHint'), icon: Link2, onSelect: () => openLinkDialog('sibling') }, { label: t('createNew'), hint: t('addSheet.newHint'), icon: UserPlus, onSelect: () => openCreateDialog('sibling') }] }]}
+              />
+            </CardContent>
+          </Card>
+
+          <Card className="gap-4 py-4 md:gap-6 md:py-6">
+            <CardContent className="min-w-0 px-4 md:px-6">
+              <ResearchLinksPanel context={personLinkContext(person)} isLiving={person.isLiving} />
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Delete: last on phones, under vitals and photos on desktop. */}
+        <div className="flex items-center justify-between gap-3 rounded-lg border border-dashed border-destructive/20 px-4 py-3 lg:col-start-1">
+          <p className="text-xs text-muted-foreground">{t('deleteHint')}</p>
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-9 shrink-0 text-destructive hover:text-destructive"
+                disabled={deleting}
               >
-                {t('delete')}
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
+                <Trash2 className="mr-1 size-3.5" aria-hidden />
+                {deleting ? t('deleting') : t('delete')}
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t('deleteTitle', { name: fullName })}</AlertDialogTitle>
+                <AlertDialogDescription>{t('deleteBody')}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t('cancel')}</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={handleDelete}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  {t('delete')}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+
+        {/* Shared link dialog — opens with contextual relation type */}
+        <PersonLinkDialog
+          open={linkDialog.open}
+          onOpenChange={(open) => setLinkDialog((prev) => ({ ...prev, open }))}
+          personId={person.id}
+          personName={fullName}
+          personSex={person.sex}
+          relationType={linkDialog.relation}
+          onLinked={() => router.refresh()}
+        />
+
+        {/* Shared create dialog — quick-add new person and link */}
+        <PersonCreateDialog
+          open={createDialog.open}
+          onOpenChange={(open) => setCreateDialog((prev) => ({ ...prev, open }))}
+          personId={person.id}
+          personName={fullName}
+          personSex={person.sex}
+          relationType={createDialog.relation}
+          onCreated={() => router.refresh()}
+        />
+
+        {/* Person preview side panel */}
+        <PersonPreviewPanel
+          personId={previewPersonId}
+          open={previewPersonId !== null}
+          onOpenChange={(open) => { if (!open) setPreviewPersonId(null); }}
+        />
       </div>
-
-      {/* Shared link dialog — opens with contextual relation type */}
-      <PersonLinkDialog
-        open={linkDialog.open}
-        onOpenChange={(open) => setLinkDialog((prev) => ({ ...prev, open }))}
-        personId={person.id}
-        personName={fullName}
-        personSex={person.sex}
-        relationType={linkDialog.relation}
-        onLinked={() => router.refresh()}
-      />
-
-      {/* Shared create dialog — quick-add new person and link */}
-      <PersonCreateDialog
-        open={createDialog.open}
-        onOpenChange={(open) => setCreateDialog((prev) => ({ ...prev, open }))}
-        personId={person.id}
-        personName={fullName}
-        personSex={person.sex}
-        relationType={createDialog.relation}
-        onCreated={() => router.refresh()}
-      />
-
-      {/* Person preview side panel */}
-      <PersonPreviewPanel
-        personId={previewPersonId}
-        open={previewPersonId !== null}
-        onOpenChange={(open) => { if (!open) setPreviewPersonId(null); }}
-      />
     </div>
   );
 }
@@ -297,7 +307,7 @@ function VitalsView({ person }: { person: PersonDetail }) {
       <VitalRow label={t('status')}>
         <span>{t(livingStatus(person), { sex })}</span>
         {basis && <span className="text-xs text-muted-foreground">{t(`statusBasis.${basis}`)}</span>}
-        {person.unconfirmed && <UnconfirmedBadge className="mt-1 self-start" />}
+        {person.unconfirmed && !person.ruledOut && <UnconfirmedNotice className="mt-1" personId={person.id} name={`${person.givenName ?? ''} ${person.surname ?? ''}`.trim()} />}
       </VitalRow>
       {person.notes && (
         <div className="py-2.5">
@@ -448,7 +458,7 @@ function VitalsForm({ person, onClose }: { person: PersonDetail; onClose: () => 
           />
           {conflictNote('isLiving')}
         </div>
-        <UnconfirmedSwitch checked={values.unconfirmed} onCheckedChange={(v) => set('unconfirmed', v)} />
+        {!person.ruledOut && <UnconfirmedSwitch checked={values.unconfirmed} onCheckedChange={(v) => set('unconfirmed', v)} />}
         <div className="space-y-1.5">
           <Label htmlFor="notes" className="text-xs">{t('notes')}</Label>
           <Textarea id="notes" value={values.notes} onChange={(e) => set('notes', e.target.value)} rows={3} placeholder={t('notesPlaceholder')} {...conflictProps('notes')} />

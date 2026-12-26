@@ -22,7 +22,7 @@ const BOOTSTRAP_SQL = `
 PRAGMA foreign_keys = ON;
 CREATE TABLE persons (
   id TEXT PRIMARY KEY,
-  unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT,
+  unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT, ruled_out_at TEXT, ruled_out_reason TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

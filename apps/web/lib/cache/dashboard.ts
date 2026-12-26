@@ -88,7 +88,7 @@ export async function getCachedRecentPersons(dbFilename: string) {
     })
     .from(persons)
     .innerJoin(personNames, eq(personNames.personId, persons.id))
-    .where(and(isNull(persons.deletedAt), eq(personNames.isPrimary, true)))
+    .where(and(isNull(persons.deletedAt), isNull(persons.ruledOutAt), eq(personNames.isPrimary, true)))
     .orderBy(sql`${persons.createdAt} DESC`)
     .limit(5)
     .all();

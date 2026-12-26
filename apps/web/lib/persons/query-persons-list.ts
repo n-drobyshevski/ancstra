@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { Database } from '@ancstra/db';
+import { notRuledOut, type Database } from '@ancstra/db';
 import type { LivingSource, PersonListItem } from '@ancstra/shared';
 import type { PersonsFilters } from './search-params';
 import { buildPersonsWhere } from './filters-to-where';
@@ -33,11 +33,8 @@ export async function queryPersonsList(
     restrictedIds = ftsResults.map((r) => r.id);
   }
 
-  const whereConds = buildPersonsWhere(filters, restrictedIds);
-  const whereSql =
-    whereConds.length > 0
-      ? sql.join([sql`WHERE `, sql.join(whereConds, sql` AND `)], sql``)
-      : sql``;
+  const whereConds = [...buildPersonsWhere(filters, restrictedIds), notRuledOut(sql`ps.person_id`)];
+  const whereSql = sql`WHERE ${sql.join(whereConds, sql` AND `)}`;
 
   const sortCol = SORT_COLUMN[filters.sort];
   const dir = filters.dir === 'desc' ? sql.raw('DESC') : sql.raw('ASC');

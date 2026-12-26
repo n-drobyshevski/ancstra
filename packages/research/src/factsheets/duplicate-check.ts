@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { Database } from '@ancstra/db';
+import { RULED_OUT_COLUMNS, notOursOf, type Database, type RuledOutColumns } from '@ancstra/db';
 import { computeMatchScore, defaultWeights, jaroWinkler } from '@ancstra/matching';
 import { normalizeName } from '@ancstra/shared/name-normalize';
 import { parseDateToSort } from '@ancstra/shared';
@@ -23,6 +23,8 @@ export interface DuplicateMatch {
   missing: string[];
   /** Readable comparison with values. Left out for a living person. */
   details?: string[];
+  /** Somebody decided that this person belongs to another family; see @ancstra/db ruled-out.ts. */
+  notOurs?: { reason: string | null };
 }
 
 /** From this score a pair is listed as a likely duplicate. */
@@ -324,7 +326,7 @@ export function scoreFactsheetAgainstPerson(rawFacts: NameFact[], person: Person
 
 // ------------------------------------------------------------------ database
 
-interface CandidateRow {
+interface CandidateRow extends RuledOutColumns {
   personId: string;
   givenName: string;
   surname: string;
@@ -402,7 +404,8 @@ export async function checkDuplicates(
 
   const candidates = await db.all<CandidateRow>(sql`
     SELECT person_id as personId, given_name as givenName, surname,
-           sex, is_living as isLiving, birth_date as birthDate, death_date as deathDate, birth_place as birthPlace
+           sex, is_living as isLiving, birth_date as birthDate, death_date as deathDate, birth_place as birthPlace,
+           ${RULED_OUT_COLUMNS}
     FROM person_summary
   `);
 
@@ -434,6 +437,7 @@ export async function checkDuplicates(
       missing: result.missing,
       // Values stay out of the explanation for a living person.
       ...(living ? {} : { details: result.details }),
+      ...notOursOf(c),
     });
   }
 

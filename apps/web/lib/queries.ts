@@ -10,6 +10,7 @@ import {
   removeChildFromFamily,
   refreshRelatedSummaries,
 } from '@ancstra/db';
+import { proposalEvidence } from '@ancstra/research';
 import type {
   LivingSource,
   PersonDetail,
@@ -18,6 +19,7 @@ import type {
   TreeData,
   FamilyRecord,
   ChildLink,
+  RuledOutPerson,
 } from '@ancstra/shared';
 import { normalizeName, sqlNameFoldExpr } from '@ancstra/shared/name-normalize';
 import { RELATIVE_FACT_TYPES_SQL } from './research/relative-fact-types-sql';
@@ -64,6 +66,7 @@ export async function searchPersonsFts(
       LEFT JOIN person_summary ps ON ps.person_id = p.id
       WHERE persons_fts MATCH ${matchExpr}
         AND p.deleted_at IS NULL
+        AND p.ruled_out_at IS NULL
         AND pn.is_primary = 1
       ORDER BY bm25(persons_fts)
       LIMIT ${limit}
@@ -135,6 +138,7 @@ async function searchPersonsLike(
     LEFT JOIN person_summary ps ON ps.person_id = p.id
     WHERE (${matchAny})
       AND p.deleted_at IS NULL
+      AND p.ruled_out_at IS NULL
       AND pn.is_primary = 1
     ORDER BY pn.surname, pn.given_name
     LIMIT ${limit}
@@ -854,6 +858,7 @@ export async function assemblePersonDetail(
     updatedAt: person.updatedAt,
     version: person.version,
     unconfirmed: person.unconfirmed,
+    ruledOut: person.ruledOutAt ? { at: person.ruledOutAt, reason: person.ruledOutReason } : null,
     givenName: primaryName?.givenName ?? '',
     surname: primaryName?.surname ?? '',
     prefix: primaryName?.prefix ?? null,
@@ -878,7 +883,7 @@ export async function assemblePersonDetail(
 // three sub-queries fire in parallel — wall time = max(slowest), not sum.
 // ---------------------------------------------------------------------------
 export async function getTreeData(db: Database): Promise<TreeData> {
-  const [personRows, familyRows, childRows] = await Promise.all([
+  const [personRows, familyRows, childRows, ruledOutRows] = await Promise.all([
     db.all<{
       person_id: string;
       given_name: string;
@@ -908,7 +913,7 @@ export async function getTreeData(db: Database): Promise<TreeData> {
         p.unconfirmed, p.living_source
       FROM person_summary ps
       LEFT JOIN persons p ON p.id = ps.person_id
-      WHERE p.deleted_at IS NULL
+      WHERE p.deleted_at IS NULL AND p.ruled_out_at IS NULL
     `),
     db
       .select({
@@ -930,7 +935,9 @@ export async function getTreeData(db: Database): Promise<TreeData> {
       })
       .from(children)
       .all(),
+    db.all<{ id: string }>(sql`SELECT id FROM persons WHERE ruled_out_at IS NOT NULL`),
   ]);
+  const links = withoutPeople(familyRows as FamilyRecord[], childRows as ChildLink[], ruledOutRows.map((r) => r.id));
 
   const personsWithDates: PersonListItem[] = personRows.map((r) => ({
     id: r.person_id,
@@ -953,11 +960,57 @@ export async function getTreeData(db: Database): Promise<TreeData> {
     ...(r.unconfirmed ? { unconfirmed: true } : {}),
   }));
 
-  return {
-    persons: personsWithDates,
-    families: familyRows as FamilyRecord[],
-    childLinks: childRows as ChildLink[],
-  };
+  return { persons: personsWithDates, ...links };
+}
+
+/** The links among everyone but these people. A family they leave with one person is no family any more. */
+function withoutPeople(families: FamilyRecord[], childLinks: ChildLink[], personIds: string[]) {
+  if (personIds.length === 0) return { families, childLinks };
+  const out = new Set(personIds);
+  const kids = new Map<string, number>();
+  const touched = new Set<string>();
+  for (const c of childLinks) {
+    if (out.has(c.personId)) touched.add(c.familyId);
+    else kids.set(c.familyId, (kids.get(c.familyId) ?? 0) + 1);
+  }
+  const gone = new Set<string>();
+  const remaining = families.flatMap((f) => {
+    const partner1Id = f.partner1Id && out.has(f.partner1Id) ? null : f.partner1Id;
+    const partner2Id = f.partner2Id && out.has(f.partner2Id) ? null : f.partner2Id;
+    if (partner1Id === f.partner1Id && partner2Id === f.partner2Id && !touched.has(f.id)) return [f];
+    if (Number(Boolean(partner1Id)) + Number(Boolean(partner2Id)) + (kids.get(f.id) ?? 0) > 1) return [{ ...f, partner1Id, partner2Id }];
+    gone.add(f.id);
+    return [];
+  });
+  return { families: remaining, childLinks: childLinks.filter((c) => !out.has(c.personId) && !gone.has(c.familyId)) };
+}
+
+/** People somebody decided are not ours, latest decision first. */
+export async function getRuledOutPeople(db: Database): Promise<RuledOutPerson[]> {
+  const rows = await db.all<{
+    id: string; given_name: string | null; surname: string | null; sex: 'M' | 'F' | 'U'; is_living: number;
+    living_source: LivingSource | null; birth_date: string | null; death_date: string | null; birth_place: string | null;
+    at: string; reason: string | null;
+  }>(sql`
+    SELECT p.id, ps.given_name, ps.surname, p.sex, p.is_living, p.living_source,
+           ps.birth_date, ps.death_date, ps.birth_place, p.ruled_out_at AS at, p.ruled_out_reason AS reason
+    FROM persons p LEFT JOIN person_summary ps ON ps.person_id = p.id
+    WHERE p.ruled_out_at IS NOT NULL AND p.deleted_at IS NULL
+    ORDER BY p.ruled_out_at DESC, ps.surname, ps.given_name, p.id
+  `);
+  return rows.map((r) => ({
+    id: r.id,
+    givenName: r.given_name ?? '',
+    surname: r.surname ?? '',
+    sex: r.sex,
+    isLiving: Boolean(r.is_living),
+    livingSource: r.living_source,
+    birthDate: r.birth_date,
+    deathDate: r.death_date,
+    birthPlace: r.birth_place,
+    ruledOutAt: r.at,
+    reason: r.reason,
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -987,6 +1040,8 @@ export interface ProposedRelationshipForCanvas {
     | 'ocr_extraction'
     | 'user_proposal';
   confidence: number | null;
+  /** Why it was proposed, as written by whoever proposed it. */
+  reason: string;
 }
 
 export async function getProposedRelationshipsForTree(
@@ -998,12 +1053,14 @@ export async function getProposedRelationshipsForTree(
     person2_id: string;
     fact_type: 'parent_name' | 'spouse_name' | 'sibling_name';
     confidence_band: 'high' | 'medium' | 'low' | 'unknown';
+    notes: string | null;
   }>(sql`
     SELECT rf.factsheet_id   AS factsheet_id,
            rf.person_id      AS person1_id,
            rf.fact_value     AS person2_id,
            rf.fact_type      AS fact_type,
-           rf.confidence     AS confidence_band
+           rf.confidence     AS confidence_band,
+           fs.notes          AS notes
     FROM research_facts rf
     JOIN factsheets fs ON fs.id = rf.factsheet_id
     JOIN persons p1 ON p1.id = rf.person_id
@@ -1012,8 +1069,9 @@ export async function getProposedRelationshipsForTree(
       AND fs.entity_type = 'family_unit'
       AND rf.extraction_method = 'ai_extracted'
       AND rf.fact_type IN (${RELATIVE_FACT_TYPES_SQL})
-      AND p1.deleted_at IS NULL
-      AND p2.deleted_at IS NULL
+      AND p1.deleted_at IS NULL AND p1.ruled_out_at IS NULL
+      AND p2.deleted_at IS NULL AND p2.ruled_out_at IS NULL
+    ORDER BY fs.created_at, fs.id
   `);
 
   return rows.map((r) => ({
@@ -1023,6 +1081,7 @@ export async function getProposedRelationshipsForTree(
     relationshipType: factTypeToRelationship(r.fact_type),
     sourceType: 'ai_suggestion' as const,
     confidence: confidenceBandToNumeric(r.confidence_band),
+    reason: proposalEvidence(r.notes),
   }));
 }
 

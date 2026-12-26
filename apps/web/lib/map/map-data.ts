@@ -102,7 +102,7 @@ export async function loadMapData(db: FamilyDatabase, options: { hideLivingAfter
              (SELECT MAX(e.date_sort) FROM events e WHERE e.person_id = p.id AND e.event_type = 'birth') AS birth,
              (SELECT MAX(e.date_sort) FROM events e WHERE e.person_id = p.id AND e.event_type = 'death') AS death
         FROM persons p LEFT JOIN person_names n ON n.person_id = p.id AND n.is_primary = 1
-       WHERE p.deleted_at IS NULL`),
+       WHERE p.deleted_at IS NULL AND p.ruled_out_at IS NULL`),
     db.all<{ key: string } & PlaceLocation>(sql`
       SELECT place_key AS key, latitude AS lat, longitude AS lng, source, matched_name AS matchedName, external_id AS externalId
         FROM place_locations`),

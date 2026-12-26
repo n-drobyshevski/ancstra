@@ -27,7 +27,7 @@ const BOOTSTRAP_SQL = `
 PRAGMA foreign_keys = ON;
   CREATE TABLE persons (
     id TEXT PRIMARY KEY,
-    unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT,
+    unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT, ruled_out_at TEXT, ruled_out_reason TEXT,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
   );
@@ -141,7 +141,7 @@ describe('ensureFamilySchema — Bundle D cluster_promotion_id backfill', () => 
     const sqlite = new Database(':memory:');
     sqlite
       .prepare(
-        `CREATE TABLE persons (id TEXT PRIMARY KEY, unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT, deleted_at TEXT, created_at TEXT, sex TEXT, is_living INTEGER)`,
+        `CREATE TABLE persons (id TEXT PRIMARY KEY, unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT, ruled_out_at TEXT, ruled_out_reason TEXT, deleted_at TEXT, created_at TEXT, sex TEXT, is_living INTEGER)`,
       )
       .run();
     sqlite.prepare(`CREATE TABLE families (id TEXT PRIMARY KEY, deleted_at TEXT)`).run();

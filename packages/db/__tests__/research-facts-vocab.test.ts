@@ -23,7 +23,7 @@ import { createTestCentralDb, type TestCentralDb } from '../src/test-fixtures';
 const BOOTSTRAP_SQL = `
   CREATE TABLE persons (
     id TEXT PRIMARY KEY,
-    unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT,
+    unconfirmed INTEGER NOT NULL DEFAULT 0, living_source TEXT, ruled_out_at TEXT, ruled_out_reason TEXT,
     sex TEXT NOT NULL DEFAULT 'U',
     is_living INTEGER NOT NULL DEFAULT 1,
     created_by TEXT,

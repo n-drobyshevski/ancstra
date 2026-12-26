@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { TreeData } from '@ancstra/shared';
 import { applyDagreLayout, treeDataToFlow, unknownParentsNodes } from '@/components/tree/tree-utils';
-import { groupUnconfirmed, searchUnconfirmed } from '@/lib/tree/unconfirmed';
+import type { ProposedRelationshipForCanvas } from '@/lib/queries';
+import { groupRuledOut, groupUnconfirmed, searchUnconfirmed } from '@/lib/tree/unconfirmed';
 
 type P = [id: string, surname: string, birth?: string, unconfirmed?: boolean];
 type F = [id: string, partners: string[], kids: string[]];
@@ -46,6 +47,49 @@ describe('groupUnconfirmed', () => {
     expect(names(found.families[0]!.members)).toEqual(['Carl', 'Emil', 'Dora']);
     expect(found.total).toBe(3);
     expect(searchUnconfirmed(groupUnconfirmed(data), 'nobody').total).toBe(0);
+  });
+});
+
+describe('suggested links', () => {
+  const link = (id: string, person1Id: string, person2Id: string, relationshipType: ProposedRelationshipForCanvas['relationshipType']) =>
+    ({ id, person1Id, person2Id, relationshipType, reason: `why ${id}` }) as ProposedRelationshipForCanvas;
+  const shape = (g: ReturnType<typeof groupUnconfirmed>) =>
+    g.suggested.map((s) => [s.to.id, s.links.map((l) => `${l.person.person.id} ${l.relation}`)]);
+
+  it('are listed by the one the family knows better, whoever comes first in the proposal', () => {
+    const g = groupUnconfirmed(data, [
+      link('1', 'Fred', 'Ada', 'parent_child'), link('2', 'Ada', 'Gwen', 'parent_child'),
+      link('3', 'Carl', 'Ben', 'sibling'), link('4', 'Fred', 'Gwen', 'partner'),
+    ]);
+    expect(shape(g)).toEqual([['Ada', ['Fred parent', 'Gwen child']], ['Ben', ['Carl sibling']], ['Fred', ['Gwen partner']]]);
+    expect(g.suggested[0]!.links[0]!.reason).toBe('why 1');
+    // Nobody is listed twice, except a family, which stays whole.
+    expect(names(g.singles)).toEqual([]);
+    expect(names(g.families[0]!.members)).toEqual(['Carl', 'Emil', 'Dora']);
+    expect(g.total).toBe(6);
+  });
+
+  it('leave out what the tree has already, confirmed couples and people who are gone', () => {
+    const g = groupUnconfirmed({ ...data, persons: [...data.persons, { ...data.persons[0]!, id: 'Hal' }] }, [
+      link('1', 'Ada', 'Ben', 'sibling'), link('2', 'Ben', 'Ada', 'sibling'), link('3', 'Carl', 'Dora', 'parent_child'),
+      link('4', 'Ada', 'Hal', 'partner'), link('5', 'Ada', 'nobody', 'partner'),
+    ]);
+    expect(g.suggested).toEqual([]);
+  });
+
+  it('are found by either name, and count people once', () => {
+    const g = groupUnconfirmed(data, [link('1', 'Ada', 'Fred', 'partner'), link('2', 'Ada', 'Gwen', 'parent_child'), link('3', 'Ada', 'Carl', 'parent_child')]);
+    expect(shape(searchUnconfirmed(g, 'fred'))).toEqual([['Ada', ['Fred partner']]]);
+    expect(shape(searchUnconfirmed(g, 'ada'))[0]![1]).toHaveLength(3);
+    expect(searchUnconfirmed(g, 'carl').total).toBe(3);
+  });
+});
+
+describe('groupRuledOut', () => {
+  it('puts people from one decision together', () => {
+    const p = (id: string, ruledOutAt: string, reason: string | null) => ({ id, ruledOutAt, reason }) as never;
+    const groups = groupRuledOut([p('a', '2', 'x'), p('b', '2', 'x'), p('c', '1', null)]);
+    expect(groups.map((g) => [g.reason, g.people.map((q) => q.id)])).toEqual([['x', ['a', 'b']], [null, ['c']]]);
   });
 });
 

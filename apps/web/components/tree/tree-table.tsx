@@ -45,9 +45,10 @@ import {
 import { useTranslations } from 'next-intl';
 import { sexTokens, getInitials } from './detail-sections';
 import { UnconfirmedBadge } from './unconfirmed-badge';
+import { RuleOutDialog, ruleOutSubject, type RuleOutSubject } from './rule-out-dialog';
 import { useUnconfirmedActions } from './use-unconfirmed-actions';
 import { RoleGate } from '@/components/auth/role-gate';
-import { Check, CircleDashed, Network, ShieldAlert, ShieldCheck, Sprout } from 'lucide-react';
+import { Check, CircleDashed, Network, ShieldAlert, ShieldCheck, Sprout, UserX } from 'lucide-react';
 import type {
   TreeDensity,
   TreeSortKey,
@@ -128,6 +129,7 @@ export function TreeTable({
   const tCtx = useTranslations('tree.table.rowContextMenu');
   const tMark = useTranslations('tree.unconfirmed.menu');
   const { mark } = useUnconfirmedActions();
+  const [rulingOut, setRulingOut] = useState<RuleOutSubject | null>(null);
   const tMobile = useTranslations('tree.table.mobile');
 
   const table = useReactTable({
@@ -283,6 +285,7 @@ export function TreeTable({
 
   return (
     <TooltipProvider delayDuration={200}>
+      <RuleOutDialog subject={rulingOut} onClose={() => setRulingOut(null)} />
       <div className="flex flex-col h-full min-h-0 gap-3">
         {/* Desktop: card-wrapped virtualized TanStack table */}
         <div className="hidden md:flex md:flex-col flex-1 min-h-0 rounded-md border overflow-hidden">
@@ -388,6 +391,12 @@ export function TreeTable({
                                 {p.unconfirmed ? <Check className="mr-2 size-4" /> : <CircleDashed className="mr-2 size-4" />}
                                 {tMark(p.unconfirmed ? 'confirm' : 'mark', { count: 1 })}
                               </ContextMenuItem>
+                              {p.unconfirmed && (
+                                <ContextMenuItem onSelect={() => setRulingOut(ruleOutSubject([p]))}>
+                                  <UserX className="mr-2 size-4" />
+                                  {tMark('ruleOut', { count: 1 })}
+                                </ContextMenuItem>
+                              )}
                             </RoleGate>
                           </ContextMenuContent>
                         </ContextMenu>

@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import type { Database } from '@ancstra/db';
+import { notRuledOut, type Database } from '@ancstra/db';
 import type { PersonsFilters } from './search-params';
 import { buildPersonsWhere } from './filters-to-where';
 import { searchPersonsFts } from '../queries';
@@ -25,11 +25,8 @@ export async function queryPersonsForCsvExport(
     restrictedIds = ftsResults.map((r) => r.id);
   }
 
-  const whereConds = buildPersonsWhere(filters, restrictedIds);
-  const whereSql =
-    whereConds.length > 0
-      ? sql.join([sql`WHERE `, sql.join(whereConds, sql` AND `)], sql``)
-      : sql``;
+  const whereConds = [...buildPersonsWhere(filters, restrictedIds), notRuledOut(sql`ps.person_id`)];
+  const whereSql = sql`WHERE ${sql.join(whereConds, sql` AND `)}`;
 
   const rows = await db.all<{
     id: string; sex: 'M' | 'F' | 'U'; is_living: number;

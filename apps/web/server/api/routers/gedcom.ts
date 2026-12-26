@@ -27,7 +27,7 @@ export const gedcomRouter = createTRPCRouter({
         FROM person_summary ps
         WHERE NOT EXISTS (
           SELECT 1 FROM persons p
-          WHERE p.id = ps.person_id AND p.deleted_at IS NOT NULL
+          WHERE p.id = ps.person_id AND (p.deleted_at IS NOT NULL OR p.ruled_out_at IS NOT NULL)
         )
       `);
       return { total: Number(row?.total ?? 0), living: Number(row?.living ?? 0) };

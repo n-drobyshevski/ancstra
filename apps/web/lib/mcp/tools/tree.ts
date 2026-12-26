@@ -19,7 +19,7 @@ import { listPersonPhotos } from '@/lib/photos/service';
 import { McpToolError, openFamily } from '../auth';
 import { runTool } from '../tool-kit';
 import { familyArg, READ_ONLY } from './shared';
-import { livingPersonIds, maskPerson } from '../privacy';
+import { livingPersonIds, maskPerson, notOursForClaude } from '../privacy';
 
 /** FTS5 treats quotes, colons, stars etc. as syntax; keep letters, digits, spaces. */
 export function ftsSafe(value: string | undefined): string | undefined {
@@ -45,7 +45,9 @@ export function personForClaude(p: PersonDetail) {
     children: p.children.map(relative),
     siblings: p.siblings.map(relative),
   };
-  const mark = p.unconfirmed ? { unconfirmed: true } : {};
+  const mark = p.ruledOut
+    ? { notOurs: notOursForClaude({ notOurs: p.ruledOut }, p.isLiving) }
+    : p.unconfirmed ? { unconfirmed: true } : {};
   if (p.isLiving) {
     return { ...maskPerson(p), version: p.version, ...mark, ...relatives };
   }
@@ -99,7 +101,7 @@ export function registerTreeTools(server: McpServer) {
     {
       title: 'Search people in the tree',
       description:
-        'Find people already in the family tree. Always run this before saving new research so findings attach to the right person and duplicates are avoided. Returns at most 10 matches; living people are shown only as an id.',
+        'Find people in the family tree. Always run this before saving new research, so findings attach to the right person. notOurs: the user ruled them out; never add them again. At most 10; living people only as an id.',
       inputSchema: z.object({
         family: familyArg,
         given_name: z.string().max(100).optional(),
@@ -125,7 +127,10 @@ export function registerTreeTools(server: McpServer) {
       const people = await executeSearchLocalTree(fam.db, params);
       return {
         family: fam.familyName,
-        people: people.map(({ isLiving, ...p }) => (isLiving ? maskPerson({ id: p.id, isLiving }) : p)),
+        people: people.map(({ isLiving, notOurs, ...p }) => ({
+          ...(isLiving ? maskPerson({ id: p.id, isLiving }) : p),
+          ...(notOurs ? { notOurs: notOursForClaude({ notOurs }, isLiving) } : {}),
+        })),
       };
     }),
   );
