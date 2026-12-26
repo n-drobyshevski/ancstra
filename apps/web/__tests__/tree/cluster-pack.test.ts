@@ -8,12 +8,12 @@ describe('packClusters', () => {
 
   it('keeps the main cluster at the origin and is deterministic', () => {
     const a = packClusters(items, { gap: 40 });
-    expect(a[0]).toEqual({ x: 0, y: 0 });
+    expect(a.positions[0]).toEqual({ x: 0, y: 0 });
     expect(packClusters(items, { gap: 40 })).toEqual(a);
   });
 
   it('does not overlap and keeps the gap', () => {
-    const p = packClusters(items, { gap: 40 });
+    const p = packClusters(items, { gap: 40 }).positions;
     for (let i = 0; i < items.length; i += 1) {
       for (let j = i + 1; j < items.length; j += 1) {
         const apart =
@@ -27,7 +27,7 @@ describe('packClusters', () => {
   });
 
   it('lands near the target aspect ratio for 1 big + 15 small', () => {
-    const p = packClusters(items, { gap: 40 });
+    const p = packClusters(items, { gap: 40 }).positions;
     const w = Math.max(...items.map((it, i) => p[i].x + it.w));
     const h = Math.max(...items.map((it, i) => p[i].y + it.h));
     expect(w / h).toBeGreaterThan(1.2);
@@ -35,11 +35,36 @@ describe('packClusters', () => {
   });
 
   it('adding a small cluster at the end moves few others and never the main one', () => {
-    const before = packClusters(items, { gap: 40 });
-    const after = packClusters([...items, { w: 120, h: 100 }], { gap: 40 });
+    const before = packClusters(items, { gap: 40 }).positions;
+    const after = packClusters([...items, { w: 120, h: 100 }], { gap: 40 }).positions;
     expect(after[0]).toEqual(before[0]);
     const moved = before.filter((p, i) => p.x !== after[i].x || p.y !== after[i].y).length;
     expect(moved).toBeLessThanOrEqual(Math.ceil(items.length / 2));
+  });
+
+  it('fills the space under a wide main cluster', () => {
+    const wide = [{ w: 3000, h: 500 }, ...Array.from({ length: 12 }, () => ({ w: 400, h: 300 }))];
+    const { positions: p } = packClusters(wide, { gap: 100 });
+    // Six fit in a row under the main cluster, so nothing sticks out sideways.
+    expect(Math.max(...wide.map((it, i) => p[i].x + it.w))).toBe(3000);
+    expect(Math.max(...wide.map((it, i) => p[i].y + it.h))).toBe(500 + 2 * (100 + 300));
+  });
+
+  it('shapes the block of single cards to the space that is left', () => {
+    const block = { count: 37, w: 240, h: 70, gapX: 80, gapY: 40 };
+    const { singles } = packClusters([{ w: 5000, h: 1000 }], { gap: 160 }, block);
+    // As many columns as fit under the main cluster, not a square beside it.
+    expect(singles).toMatchObject({ x: 0, y: 1160 });
+    expect(singles!.columns * (240 + 80) - 80).toBeLessThanOrEqual(5000);
+    expect(Math.ceil(37 / singles!.columns)).toBeLessThanOrEqual(4);
+  });
+
+  it('packs single cards when there is nothing else', () => {
+    const { positions, singles } = packClusters([], { gap: 40 }, { count: 30, w: 240, h: 70, gapX: 80, gapY: 40 });
+    expect(positions).toEqual([]);
+    expect(singles).toMatchObject({ x: 0, y: 0 });
+    expect(singles!.columns).toBeGreaterThan(1);
+    expect(singles!.columns).toBeLessThan(30);
   });
 });
 

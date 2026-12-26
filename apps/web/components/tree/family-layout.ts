@@ -1,22 +1,22 @@
 import type { Edge, Node } from '@xyflow/react';
 import { packClusters, type PackItem } from './cluster-pack';
+import { createUnitOrderer, type Family } from './family-order';
+import { shortenLines } from './family-ranks';
 
 /**
  * Layered layout for family trees, built around couples instead of single
  * people. Used when genealogical ordering is on (the default).
  *
  * 1. Ranks. Partners share a rank (they form one "unit"); a child sits at
- *    least one rank below each parent. Ranks come from a longest-path pass
- *    from the top, then a pass that pulls every unit down to just above its
- *    nearest children, so a married-in spouse's parents sit right above them
- *    instead of at the top of the drawing. A sibling with no children of
- *    their own moves down to the row of their siblings. A unit that is nobody's child
- *    and nobody's parent (a spouse who married in, childless) shares the
- *    rank of their partner because they are in the same unit.
- * 2. Order. Units are ordered within each rank by alternating barycenter
- *    sweeps over the family edges (parents' connector ↔ children). Siblings
- *    share a key, so they stay together, eldest on the left. The sweep with
- *    the fewest crossings wins.
+ *    least one rank below each parent, and the parent → child lines span as
+ *    few rows as possible in total, so they don't run behind cards (see
+ *    family-ranks.ts). A sibling with no children of their own moves down to
+ *    the row of their siblings. A unit that is nobody's child and nobody's
+ *    parent (a spouse who married in, childless) shares the rank of their
+ *    partner because they are in the same unit.
+ * 2. Order. Units are ordered within each rank so that as few lines as
+ *    possible cross and siblings stay together, eldest on the left (see
+ *    family-order.ts).
  * 3. Coordinates. Each rank solves a weighted least-squares problem: every
  *    unit wants its parents' midpoint above it and its own children centred
  *    below it (a sibling group pulls on its parents as hard as the parents
@@ -25,13 +25,13 @@ import { packClusters, type PackItem } from './cluster-pack';
  *    exactly by pool-adjacent-violators. Ranks are relaxed top-down and
  *    bottom-up until nothing moves.
  *
- * Connected components are laid out separately, then packed as rectangles
- * (see cluster-pack.ts): the largest one stays at the origin, the rest are
- * shelf-packed beside and below it toward a viewport-like aspect ratio
- * instead of one long row. People with no relatives in the tree form one
- * more block, packed like a small cluster. Unrelated clusters are not
- * generation-aligned with the main tree; stable order is by each cluster's
- * earliest person in the input.
+ * Connected components are laid out separately, then packed as rectangles so
+ * that the whole drawing fits a viewport at the largest zoom (see
+ * cluster-pack.ts). The largest one stays at the origin and the rest fill the
+ * space under and beside it. People with no relatives in the tree form one
+ * block of cards by surname. Unrelated clusters are not generation-aligned
+ * with the main tree; stable order is by each cluster's earliest person in the
+ * input.
  *
  * Inside a unit, a woman stands left of a man (the app's mother-left
  * convention); a person with several partners stands between them. The
@@ -56,13 +56,13 @@ export interface FamilyLayoutDims {
 
 type Sex = 'M' | 'F' | 'U' | undefined;
 
-interface Family {
-  parents: number[];
-  children: number[];
-}
-
-const MAX_ORDER_SWEEPS = 16;
 const MAX_COORD_ITERATIONS = 80;
+/**
+ * Stop once no card moves further than this. Well under a pixel, so that a
+ * card straight below another rounds to the same x and the line between them
+ * has no 1 px jog.
+ */
+const SETTLED_PX = 0.02;
 
 function sexRank(sex: Sex): number {
   if (sex === 'F') return 0;
@@ -119,29 +119,6 @@ export function isotonicFit(values: number[], weights: number[]): number[] {
     for (let k = 0; k < blockLength[b]; k += 1) out.push(blockValue[b]);
   }
   return out;
-}
-
-/** Inversions between edges (a = upper position, b = lower position). */
-function countCrossings(pairs: Array<[number, number]>): number {
-  if (pairs.length < 2) return 0;
-  pairs.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
-  // Rank-compress b, then count inversions with a Fenwick tree.
-  const bs = Array.from(new Set(pairs.map((p) => p[1]))).sort((x, y) => x - y);
-  const rankOf = new Map(bs.map((b, i) => [b, i + 1]));
-  const tree = new Int32Array(bs.length + 1);
-  let crossings = 0;
-  let seen = 0;
-  for (let i = 0; i < pairs.length; i += 1) {
-    const r = rankOf.get(pairs[i][1])!;
-    // Earlier edges whose b is strictly greater cross this one, unless they
-    // share this edge's a (then they were sorted by b and cannot invert).
-    let notGreater = 0;
-    for (let j = r; j > 0; j -= j & -j) notGreater += tree[j];
-    crossings += seen - notGreater;
-    for (let j = r; j <= bs.length; j += j & -j) tree[j] += 1;
-    seen += 1;
-  }
-  return crossings;
 }
 
 export function layoutFamilies(
@@ -308,12 +285,42 @@ export function layoutFamilies(
     for (const p of unitParents[u]) if (forward(p, u)) r = Math.max(r, rank[p] + 1);
     rank[u] = r;
   }
+  // ---- Components ---------------------------------------------------------
+  const kin = makeUnionFind(U);
+  for (let u = 0; u < U; u += 1) for (const c of unitChildren[u]) kin.union(u, c);
+  const componentUnits = new Map<number, number[]>();
+  for (let u = 0; u < U; u += 1) {
+    const root = kin.find(u);
+    const list = componentUnits.get(root) ?? [];
+    list.push(u);
+    componentUnits.set(root, list);
+  }
+  const loners: number[] = [];
+  const components: number[][] = [];
+  for (const units of componentUnits.values()) {
+    if (units.length === 1 && unitMembers[units[0]].length === 1) loners.push(units[0]);
+    else components.push(units);
+  }
+  components.sort((a, b) => b.length - a.length || a[0] - b[0]);
+
+  for (const units of components) {
+    const lines: Array<[number, number]> = [];
+    for (const u of units) for (const c of unitChildren[u]) if (forward(u, c)) lines.push([u, c]);
+    shortenLines(units, lines, rank);
+  }
+  // Then every unit goes as close to its children as it can without making
+  // the lines longer in total.
   const pullDown = () => {
     for (let k = topo.length - 1; k >= 0; k -= 1) {
       const u = topo[k];
       let nearest = Infinity;
-      for (const c of unitChildren[u]) if (forward(u, c)) nearest = Math.min(nearest, rank[c]);
-      if (nearest !== Infinity) rank[u] = Math.max(rank[u], nearest - 1);
+      let children = 0;
+      for (const c of unitChildren[u]) {
+        if (!forward(u, c)) continue;
+        nearest = Math.min(nearest, rank[c]);
+        children += 1;
+      }
+      if (children >= unitParents[u].length && nearest !== Infinity) rank[u] = Math.max(rank[u], nearest - 1);
     }
   };
   pullDown();
@@ -341,24 +348,7 @@ export function layoutFamilies(
     pullDown();
   }
 
-  // ---- Components ---------------------------------------------------------
-  const kin = makeUnionFind(U);
-  for (let u = 0; u < U; u += 1) for (const c of unitChildren[u]) kin.union(u, c);
-  const componentUnits = new Map<number, number[]>();
-  for (let u = 0; u < U; u += 1) {
-    const root = kin.find(u);
-    const list = componentUnits.get(root) ?? [];
-    list.push(u);
-    componentUnits.set(root, list);
-  }
-  const loners: number[] = [];
-  const components: number[][] = [];
-  for (const units of componentUnits.values()) {
-    if (units.length === 1 && unitMembers[units[0]].length === 1) loners.push(units[0]);
-    else components.push(units);
-  }
-  components.sort((a, b) => b.length - a.length || a[0] - b[0]);
-
+  // ---- Coordinates and packing --------------------------------------------
   const unitLeft = new Float64Array(U);
   const centerOf = (m: number) => unitLeft[unitOf[m]] + offsetInUnit[m] + width / 2;
   const connectorOf = (f: number) => {
@@ -370,8 +360,10 @@ export function layoutFamilies(
 
   const finalRank = new Int32Array(U);
   const unitTop = new Float64Array(U);
-  const clusterGap = familyGap;
   const rowPitch = height + ranksep;
+  const orderUnits = createUnitOrderer({
+    personCount: n, families, parentFamiliesOf, familiesAsParent, unitOf, unitMembers,
+  });
   interface Cluster {
     units: number[];
     item: PackItem;
@@ -387,246 +379,12 @@ export function layoutFamilies(
       maxRank = Math.max(maxRank, finalRank[u]);
     }
 
-    // Initial order: depth-first from the top, children eldest first, so a
-    // plain descendant tree starts out already untangled.
-    const layers: number[][] = Array.from({ length: maxRank + 1 }, () => []);
-    {
-      const placed = new Set<number>();
-      const visit = (u: number) => {
-        const stack = [u];
-        while (stack.length) {
-          const v = stack.pop()!;
-          if (placed.has(v)) continue;
-          placed.add(v);
-          layers[finalRank[v]].push(v);
-          const next: number[] = [];
-          for (const m of unitMembers[v]) {
-            for (const f of familiesAsParent[m]) {
-              for (const c of families[f].children) {
-                const cu = unitOf[c];
-                if (!placed.has(cu) && !next.includes(cu)) next.push(cu);
-              }
-            }
-          }
-          for (let k = next.length - 1; k >= 0; k -= 1) stack.push(next[k]);
-        }
-      };
-      const roots = units.filter((u) => unitParents[u].length === 0);
-      for (const u of roots) visit(u);
-      for (const u of units) visit(u);
-    }
-
-    // Normalised position of each person within their rank, 0..1.
-    const pos = new Float64Array(n);
-    const refreshPositions = () => {
-      for (const layer of layers) {
-        let count = 0;
-        for (const u of layer) count += unitMembers[u].length;
-        let k = 0;
-        for (const u of layer) {
-          for (const m of unitMembers[u]) {
-            pos[m] = (k + 0.5) / count;
-            k += 1;
-          }
-        }
-      }
-    };
-    const familyPos = (f: number) => {
-      const ps = families[f].parents;
-      let s = 0;
-      for (const p of ps) s += pos[p];
-      return s / ps.length;
-    };
-    const unitPos = (u: number) => {
-      let s = 0;
-      for (const m of unitMembers[u]) s += pos[m];
-      return s / unitMembers[u].length;
-    };
-    const birthIndex = (u: number) => {
-      for (const m of unitMembers[u]) {
-        const f = parentFamiliesOf[m][0];
-        if (f !== undefined) return families[f].children.indexOf(m);
-      }
-      return 0;
-    };
-    const totalCrossings = () => {
-      let total = 0;
-      for (let r = 0; r < maxRank; r += 1) {
-        const pairs: Array<[number, number]> = [];
-        for (const u of layers[r]) {
-          for (const m of unitMembers[u]) {
-            for (const f of familiesAsParent[m]) {
-              if (families[f].parents[0] !== m) continue; // once per family
-              const a = familyPos(f);
-              for (const c of families[f].children) {
-                if (finalRank[unitOf[c]] === r + 1) pairs.push([a, pos[c]]);
-              }
-            }
-          }
-        }
-        total += countCrossings(pairs);
-      }
-      return total;
-    };
-    const sortLayer = (r: number, key: (u: number) => number) => {
-      const keyed = layers[r].map((u, i) => ({ u, k: key(u), b: birthIndex(u), i }));
-      keyed.sort((x, y) => x.k - y.k || x.b - y.b || x.i - y.i);
-      layers[r] = keyed.map((x) => x.u);
-    };
-    const keyFromParents = (u: number) => {
-      let s = 0;
-      let c = 0;
-      for (const m of unitMembers[u]) {
-        for (const f of parentFamiliesOf[m]) {
-          if (finalRank[unitOf[families[f].parents[0]]] < finalRank[u]) {
-            s += familyPos(f);
-            c += 1;
-          }
-        }
-      }
-      return c ? s / c : unitPos(u);
-    };
-    const keyFromChildren = (u: number) => {
-      let s = 0;
-      let c = 0;
-      for (const m of unitMembers[u]) {
-        for (const f of familiesAsParent[m]) {
-          for (const ch of families[f].children) {
-            if (finalRank[unitOf[ch]] > finalRank[u]) {
-              s += pos[ch];
-              c += 1;
-            }
-          }
-        }
-      }
-      return c ? s / c : unitPos(u);
-    };
-
-    refreshPositions();
-    let best = totalCrossings();
-    let bestLayers = layers.map((l) => l.slice());
-    let stale = 0;
-    for (let sweep = 0; sweep < MAX_ORDER_SWEEPS && best > 0; sweep += 1) {
-      if (sweep % 2 === 0) {
-        for (let r = 1; r <= maxRank; r += 1) {
-          sortLayer(r, keyFromParents);
-          refreshPositions();
-        }
-      } else {
-        for (let r = maxRank - 1; r >= 0; r -= 1) {
-          sortLayer(r, keyFromChildren);
-          refreshPositions();
-        }
-      }
-      const crossings = totalCrossings();
-      if (crossings < best) {
-        best = crossings;
-        bestLayers = layers.map((l) => l.slice());
-        stale = 0;
-      } else if (++stale >= 4) {
-        break;
-      }
-    }
-    for (let r = 0; r <= maxRank; r += 1) layers[r] = bestLayers[r];
-    refreshPositions();
-
-    // A couple whose partners both have parents in the tree: if the usual
-    // mother-left order puts each partner on the far side from their own
-    // family, the two sibling lines cross and overlap on the same row, and
-    // the reader can't tell whose children they are. Turn the couple round
-    // so each partner stands on their family's side.
-    const upperFamilyPos = (m: number, r: number): number | null => {
-      let s = 0;
-      let c = 0;
-      for (const f of parentFamiliesOf[m]) {
-        if (finalRank[unitOf[families[f].parents[0]]] >= r) continue;
-        s += familyPos(f);
-        c += 1;
-      }
-      return c ? s / c : null;
-    };
-    let turned = false;
-    for (let r = 1; r <= maxRank; r += 1) {
-      for (const u of layers[r]) {
-        const members = unitMembers[u];
-        if (members.length !== 2) continue;
-        const [left, right] = members;
-        const leftFamily = upperFamilyPos(left, r);
-        const rightFamily = upperFamilyPos(right, r);
-        if (leftFamily === null || rightFamily === null || leftFamily <= rightFamily) continue;
-        unitMembers[u] = [right, left];
-        offsetInUnit[right] = 0;
-        offsetInUnit[left] = width + partnerGap;
-        turned = true;
-      }
-    }
-    refreshPositions();
-    // The children were ordered for the couple's old order: a partner's
-    // children from another relationship now sit on the wrong side. Sort
-    // the rows below once more and keep it unless it adds crossings.
-    if (turned) {
-      const before = totalCrossings();
-      const saved = layers.map((l) => l.slice());
-      for (let r = 1; r <= maxRank; r += 1) {
-        sortLayer(r, keyFromParents);
-        refreshPositions();
-      }
-      if (totalCrossings() > before) {
-        for (let r = 0; r <= maxRank; r += 1) layers[r] = saved[r];
-        refreshPositions();
-      }
-    }
-
-    // A spouse who married into a sibling group stands on the outside of it,
-    // not between two siblings: there the parents' line runs over the
-    // spouse's card and reads as if they were a child too. Inside each run
-    // of siblings, a sibling whose spouse stands on their right goes last
-    // and one whose spouse stands on their left goes first.
-    {
-      const siblingFamily = (u: number): { f: number; side: number } | null => {
-        const r = finalRank[u];
-        const members = unitMembers[u];
-        let found: { f: number; index: number } | null = null;
-        for (let k = 0; k < members.length; k += 1) {
-          const f = parentFamiliesOf[members[k]].find(
-            (pf) => finalRank[unitOf[families[pf].parents[0]]] < r,
-          );
-          if (f === undefined) continue;
-          if (found) return null; // both partners have parents here
-          found = { f, index: k };
-        }
-        if (!found) return null;
-        const side = members.length === 1 ? 0 : found.index === 0 ? 1 : found.index === members.length - 1 ? -1 : 0;
-        return { f: found.f, side };
-      };
-      const before = totalCrossings();
-      const saved = layers.map((l) => l.slice());
-      let changed = false;
-      for (let r = 1; r <= maxRank; r += 1) {
-        const layer = layers[r];
-        let start = 0;
-        while (start < layer.length) {
-          const head = siblingFamily(layer[start]);
-          let end = start + 1;
-          while (end < layer.length && head && siblingFamily(layer[end])?.f === head.f) end += 1;
-          if (head && end - start > 1) {
-            const run = layer.slice(start, end).map((u, i) => ({ u, side: siblingFamily(u)!.side, i }));
-            run.sort((a, b) => a.side - b.side || a.i - b.i);
-            run.forEach((x, i) => {
-              if (layer[start + i] !== x.u) changed = true;
-              layer[start + i] = x.u;
-            });
-          }
-          start = end;
-        }
-      }
-      if (changed) {
-        refreshPositions();
-        if (totalCrossings() > before) {
-          for (let r = 0; r <= maxRank; r += 1) layers[r] = saved[r];
-          refreshPositions();
-        }
-      }
+    const { layers, turned } = orderUnits(units, finalRank, maxRank + 1);
+    for (const [u, members] of turned) {
+      unitMembers[u] = members;
+      members.forEach((m, k) => {
+        offsetInUnit[m] = k * (width + partnerGap);
+      });
     }
 
     // Coordinates. Gap between neighbours: nodesep for siblings, wider
@@ -719,10 +477,10 @@ export function layoutFamilies(
       let moved = 0;
       if (it % 2 === 0) for (let r = 0; r <= maxRank; r += 1) moved = Math.max(moved, relaxLayer(r));
       else for (let r = maxRank; r >= 0; r -= 1) moved = Math.max(moved, relaxLayer(r));
-      if (moved < 0.5 && it > 1) break;
+      if (moved < SETTLED_PX && it > 1) break;
     }
 
-    // Place the component to the right of the previous one.
+    // Shift the component to x = 0; packing moves it to its place.
     let minX = Infinity;
     let maxX = -Infinity;
     for (const u of units) {
@@ -736,33 +494,33 @@ export function layoutFamilies(
     });
   }
 
-  // People with no relatives in the tree: one block, filled row by row, so
-  // they don't stretch the top rank across the canvas.
-  if (loners.length) {
-    const columns = Math.max(1, Math.ceil(Math.sqrt(loners.length)));
-    const rows = Math.ceil(loners.length / columns);
-    loners.forEach((u, i) => {
-      unitLeft[u] = (i % columns) * (width + nodesep);
-      finalRank[u] = Math.floor(i / columns);
-    });
-    clusters.push({
-      units: loners,
-      item: {
-        w: Math.min(columns, loners.length) * width + (Math.min(columns, loners.length) - 1) * nodesep,
-        h: (rows - 1) * rowPitch + height,
-      },
-    });
-  }
+  // People with no relatives in the tree: one block of cards by surname, so
+  // namesakes stand together. No lines run between its rows, so they sit
+  // closer than generations do.
+  const surnameOf = (u: number) =>
+    ((nodes[unitMembers[u][0]].data as { surname?: string } | undefined)?.surname ?? '').toLowerCase();
+  const singles = loners
+    .map((u) => ({ u, surname: surnameOf(u) }))
+    .sort((a, b) =>
+      Number(!a.surname) - Number(!b.surname) || (a.surname < b.surname ? -1 : a.surname > b.surname ? 1 : a.u - b.u));
+  const singlesGapY = Math.max(24, nodesep / 2);
 
   const packed = packClusters(
     clusters.map((c) => c.item),
-    { gap: clusterGap, aspectRatio: dims.aspectRatio },
+    // Clusters stacked on each other stay on the grid of generation rows.
+    { gap: familyGap, gapY: ranksep, aspectRatio: dims.aspectRatio },
+    { count: singles.length, w: width, h: height, gapX: nodesep, gapY: singlesGapY },
   );
   clusters.forEach((c, k) => {
     for (const u of c.units) {
-      unitLeft[u] += packed[k].x;
-      unitTop[u] = packed[k].y;
+      unitLeft[u] += packed.positions[k].x;
+      unitTop[u] = packed.positions[k].y + finalRank[u] * rowPitch;
     }
+  });
+  singles.forEach(({ u }, i) => {
+    const { x, y, columns } = packed.singles!;
+    unitLeft[u] = x + (i % columns) * (width + nodesep);
+    unitTop[u] = y + Math.floor(i / columns) * (height + singlesGapY);
   });
 
   let minLeft = Infinity;
@@ -775,7 +533,7 @@ export function layoutFamilies(
       position: {
         // Whole pixels: shifting clusters around must not add float drift.
         x: Math.round(unitLeft[u] + offsetInUnit[i] + dx),
-        y: marginy + unitTop[u] + finalRank[u] * rowPitch,
+        y: marginy + unitTop[u],
       },
     };
   });
