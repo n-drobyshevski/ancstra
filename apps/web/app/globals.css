@@ -6,9 +6,10 @@
 @custom-variant dark (&:is(.dark *));
 
 /* Indigo Heritage palette — Ancstra design system.
-   `.light` keeps one part of the page light in the dark theme (the map). */
+   `.always-light` keeps one part of the page light in the dark theme (the map).
+   Never call it `.light`: React Flow puts that class on every canvas. */
 :root,
-.light {
+.always-light {
   --background: oklch(0.98 0.005 250);
   --foreground: oklch(0.15 0.01 250);
   --card: oklch(1.0 0 0);
@@ -487,7 +488,7 @@ body {
    is the hue at ~10% over the canvas with a 1.5px border of the hue; the label
    chip is the hue at 20% (12% in dark) over the card with normal foreground text, so text
    contrast stays that of body text in both themes. */
-:root, .light {
+:root, .always-light {
   --group-sky: oklch(0.60 0.13 235);
   --group-moss: oklch(0.58 0.12 140);
   --group-amber: oklch(0.68 0.14 75);

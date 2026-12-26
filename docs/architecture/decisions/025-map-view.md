@@ -66,8 +66,9 @@ allowed, no uptime promise. `NEXT_PUBLIC_MAP_STYLE` switches to another provider
 or a self-hosted copy. If the background or WebGL 2 is missing, the list beside
 the map still works.
 
-The map is light in the dark theme too. Its container has the class `light`,
-which gives everything inside it the light tokens. The background is toned down
+The map is light in the dark theme too. Its container has the class
+`always-light`, which gives everything inside it the light tokens. (Plain `light`
+is taken: React Flow puts it on the tree canvas.) The background is toned down
 and shows roads only from zoom 12: today's motorways say nothing about 1890.
 
 Names on the background map and the labels of its buttons follow the interface

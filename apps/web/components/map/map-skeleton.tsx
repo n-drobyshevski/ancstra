@@ -10,7 +10,7 @@ export function MapSkeleton() {
         ))}
       </div>
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        <div className="light flex min-h-0 flex-1 flex-col bg-muted">
+        <div className="always-light flex min-h-0 flex-1 flex-col bg-muted">
           <div className="mt-auto h-14 border-t bg-card md:h-[4.5rem]" />
         </div>
         <div className="h-[45%] space-y-3 border-t p-4 md:h-auto md:w-80 md:border-l md:border-t-0">
